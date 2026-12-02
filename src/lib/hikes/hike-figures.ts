@@ -51,7 +51,7 @@ function hikeKindDescription(hike: SharedHike): string {
 	return hike.recorded ? 'A walk recorded with OpenHikes' : 'A walk';
 }
 
-const PLACE_KIND_NAMES: Readonly<Record<string, string>> = {
+const PLACE_KIND_NAMES = {
 	camp: 'Camp',
 	caution: 'Caution',
 	junction: 'Junction',
@@ -60,9 +60,18 @@ const PLACE_KIND_NAMES: Readonly<Record<string, string>> = {
 	summit: 'Summit',
 	viewpoint: 'Viewpoint',
 	water: 'Water'
-};
+} as const satisfies Readonly<Record<string, string>>;
+
+/**
+ * Whether `kind` is one of the app's own symbols. A document's kind is free
+ * text, so it is looked up as a key of the table and nothing else: a kind of
+ * "constructor" is not an `Object`'s.
+ */
+export function isKnownPlaceKind(kind: string): kind is keyof typeof PLACE_KIND_NAMES {
+	return Object.hasOwn(PLACE_KIND_NAMES, kind);
+}
 
 /** What a place is, in a word: "Shelter". A kind this page does not know is a "Place". */
 export function placeKindName(kind: string): string {
-	return PLACE_KIND_NAMES[kind] ?? 'Place';
+	return isKnownPlaceKind(kind) ? PLACE_KIND_NAMES[kind] : 'Place';
 }
