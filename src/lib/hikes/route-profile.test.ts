@@ -93,6 +93,19 @@ describe('routeProfile', () => {
 		expect(sample.coordinate.longitude).toBeCloseTo(0.005, 6);
 	});
 
+	it('reads the route between two samples across the antimeridian, where the line is', () => {
+		const profile = routeProfile([
+			{ latitude: 0, longitude: 179.995, elevation: 100 },
+			{ latitude: 0, longitude: -179.995, elevation: 200 }
+		]);
+		if (profile === null) throw new Error('Two heights make a profile.');
+
+		const sample = sampleAt(profile, profile.endMeters / 2);
+
+		expect(profile.endMeters).toBeCloseTo(HUNDREDTH_OF_A_DEGREE_METERS, 1);
+		expect(sample.coordinate.longitude).toBeCloseTo(180, 9);
+	});
+
 	it('answers with a sample when asked for its own distance', () => {
 		const profile = equatorProfile();
 		const middle = profile.samples[1];

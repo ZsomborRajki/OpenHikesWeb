@@ -19,6 +19,8 @@ const GPX_MIME_TYPE = 'application/gpx+xml';
 
 /** About a centimeter on the ground, and fixed-point: `xsd:decimal` has no exponent. */
 const COORDINATE_FRACTION_DIGITS = 7;
+const EAST_ANTIMERIDIAN = (180).toFixed(COORDINATE_FRACTION_DIGITS);
+const WEST_ANTIMERIDIAN = (-180).toFixed(COORDINATE_FRACTION_DIGITS);
 const ELEVATION_FRACTION_DIGITS = 2;
 const MAXIMUM_FILE_STEM_LENGTH = 64;
 const FALLBACK_FILE_STEM = 'Hike';
@@ -109,8 +111,19 @@ function waypoint(place: SharedPlace): string {
 function position(point: { readonly latitude: number; readonly longitude: number }): string {
 	return (
 		`lat="${point.latitude.toFixed(COORDINATE_FRACTION_DIGITS)}"` +
-		` lon="${point.longitude.toFixed(COORDINATE_FRACTION_DIGITS)}"`
+		` lon="${gpxLongitude(point.longitude)}"`
 	);
+}
+
+/**
+ * GPX 1.1 takes a longitude from -180 up to, but not including, 180: the
+ * antimeridian is written -180, however it was given or rounded. The iOS
+ * app's `GPXExport.formattedLongitude`.
+ */
+function gpxLongitude(degrees: number): string {
+	const inRange = degrees >= 180 ? degrees - 360 : degrees < -180 ? degrees + 360 : degrees;
+	const written = inRange.toFixed(COORDINATE_FRACTION_DIGITS);
+	return written === EAST_ANTIMERIDIAN ? WEST_ANTIMERIDIAN : written;
 }
 
 /** Tab, newline and carriage return are the only control characters XML 1.0 allows. */

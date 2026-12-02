@@ -22,6 +22,25 @@ describe('gpx writer', () => {
 		expect(document).toContain('      <trkpt lat="1.0000000" lon="2.0000000"/>\n');
 	});
 
+	it.each([
+		[180, '-180.0000000'],
+		[179.99999996, '-180.0000000'],
+		[-180, '-180.0000000'],
+		[180.25, '-179.7500000'],
+		[-180.25, '179.7500000'],
+		[179.9999999, '179.9999999']
+	])('writes a longitude of %s as GPX takes it, under 180: %s', (longitude, written) => {
+		const document = gpxDocument(
+			aHike({
+				route: [{ latitude: -16.8, longitude }],
+				places: [{ latitude: -16.8, longitude, name: 'Meridian', kind: 'viewpoint', note: null }]
+			})
+		);
+
+		expect(document).toContain(`<trkpt lat="-16.8000000" lon="${written}"/>`);
+		expect(document).toContain(`<wpt lat="-16.8000000" lon="${written}">`);
+	});
+
 	it('names the file and the track for the hike, escaped, with its notes', () => {
 		const document = gpxDocument(aHike({ title: 'Ben & Jerry’s <Ridge>', notes: 'Wet & windy' }));
 

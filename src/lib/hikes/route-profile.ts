@@ -6,7 +6,7 @@
 // The iOS app's `RouteProfile` is the same idea.
 //
 
-import type { Coordinate } from '#lib/general/geodesy.ts';
+import { continuousLongitudes, type Coordinate } from '#lib/general/geodesy.ts';
 import { legMeters } from './route-statistics.ts';
 import type { RoutePoint } from './route.ts';
 
@@ -47,7 +47,8 @@ export function routeProfile(route: readonly RoutePoint[]): RouteProfile | null 
 	// Kept as the heights go by: a recording has more of them than `Math.min` takes arguments.
 	let minimumMeters = Infinity;
 	let maximumMeters = -Infinity;
-	for (const place of placesAlong(route)) {
+	// As the map draws the line, so a dot between two points across the antimeridian lands between them.
+	for (const place of placesAlong(continuousLongitudes(route))) {
 		const { elevationMeters } = place;
 		const before = samples.at(-1);
 		if (elevationMeters === undefined) {

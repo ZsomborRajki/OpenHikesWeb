@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, distanceMeters, isCoordinate, pathLengthMeters } from './geodesy.ts';
+import {
+	boundsOf,
+	continuousLongitudes,
+	distanceMeters,
+	isCoordinate,
+	longitudeNear,
+	pathLengthMeters
+} from './geodesy.ts';
 
 /** One degree of a great circle, on the sphere the app measures with. */
 const DEGREE_METERS = 111_195.08;
@@ -55,6 +62,39 @@ describe('geodesy', () => {
 
 		expect(bounds).toEqual({ south: 47.6, west: 12.8, north: 47.8, east: 12.9 });
 	});
+
+	it('carries a line on over the antimeridian, either way round, and leaves the rest of it be', () => {
+		const east = { latitude: 0, longitude: 179.9 };
+
+		const eastward = continuousLongitudes([east, { latitude: 0, longitude: -179.9 }]);
+		const westward = continuousLongitudes([{ latitude: 0, longitude: -179.9 }, east]);
+
+		expect(eastward.map((point) => point.longitude)).toEqual([179.9, expect.closeTo(180.1, 9)]);
+		expect(westward.map((point) => point.longitude)).toEqual([-179.9, expect.closeTo(-180.1, 9)]);
+		expect(eastward[0]).toBe(east);
+	});
+
+	it('keeps every point of a line that never nears the antimeridian as it was', () => {
+		const line = [
+			{ latitude: 47.7, longitude: 12.8 },
+			{ latitude: 47.8, longitude: -12.9 }
+		];
+
+		expect(continuousLongitudes(line)).toEqual(line);
+		expect(continuousLongitudes([])).toEqual([]);
+	});
+
+	it.each([
+		[-179.5, 179, 180.5],
+		[179.5, -179, -180.5],
+		[10, 20, 10],
+		[540, 0, 180]
+	])(
+		'moves longitude %d by whole turns to within half a turn of %d: %d',
+		(longitude, reference, near) => {
+			expect(longitudeNear(longitude, reference)).toBe(near);
+		}
+	);
 
 	it('has no box around nothing', () => {
 		expect(boundsOf([])).toBeNull();

@@ -1,8 +1,14 @@
-import { boundsOf, distanceMeters } from '#lib/general/geodesy.ts';
+import {
+	boundsOf,
+	continuousLongitudes,
+	distanceMeters,
+	longitudeNear,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
 import type { MapMarker } from '#lib/map/map-surface.ts';
-import { routePieces } from './route.ts';
-import type { SharedHike } from './share-document.ts';
+import { routePieces, type RoutePoint } from './route.ts';
+import type { SharedHike, SharedPlace } from './share-document.ts';
 
 /** Closer than this, a start and a finish are one place: a loop. */
 const LOOP_METERS = 50;
@@ -11,18 +17,32 @@ const LOOP_METERS = 50;
  * The map behind a shared hike: its line in the hiker's color, a pin where
  * it starts and where it finishes, and one on each of its places. The frame
  * takes in all of them.
+ *
+ * Drawn with continuous longitudes, as the elevation profile is: a hike
+ * across the antimeridian is framed and drawn over it, the short way, with
+ * each place beside the line rather than a world away.
  */
 export function hikeMapContent(hike: SharedHike): MapContent {
+	const route = continuousLongitudes(hike.route);
+	const places = besideRoute(hike.places, route);
 	return {
-		lines: [{ id: 'hike', pieces: routePieces(hike.route), color: hike.tint }],
-		markers: [...endMarkers(hike), ...placeMarkers(hike)],
-		frame: boundsOf([...hike.route, ...hike.places])
+		lines: [{ id: 'hike', pieces: routePieces(route), color: hike.tint }],
+		markers: [...endMarkers(route), ...placeMarkers(places)],
+		frame: boundsOf([...route, ...places])
 	};
 }
 
-function endMarkers(hike: SharedHike): MapMarker[] {
-	const start = hike.route.at(0);
-	const finish = hike.route.at(-1);
+/** `places`, each moved by whole turns of longitude to the side of the world `route` is on. */
+function besideRoute(places: readonly SharedPlace[], route: readonly Coordinate[]): SharedPlace[] {
+	const bounds = boundsOf(route);
+	if (bounds === null) return [...places];
+	const middle = (bounds.west + bounds.east) / 2;
+	return places.map((place) => ({ ...place, longitude: longitudeNear(place.longitude, middle) }));
+}
+
+function endMarkers(route: readonly RoutePoint[]): MapMarker[] {
+	const start = route.at(0);
+	const finish = route.at(-1);
 	// A shared hike has two points at least: the document's reader holds it to that.
 	if (start === undefined || finish === undefined) return [];
 	const marker = (role: 'start' | 'finish', label: string, at: typeof start): MapMarker => ({
@@ -37,8 +57,8 @@ function endMarkers(hike: SharedHike): MapMarker[] {
 	return [marker('start', 'Start', start), marker('finish', 'Finish', finish)];
 }
 
-function placeMarkers(hike: SharedHike): MapMarker[] {
-	return hike.places.map((place, index) => ({
+function placeMarkers(places: readonly SharedPlace[]): MapMarker[] {
+	return places.map((place, index) => ({
 		id: `place-${String(index)}`,
 		coordinate: { latitude: place.latitude, longitude: place.longitude },
 		role: 'place',
