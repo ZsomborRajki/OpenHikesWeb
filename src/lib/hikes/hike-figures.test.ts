@@ -54,4 +54,11 @@ describe('hike figures', () => {
 		expect(placeKindName('shelter')).toBe('Shelter');
 		expect(placeKindName('hot-spring')).toBe('Place');
 	});
+
+	it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
+		'calls a place of kind %j a place, not something every object has',
+		(kind) => {
+			expect(placeKindName(kind)).toBe('Place');
+		}
+	);
 });

@@ -10,6 +10,7 @@
 //
 
 import type { TextFile } from '#lib/general/file-saver.ts';
+import { isKnownPlaceKind } from '../hike-figures.ts';
 import { routePieces, type RoutePoint } from '../route.ts';
 import type { SharedHike, SharedPlace } from '../share-document.ts';
 
@@ -97,13 +98,23 @@ function trackPoint(point: RoutePoint): string {
 	);
 }
 
+/**
+ * A place as the app's `GPXExport` writes one, and its `GPXImport` reads it
+ * back: a `<sym>` only for a place that is one of the app's own symbols,
+ * named as the app names it ("Shelter", its `TrailPlaceSymbol` raw value,
+ * which the app lowercased into the document's kind). A plain pin claims
+ * nothing.
+ */
 function waypoint(place: SharedPlace): string {
 	const note = place.note === null ? '' : `    <desc>${xmlEscaped(place.note)}</desc>\n`;
+	const symbol = isKnownPlaceKind(place.kind)
+		? `    <sym>${xmlEscaped(place.kind.charAt(0).toUpperCase() + place.kind.slice(1))}</sym>\n`
+		: '';
 	return (
 		`  <wpt ${position(place)}>\n` +
 		`    <name>${xmlEscaped(place.name)}</name>\n` +
 		note +
-		`    <type>${xmlEscaped(place.kind)}</type>\n` +
+		symbol +
 		'  </wpt>\n'
 	);
 }

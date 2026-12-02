@@ -57,7 +57,7 @@ describe('gpx writer', () => {
 		expect(gpxDocument(aHike({ notes: null, places: [] }))).not.toContain('<desc>');
 	});
 
-	it('writes each place as a waypoint, before the track', () => {
+	it('writes each place as a waypoint before the track, with the app’s symbol where it has one', () => {
 		const document = gpxDocument(
 			aHike({
 				places: [
@@ -68,7 +68,9 @@ describe('gpx writer', () => {
 						kind: 'shelter',
 						note: 'Open & warm'
 					},
-					{ latitude: 47.6, longitude: 13, name: 'Top', kind: 'summit', note: null }
+					{ latitude: 47.6, longitude: 13, name: 'Top', kind: 'summit', note: null },
+					{ latitude: 47.7, longitude: 13.1, name: 'Here', kind: 'place', note: null },
+					{ latitude: 47.8, longitude: 13.2, name: 'Odd', kind: 'constructor', note: null }
 				]
 			})
 		);
@@ -77,14 +79,21 @@ describe('gpx writer', () => {
 			'  <wpt lat="47.5000000" lon="12.9000000">\n' +
 				'    <name>Hut &lt;1&gt;</name>\n' +
 				'    <desc>Open &amp; warm</desc>\n' +
-				'    <type>shelter</type>\n' +
+				'    <sym>Shelter</sym>\n' +
 				'  </wpt>\n' +
 				'  <wpt lat="47.6000000" lon="13.0000000">\n' +
 				'    <name>Top</name>\n' +
-				'    <type>summit</type>\n' +
+				'    <sym>Summit</sym>\n' +
+				'  </wpt>\n' +
+				'  <wpt lat="47.7000000" lon="13.1000000">\n' +
+				'    <name>Here</name>\n' +
+				'  </wpt>\n' +
+				'  <wpt lat="47.8000000" lon="13.2000000">\n' +
+				'    <name>Odd</name>\n' +
 				'  </wpt>\n' +
 				'  <trk>\n'
 		);
+		expect(document).not.toContain('<type>');
 	});
 
 	it('writes a segment for each stretch between pauses', () => {
