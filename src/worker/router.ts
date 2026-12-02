@@ -45,7 +45,9 @@ export async function route(request: Request, dependencies: RouterDependencies):
 	// A link id holds no slash, so a path that is one is a link and nothing deeper.
 	const segment = url.pathname.slice(1);
 	if (isRead && isLinkId(segment)) {
-		return linkPage(url, await readHike(segment, dependencies), dependencies.files);
+		// The link as the app hands it out, whatever scheme or tracking a visit arrived with.
+		const link = new URL(url.pathname, `https://${url.host}`);
+		return linkPage(link, await readHike(segment, dependencies), dependencies.files);
 	}
 	return dependencies.files.fetch(request);
 }
