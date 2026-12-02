@@ -44,6 +44,14 @@ export async function route(request: Request, dependencies: RouterDependencies):
 	}
 	// A link id holds no slash, so a path that is one is a link and nothing deeper.
 	const segment = url.pathname.slice(1);
+	// The same link with a slash after it would reach the page as a static
+	// path, past its title and its noindex, so it is sent to the link itself.
+	if (isRead && segment.endsWith('/') && isLinkId(segment.slice(0, -1))) {
+		return new Response(null, {
+			status: 301,
+			headers: { location: `/${segment.slice(0, -1)}${url.search}`, ...SECURITY_HEADERS }
+		});
+	}
 	if (isRead && isLinkId(segment)) {
 		// The link as the app hands it out, whatever scheme or tracking a visit arrived with.
 		const link = new URL(url.pathname, `https://${url.host}`);
@@ -52,14 +60,19 @@ export async function route(request: Request, dependencies: RouterDependencies):
 	return dependencies.files.fetch(request);
 }
 
-/** The document, checked and written again, or why there is none, as the page's source reads it. */
+/**
+ * The document, checked and written again, or why there is none, as the
+ * page's source reads it. Never kept by the browser: the edge keeps a hike
+ * for five minutes, and a browser keeping it after that would show a link
+ * its sender has stopped for longer than `hike-reader.ts` promises.
+ */
 function documentResponse(answer: HikeAnswer): Response {
 	const json = (status: number, body: string, headers: Record<string, string> = {}) =>
 		new Response(body, {
 			status,
 			headers: {
 				'content-type': 'application/json; charset=utf-8',
-				'cache-control': 'private, max-age=60',
+				'cache-control': 'no-store',
 				...SECURITY_HEADERS,
 				...headers
 			}
@@ -73,7 +86,6 @@ function documentResponse(answer: HikeAnswer): Response {
 			return json(502, '{"problem":"unreadable"}');
 		case 'unavailable':
 			return json(503, '{"problem":"unavailable"}', {
-				'cache-control': 'no-store',
 				'retry-after': String(answer.retryAfterSeconds)
 			});
 	}
