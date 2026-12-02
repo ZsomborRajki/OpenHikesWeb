@@ -245,12 +245,19 @@ class MapLibreMapSurface implements MapSurface {
 	}
 }
 
-/** The hike's line and its casing, over the roads and under the first name. */
+/**
+ * The hike's line and its casing, over the roads and under the first name,
+ * in the design tokens the sketch map draws with: MapLibre paints, so it is
+ * handed their values rather than their names. The line's color is the
+ * hike's own, from its document.
+ */
 function addHikeLayers(map: MapLibreMap): void {
 	map.addSource(HIKE_SOURCE, {
 		type: 'geojson',
 		data: { type: 'FeatureCollection', features: [] }
 	});
+	const tokens = getComputedStyle(map.getContainer());
+	const token = (name: string) => tokens.getPropertyValue(name).trim();
 	const firstNames = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
 	const line = {
 		type: 'line',
@@ -258,11 +265,25 @@ function addHikeLayers(map: MapLibreMap): void {
 		layout: { 'line-cap': 'round', 'line-join': 'round' }
 	} as const;
 	map.addLayer(
-		{ ...line, id: 'hike-casing', paint: { 'line-color': '#FFFFFF', 'line-width': 8 } },
+		{
+			...line,
+			id: 'hike-casing',
+			paint: {
+				'line-color': token('--map-route-casing-color'),
+				'line-width': Number.parseFloat(token('--route-casing-width'))
+			}
+		},
 		firstNames
 	);
 	map.addLayer(
-		{ ...line, id: 'hike-line', paint: { 'line-color': ['get', 'color'], 'line-width': 5 } },
+		{
+			...line,
+			id: 'hike-line',
+			paint: {
+				'line-color': ['get', 'color'],
+				'line-width': Number.parseFloat(token('--route-width'))
+			}
+		},
 		firstNames
 	);
 }

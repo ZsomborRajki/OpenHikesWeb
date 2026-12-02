@@ -26,12 +26,12 @@
 
 .sketch-casing {
 	stroke: var(--route-casing-color);
-	stroke-width: 8px;
+	stroke-width: var(--route-casing-width);
 }
 
 .sketch-line {
 	stroke: var(--route-color);
-	stroke-width: 5px;
+	stroke-width: var(--route-width);
 }
 
 .sketch-pin,
