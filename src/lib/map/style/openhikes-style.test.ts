@@ -1,13 +1,24 @@
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it } from 'vitest';
-import { openHikesStyle } from './openhikes-style.ts';
+import { openHikesStyle, type TileArchives } from './openhikes-style.ts';
 import { pointIconIds } from './point-layers.ts';
 
-const STYLE = openHikesStyle({
-	tileServer: 'https://tiles.openhikes.app',
-	archives: { basemap: 'planet-20261124', extras: 'extras-20261124-16' },
-	language: 'de'
-});
+const ARCHIVES: TileArchives = {
+	basemap: { name: 'planet-20261124', maximumZoom: 15 },
+	extras: { name: 'extras-20261124-16', minimumZoom: 4 }
+};
+
+const STYLE = styleOf(ARCHIVES);
+
+function styleOf(archives: TileArchives) {
+	return openHikesStyle({ tileServer: 'https://tiles.openhikes.app', archives, language: 'de' });
+}
+
+function errorsIn(style: ReturnType<typeof styleOf>): string[] {
+	return validateStyleMin(style as unknown as Parameters<typeof validateStyleMin>[0]).map(
+		(error) => error.message
+	);
+}
 
 function layer(id: string) {
 	const found = STYLE.layers.find((candidate) => candidate.id === id);
@@ -17,9 +28,7 @@ function layer(id: string) {
 
 describe('the OpenHikes style', () => {
 	it('is a style MapLibre accepts, every expression in it', () => {
-		const errors = validateStyleMin(STYLE as unknown as Parameters<typeof validateStyleMin>[0]);
-
-		expect(errors.map((error) => error.message)).toEqual([]);
+		expect(errorsIn(STYLE)).toEqual([]);
 	});
 
 	it('names every layer once', () => {
@@ -40,6 +49,35 @@ describe('the OpenHikes style', () => {
 			}
 		});
 		expect(JSON.stringify(STYLE)).not.toMatch(/glyphs|sprite/);
+	});
+
+	it('takes each archive’s zooms from the manifest', () => {
+		const style = styleOf({
+			basemap: { name: 'planet-1', maximumZoom: 14 },
+			extras: { name: 'extras-1', minimumZoom: 13 }
+		});
+
+		expect(style.sources).toMatchObject({
+			basemap: { maxzoom: 14 },
+			extras: { minzoom: 13, maxzoom: 14 }
+		});
+	});
+
+	it('draws the basemap alone, and is still a style MapLibre accepts, with no extras', () => {
+		const style = styleOf({ ...ARCHIVES, extras: null });
+
+		expect(Object.keys(style.sources)).toEqual(['basemap']);
+		expect(style.layers).toEqual(STYLE.layers.filter((candidate) => candidate.source !== 'extras'));
+		expect(errorsIn(style)).toEqual([]);
+	});
+
+	it('links the OpenStreetMap credit to its copyright page, and ESA WorldCover’s to its licence', () => {
+		const { attribution } = STYLE.sources.basemap as { attribution: string };
+
+		expect(attribution).toContain(
+			'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>'
+		);
+		expect(attribution).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
 	});
 
 	it('paints the ground, the roads, the lines, then the names, in the app’s order', () => {

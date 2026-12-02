@@ -18,8 +18,7 @@ import {
 	Marker,
 	setWorkerUrl,
 	type GeoJSONSource,
-	type StyleSpecification,
-	type VectorTileSource
+	type StyleSpecification
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -64,11 +63,7 @@ export async function createMapLibreSurface(
 	try {
 		map = new MapLibreMap({
 			container,
-			style: openHikesStyle({
-				tileServer: TILE_SERVER,
-				archives,
-				language
-			}) as unknown as StyleSpecification,
+			style: styleOf(archives, language),
 			bounds: lngLatBounds(withBreathingRoom(opening)),
 			pixelRatio: Math.min(window.devicePixelRatio, MAXIMUM_PIXEL_RATIO),
 			maxZoom: MAXIMUM_ZOOM,
@@ -91,8 +86,27 @@ export async function createMapLibreSurface(
 			map.addImage(id, icon, { pixelRatio: ICON_PIXEL_RATIO });
 		}
 	});
-	await new Promise((resolve) => map.once('load', resolve));
-	return new MapLibreMapSurface(map, archives);
+	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
+	const surface = new MapLibreMapSurface(map, archives, language);
+	// The style, not its tiles: `load` waits for the first tiles, and the hike is not to wait for them.
+	await styleLoaded(map);
+	addHikeLayers(map);
+	return surface;
+}
+
+function styleOf(archives: TileArchives, language: string): StyleSpecification {
+	return openHikesStyle({
+		tileServer: TILE_SERVER,
+		archives,
+		language
+	}) as unknown as StyleSpecification;
+}
+
+function styleLoaded(map: MapLibreMap): Promise<void> {
+	return new Promise((resolve) => {
+		if (map.isStyleLoaded() === true) resolve();
+		else map.once('style.load', () => resolve());
+	});
 }
 
 class MapLibreMapSurface implements MapSurface {
@@ -100,24 +114,40 @@ class MapLibreMapSurface implements MapSurface {
 	readonly #dot: Marker;
 	#markers: Marker[] = [];
 	#insets: Insets = NO_INSETS;
+	/** What was last framed, framed again when the panel changes what it covers. */
+	#framed: Bounds | null = null;
+	/** Whether the reader has moved the map since it was framed, which a new frame must not undo. */
+	#readerMoved = false;
+	/** The hike's line, kept to draw into a style set anew. */
+	#lines: readonly MapLine[] = [];
 	#archives: TileArchives;
+	readonly #language: string;
 	#hasReadManifestAgain = false;
 
-	constructor(map: MapLibreMap, archives: TileArchives) {
+	constructor(map: MapLibreMap, archives: TileArchives, language: string) {
 		this.#map = map;
 		this.#archives = archives;
+		this.#language = language;
 		this.#dot = new Marker({ element: pinElement('maplibre-dot', HIGHLIGHT_LABEL) });
-		addHikeLayers(map);
 		map.on('error', ({ error }) => {
 			if (error instanceof AJAXError && error.status === 410) void this.#readManifestAgain();
+		});
+		// A move with an input event behind it is the reader's; the camera's own carry none.
+		map.on('movestart', ({ originalEvent }) => {
+			if (originalEvent !== undefined) this.#readerMoved = true;
 		});
 	}
 
 	setLines(lines: readonly MapLine[]): void {
+		this.#lines = lines;
+		this.#drawLines();
+	}
+
+	#drawLines(): void {
 		// Settles once the worker has the line; nothing waits for that.
 		void this.#map.getSource<GeoJSONSource>(HIKE_SOURCE)?.setData({
 			type: 'FeatureCollection',
-			features: lines.map((line) => ({
+			features: this.#lines.map((line) => ({
 				type: 'Feature',
 				properties: { color: line.color },
 				geometry: {
@@ -144,11 +174,26 @@ class MapLibreMapSurface implements MapSurface {
 		else this.#dot.setLngLat(lngLat(coordinate)).addTo(this.#map);
 	}
 
+	/**
+	 * A panel that turns into a sheet, or a sheet that rises, covers another
+	 * part of the map: the hike is framed again inside what is left, as the
+	 * sketch map does, unless the reader has moved the map to look elsewhere.
+	 */
 	setInsets(insets: Insets): void {
 		this.#insets = insets;
+		if (this.#framed === null || this.#readerMoved) return;
+		// The window may have changed size with the layout, before MapLibre has looked.
+		this.#map.resize();
+		this.#fit(this.#framed);
 	}
 
 	frame(bounds: Bounds): void {
+		this.#framed = bounds;
+		this.#readerMoved = false;
+		this.#fit(bounds);
+	}
+
+	#fit(bounds: Bounds): void {
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		this.#map.fitBounds(lngLatBounds(withBreathingRoom(bounds)), {
 			padding: framePadding(this.#coveredInsets(), this.#map.getContainer()),
@@ -177,18 +222,26 @@ class MapLibreMapSurface implements MapSurface {
 		return { ...this.#insets, top: Math.max(this.#insets.top, below) };
 	}
 
-	/** An archive the server has retired: the manifest names its successor. Asked once. */
+	/**
+	 * An archive the server has retired: the manifest names its successor.
+	 * Asked once. The style is set anew rather than its sources pointed
+	 * elsewhere: MapLibre 6 never asks again for a tile that failed when its
+	 * source's tiles change (VectorTileSource.loadTile waits on a load that is
+	 * not running), so the map would stay blank where it stood. A new style
+	 * also takes extras that came or went. The hike is drawn into it again;
+	 * its pins and the dot are not the style's, and stay.
+	 */
 	async #readManifestAgain(): Promise<void> {
 		if (this.#hasReadManifestAgain) return;
 		this.#hasReadManifestAgain = true;
-		const archives = await readArchives();
-		for (const source of ['basemap', 'extras'] as const) {
-			if (archives[source] === this.#archives[source]) continue;
-			this.#map
-				.getSource<VectorTileSource>(source)
-				?.setTiles([`${TILE_SERVER}/${archives[source]}/{z}/{x}/{y}.mvt`]);
-		}
-		this.#archives = archives;
+		const fresh = await readArchives();
+		if (JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
+		this.#archives = fresh;
+		this.#map.once('style.load', () => {
+			addHikeLayers(this.#map);
+			this.#drawLines();
+		});
+		this.#map.setStyle(styleOf(fresh, this.#language), { diff: false });
 	}
 }
 

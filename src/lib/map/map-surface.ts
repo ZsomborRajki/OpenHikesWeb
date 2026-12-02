@@ -50,7 +50,10 @@ export interface MapSurface {
 	setMarkers(markers: readonly MapMarker[]): void;
 	/** Moves the highlight dot, or takes it away. */
 	setHighlight(coordinate: Coordinate | null): void;
-	/** Says which edges are covered, so the map keeps its subject clear of them. */
+	/**
+	 * Says which edges are covered, so the map keeps its subject clear of
+	 * them: a map still showing its last frame takes it again inside them.
+	 */
 	setInsets(insets: Insets): void;
 	/** Moves the camera to show all of `bounds`. */
 	frame(bounds: Bounds): void;
