@@ -4,7 +4,7 @@
 // the style. Every other suite runs on the sketch map with the network shut.
 //
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -13,6 +13,15 @@ const WALK = readFileSync(
 	path.join(import.meta.dirname, '../../src/lib/hikes/fixtures/thumsee-walk.share.json'),
 	'utf8'
 );
+const TILE_SERVER = 'https://tiles.openhikes.app';
+/** What the tile server sends with everything, so the page may read it. */
+const CROSS_ORIGIN = { 'access-control-allow-origin': '*' };
+
+async function serveWalk(page: Page): Promise<void> {
+	await page.route(`**/api/hikes/${WALK_ID}`, (route) =>
+		route.fulfill({ status: 200, contentType: 'application/json', body: WALK })
+	);
+}
 
 test('draws a shared hike on the OpenHikes map, from the tile server and this site alone', async ({
 	page
@@ -25,9 +34,7 @@ test('draws a shared hike on the OpenHikes map, from the tile server and this si
 	});
 	// The map's worker asks for the tiles, which the page's own timing never sees; these events do.
 	page.context().on('request', (request) => requested.push(request.url()));
-	await page.route(`**/api/hikes/${WALK_ID}`, (route) =>
-		route.fulfill({ status: 200, contentType: 'application/json', body: WALK })
-	);
+	await serveWalk(page);
 
 	await page.goto(`/${WALK_ID}`);
 
@@ -35,9 +42,78 @@ test('draws a shared hike on the OpenHikes map, from the tile server and this si
 	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
 	await expect(page.getByRole('img', { name: 'Start and finish' })).toBeVisible();
 	await expect(page.getByRole('img', { name: 'Bench' })).toBeVisible();
-	await expect(page.getByText(/OpenStreetMap contributors/)).toBeAttached();
+	await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toHaveAttribute(
+		'href',
+		'https://www.openstreetmap.org/copyright'
+	);
 	await expect.poll(() => requested.some((url) => url.endsWith('.mvt'))).toBe(true);
 	const hosts = new Set(requested.map((url) => new URL(url).hostname));
 	expect([...hosts].sort()).toEqual(['localhost', 'tiles.openhikes.app']);
 	expect(problems).toEqual([]);
+});
+
+test('draws the hike while the map’s tiles are still on their way', async ({ page }) => {
+	const held: Route[] = [];
+	await page.context().route(`${TILE_SERVER}/*/*/*/*.mvt`, (route) => {
+		held.push(route);
+	});
+	await serveWalk(page);
+
+	await page.goto(`/${WALK_ID}`);
+
+	await expect.poll(() => held.length).toBeGreaterThan(0);
+	await expect(page.getByRole('img', { name: 'Start and finish' })).toBeVisible();
+	await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('moves to the archives the manifest names when the first it was given are already retired', async ({
+	page
+}) => {
+	const requested: string[] = [];
+	page.context().on('request', (request) => requested.push(request.url()));
+	let manifests = 0;
+	await page.context().route(`${TILE_SERVER}/manifest.json`, async (route) => {
+		manifests += 1;
+		if (manifests > 1) return route.continue();
+		return route.fulfill({
+			headers: CROSS_ORIGIN,
+			json: {
+				version: 1,
+				basemaps: [{ name: 'planet-retired', schema: 4, maximumZoom: 15 }],
+				extras: [{ name: 'extras-retired', generation: 2, minimumZoom: 4 }]
+			}
+		});
+	});
+	await page
+		.context()
+		.route(`${TILE_SERVER}/*-retired/**`, (route) =>
+			route.fulfill({ status: 410, headers: CROSS_ORIGIN, body: 'No such archive' })
+		);
+
+	// The welcome map frames nothing new once it stands, so only its first tiles can tell it.
+	await page.goto('/');
+
+	await expect
+		.poll(() => requested.some((url) => /\/planet-\d{8}\/\d+\/\d+\/\d+\.mvt$/.test(url)))
+		.toBe(true);
+	expect(manifests).toBe(2);
+});
+
+test('keeps the hike in view when the window narrows from a desktop’s to a phone’s', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await serveWalk(page);
+	await page.goto(`/${WALK_ID}`);
+	const pin = page.getByRole('img', { name: 'Start and finish' });
+	await expect(pin).toBeInViewport();
+
+	await page.setViewportSize({ width: 393, height: 800 });
+
+	await expect
+		.poll(async () => {
+			const box = await pin.boundingBox();
+			return box !== null && box.x >= 0 && box.x + box.width <= 393;
+		})
+		.toBe(true);
 });
