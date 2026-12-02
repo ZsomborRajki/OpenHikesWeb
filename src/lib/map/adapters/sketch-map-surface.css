@@ -1,4 +1,4 @@
-/* The sketch map: a ruled sheet, the trails, and nothing else. */
+/* The sketch map: a ruled sheet, the hike, and nothing else. */
 
 .sketch-map {
 	position: absolute;
@@ -9,10 +9,6 @@
 		linear-gradient(var(--sketch-rule) 1px, transparent 1px),
 		linear-gradient(90deg, var(--sketch-rule) 1px, transparent 1px);
 	background-size: 48px 48px;
-}
-
-.sketch-map-tappable {
-	cursor: crosshair;
 }
 
 .sketch-map svg {
@@ -38,10 +34,6 @@
 	stroke-width: 5px;
 }
 
-.sketch-line-faded {
-	opacity: 0.6;
-}
-
 .sketch-pin,
 .sketch-dot {
 	position: absolute;
@@ -53,13 +45,20 @@
 }
 
 .sketch-pin {
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 28px;
-	border: 2px solid var(--pin-edge);
-	color: var(--on-route-color);
-	font: 600 13px/1 var(--font);
+	width: 18px;
+	height: 18px;
+	border: 3px solid var(--pin-edge);
+}
+
+.sketch-pin-finish {
+	background: var(--label);
+}
+
+.sketch-pin-place {
+	width: 14px;
+	height: 14px;
+	border-width: 2px;
+	background: var(--secondary-label);
 }
 
 .sketch-dot {

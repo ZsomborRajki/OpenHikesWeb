@@ -59,12 +59,3 @@ export function project(coordinate: Coordinate, viewport: Viewport): Point {
 		y: origin.y - (coordinate.latitude - center.latitude) / degreesOfLatitudePerPixel
 	};
 }
-
-export function unproject(point: Point, viewport: Viewport): Coordinate {
-	const { center, origin, degreesOfLatitudePerPixel, longitudeScale } = viewport;
-	return {
-		latitude: center.latitude - (point.y - origin.y) * degreesOfLatitudePerPixel,
-		longitude:
-			center.longitude + ((point.x - origin.x) * degreesOfLatitudePerPixel) / longitudeScale
-	};
-}

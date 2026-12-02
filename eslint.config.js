@@ -27,10 +27,9 @@ const FOLDER_DEPENDENCIES = {
 	general: [],
 	design: [],
 	map: ['general'],
-	trails: ['general', 'design', 'map'],
-	planner: ['general', 'design', 'map', 'trails'],
+	hikes: ['general', 'design', 'map'],
 	shell: ['general', 'design', 'map'],
-	app: ['general', 'design', 'map', 'trails', 'planner', 'shell']
+	app: ['general', 'design', 'map', 'hikes', 'shell']
 };
 
 /**
@@ -47,7 +46,7 @@ const FORBIDDEN = {
 		message: 'Only src/lib/app names an adapter. Depend on the port beside it.'
 	},
 	vendors: {
-		regex: '^(idb|@apple/mapkit-loader)',
+		regex: '^maplibre-gl',
 		message: 'A vendor library is used by one adapter and by nothing else.'
 	},
 	svelte: {
@@ -68,7 +67,7 @@ const FORBIDDEN = {
 	},
 	climbing: {
 		// Two steps up leave any folder, and so does one step up and into a
-		// folder by name: `../trails/` from the root of `planner`.
+		// folder by name: `../map/` from the root of `hikes`.
 		regex: `^\\.\\./(\\.\\./|(${Object.keys(FOLDER_DEPENDENCIES).join('|')})/)`,
 		message: 'Reach another folder through #lib/, so the import says where it goes.'
 	}
@@ -137,8 +136,8 @@ const AMBIENT_STATE = [
 }));
 
 const AMBIENT_FACTS = [
-	{ object: 'Date', property: 'now', message: 'Take a `Now` from general/ambient.ts.' },
-	{ object: 'Math', property: 'random', message: 'Take a `NewId` from general/ambient.ts.' }
+	{ object: 'Date', property: 'now', message: 'A pure module is handed the time.' },
+	{ object: 'Math', property: 'random', message: 'A pure module is handed its randomness.' }
 ];
 
 /** @type {import('eslint').Linter.Config[]} */
@@ -247,6 +246,31 @@ export default defineConfig(
 		files: ['src/routes/**'],
 		rules: {
 			'no-restricted-imports': ['error', { patterns: [FORBIDDEN.adapters, FORBIDDEN.vendors] }]
+		}
+	},
+	{
+		// The Worker: a second runtime beside the page. It reads a shared hike
+		// as the page does, through the hikes domain, and nothing of the page.
+		files: ['src/worker/**/*.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							regex: '^#lib/(design|map|shell|app)/',
+							message: 'The Worker reads hikes and their figures, and nothing of the page.'
+						},
+						FORBIDDEN.adapters,
+						FORBIDDEN.router,
+						FORBIDDEN.svelte,
+						FORBIDDEN.models,
+						FORBIDDEN.components,
+						FORBIDDEN.icons,
+						FORBIDDEN.vendors
+					]
+				}
+			]
 		}
 	},
 	...boundaries

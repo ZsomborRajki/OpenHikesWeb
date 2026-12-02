@@ -56,7 +56,7 @@
 	<div class="surface" bind:this={container}></div>
 	{#if failed}
 		<p class="failure" role="alert">
-			The map could not load. Check the connection and the map token.
+			The map couldn’t load. Check the connection, then reload the page.
 		</p>
 	{/if}
 </section>

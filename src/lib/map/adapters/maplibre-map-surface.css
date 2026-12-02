@@ -1,0 +1,33 @@
+/* The hike's pins and the scrub's dot on the map: ringed in white and lifted off it. */
+
+.maplibre-pin,
+.maplibre-dot {
+	border: 3px solid var(--pin-edge);
+	border-radius: 50%;
+	background: var(--route-color);
+	box-shadow: var(--pin-shadow);
+}
+
+.maplibre-pin {
+	width: 18px;
+	height: 18px;
+}
+
+.maplibre-pin-finish {
+	background: var(--label);
+}
+
+.maplibre-pin-place {
+	width: 14px;
+	height: 14px;
+	border-width: 2px;
+	background: var(--secondary-label);
+}
+
+.maplibre-dot {
+	width: 16px;
+	height: 16px;
+
+	/* Under the finger, never in its way. */
+	pointer-events: none;
+}

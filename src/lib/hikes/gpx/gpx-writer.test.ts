@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { aHike } from '../hike.fixtures.ts';
+import { gpxDocument, gpxFile, gpxFileName, xmlEscaped } from './gpx-writer.ts';
+
+describe('gpx writer', () => {
+	it('writes a point with its height, and no time of day', () => {
+		const document = gpxDocument(
+			aHike({ route: [{ latitude: 47.7165, longitude: 12.852, elevation: 528.4, seconds: 60 }] })
+		);
+
+		expect(document).toContain(
+			'      <trkpt lat="47.7165000" lon="12.8520000">\n' +
+				'        <ele>528.40</ele>\n' +
+				'      </trkpt>\n'
+		);
+		expect(document).not.toContain('<time>');
+	});
+
+	it('closes a point with no height on its own tag', () => {
+		const document = gpxDocument(aHike({ route: [{ latitude: 1, longitude: 2 }] }));
+
+		expect(document).toContain('      <trkpt lat="1.0000000" lon="2.0000000"/>\n');
+	});
+
+	it('names the file and the track for the hike, escaped, with its notes', () => {
+		const document = gpxDocument(aHike({ title: 'Ben & Jerry’s <Ridge>', notes: 'Wet & windy' }));
+
+		expect(document).toContain(
+			'  <metadata>\n' +
+				'    <name>Ben &amp; Jerry’s &lt;Ridge&gt;</name>\n' +
+				'    <desc>Wet &amp; windy</desc>\n' +
+				'  </metadata>\n'
+		);
+		expect(document).toContain('  <trk>\n    <name>Ben &amp; Jerry’s &lt;Ridge&gt;</name>\n');
+	});
+
+	it('writes no description for a hike without notes', () => {
+		expect(gpxDocument(aHike({ notes: null, places: [] }))).not.toContain('<desc>');
+	});
+
+	it('writes each place as a waypoint, before the track', () => {
+		const document = gpxDocument(
+			aHike({
+				places: [
+					{
+						latitude: 47.5,
+						longitude: 12.9,
+						name: 'Hut <1>',
+						kind: 'shelter',
+						note: 'Open & warm'
+					},
+					{ latitude: 47.6, longitude: 13, name: 'Top', kind: 'summit', note: null }
+				]
+			})
+		);
+
+		expect(document).toContain(
+			'  <wpt lat="47.5000000" lon="12.9000000">\n' +
+				'    <name>Hut &lt;1&gt;</name>\n' +
+				'    <desc>Open &amp; warm</desc>\n' +
+				'    <type>shelter</type>\n' +
+				'  </wpt>\n' +
+				'  <wpt lat="47.6000000" lon="13.0000000">\n' +
+				'    <name>Top</name>\n' +
+				'    <type>summit</type>\n' +
+				'  </wpt>\n' +
+				'  <trk>\n'
+		);
+	});
+
+	it('writes a segment for each stretch between pauses', () => {
+		const document = gpxDocument(
+			aHike({
+				route: [
+					{ latitude: 0, longitude: 0 },
+					{ latitude: 0, longitude: 1 },
+					{ latitude: 0, longitude: 2, startsSegment: true },
+					{ latitude: 0, longitude: 3 }
+				]
+			})
+		);
+
+		expect(document.match(/<trkseg>/g)).toHaveLength(2);
+	});
+
+	it('escapes the five characters XML reserves', () => {
+		expect(xmlEscaped(`<a href="x">Tom & Jerry's</a>`)).toBe(
+			'&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&apos;s&lt;/a&gt;'
+		);
+	});
+
+	it('drops the characters XML cannot carry, and keeps the ones it can', () => {
+		expect(xmlEscaped('a\u0000b\u0008c\td\ne￾f\uD800g🏔')).toBe('abc\td\nefg🏔');
+	});
+
+	it.each([
+		['Thumsee Loop', 'Thumsee Loop.gpx'],
+		['Up/Down: the "long" way?', 'Up-Down- the -long- way-.gpx'],
+		['  .hidden.  ', 'hidden.gpx'],
+		['...', 'Hike.gpx'],
+		['x'.repeat(100), `${'x'.repeat(64)}.gpx`]
+	])('names the file for the title %j', (title, expected) => {
+		expect(gpxFileName(title)).toBe(expected);
+	});
+
+	it('hands over the document as a GPX file', () => {
+		const hike = aHike();
+
+		expect(gpxFile(hike)).toEqual({
+			name: 'Thumsee Loop.gpx',
+			mimeType: 'application/gpx+xml',
+			contents: gpxDocument(hike)
+		});
+	});
+});

@@ -1,8 +1,6 @@
 import { expect, test as base, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
-
-/** A walked loop of 5.4 km with heights and timestamps. */
-const THUMSEE_LOOP = path.join(import.meta.dirname, '../fixtures/thumsee-loop.gpx');
 
 /**
  * `test`, with the network shut. A request that leaves the machine is
@@ -29,16 +27,53 @@ export const test = base.extend<{ shutNetwork: undefined }>({
 
 export { expect };
 
-/** Imports a GPX file through the button, as a visitor would, and lands on its trail. */
-export async function importGpx(page: Page, file: string = THUMSEE_LOOP): Promise<void> {
-	const chooser = page.waitForEvent('filechooser');
-	await page.getByRole('button', { name: 'Import GPX' }).click();
-	await (await chooser).setFiles(file);
+/** A golden document, and the link the suites open it at. */
+export interface SharedFixture {
+	readonly id: string;
+	readonly title: string;
+	readonly text: string;
 }
 
-/** Opens the library with the Thumsee Loop already in it, on that trail's screen. */
-export async function openThumseeLoop(page: Page): Promise<void> {
-	await page.goto('/');
-	await importGpx(page);
-	await expect(page.getByRole('heading', { name: 'Thumsee Loop' })).toBeVisible();
+function golden(name: string): string {
+	return readFileSync(
+		path.join(import.meta.dirname, `../../src/lib/hikes/fixtures/${name}.share.json`),
+		'utf8'
+	);
+}
+
+/** The Thumsee Loop: a recorded walk, with a pause, notes and two places. */
+export const WALK: SharedFixture = {
+	id: 'thumseeWalkFixture0001',
+	title: 'Thumsee Loop',
+	text: golden('thumsee-walk')
+};
+
+/** A trail drawn up to the Kühroint hut: no times, one place. */
+export const TRAIL: SharedFixture = {
+	id: 'drawnTrailFixture00001',
+	title: 'Up to the Kühroint Hut',
+	text: golden('drawn-trail')
+};
+
+/**
+ * Answers the page's request for link `id` as the site's Worker would, with
+ * `status` and `body`. Until a suite says so, the page's request finds
+ * nothing to answer it.
+ */
+export async function serveHike(
+	page: Page,
+	id: string,
+	status: number,
+	body: string
+): Promise<void> {
+	await page.route(`**/api/hikes/${id}`, (route) =>
+		route.fulfill({ status, contentType: 'application/json', body })
+	);
+}
+
+/** Opens `hike` at its link, as a recipient would, and waits for its title. */
+export async function openHike(page: Page, hike: SharedFixture = WALK): Promise<void> {
+	await serveHike(page, hike.id, 200, hike.text);
+	await page.goto(`/${hike.id}`);
+	await expect(page.getByRole('heading', { name: hike.title, level: 1 })).toBeVisible();
 }

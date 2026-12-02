@@ -26,6 +26,12 @@ describe('geodesy', () => {
 		expect(distance).toBeCloseTo(DEGREE_METERS, 1);
 	});
 
+	it('measures half the globe as half the globe, whichever way round', () => {
+		const distance = distanceMeters({ latitude: 0, longitude: 0 }, { latitude: 0, longitude: 180 });
+
+		expect(distance).toBeCloseTo(180 * DEGREE_METERS, 0);
+	});
+
 	it('adds up the legs of a path', () => {
 		const path = [
 			{ latitude: 0, longitude: 0 },

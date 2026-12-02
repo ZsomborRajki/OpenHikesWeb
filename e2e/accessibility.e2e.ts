@@ -7,8 +7,7 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { expect, openThumseeLoop, test } from './support/app.ts';
-import { tapMap } from './support/map.ts';
+import { expect, openHike, serveHike, test, TRAIL, WALK } from './support/app.ts';
 
 async function violations(page: Page): Promise<string[]> {
 	const { violations: found } = await new AxeBuilder({ page }).analyze();
@@ -16,51 +15,55 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
-	test('the empty library', async ({ page }) => {
+	test('the front page', async ({ page }) => {
 		await page.goto('/');
-		await expect(page.getByText('No Trails Yet')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Shared Hikes' })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('the library with a trail in it', async ({ page }) => {
-		await openThumseeLoop(page);
-		await page.getByRole('link', { name: 'Trails' }).click();
-		await expect(page.getByRole('link', { name: /^Thumsee Loop/ })).toBeVisible();
+	test('a shared walk', async ({ page }) => {
+		await openHike(page, WALK);
 
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('a trail', async ({ page }) => {
-		await openThumseeLoop(page);
+	test('a shared trail', async ({ page }) => {
+		await openHike(page, TRAIL);
 
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('a trail being deleted', async ({ page }) => {
-		await openThumseeLoop(page);
-		await page.getByRole('button', { name: 'Delete' }).click();
-		await expect(page.getByRole('dialog')).toBeVisible();
+	test('a hike on its way', async ({ page }) => {
+		const answer = Promise.withResolvers<undefined>();
+		await page.route(`**/api/hikes/${WALK.id}`, async (route) => {
+			await answer.promise;
+			await route.abort();
+		});
+		await page.goto(`/${WALK.id}`);
+		await expect(page.getByRole('heading', { name: 'Opening Hike' })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
+		answer.resolve(undefined);
 	});
 
-	test('the planner, empty and with stops', async ({ page }) => {
+	for (const [status, heading] of [
+		[404, 'Hike Not Found'],
+		[502, 'Hike Can’t Be Shown'],
+		[503, 'Hike Not Loaded']
+	] as const) {
+		test(`a link answered with ${String(status)}`, async ({ page }) => {
+			await serveHike(page, WALK.id, status, '{}');
+			await page.goto(`/${WALK.id}`);
+			await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+
+			expect(await violations(page)).toEqual([]);
+		});
+	}
+
+	test('an address with nothing behind it', async ({ page }) => {
 		await page.goto('/plan');
-		await expect(page.getByRole('heading', { name: 'Plan a Trail' })).toBeVisible();
-
-		expect(await violations(page)).toEqual([]);
-
-		await tapMap(page, 0.3, 0.5);
-		await tapMap(page, 0.7, 0.5);
-		await expect(page.getByRole('listitem')).toHaveCount(2);
-
-		expect(await violations(page)).toEqual([]);
-	});
-
-	test('a trail the library does not have', async ({ page }) => {
-		await page.goto('/trails/never-added');
-		await expect(page.getByRole('heading', { name: 'Trail Not Found' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
 	});

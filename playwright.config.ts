@@ -4,9 +4,9 @@ import { defineConfig, devices } from '@playwright/test';
 const PORT = 4319;
 
 /**
- * `npm run test:e2e:live` sets this, and runs the one suite that needs Apple
- * Maps against a build that has the token. Every other run builds without
- * one, so the app draws its sketch map and no suite can reach Apple.
+ * `npm run test:e2e:live` sets this, and runs the one suite that draws the
+ * real map against tiles.openhikes.app. Every other run builds the sketch
+ * map, so no suite can reach the tile server.
  */
 const isLive = process.env.E2E_LIVE_MAP === '1';
 
@@ -33,6 +33,6 @@ export default defineConfig({
 		command: `npm run build && npm run preview -- --port ${String(PORT)} --strictPort`,
 		port: PORT,
 		reuseExistingServer: false,
-		env: isLive ? {} : { MAPKIT_TOKEN: '' }
+		env: { MAP_ENGINE: isLive ? 'maplibre' : 'sketch' }
 	}
 });

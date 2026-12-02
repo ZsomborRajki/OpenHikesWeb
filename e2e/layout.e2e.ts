@@ -1,4 +1,4 @@
-import { expect, test } from './support/app.ts';
+import { expect, openHike, test } from './support/app.ts';
 
 test.describe('the layout', () => {
 	test('puts the panel beside the map in a wide window', async ({ page }, testInfo) => {
@@ -30,18 +30,15 @@ test.describe('the layout', () => {
 		await expect.poll(height).toBe(medium);
 	});
 
-	test('keeps the screen through a window resized from a panel to a sheet', async ({
+	test('keeps the hike on screen through a window resized from a panel to a sheet', async ({
 		page
 	}, testInfo) => {
 		test.skip(testInfo.project.name !== 'desktop', 'A phone does not resize its window.');
-		await page.goto('/plan');
-		await page.getByRole('textbox', { name: 'Name' }).fill('Typed Before the Resize');
+		await openHike(page);
 
 		await page.setViewportSize({ width: 500, height: 800 });
 
 		await expect(page.getByRole('main')).toHaveAttribute('data-layout', 'bottomSheet');
-		await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue(
-			'Typed Before the Resize'
-		);
+		await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
 	});
 });

@@ -1,3 +1,4 @@
-// A map and a browser's own storage: there is nothing for a server to render.
+// The page is drawn in the browser. The Worker writes a shared hike's
+// link-preview tags into the one page it serves, and renders nothing else.
 export const ssr = false;
 export const prerender = false;

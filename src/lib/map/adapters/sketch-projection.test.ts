@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_INSETS } from '../map-surface.ts';
-import { project, unproject, viewportShowing } from './sketch-projection.ts';
+import { project, viewportShowing } from './sketch-projection.ts';
 
 const SIZE = { width: 1000, height: 600 };
 /** A box on the equator, where a degree is as long east as it is north. */
@@ -46,16 +46,6 @@ describe('sketch projection', () => {
 		const northward = viewport.origin.y - project({ latitude: 61, longitude: 0 }, viewport).y;
 
 		expect(eastward / northward).toBeCloseTo(0.5, 6);
-	});
-
-	it('reads a point back as the coordinate drawn there', () => {
-		const viewport = viewportShowing(WIDE, SIZE, { top: 10, right: 20, bottom: 30, left: 40 });
-		const coordinate = { latitude: 0.4, longitude: -3.2 };
-
-		const roundTrip = unproject(project(coordinate, viewport), viewport);
-
-		expect(roundTrip.latitude).toBeCloseTo(coordinate.latitude, 9);
-		expect(roundTrip.longitude).toBeCloseTo(coordinate.longitude, 9);
 	});
 
 	it('survives a sheet with no room left', () => {
