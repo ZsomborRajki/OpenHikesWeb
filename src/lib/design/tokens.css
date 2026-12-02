@@ -44,6 +44,14 @@
 	--route-color: var(--accent);
 	--on-route-color: var(--on-accent);
 	--route-casing-color: #fff;
+	--route-width: 5px;
+	--route-casing-width: 8px;
+
+	/*
+	 * The OpenHikes map is drawn in its light colors in either scheme, so the
+	 * edge round the hike on it stays white. The sketch's follows the scheme.
+	 */
+	--map-route-casing-color: #fff;
 	--sketch-ground: #eef0ea;
 	--sketch-rule: rgb(0 0 0 / 5%);
 
