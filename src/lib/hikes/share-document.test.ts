@@ -99,6 +99,16 @@ describe('share document', () => {
 		expect(read.ok && [read.hike.title, read.hike.tint]).toEqual(['Thumsee Loop', '#1B7F3B']);
 	});
 
+	it('trims what the app trims, and keeps what it keeps: a byte-order mark is a character', () => {
+		const read = walkWith((document) => {
+			document.title = ' \u0085Thumsee Loop ';
+			firstPlace(document).name = '﻿';
+		});
+
+		expect(read.ok && read.hike.title).toBe('Thumsee Loop');
+		expect(read.ok && read.hike.places[0]?.name).toBe('﻿');
+	});
+
 	it('takes null for every figure, and a height below the sea', () => {
 		const read = walkWith((document) => {
 			const figures = document.figures as Record<string, unknown>;

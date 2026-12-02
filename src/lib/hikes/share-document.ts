@@ -26,7 +26,9 @@
 // A JSON object. Every key below is present, `null` where that is allowed.
 // A reader ignores keys it does not know, and refuses any other format or
 // version: a change to what a key means, or a new key a reader must
-// understand, is a new version.
+// understand, is a new version. A text is measured in characters as a reader
+// sees them (grapheme clusters), after trimming what Swift's
+// `.whitespacesAndNewlines` trims, and no more.
 //
 //   format      "openhikes.share"
 //   version     1
