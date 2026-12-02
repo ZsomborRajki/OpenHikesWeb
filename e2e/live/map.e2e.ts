@@ -110,10 +110,15 @@ test('keeps the hike in view when the window narrows from a desktop’s to a pho
 
 	await page.setViewportSize({ width: 393, height: 800 });
 
+	// In the window's width, and on the map that is left above the sheet.
+	const sheet = page.getByRole('main');
 	await expect
 		.poll(async () => {
-			const box = await pin.boundingBox();
-			return box !== null && box.x >= 0 && box.x + box.width <= 393;
+			const [box, sheetBox] = await Promise.all([pin.boundingBox(), sheet.boundingBox()]);
+			if (box === null || sheetBox === null) return false;
+			return (
+				box.x >= 0 && box.x + box.width <= 393 && box.y >= 0 && box.y + box.height <= sheetBox.y
+			);
 		})
 		.toBe(true);
 });

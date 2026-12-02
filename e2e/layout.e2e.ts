@@ -1,4 +1,13 @@
+import type { Locator } from '@playwright/test';
 import { expect, openHike, test } from './support/app.ts';
+import { hikeLine } from './support/map.ts';
+
+/** Whether all of `target` is in the window's width and above the top of `sheet`. */
+async function isAboveSheet(target: Locator, sheet: Locator, width: number): Promise<boolean> {
+	const [box, sheetBox] = await Promise.all([target.boundingBox(), sheet.boundingBox()]);
+	if (box === null || sheetBox === null) return false;
+	return box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= sheetBox.y;
+}
 
 test.describe('the layout', () => {
 	test('puts the panel beside the map in a wide window', async ({ page }, testInfo) => {
@@ -38,7 +47,10 @@ test.describe('the layout', () => {
 
 		await page.setViewportSize({ width: 500, height: 800 });
 
-		await expect(page.getByRole('main')).toHaveAttribute('data-layout', 'bottomSheet');
+		const sheet = page.getByRole('main');
+		await expect(sheet).toHaveAttribute('data-layout', 'bottomSheet');
 		await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
+		// The whole line on the map that is left above the sheet, as framing inside the insets puts it.
+		await expect.poll(() => isAboveSheet(hikeLine(page), sheet, 500)).toBe(true);
 	});
 });
