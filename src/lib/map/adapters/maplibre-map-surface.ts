@@ -151,7 +151,7 @@ class MapLibreMapSurface implements MapSurface {
 	frame(bounds: Bounds): void {
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		this.#map.fitBounds(lngLatBounds(withBreathingRoom(bounds)), {
-			padding: framePadding(this.#insets, this.#map.getContainer()),
+			padding: framePadding(this.#coveredInsets(), this.#map.getContainer()),
 			animate: !reduceMotion,
 			maxZoom: MAXIMUM_ZOOM - 2
 		});
@@ -161,6 +161,20 @@ class MapLibreMapSurface implements MapSurface {
 		for (const marker of this.#markers) marker.remove();
 		this.#dot.remove();
 		this.#map.remove();
+	}
+
+	/**
+	 * What covers the map: the panel, and the attribution across the top. It
+	 * opens with the map, as OpenStreetMap asks of a phone's map, and folds
+	 * away on the first drag; on a phone, open, it is two lines deep.
+	 */
+	#coveredInsets(): Insets {
+		const container = this.#map.getContainer();
+		const attribution = container.querySelector('.maplibregl-ctrl-attrib');
+		if (attribution === null) return this.#insets;
+		const below =
+			attribution.getBoundingClientRect().bottom - container.getBoundingClientRect().top;
+		return { ...this.#insets, top: Math.max(this.#insets.top, below) };
 	}
 
 	/** An archive the server has retired: the manifest names its successor. Asked once. */
