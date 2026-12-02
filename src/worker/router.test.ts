@@ -41,7 +41,7 @@ describe('the Worker’s routes', () => {
 	it('answers the page’s request for a hike with its document, checked and written again', async () => {
 		const worker = workerAnswering({
 			found: true,
-			text: WALK_TEXT.replace('{', '{"addedLater":true,')
+			text: JSON.stringify({ addedLater: true, ...(JSON.parse(WALK_TEXT) as object) })
 		});
 
 		const response = await route(get(`/api/hikes/${ID}`), worker);
@@ -76,6 +76,30 @@ describe('the Worker’s routes', () => {
 			expect(await response.text()).toBe(body);
 		}
 	);
+
+	it.each<[string, Lookup]>([
+		['a hike', FOUND],
+		['nothing', { found: false, problem: 'notFound' }],
+		['an unreadable record', { found: false, problem: 'unreadable' }]
+	])(
+		'lets no browser keep its answer of %s, so a stopped link lasts only as long as the edge keeps it',
+		async (_, lookup) => {
+			const response = await route(get(`/api/hikes/${ID}`), workerAnswering(lookup));
+
+			expect(response.headers.get('cache-control')).toBe('no-store');
+		}
+	);
+
+	it('sends a link with a slash after it to the link, which is where its noindex is', async () => {
+		const worker = workerAnswering(FOUND);
+
+		const response = await route(get(`/${ID}/?from=chat`), worker);
+
+		expect(response.status).toBe(301);
+		expect(response.headers.get('location')).toBe(`/${ID}?from=chat`);
+		expect(worker.lookups).toEqual([]);
+		expect(worker.served).toEqual([]);
+	});
 
 	it('asks to be asked again later, and keeps nothing, when CloudKit is unavailable', async () => {
 		const response = await route(
