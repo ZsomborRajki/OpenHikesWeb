@@ -8,67 +8,56 @@
 //
 
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
-import type { NewId, Now } from '#lib/general/ambient.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
+import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
+import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
-import { DirectLegRouter } from '#lib/planner/adapters/direct-leg-router.ts';
-import { InMemoryDraftStore } from '#lib/planner/adapters/in-memory-draft-store.ts';
-import { LocalStorageDraftStore } from '#lib/planner/adapters/local-storage-draft-store.ts';
-import type { DraftStore } from '#lib/planner/draft-store.ts';
-import { TrailDraft } from '#lib/planner/trail-draft.svelte.ts';
-import { IndexedDbTrailRepository } from '#lib/trails/adapters/indexeddb-trail-repository.ts';
-import { TrailLibrary } from '#lib/trails/trail-library.svelte.ts';
+
+export interface AppConfiguration {
+	/** The OpenHikes map, or the sketch map the browser suites run on. */
+	readonly mapEngine: 'maplibre' | 'sketch';
+	/** The reader's language, "de-AT", for the names on the map. */
+	readonly language: string;
+}
 
 /** Everything the screens are given to work with. */
 export interface App {
-	readonly library: TrailLibrary;
-	readonly draft: TrailDraft;
+	readonly viewer: HikeViewer;
 	readonly scene: MapScene;
 	readonly files: FileSaver;
 	readonly createMapSurface: MapSurfaceFactory;
 }
 
-export interface AppConfiguration {
-	/** The MapKit JS token, or `undefined` to run without Apple Maps. */
-	readonly mapKitToken: string | undefined;
-}
-
-export function composeApp({ mapKitToken }: AppConfiguration): App {
-	const newId: NewId = () => crypto.randomUUID();
-	const now: Now = () => Date.now();
+export function composeApp(configuration: AppConfiguration): App {
 	return {
-		library: new TrailLibrary({ repository: new IndexedDbTrailRepository(), newId, now }),
-		draft: new TrailDraft({ router: new DirectLegRouter(), store: draftStore(), newId }),
+		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
-		createMapSurface: mapSurfaceFactory(mapKitToken)
+		createMapSurface: mapSurfaceFactory(configuration)
 	};
 }
 
 /**
- * Apple Maps with a token, the sketch map without one. Each is imported when
- * the map starts, so a visitor downloads only the one in use.
+ * The OpenHikes map, or the sketch map where the build asks for it or the
+ * browser cannot draw the real one: a hike to scale on a blank sheet is
+ * still the hike. Each is imported when the map starts, so a visitor
+ * downloads only the one in use.
  */
-function mapSurfaceFactory(mapKitToken: string | undefined): MapSurfaceFactory {
-	if (mapKitToken === undefined) {
-		return async (container) => {
-			const { createSketchSurface } = await import('#lib/map/adapters/sketch-map-surface.ts');
-			return createSketchSurface(container, OPENING_BOUNDS);
-		};
-	}
-	return async (container) => {
-		const { createMapKitSurface } = await import('#lib/map/adapters/mapkit-map-surface.ts');
-		return createMapKitSurface(container, mapKitToken, OPENING_BOUNDS);
+function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfaceFactory {
+	const sketch: MapSurfaceFactory = async (container) => {
+		const { createSketchSurface } = await import('#lib/map/adapters/sketch-map-surface.ts');
+		return createSketchSurface(container, OPENING_BOUNDS);
 	};
-}
-
-/** A browser with its storage switched off throws on the way to `localStorage`. */
-function draftStore(): DraftStore {
-	try {
-		return new LocalStorageDraftStore(window.localStorage);
-	} catch {
-		return new InMemoryDraftStore();
-	}
+	if (mapEngine === 'sketch') return sketch;
+	const primaryLanguage = language.split('-')[0]?.toLowerCase() ?? 'en';
+	return async (container) => {
+		try {
+			const { createMapLibreSurface } = await import('#lib/map/adapters/maplibre-map-surface.ts');
+			return await createMapLibreSurface(container, OPENING_BOUNDS, primaryLanguage);
+		} catch {
+			return sketch(container);
+		}
+	};
 }

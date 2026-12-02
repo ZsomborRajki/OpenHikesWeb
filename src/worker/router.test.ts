@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
+import type { Lookup } from './cloudkit-lookup.ts';
+import { route, type RouterDependencies } from './router.ts';
+import { MemoryCache, SHELL } from './worker.fixtures.ts';
+
+const ID = 'thumseeWalkFixture0001';
+
+/** The Worker with CloudKit answering `lookup`, and static files that say which path they were asked for. */
+function workerAnswering(
+	lookup: Lookup
+): RouterDependencies & { lookups: string[]; served: string[] } {
+	const lookups: string[] = [];
+	const served: string[] = [];
+	return {
+		lookups,
+		served,
+		cache: new MemoryCache(),
+		waitUntil: () => undefined,
+		lookUp: (id) => {
+			lookups.push(id);
+			return Promise.resolve(lookup);
+		},
+		files: {
+			fetch: (request) => {
+				const { pathname } = new URL(request.url);
+				served.push(pathname);
+				return Promise.resolve(new Response(pathname === '/' ? SHELL : `file ${pathname}`));
+			}
+		}
+	};
+}
+
+const FOUND: Lookup = { found: true, text: WALK_TEXT };
+
+function get(path: string, method = 'GET'): Request {
+	return new Request(`https://openhikes.app${path}`, { method });
+}
+
+describe('the Worker’s routes', () => {
+	it('answers the page’s request for a hike with its document, checked and written again', async () => {
+		const worker = workerAnswering({
+			found: true,
+			text: WALK_TEXT.replace('{', '{"addedLater":true,')
+		});
+
+		const response = await route(get(`/api/hikes/${ID}`), worker);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+		const body = await response.text();
+		expect(JSON.parse(body)).toMatchObject({ format: 'openhikes.share', title: 'Thumsee Loop' });
+		expect(body).not.toContain('addedLater');
+	});
+
+	it.each<[string, Lookup, number, string]>([
+		['nothing behind it', { found: false, problem: 'notFound' }, 404, '{"problem":"notFound"}'],
+		[
+			'an unreadable record',
+			{ found: false, problem: 'unreadable' },
+			502,
+			'{"problem":"unreadable"}'
+		],
+		[
+			'CloudKit unavailable',
+			{ found: false, problem: 'unavailable', retryAfterSeconds: 42 },
+			503,
+			'{"problem":"unavailable"}'
+		]
+	])(
+		'answers a request for a hike with %s as the page’s source reads it',
+		async (_, lookup, status, body) => {
+			const response = await route(get(`/api/hikes/${ID}`), workerAnswering(lookup));
+
+			expect(response.status).toBe(status);
+			expect(await response.text()).toBe(body);
+		}
+	);
+
+	it('asks to be asked again later, and keeps nothing, when CloudKit is unavailable', async () => {
+		const response = await route(
+			get(`/api/hikes/${ID}`),
+			workerAnswering({ found: false, problem: 'unavailable', retryAfterSeconds: 42 })
+		);
+
+		expect(response.headers.get('retry-after')).toBe('42');
+		expect(response.headers.get('cache-control')).toBe('no-store');
+	});
+
+	it('never asks CloudKit for an id that is no link', async () => {
+		const worker = workerAnswering(FOUND);
+
+		const response = await route(get('/api/hikes/6F9619FF-8B86-D011-B42D-00C04FC964FF'), worker);
+
+		expect(response.status).toBe(404);
+		expect(worker.lookups).toEqual([]);
+	});
+
+	it('takes no write at the API', async () => {
+		const response = await route(get(`/api/hikes/${ID}`, 'POST'), workerAnswering(FOUND));
+
+		expect(response.status).toBe(405);
+		expect(response.headers.get('allow')).toBe('GET, HEAD');
+	});
+
+	it('serves a link’s page named for its hike, kept out of search', async () => {
+		const response = await route(get(`/${ID}?utm=chat`), workerAnswering(FOUND));
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('x-robots-tag')).toBe('noindex');
+		expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+		expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+		const page = await response.text();
+		expect(page).toContain('<title>Thumsee Loop · OpenHikes</title>');
+		expect(page).toContain(`content="https://openhikes.app/${ID}?utm=chat"`);
+	});
+
+	it('serves a link with nothing behind it as not found, with the site’s own preview', async () => {
+		const response = await route(
+			get(`/${ID}`),
+			workerAnswering({ found: false, problem: 'notFound' })
+		);
+
+		expect(response.status).toBe(404);
+		expect(await response.text()).toContain('<title>OpenHikes</title>');
+	});
+
+	it('serves a link whose hike cannot be had just now, for the page to say so', async () => {
+		const response = await route(
+			get(`/${ID}`),
+			workerAnswering({ found: false, problem: 'unavailable', retryAfterSeconds: 5 })
+		);
+
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain('<title>OpenHikes</title>');
+	});
+
+	it.each([['/'], ['/robots.txt'], ['/plan'], [`/${ID}/more`]])(
+		'hands %s to the static files',
+		async (path) => {
+			const worker = workerAnswering(FOUND);
+
+			await route(get(path), worker);
+
+			expect(worker.served).toEqual([path]);
+			expect(worker.lookups).toEqual([]);
+		}
+	);
+
+	it('hands anything but a read of a link to the static files', async () => {
+		const worker = workerAnswering(FOUND);
+
+		await route(get(`/${ID}`, 'POST'), worker);
+
+		expect(worker.lookups).toEqual([]);
+		expect(worker.served).toEqual([`/${ID}`]);
+	});
+});

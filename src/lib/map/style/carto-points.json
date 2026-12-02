@@ -1,0 +1,401 @@
+{
+	"source": "OpenStreetMap Carto v6.1.0, via the OpenHikes iOS app",
+	"points": [
+		{
+			"kind": "station",
+			"elevation": false,
+			"bands": [
+				{ "from": 12, "to": 12, "icon": { "id": "carto-square--7981B0", "size": 4 }, "text": null },
+				{ "from": 13, "to": 13, "icon": { "id": "carto-square--7981B0", "size": 6 }, "text": null },
+				{
+					"from": 14,
+					"to": 14,
+					"icon": { "id": "carto-square--7981B0", "size": 6 },
+					"text": { "size": 10, "fill": "#4957AD" }
+				},
+				{
+					"from": 15,
+					"to": 19,
+					"icon": { "id": "carto-square--7981B0", "size": 9 },
+					"text": { "size": 11, "fill": "#4957AD" }
+				}
+			]
+		},
+		{
+			"kind": "halt",
+			"elevation": false,
+			"bands": [
+				{ "from": 13, "to": 14, "icon": { "id": "carto-square--7981B0", "size": 4 }, "text": null },
+				{
+					"from": 15,
+					"to": 19,
+					"icon": { "id": "carto-square--7981B0", "size": 6 },
+					"text": { "size": 10, "fill": "#4957AD" }
+				}
+			]
+		},
+		{
+			"kind": "wayside_cross",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 16,
+					"to": 16,
+					"icon": { "id": "carto-man_made-cross--000000", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-man_made-cross--000000", "size": 1 },
+					"text": { "size": 10, "fill": "#333333" }
+				}
+			]
+		},
+		{
+			"kind": "wayside_shrine",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-historic-shrine--666666", "size": 1 },
+					"text": { "size": 10, "fill": "#333333" }
+				}
+			]
+		},
+		{
+			"kind": "alpine_hut",
+			"elevation": true,
+			"bands": [
+				{
+					"from": 13,
+					"to": 13,
+					"icon": { "id": "carto-tourism-alpinehut--0092DA", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 14,
+					"to": 19,
+					"icon": { "id": "carto-tourism-alpinehut--0092DA", "size": 1 },
+					"text": { "size": 10, "fill": "#0066FF" }
+				}
+			]
+		},
+		{
+			"kind": "camp_site",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 16,
+					"to": 16,
+					"icon": { "id": "carto-tourism-camping--0092DA", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-tourism-camping--0092DA", "size": 1 },
+					"text": { "size": 10, "fill": "#0066FF" }
+				}
+			]
+		},
+		{
+			"kind": "chalet",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 17,
+					"to": 17,
+					"icon": { "id": "carto-tourism-chalet--0092DA", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 18,
+					"to": 19,
+					"icon": { "id": "carto-tourism-chalet--0092DA", "size": 1 },
+					"text": { "size": 10, "fill": "#0066FF" }
+				}
+			]
+		},
+		{
+			"kind": "hostel",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-tourism-hostel--0092DA", "size": 1 },
+					"text": { "size": 10, "fill": "#0066FF" }
+				}
+			]
+		},
+		{
+			"kind": "hotel",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-tourism-hotel--0092DA", "size": 1 },
+					"text": { "size": 10, "fill": "#0066FF" }
+				}
+			]
+		},
+		{
+			"kind": "picnic_site",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 16,
+					"to": 16,
+					"icon": { "id": "carto-tourism-picnic--0C8416", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-tourism-picnic--0C8416", "size": 1 },
+					"text": { "size": 10, "fill": "#0C8416" }
+				}
+			]
+		},
+		{
+			"kind": "wilderness_hut",
+			"elevation": true,
+			"bands": [
+				{
+					"from": 13,
+					"to": 13,
+					"icon": { "id": "carto-tourism-wilderness_hut--0092DA", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 14,
+					"to": 19,
+					"icon": { "id": "carto-tourism-wilderness_hut--0092DA", "size": 1 },
+					"text": { "size": 10, "fill": "#0066FF" }
+				}
+			]
+		},
+		{
+			"kind": "cafe",
+			"elevation": false,
+			"bands": [
+				{ "from": 17, "to": 17, "icon": null, "text": null },
+				{
+					"from": 18,
+					"to": 19,
+					"icon": { "id": "carto-amenity-cafe--C77400", "size": 1 },
+					"text": { "size": 10, "fill": "#AE6500" }
+				}
+			]
+		},
+		{
+			"kind": "drinking_water",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-amenity-drinking_water--734A08", "size": 1 },
+					"text": { "size": 10, "fill": "#734A08" }
+				}
+			]
+		},
+		{
+			"kind": "restaurant",
+			"elevation": false,
+			"bands": [
+				{ "from": 17, "to": 17, "icon": null, "text": null },
+				{
+					"from": 18,
+					"to": 19,
+					"icon": { "id": "carto-amenity-restaurant--C77400", "size": 1 },
+					"text": { "size": 10, "fill": "#AE6500" }
+				}
+			]
+		},
+		{
+			"kind": "shelter",
+			"elevation": true,
+			"bands": [
+				{
+					"from": 16,
+					"to": 16,
+					"icon": { "id": "carto-amenity-shelter--666666", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-amenity-shelter--666666", "size": 1 },
+					"text": { "size": 10, "fill": "#666666" }
+				}
+			]
+		},
+		{
+			"kind": "toilets",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 18,
+					"to": 19,
+					"icon": { "id": "carto-amenity-toilets--734A08", "size": 1 },
+					"text": null
+				}
+			]
+		},
+		{
+			"kind": "peak",
+			"elevation": true,
+			"bands": [
+				{
+					"from": 11,
+					"to": 12,
+					"icon": { "id": "carto-natural-peak--D08F55", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 13,
+					"to": 19,
+					"icon": { "id": "carto-natural-peak--D08F55", "size": 1 },
+					"text": { "size": 10, "fill": "#6E441E" }
+				}
+			]
+		},
+		{
+			"kind": "volcano",
+			"elevation": true,
+			"bands": [
+				{
+					"from": 11,
+					"to": 12,
+					"icon": { "id": "carto-natural-peak--D40000", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 13,
+					"to": 19,
+					"icon": { "id": "carto-natural-peak--D40000", "size": 1 },
+					"text": { "size": 10, "fill": "#D40000" }
+				}
+			]
+		},
+		{
+			"kind": "saddle",
+			"elevation": true,
+			"bands": [
+				{
+					"from": 15,
+					"to": 19,
+					"icon": { "id": "carto-natural-saddle--D08F55", "size": 1 },
+					"text": { "size": 10, "fill": "#6E441E" }
+				}
+			]
+		},
+		{
+			"kind": "cave_entrance",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 15,
+					"to": 19,
+					"icon": { "id": "carto-natural-cave--000000", "size": 1 },
+					"text": { "size": 10, "fill": "#333333" }
+				}
+			]
+		},
+		{
+			"kind": "spring",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 14,
+					"to": 15,
+					"icon": { "id": "carto-natural-spring--7ABCEC", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 16,
+					"to": 19,
+					"icon": { "id": "carto-natural-spring--7ABCEC", "size": 1 },
+					"text": { "size": 10, "fill": "#4D80B3" }
+				}
+			]
+		},
+		{
+			"kind": "monument",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 16,
+					"to": 19,
+					"icon": { "id": "carto-historic-monument--734A08", "size": 1 },
+					"text": { "size": 10, "fill": "#734A08" }
+				}
+			]
+		},
+		{
+			"kind": "castle",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 15,
+					"to": 15,
+					"icon": { "id": "carto-historic-castle--734A08", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 16,
+					"to": 19,
+					"icon": { "id": "carto-historic-castle--734A08", "size": 1 },
+					"text": { "size": 10, "fill": "#734A08" }
+				}
+			]
+		},
+		{
+			"kind": "bus_stop",
+			"elevation": false,
+			"bands": [
+				{ "from": 16, "to": 16, "icon": { "id": "carto-square--0092DA", "size": 6 }, "text": null },
+				{
+					"from": 17,
+					"to": 19,
+					"icon": { "id": "carto-highway-bus_stop--0092DA", "size": 1 },
+					"text": { "size": 10, "fill": "#0066FF" }
+				}
+			]
+		},
+		{
+			"kind": "parking",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 17,
+					"to": 17,
+					"icon": { "id": "carto-amenity-parking--0092DA", "size": 1 },
+					"text": null
+				},
+				{
+					"from": 18,
+					"to": 19,
+					"icon": { "id": "carto-amenity-parking--0092DA", "size": 1 },
+					"text": { "size": 10, "fill": "#0066FF" }
+				}
+			]
+		},
+		{
+			"kind": "viewpoint",
+			"elevation": false,
+			"bands": [
+				{
+					"from": 16,
+					"to": 19,
+					"icon": { "id": "carto-tourism-viewpoint--734A08", "size": 1 },
+					"text": { "size": 10, "fill": "#6E441E" }
+				}
+			]
+		}
+	]
+}

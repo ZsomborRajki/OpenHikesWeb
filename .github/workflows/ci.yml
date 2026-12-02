@@ -91,15 +91,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Without a token the build falls back to the sketch map, which nobody
-      # would notice in a passing run.
-      - name: Require the map token
-        run: test -n "$MAPKIT_TOKEN" || { echo "::error::The MAPKIT_TOKEN secret is not set."; exit 1; }
-        env:
-          MAPKIT_TOKEN: ${{ secrets.MAPKIT_TOKEN }}
       - run: npm run build
-        env:
-          MAPKIT_TOKEN: ${{ secrets.MAPKIT_TOKEN }}
       # wrangler.jsonc says what is uploaded and where it is served.
       - run: npm run deploy
         env:

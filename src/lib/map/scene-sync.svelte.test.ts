@@ -9,8 +9,7 @@ import {
 	type Insets,
 	type MapLine,
 	type MapMarker,
-	type MapSurface,
-	type TapHandler
+	type MapSurface
 } from './map-surface.ts';
 import { syncScene } from './scene-sync.svelte.ts';
 
@@ -20,7 +19,6 @@ class RecordingSurface implements MapSurface {
 	lines: readonly MapLine[] = [];
 	markers: readonly MapMarker[] = [];
 	highlight: Coordinate | null = null;
-	tapHandler: TapHandler | null = null;
 	insets: Insets | null = null;
 	readonly framed: Bounds[] = [];
 
@@ -39,11 +37,6 @@ class RecordingSurface implements MapSurface {
 		this.highlight = coordinate;
 	}
 
-	setTapHandler(handler: TapHandler | null): void {
-		this.calls.push('setTapHandler');
-		this.tapHandler = handler;
-	}
-
 	setInsets(insets: Insets): void {
 		this.calls.push('setInsets');
 		this.insets = insets;
@@ -59,12 +52,13 @@ class RecordingSurface implements MapSurface {
 	}
 }
 
-const LINE: MapLine = { id: 'line', pieces: [], emphasis: 'primary' };
+const LINE: MapLine = { id: 'line', pieces: [], color: '#1B7F3B' };
 const MARKER: MapMarker = {
 	id: 'pin',
 	coordinate: { latitude: 1, longitude: 2 },
-	glyph: '1',
-	label: 'Stop 1'
+	role: 'place',
+	label: 'Kühroint',
+	symbol: 'shelter'
 };
 const FRAME: Bounds = { south: 0, west: 0, north: 1, east: 1 };
 
@@ -101,14 +95,12 @@ describe('syncScene', () => {
 
 	it('carries the content of the scene to the surface', () => {
 		const { scene, surface } = synced();
-		const onTap = (): void => undefined;
 
-		scene.show(contentWith({ lines: [LINE], markers: [MARKER], onTap }));
+		scene.show(contentWith({ lines: [LINE], markers: [MARKER] }));
 		flushSync();
 
 		expect(surface.lines).toEqual([LINE]);
 		expect(surface.markers).toEqual([MARKER]);
-		expect(surface.tapHandler).toBe(onTap);
 	});
 
 	it('frames what the content asks it to', () => {

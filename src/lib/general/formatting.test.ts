@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCoordinate, formatDistance, formatDuration, formatElevation } from './formatting.ts';
+import { formatDay, formatDistance, formatDuration, formatElevation } from './formatting.ts';
 
 const LOCALE = 'en-US';
 
@@ -29,10 +29,8 @@ describe('formatting', () => {
 		expect(formatDuration(seconds, LOCALE)).toBe(expected);
 	});
 
-	it('writes a coordinate as latitude then longitude', () => {
-		expect(formatCoordinate({ latitude: 47.55214, longitude: 11.87436 })).toBe('47.5521, 11.8744');
-		expect(formatCoordinate({ latitude: -33.8568, longitude: -70.6483 })).toBe(
-			'-33.8568, -70.6483'
-		);
+	it('writes a day as the locale writes it, whatever the time zone', () => {
+		expect(formatDay('2026-09-06', LOCALE)).toBe('September 6, 2026');
+		expect(formatDay('2026-01-01', 'de-DE')).toBe('1. Januar 2026');
 	});
 });

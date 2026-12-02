@@ -1,0 +1,88 @@
+import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { describe, expect, it } from 'vitest';
+import { openHikesStyle } from './openhikes-style.ts';
+import { pointIconIds } from './point-layers.ts';
+
+const STYLE = openHikesStyle({
+	tileServer: 'https://tiles.openhikes.app',
+	archives: { basemap: 'planet-20261124', extras: 'extras-20261124-16' },
+	language: 'de'
+});
+
+function layer(id: string) {
+	const found = STYLE.layers.find((candidate) => candidate.id === id);
+	if (found === undefined) throw new Error(`No layer "${id}".`);
+	return found;
+}
+
+describe('the OpenHikes style', () => {
+	it('is a style MapLibre accepts, every expression in it', () => {
+		const errors = validateStyleMin(STYLE as unknown as Parameters<typeof validateStyleMin>[0]);
+
+		expect(errors.map((error) => error.message)).toEqual([]);
+	});
+
+	it('names every layer once', () => {
+		const ids = STYLE.layers.map((candidate) => candidate.id);
+
+		expect(new Set(ids).size).toBe(ids.length);
+	});
+
+	it('draws from the archives it is given, on the tile server alone', () => {
+		expect(STYLE.sources).toMatchObject({
+			basemap: {
+				tiles: ['https://tiles.openhikes.app/planet-20261124/{z}/{x}/{y}.mvt'],
+				maxzoom: 15
+			},
+			extras: {
+				tiles: ['https://tiles.openhikes.app/extras-20261124-16/{z}/{x}/{y}.mvt'],
+				minzoom: 4
+			}
+		});
+		expect(JSON.stringify(STYLE)).not.toMatch(/glyphs|sprite/);
+	});
+
+	it('paints the ground, the roads, the lines, then the names, in the app’s order', () => {
+		const ids = STYLE.layers.map((candidate) => candidate.id);
+		const order = [
+			'background',
+			'water',
+			'buildings',
+			'roads-tunnel-surface',
+			'path-ground-footway',
+			'roads-bridge-surface',
+			'rail',
+			'border-country',
+			'water-names',
+			'places'
+		];
+
+		expect(order.map((id) => ids.indexOf(id))).toEqual(
+			[...order.map((id) => ids.indexOf(id))].sort((a, b) => a - b)
+		);
+		expect(ids.at(-1)).toBe('places');
+	});
+
+	it('keeps the iOS app’s Carto colors', () => {
+		expect(layer('background').paint).toEqual({ 'background-color': '#AAD3DF' });
+		expect(layer('earth').paint).toEqual({ 'fill-color': '#F2EFE9' });
+		expect(layer('path-ground-footway').paint?.['line-color']).toBe('#FA8072');
+		expect(layer('path-ground-track').paint?.['line-color']).toBe('#996600');
+	});
+
+	it('draws a footway from Carto zoom 14, one zoom shallower in MapLibre’s', () => {
+		expect(layer('path-ground-footway').minzoom).toBe(13);
+		expect(layer('path-ground-footway-closed').minzoom).toBe(14);
+	});
+
+	it('names things in the reader’s language where the map has it', () => {
+		expect(JSON.stringify(layer('places').layout)).toContain('"name:de"');
+	});
+
+	it('asks for an icon only where a point has one', () => {
+		const icons = pointIconIds();
+
+		expect(icons).toContain('carto-natural-peak--D08F55');
+		expect(icons.every((id) => /^carto-[a-z_-]+--[0-9A-F]{6}$/.test(id))).toBe(true);
+	});
+});

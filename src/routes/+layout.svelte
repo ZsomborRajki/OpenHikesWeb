@@ -5,7 +5,7 @@
 <script lang="ts">
 	import '#lib/design/tokens.css';
 	import '#lib/design/base.css';
-	import { MAPKIT_TOKEN } from '$app/env/public';
+	import { MAP_ENGINE } from '$app/env/public';
 	import { page } from '$app/state';
 	import { provideApp } from '#lib/app/app-context.ts';
 	import { composeApp } from '#lib/app/composition.ts';
@@ -15,9 +15,8 @@
 
 	let { children }: LayoutProps = $props();
 
-	const app = composeApp({ mapKitToken: MAPKIT_TOKEN });
+	const app = composeApp({ mapEngine: MAP_ENGINE, language: navigator.language });
 	provideApp(app);
-	void app.library.load();
 </script>
 
 <svelte:head>

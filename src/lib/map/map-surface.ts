@@ -6,29 +6,31 @@
 // that, so nothing reactive sits between a scrub and the dot it moves.
 // `scene-sync.svelte.ts` is the only caller.
 //
-// Two adapters implement it. `MapKitMapSurface` is Apple Maps, and
-// `SketchMapSurface` draws without a map service at all.
+// `SketchMapSurface` implements it without any map at all, for the suites
+// and for a browser that cannot draw one.
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
-
-/** How much a line asks for the eye: the trail on screen, or the library behind it. */
-export type LineEmphasis = 'primary' | 'faded';
 
 export interface MapLine {
 	readonly id: string;
 	/** The line's unbroken pieces. Nothing is drawn from one to the next. */
 	readonly pieces: readonly (readonly Coordinate[])[];
-	readonly emphasis: LineEmphasis;
+	/** "#RRGGBB": the hiker's own color for the line, which is data, not a design token. */
+	readonly color: string;
 }
+
+/** What a pin stands for, which decides how it is drawn. */
+type MarkerRole = 'start' | 'finish' | 'place';
 
 export interface MapMarker {
 	readonly id: string;
 	readonly coordinate: Coordinate;
-	/** A character or two drawn in the pin: a stop's number. */
-	readonly glyph: string;
-	/** What the pin is, for someone who cannot see it. */
+	readonly role: MarkerRole;
+	/** What the pin is, for someone who cannot see it: "Start", "Kühroint". */
 	readonly label: string;
+	/** The kind of place a pin marks, such as "shelter", for an adapter that draws one. */
+	readonly symbol: string | null;
 }
 
 /** The edges of the map that something else covers, in pixels. */
@@ -41,8 +43,6 @@ export interface Insets {
 
 export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export type TapHandler = (coordinate: Coordinate) => void;
-
 export interface MapSurface {
 	/** Replaces every line. Later lines are drawn over earlier ones. */
 	setLines(lines: readonly MapLine[]): void;
@@ -50,8 +50,6 @@ export interface MapSurface {
 	setMarkers(markers: readonly MapMarker[]): void;
 	/** Moves the highlight dot, or takes it away. */
 	setHighlight(coordinate: Coordinate | null): void;
-	/** What a tap on bare map does, or `null` for nothing. */
-	setTapHandler(handler: TapHandler | null): void;
 	/** Says which edges are covered, so the map keeps its subject clear of them. */
 	setInsets(insets: Insets): void;
 	/** Moves the camera to show all of `bounds`. */
@@ -62,6 +60,6 @@ export interface MapSurface {
 
 /**
  * Starts a map inside `container`. Resolves once the map can be drawn on, and
- * rejects when it cannot start: no connection, or a token Apple turns down.
+ * rejects when it cannot start.
  */
 export type MapSurfaceFactory = (container: HTMLElement) => Promise<MapSurface>;

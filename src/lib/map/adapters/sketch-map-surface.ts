@@ -1,10 +1,9 @@
 //
-// A map without a map service: trails drawn to scale on a blank sheet.
+// A map without a map: a hike drawn to scale on a blank sheet.
 //
-// It is what the app shows when no MapKit token is configured, so a fresh
-// checkout runs with no credential. And it is what the browser tests run
-// against, so no suite reaches Apple and a pin is an element a test can find.
-// It does not pan or zoom; the camera goes where it is framed.
+// It is what the browser tests run against, so no suite reaches the tile
+// server and a pin is an element a test can find by its role and name. It
+// does not pan or zoom; the camera goes where it is framed.
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
@@ -14,15 +13,14 @@ import {
 	type Insets,
 	type MapLine,
 	type MapMarker,
-	type MapSurface,
-	type TapHandler
+	type MapSurface
 } from '../map-surface.ts';
-import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
+import { project, viewportShowing, type Viewport } from './sketch-projection.ts';
 import './sketch-map-surface.css';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-const NOTE = 'Add a MapKit token to see Apple Maps.';
-const HIGHLIGHT_LABEL = 'Position on the trail';
+const NOTE = 'Sketch: the hike to scale, without the map.';
+const HIGHLIGHT_LABEL = 'Position on the hike';
 
 export function createSketchSurface(container: HTMLElement, opening: Bounds): Promise<MapSurface> {
 	return Promise.resolve(new SketchMapSurface(container, opening));
@@ -39,7 +37,6 @@ class SketchMapSurface implements MapSurface {
 	#lines: readonly MapLine[] = [];
 	#markers: readonly MapMarker[] = [];
 	#highlight: Coordinate | null = null;
-	#tapHandler: TapHandler | null = null;
 	#insets: Insets = NO_INSETS;
 	#shown: Bounds;
 
@@ -52,7 +49,6 @@ class SketchMapSurface implements MapSurface {
 		const note = element('p', 'sketch-note');
 		note.textContent = NOTE;
 		this.#sheet.append(this.#drawing, this.#pins, this.#dot, note);
-		this.#sheet.addEventListener('click', this.#onClick);
 		container.append(this.#sheet);
 		this.#resizes.observe(this.#sheet);
 	}
@@ -72,11 +68,6 @@ class SketchMapSurface implements MapSurface {
 		this.#drawHighlight(this.#viewport());
 	}
 
-	setTapHandler(handler: TapHandler | null): void {
-		this.#tapHandler = handler;
-		this.#sheet.classList.toggle('sketch-map-tappable', handler !== null);
-	}
-
 	setInsets(insets: Insets): void {
 		this.#insets = insets;
 		this.#draw();
@@ -91,13 +82,6 @@ class SketchMapSurface implements MapSurface {
 		this.#resizes.disconnect();
 		this.#sheet.remove();
 	}
-
-	readonly #onClick = (event: MouseEvent): void => {
-		if (this.#tapHandler === null) return;
-		const sheet = this.#sheet.getBoundingClientRect();
-		const point = { x: event.clientX - sheet.left, y: event.clientY - sheet.top };
-		this.#tapHandler(unproject(point, this.#viewport()));
-	};
 
 	#viewport(): Viewport {
 		const size = { width: this.#sheet.clientWidth, height: this.#sheet.clientHeight };
@@ -115,8 +99,9 @@ class SketchMapSurface implements MapSurface {
 		this.#drawing.replaceChildren(
 			...this.#lines.flatMap((line) => {
 				const outline = pathData(line, viewport);
-				const stroke = path(outline, `sketch-line sketch-line-${line.emphasis}`);
-				return line.emphasis === 'primary' ? [path(outline, 'sketch-casing'), stroke] : [stroke];
+				const stroke = path(outline, 'sketch-line');
+				stroke.style.stroke = line.color;
+				return [path(outline, 'sketch-casing'), stroke];
 			})
 		);
 	}
@@ -124,10 +109,9 @@ class SketchMapSurface implements MapSurface {
 	#drawMarkers(viewport: Viewport): void {
 		this.#pins.replaceChildren(
 			...this.#markers.map((marker) => {
-				const pin = element('div', 'sketch-pin');
+				const pin = element('div', `sketch-pin sketch-pin-${marker.role}`);
 				pin.setAttribute('role', 'img');
 				pin.setAttribute('aria-label', marker.label);
-				pin.textContent = marker.glyph;
 				place(pin, marker.coordinate, viewport);
 				return pin;
 			})

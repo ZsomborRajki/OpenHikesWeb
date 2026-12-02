@@ -1,0 +1,40 @@
+import { expect, test } from './support/app.ts';
+
+test.describe('the site’s other pages', () => {
+	test('says on the front page what opens here, and where to get the app', async ({ page }) => {
+		await page.goto('/');
+
+		await expect(page).toHaveTitle('Shared Hikes · OpenHikes');
+		await expect(
+			page.getByRole('heading', { name: 'Hikes From OpenHikes Open Here' })
+		).toBeVisible();
+		await expect(page.getByRole('link', { name: 'Get OpenHikes' })).toHaveAttribute(
+			'href',
+			'https://apps.apple.com/app/id6787467479'
+		);
+	});
+
+	test('says so at an address with nothing behind it, and leads to the front page', async ({
+		page
+	}) => {
+		await page.goto('/plan');
+
+		await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
+
+		await page.getByRole('link', { name: 'About Shared Hikes' }).click();
+
+		await expect(page.getByRole('heading', { name: 'Shared Hikes' })).toBeVisible();
+	});
+
+	test('never asks for a hike at an address that is no link', async ({ page }) => {
+		const asked: string[] = [];
+		page.on('request', (request) => {
+			if (request.url().includes('/api/')) asked.push(request.url());
+		});
+
+		await page.goto('/thumseeWalkFixture001');
+
+		await expect(page.getByRole('heading', { name: 'Page Not Found' })).toBeVisible();
+		expect(asked).toEqual([]);
+	});
+});

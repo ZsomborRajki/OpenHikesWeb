@@ -1,0 +1,98 @@
+//
+// What the Worker does with each request that reaches it: a shared hike's
+// document at /api/hikes/<id>, a link's page at /<id>, and everything else
+// handed to the site's static files. `wrangler.jsonc` sends the built
+// files under /_app/ and /map/ straight to them, without the Worker.
+//
+
+import { isLinkId } from '#lib/hikes/share-document.ts';
+import { readHike, type HikeAnswer, type ReaderDependencies } from './hike-reader.ts';
+import { withHikePreview, withSitePreview } from './link-preview.ts';
+
+/** The site's static files, as Cloudflare's assets binding serves them. */
+export interface StaticFiles {
+	fetch(request: Request): Promise<Response>;
+}
+
+export interface RouterDependencies extends ReaderDependencies {
+	readonly files: StaticFiles;
+}
+
+const API_PREFIX = '/api/hikes/';
+
+/** Headers on everything the Worker writes itself. The page's script policy is in its own meta tag. */
+const SECURITY_HEADERS = {
+	'x-content-type-options': 'nosniff',
+	'referrer-policy': 'no-referrer',
+	'content-security-policy': "frame-ancestors 'none'"
+};
+
+export async function route(request: Request, dependencies: RouterDependencies): Promise<Response> {
+	const url = new URL(request.url);
+	const isRead = request.method === 'GET' || request.method === 'HEAD';
+	if (url.pathname.startsWith(API_PREFIX)) {
+		if (!isRead) {
+			return new Response(null, {
+				status: 405,
+				headers: { allow: 'GET, HEAD', ...SECURITY_HEADERS }
+			});
+		}
+		const id = url.pathname.slice(API_PREFIX.length);
+		return documentResponse(
+			isLinkId(id) ? await readHike(id, dependencies) : { status: 'notFound' }
+		);
+	}
+	// A link id holds no slash, so a path that is one is a link and nothing deeper.
+	const segment = url.pathname.slice(1);
+	if (isRead && isLinkId(segment)) {
+		return linkPage(url, await readHike(segment, dependencies), dependencies.files);
+	}
+	return dependencies.files.fetch(request);
+}
+
+/** The document, checked and written again, or why there is none, as the page's source reads it. */
+function documentResponse(answer: HikeAnswer): Response {
+	const json = (status: number, body: string, headers: Record<string, string> = {}) =>
+		new Response(body, {
+			status,
+			headers: {
+				'content-type': 'application/json; charset=utf-8',
+				'cache-control': 'private, max-age=60',
+				...SECURITY_HEADERS,
+				...headers
+			}
+		});
+	switch (answer.status) {
+		case 'found':
+			return json(200, JSON.stringify(answer.document));
+		case 'notFound':
+			return json(404, '{"problem":"notFound"}');
+		case 'unreadable':
+			return json(502, '{"problem":"unreadable"}');
+		case 'unavailable':
+			return json(503, '{"problem":"unavailable"}', {
+				'cache-control': 'no-store',
+				'retry-after': String(answer.retryAfterSeconds)
+			});
+	}
+}
+
+/** The single-page app's shell, named for the hike, which the page then asks the API for. */
+async function linkPage(url: URL, answer: HikeAnswer, files: StaticFiles): Promise<Response> {
+	const shell = await files.fetch(new Request(new URL('/', url)));
+	const html = await shell.text();
+	const page =
+		answer.status === 'found'
+			? withHikePreview(html, answer.hike, url)
+			: withSitePreview(html, url);
+	return new Response(page, {
+		status: answer.status === 'notFound' ? 404 : 200,
+		headers: {
+			'content-type': 'text/html; charset=utf-8',
+			'cache-control': 'no-cache',
+			// A link is shared with someone, not published: it stays out of search.
+			'x-robots-tag': 'noindex',
+			...SECURITY_HEADERS
+		}
+	});
+}

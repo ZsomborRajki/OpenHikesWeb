@@ -5,10 +5,12 @@ conventions, and the decisions that are already settled. Read it before
 changing anything. [`README.md`](README.md) says what the site is and how to
 run it.
 
-This is the web companion of the [OpenHikes](https://github.com/ZsomborRajki/OpenHikes)
-iOS app: a trail planner and a trail viewer, with no recording. It is kept
-small on purpose. Clean structure comes before more features, and a feature
-that does not fit the structure waits until the structure is ready for it.
+This is the web side of the [OpenHikes](https://github.com/ZsomborRajki/OpenHikes)
+iOS app: a read-only viewer of hikes shared from the app. A hiker shares a
+hike, the app saves it to CloudKit and makes a link, and anyone with the link
+sees the hike here, on the OpenHikes map. It is kept small on purpose. Clean
+structure comes before more features, and a feature that does not fit the
+structure waits until the structure is ready for it.
 
 ## House rules
 
@@ -17,8 +19,9 @@ that does not fit the structure waits until the structure is ready for it.
 - **Only `src/lib/app` names an adapter, and only `src/routes` knows the
   router.** See _Architecture_. `npm run lint` enforces both.
 - **A suite never reaches the network.** Unit suites use stand-ins. Browser
-  suites run on the sketch map, and fail on a request that leaves the machine.
-- **Never commit `.env.local`, or a map token anywhere.**
+  suites run on the sketch map, answer the page's request for a hike
+  themselves, and fail on a request that leaves the machine.
+- **Never commit `.dev.vars`, or a token of any kind anywhere.**
 - **No fixed sleeps.** Wait on the effect, never on a duration.
 - **The coverage floor is never lowered to land a change.**
 - **Each fact is written in exactly one place.** See _Documentation_.
@@ -27,32 +30,38 @@ that does not fit the structure waits until the structure is ready for it.
 
 ```sh
 npm install
-cp .env.example .env.local   # then paste a MapKit JS token; optional
 
-npm run dev             # the dev server
+npm run dev             # the dev server, with the golden hikes at /thumseeWalkFixture0001
+npm run dev:worker      # the build behind the real Worker, reading CloudKit; needs .dev.vars
 npm run lint            # Prettier, ESLint and Stylelint
 npm run format          # let Prettier and Stylelint fix what they can
 npm run check           # types, in .ts and in .svelte; warnings fail
 npm run analyze         # Knip: unused code and dependencies, then import cycles
 npm run test:unit       # Vitest with coverage; fails under the floor
-npm run test:e2e        # builds without a token, then Playwright on the sketch map
-npm run test:e2e:live   # the one suite that needs Apple Maps and the token
+npm run test:e2e        # builds the sketch map, then Playwright with the network shut
+npm run test:e2e:live   # the one suite that draws the real map, from tiles.openhikes.app
 npm run verify          # lint, check, analyze, test:unit and test:e2e
+
+node scripts/share-fixtures.ts   # writes the golden share documents
+node scripts/carto-points.ts     # copies the point table and icons out of the iOS app
 ```
 
-- `npx vitest run src/lib/trails` narrows the unit tests to a folder, and
-  `npx playwright test e2e/planner.e2e.ts --project desktop` narrows the
+- `npx vitest run src/lib/hikes` narrows the unit tests to a folder, and
+  `npx playwright test e2e/viewer.e2e.ts --project desktop` narrows the
   browser tests to a file and a window size.
 - `npx playwright install chromium` once, before the first browser run.
 - CI (`.github/workflows/ci.yml`) runs `lint`, `check`, `analyze`,
-  `test:unit` and `test:e2e`. Its checks have no token, so `test:e2e:live` is
-  a local check: run it after changing `mapkit-map-surface.ts`.
+  `test:unit` and `test:e2e`. None of them reaches the network, so
+  `test:e2e:live` is a local check: run it after changing
+  `maplibre-map-surface.ts` or anything under `map/style/`.
 - **CI is the only deploy.** On a push to main that passes every check, its
-  `deploy` job builds with the production map token and runs `npm run deploy`,
-  which serves `build/` at openhikes.app as `wrangler.jsonc` says. It reads
-  three repository secrets: `MAPKIT_TOKEN`, restricted to openhikes.app;
-  `CLOUDFLARE_API_TOKEN`; and `CLOUDFLARE_ACCOUNT_ID`. A laptop's token is a
-  test token with no domain restriction, so a laptop never deploys.
+  `deploy` job builds and runs `npm run deploy`, which serves `build/` and the
+  Worker at openhikes.app as `wrangler.jsonc` says. It reads two repository
+  secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- **The CloudKit token is the Worker's, not CI's.** It is set once with
+  `npx wrangler secret put CLOUDKIT_API_TOKEN` and survives every deploy. On a
+  laptop it lives in `.dev.vars`; `.dev.vars.example` says where one comes
+  from.
 
 ### Static analysis
 
@@ -78,9 +87,24 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 
 ## Architecture
 
+### Two runtimes
+
+- **The page** is a single-page app, drawn in the browser: `src/routes` and
+  `src/lib`.
+- **The Worker** (`src/worker/`) sits in front of it on Cloudflare, for the
+  paths that need a server:
+  - `/api/hikes/<id>`: a shared hike's document, read from CloudKit and checked.
+  - `/<id>`: the page's shell, with the hike's title and link-preview tags
+    written in.
+
+  Everything else, `/_app/` and `/map/` first of all, is served as static
+  files without it (`run_worker_first` in `wrangler.jsonc`). The Worker reads
+  a hike through the same `hikes` domain the page does, and imports nothing
+  else of the page; `npm run lint` holds it to that.
+
 ### One window
 
-The app is one window-sized map with a glass panel over it. `AppShell` draws
+The page is one window-sized map with a glass panel over it. `AppShell` draws
 both and is the only code that measures the window. `panelLayout` decides the
 shape: a panel beside the map where there is room, a sheet with detents over
 it on a phone. Every route is a screen inside the panel, so the map outlives
@@ -91,43 +115,44 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder     | What it owns                                                   | May import                           |
-| ---------- | -------------------------------------------------------------- | ------------------------------------ |
-| `general/` | Geodesy, formatting, and what every domain needs               | nothing                              |
-| `design/`  | Tokens and the handful of components every screen is built of  | nothing                              |
-| `map/`     | The map port, the scene, and the two map adapters              | `general`                            |
-| `trails/`  | What a trail is: its figures, GPX, the library and its screens | `general`, `design`, `map`           |
-| `planner/` | The trail being drawn, its stops and legs, and its screen      | `general`, `design`, `map`, `trails` |
-| `shell/`   | The window: panel, sheet, layout rule                          | `general`, `design`, `map`           |
-| `app/`     | The composition root                                           | everything                           |
+| Folder     | What it owns                                                                 | May import                 |
+| ---------- | ---------------------------------------------------------------------------- | -------------------------- |
+| `general/` | Geodesy, formatting, and what every domain needs                             | nothing                    |
+| `design/`  | Tokens and the handful of components every screen is built of                | nothing                    |
+| `map/`     | The map port, the scene, the OpenHikes style and the two map adapters        | `general`                  |
+| `hikes/`   | What a shared hike is: the share document, its figures, GPX, and its screens | `general`, `design`, `map` |
+| `shell/`   | The window: panel, sheet, layout rule                                        | `general`, `design`, `map` |
+| `app/`     | The composition root                                                         | everything                 |
 
-A folder that outgrows one level nests by job (`trails/gpx/`), and a folder's
-root holds what its subfolders share. Reach another folder through `#lib/`;
-relative imports stay inside a folder.
+A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
+and a folder's root holds what its subfolders share. Reach another folder
+through `#lib/`; relative imports stay inside a folder.
 
 ### Kinds of module
 
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name            | What it is                                            | Must not touch                                            |
-| ----------- | --------------- | ----------------------------------------------------- | --------------------------------------------------------- |
-| Domain      | `*.ts`          | Pure functions, plain data, and ports                 | Svelte, models, components, adapters, the browser's state |
-| Model       | `*.svelte.ts`   | Observable state over the domain, as a class          | Components, adapters, the browser's state                 |
-| Component   | `*.svelte`      | What is drawn. Takes props, reports through callbacks | Adapters, the router                                      |
-| Adapter     | `adapters/*.ts` | The one user of a vendor library or a browser store   | Models, components                                        |
-| Composition | `app/*.ts`      | Builds the models from their adapters, once           | Components                                                |
-| Route       | `src/routes/**` | Hands a screen its model, its links and its callbacks | Adapters                                                  |
+| Kind        | Name              | What it is                                                | Must not touch                                            |
+| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                 |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                      |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                        |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                  |
+| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `map`, `shell`, `app`, Svelte, adapters         |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
-  `Date.now()`, no `crypto`. The time and new ids arrive as `Now` and `NewId`
-  (`general/ambient.ts`), so a test decides both.
+  `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
+  test decides it. The Worker's modules are written the same way, with
+  `fetch`, the cache and the static files handed in.
 - **A model is a class with `$state` fields behind getters.** Nothing outside
   it writes its state. Its methods answer with an outcome, not an exception,
-  when the store refuses a write: the screen that asked has to say something
-  either way.
-- **A screen component owns its copy and takes typed problems**, such as
-  `importProblem`, never a ready-made sentence.
+  when its source fails: the screen that asked has to say something either
+  way.
+- **A screen component owns its copy and takes typed problems**, such as a
+  `LoadProblem`, never a ready-made sentence.
 - **A route is wiring.** It reads the app from context (`useApp()`), sets what
   the map shows, and passes `resolve()`d links down. Logic worth a test lives
   in `src/lib`.
@@ -140,38 +165,52 @@ the reason in each message. Change the tables there and here together.
 A port is an interface in the domain. `app/composition.ts` is the only module
 that picks its adapter.
 
-| Port              | Declared in                  | Adapters                                              |
-| ----------------- | ---------------------------- | ----------------------------------------------------- |
-| `MapSurface`      | `map/map-surface.ts`         | `MapKitMapSurface` (Apple Maps), `SketchMapSurface`   |
-| `TrailRepository` | `trails/trail-repository.ts` | `IndexedDbTrailRepository`, `InMemoryTrailRepository` |
-| `DraftStore`      | `planner/draft-store.ts`     | `LocalStorageDraftStore`, `InMemoryDraftStore`        |
-| `LegRouter`       | `planner/leg-router.ts`      | `DirectLegRouter`                                     |
-| `FileSaver`       | `general/file-saver.ts`      | `BrowserFileSaver`                                    |
+| Port               | Declared in                   | Adapters                                                     |
+| ------------------ | ----------------------------- | ------------------------------------------------------------ |
+| `MapSurface`       | `map/map-surface.ts`          | `MapLibreMapSurface` (the OpenHikes map), `SketchMapSurface` |
+| `SharedHikeSource` | `hikes/shared-hike-source.ts` | `HttpSharedHikeSource`, `InMemorySharedHikeSource`           |
+| `FileSaver`        | `general/file-saver.ts`       | `BrowserFileSaver`                                           |
 
 - **Add a port when a second implementation exists**, counting a suite's
   stand-in. Not before.
 - **A port with two adapters gets a contract suite**
-  (`trail-repository.contract.ts`, `draft-store.contract.ts`), which each
-  adapter's own test file runs against itself. A new adapter is done when the
-  contract passes.
+  (`shared-hike-source.contract.ts`), which each adapter's own test file runs
+  against itself. A new adapter is done when the contract passes.
 
 ### The map
 
 Screens describe the map; they never touch it.
 
-- A route builds one `MapContent` (lines, pins, a frame, what a tap does) with
-  a pure function such as `trailMapContent`, and hands it to `MapScene.show`.
+- A route builds one `MapContent` (lines, pins, a frame) with a pure function
+  such as `hikeMapContent`, and hands it to `MapScene.show`.
 - `syncScene` carries the scene to the `MapSurface` in three effects, so a
   scrub moves the dot and redraws no line, and a panel that changes size moves
   the insets and nothing else.
 - `MapSurface` is imperative on purpose, as the iOS app keeps MapKit behind
   `MapView.Coordinator`. Nothing reactive sits between a pointer event and the
   dot it moves.
-- **Apple Maps with a token, the sketch map without one.** `SketchMapSurface`
-  draws trails to scale on a blank sheet. It is what a fresh checkout shows,
-  and what the browser suites run against, which is why a pin there is an
-  element with a role and a name.
-- The map's colors are design tokens (`--route-color`), read by both adapters.
+- **The map is the iOS app's OpenHikes map in its light colors**, drawn by
+  MapLibre GL JS from the owner's tile server, tiles.openhikes.app, and from
+  nothing else:
+  - `map/style/` ports the app's rules, OpenStreetMap Carto's look, into a
+    style built in code. Each table cites the Swift file it is copied from,
+    and `openhikes-style.test.ts` checks the result against MapLibre's own
+    style specification.
+  - MapLibre takes only 512-pixel vector tiles, so its zoom is Carto's less
+    one (`mapZoom`), and what first appears in an archive's tile shows one
+    zoom later than on the phone.
+  - The text is set in the browser's own fonts, so there are no glyphs.
+  - The point icons are Carto's, copied with the point table out of the iOS
+    app by `scripts/carto-points.ts` into `static/map/icons/`.
+  - The archives are the ones the server's manifest names, by the app's own
+    rule (`tile-manifest.ts`).
+- **The sketch map stands in where the real one cannot be.** It is what the
+  browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
+  browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
+  which is why a pin there is an element with a role and a name. The real
+  map's pins are too.
+- The hike's own color is data, carried in the document; the colors of pins
+  and the dot are design tokens, read by both adapters.
 
 ### High-frequency state stays in a leaf
 
@@ -183,23 +222,26 @@ highlight (`MapScene.highlight`).
 
 ## Conventions
 
-- **An import names its file, extension included** (`./trail.ts`,
+- **An import names its file, extension included** (`./route.ts`,
   `#lib/map/map-scene.svelte.ts`). `#lib` is a Node subpath import, which
   resolves no extensions.
 - **Names follow the iOS app** where the two mean the same thing: `route`,
-  `stops`, `RouteProfile`, `TrailDraft`. A file header says so when a module
-  is a port of the app's.
+  `RouteProfile`, `HikeLink`. A file header says so when a module is a port of
+  the app's.
 - **Numbers that must agree with the app are the app's**, each with a comment
-  saying so: the Earth radius, the 3 m climb threshold, the 4 km/h hiking
-  pace, the 128-character title, seven decimals in a GPX coordinate.
+  saying so: the Earth radius, the 3 m climb threshold, the 128-character
+  title, seven decimals in a GPX coordinate, and every limit of the share
+  document.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
 - **Figures are formatted per locale** through `general/formatting.ts`, in
-  metric units.
+  metric units. The figures a hike shows are the app's own, as the document
+  carried them; the web measures only what a document left out.
 - **Styles are scoped to their component and name tokens**, never values.
   `design/tokens.css` is the only place a color, a size or a timing is
-  written, in light and dark.
+  written, in light and dark. The one exception is `map/style/`, which
+  copies Carto's colors and widths from the iOS app as data.
 - **Comments say why.** A file header argues for the design when the design
   needed arguing. No comment repeats the code.
 - **The oldest browser is Safari 18**, the one the iOS app's own floor ships
@@ -209,9 +251,7 @@ highlight (`MapScene.highlight`).
 
 - A control is found by its role and name, in the suites as by a screen
   reader. If a test needs a test id, the control is missing a name.
-- A glyph-only button is an `IconButton`, which requires a label and is a full
-  tap target.
-- A composite row is one link with one name (`TrailRow`).
+- A composite row is one element with one name.
 - A screen names its page. `ScreenHeader` writes its title into the page's,
   which is what a screen reader is told after a link, and what a tab and a
   history entry show.
@@ -219,69 +259,85 @@ highlight (`MapScene.highlight`).
   elevation chart is a slider, and the sheet's grabber is a button.
 - Honor `prefers-reduced-motion`, `prefers-reduced-transparency` and
   `prefers-color-scheme`. The tokens do, so a component that names tokens
-  does.
-- `e2e/accessibility.e2e.ts` audits every screen with axe. A new screen joins
-  it in the same change.
+  does; the map frames without animating for someone who asked for less
+  motion.
+- `e2e/accessibility.e2e.ts` audits every screen and every state of a link
+  with axe. A new screen joins it in the same change.
 
 ### Tests
 
-- **Unit tests sit beside their subject** (`trail.ts`, `trail.test.ts`), one
+- **Unit tests sit beside their subject** (`route.ts`, `route.test.ts`), one
   `describe` per file. A test name is a sentence about behavior.
 - **A suite builds its subject from stand-ins**: an in-memory adapter, or a
-  double written in the test file (`ScriptedLegRouter`, `RecordingSurface`).
-  Shared values live in a `*.fixtures.ts`.
+  double written in the test file (`ScriptedSource`, `RecordingSurface`,
+  `MemoryCache`). Shared values live in a `*.fixtures.ts`.
+- **The golden documents are the contract's examples.**
+  `src/lib/hikes/fixtures/*.share.json` are what the suites open, here and in
+  the browser, and what the iOS app's encoder tests compare against.
+  `scripts/share-fixtures.ts` writes them.
 - **A suite that tests effects or the DOM starts with
   `// @vitest-environment jsdom`.** The default environment is Node, where
   Svelte compiles for a server and no effect ever runs.
 - **Wait on the effect.** A double hands back a promise that settles after
-  its subject has seen the answer (`ScriptedLegRouter.answer`); a browser test
+  its subject has seen the answer (`ScriptedSource.answer`); a browser test
   awaits a locator.
 - **A check that cannot fail proves nothing.** Before trusting a new audit,
   guard or analyzer, watch it fail once on a deliberate fault.
 - **Browser tests read the map through `e2e/support/map.ts`**, the one place
-  that knows how the sketch map is built, and tap it with `tapMap`, which
-  finds bare map whichever way the panel is laid out.
+  that knows how the sketch map is built, and answer the page's request for a
+  hike with `serveHike` and `openHike` (`e2e/support/app.ts`).
 - **The coverage floor** is in `vite.config.ts`, beside the list of files it
-  leaves out: ports, wiring, and the adapters only a real browser can run.
-  Anything with logic in it stays off that list.
+  leaves out: ports, plain values, wiring, and the adapters only a real
+  browser can run. Anything with logic in it stays off that list.
 
 ## The iOS app
 
-- **A trail leaves as GPX**, in the shape the app's own export writes, and the
-  app imports it as it imports any GPX file.
-- **A plan is meant to cross as a plan.** `planner/plan-document.ts` is the
-  one encoded form of what a trail is drawn from: a format name, a version,
-  a title and the stops. The app's `DrawnRoute` holds the same facts, so the
-  app can open a web plan in its trail maker and route it again there. No app
-  release reads it yet, so its version is still free to change; once one
-  does, a change to the shape is a new version.
-- **A stored trail keeps its stops** (`Trail.stops`), so a planned trail can
-  be handed over as a plan long after it was saved.
+- **A shared hike crosses as a document**, "openhikes.share" version 1, in a
+  `HikeLink` record of the app's public CloudKit database. The header of
+  `src/lib/hikes/share-document.ts` is its specification: the record, its
+  grants and its missing indexes, the link id, and every key of the
+  document. This repository owns it, and the golden documents are its
+  examples.
+- **The figures are the app's.** A document carries what the app worked out
+  from the whole route, so a hike adds up the same on both.
+- **A link is never edited in place.** A changed hike gets a new link, and
+  Stop Sharing deletes the record. The Worker keeps a hike at the edge for
+  five minutes (`hike-reader.ts`), so a stopped link is gone within that.
+- **The page never talks to Apple.** The Worker looks a record up with the
+  container's API token, a Worker secret, and the recipient's browser asks
+  only openhikes.app and tiles.openhikes.app.
+- **A hike leaves as GPX** for whoever wants it, in the shape the app's own
+  export writes, without times: the document has no time of day.
 
 ## Settled decisions
 
-- **MapKit JS is the map.** It is the only way to Apple's maps on the web, and
-  search and walking directions come under the same token. A second real
-  engine would double the work of every map feature, and the sketch map is
-  not one: it has no tiles and no gestures.
+- **MapLibre GL JS draws the map, from the owner's tile server alone.** The
+  map is the iOS app's own, and the browser fetches no third party's tiles,
+  fonts or icons.
+- **Shared hikes come from CloudKit's public database**, where the app saves
+  them, read by the Worker and never by the page. The app needs no server of
+  ours to share, an Apple Account is what may write, and the token stays off
+  the page. A link from another platform would need a store of its own.
 - **No CSS framework and no component kit.** The design system is one token
-  file and about ten components, which is less to own than either dependency.
-- **A single-page app, with no server rendering.** There is a map and the
-  browser's own storage, and nothing for a server to draw.
-- **Cloudflare serves it, as a Worker with only static assets.** The domain
-  is registered there, and Cloudflare starts new sites on Workers rather than
-  Pages. There is no Worker script, because there is nothing for one to do.
+  file and a handful of components, which is less to own than either
+  dependency.
+- **A single-page app.** The Worker writes a link's title and preview tags
+  into the page it serves, because a messenger fetching a link runs no
+  script, and renders nothing else.
+- **Cloudflare serves it: static assets, and a read-only Worker in front of
+  the paths that need one.** The domain is registered there, and the tile
+  server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
-- **Trails live in the browser.** There is no account and no server. Reading
-  the hiker's iCloud library is a separate decision, not a missing feature.
+- **The site keeps nothing.** There is no account, no library and no storage
+  in the browser; a hike is the link's, for as long as its sender shares it.
 
 ## Documentation
 
-| File            | What it owns                                                  |
-| --------------- | ------------------------------------------------------------- |
-| `AGENTS.md`     | Commands, architecture, conventions, settled decisions        |
-| `README.md`     | What the site is and how to run it. No engineering rationale. |
-| `.env.example`  | The environment variables, and where a token comes from       |
-| A file's header | Why that module is designed the way it is                     |
+| File                | What it owns                                                  |
+| ------------------- | ------------------------------------------------------------- |
+| `AGENTS.md`         | Commands, architecture, conventions, settled decisions        |
+| `README.md`         | What the site is and how to run it. No engineering rationale. |
+| `.dev.vars.example` | The Worker's settings, and where a CloudKit token comes from  |
+| A file's header     | Why that module is designed the way it is                     |
 
 Open work is a GitHub issue, never a checked-in list.

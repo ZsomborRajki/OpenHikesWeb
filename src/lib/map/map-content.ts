@@ -1,5 +1,5 @@
 import type { Bounds } from '#lib/general/geodesy.ts';
-import type { MapLine, MapMarker, TapHandler } from './map-surface.ts';
+import type { MapLine, MapMarker } from './map-surface.ts';
 
 /** Everything one screen puts on the map. */
 export interface MapContent {
@@ -11,8 +11,6 @@ export interface MapContent {
 	 * that keeps one frame object through its updates frames once.
 	 */
 	readonly frame: Bounds | null;
-	/** What a tap on bare map does, or `null` for nothing. */
-	readonly onTap: TapHandler | null;
 }
 
-export const EMPTY_MAP_CONTENT: MapContent = { lines: [], markers: [], frame: null, onTap: null };
+export const EMPTY_MAP_CONTENT: MapContent = { lines: [], markers: [], frame: null };

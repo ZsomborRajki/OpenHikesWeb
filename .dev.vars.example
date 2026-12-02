@@ -1,0 +1,11 @@
+# The Worker's settings for `npm run dev:worker`. Copy this file to
+# .dev.vars, which git ignores, and fill it in. Never commit a token.
+#
+# An API token for the container iCloud.tappium.com.OpenHikes, from CloudKit
+# Console: the container, then Tokens & Keys, then API Tokens. Make one for
+# the Development environment first. Leave Allowed Origins at any domain: the
+# Worker asks from Cloudflare, with no browser origin.
+CLOUDKIT_API_TOKEN=
+
+# Which of the container's databases to read: development or production.
+CLOUDKIT_ENVIRONMENT=development

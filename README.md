@@ -1,13 +1,22 @@
 # OpenHikes Web
 
-The web companion of [OpenHikes](https://github.com/ZsomborRajki/OpenHikes), the
-iOS hiking app: plan a trail on the map and look over the ones you keep. It
-does not record. It runs at [openhikes.app](https://openhikes.app).
+Where hikes shared from [OpenHikes](https://github.com/ZsomborRajki/OpenHikes),
+the iOS hiking app, open: [openhikes.app](https://openhikes.app).
 
-- **Plan a trail.** Tap the map to add stops, reorder them, and save the line.
-- **Keep trails.** Import a GPX file, or save a plan. Trails stay in this browser.
-- **Read a trail.** Distance, climb, time, and an elevation profile to scrub.
-- **Take it with you.** Export any trail as GPX, which the iOS app imports.
+A hiker shares a hike from the app and sends the link. Whoever opens it sees
+the hike without installing anything:
+
+- **The line on the OpenHikes map**, in the hiker's own color, with its start,
+  its finish and its places.
+- **Its figures**: distance, climb, the highest and lowest points, and the
+  time it took or should take.
+- **Its elevation**, to scrub along, with the place under the finger marked
+  on the map.
+- **The hiker's notes**, when they chose to share them.
+- **A GPX file** to take into another app.
+
+The site keeps nothing of its own. A link works for as long as the hiker
+shares it.
 
 ## Run it
 
@@ -18,9 +27,16 @@ npm install
 npm run dev
 ```
 
-That runs with no credentials, on a sketch map that draws trails on a blank
-sheet. For Apple Maps, copy `.env.example` to `.env.local` and paste a MapKit
-JS token; the file says where one comes from.
+Then open http://localhost:5173/thumseeWalkFixture0001 or
+http://localhost:5173/drawnTrailFixture00001: two example hikes the dev server
+serves itself, on the real map.
+
+To read hikes from CloudKit instead, copy `.dev.vars.example` to `.dev.vars`,
+paste an API token for the app's container, and run:
+
+```sh
+npm run dev:worker
+```
 
 ## Check it
 
@@ -31,7 +47,8 @@ npm run verify
 One command for everything CI runs: formatting and lint, types, a search for
 unused code, the unit tests with their coverage floor, and the browser tests
 with an accessibility audit of every screen. The browser tests need
-`npx playwright install chromium` once.
+`npx playwright install chromium` once. `npm run test:e2e:live` draws the
+real map in a browser, against the tile server.
 
 ## Find your way around
 
@@ -40,14 +57,15 @@ src/routes/     One file per screen: wiring, and nothing else
 src/lib/
   app/          The composition root: where each port gets its adapter
   shell/        The window: map, panel, sheet
-  map/          The map port, Apple Maps behind it, and the sketch map
-  trails/       What a trail is, its figures, GPX, and the library
-  planner/      The trail being drawn
+  map/          The map port, the OpenHikes style, and the two maps
+  hikes/        What a shared hike is, its figures, GPX, and its screens
   design/       Tokens and shared components
   general/      Geodesy and formatting
+src/worker/     The Worker: a shared hike's document and its link's page
+scripts/        The golden hikes, and the map's points copied from the app
 e2e/            Browser tests
 ```
 
 [`AGENTS.md`](AGENTS.md) has the architecture, the conventions and the reasons.
 
-Built with SvelteKit, TypeScript and MapKit JS.
+Built with SvelteKit, TypeScript, MapLibre GL JS and a Cloudflare Worker.

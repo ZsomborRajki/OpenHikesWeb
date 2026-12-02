@@ -6,14 +6,11 @@
 // get the browser's.
 //
 
-import type { Coordinate } from './geodesy.ts';
-
 const METERS_PER_KILOMETER = 1000;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
 /** Past this a tenth of a kilometer is noise. */
 const WHOLE_KILOMETERS_FROM = 100;
-const COORDINATE_FRACTION_DIGITS = 4;
 
 /** "850 m" below a kilometer, "12.4 km" above. */
 export function formatDistance(meters: number, locale?: string): string {
@@ -40,11 +37,16 @@ export function formatDuration(seconds: number, locale?: string): string {
 }
 
 /**
- * Latitude then longitude, in decimal degrees: "47.5521, 11.8743". Four
- * decimals is about ten meters, and short enough for a row in the panel.
+ * A calendar day, "2026-09-06", as the locale writes it: "September 6,
+ * 2026". The document carries no time of day, so the day is read and
+ * written in UTC, where no time zone can move it to the day before.
  */
-export function formatCoordinate({ latitude, longitude }: Coordinate): string {
-	return `${latitude.toFixed(COORDINATE_FRACTION_DIGITS)}, ${longitude.toFixed(COORDINATE_FRACTION_DIGITS)}`;
+export function formatDay(day: string, locale?: string): string {
+	// A day the share document's reader has already checked: three numbers.
+	const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+	return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
+		Date.UTC(year, month - 1, date)
+	);
 }
 
 function formatUnit(

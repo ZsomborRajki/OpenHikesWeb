@@ -20,10 +20,9 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 		});
 
 		$effect(() => {
-			const { lines, markers, frame, onTap } = scene.content;
+			const { lines, markers, frame } = scene.content;
 			surface.setLines(lines);
 			surface.setMarkers(markers);
-			surface.setTapHandler(onTap);
 			if (frame !== null && frame !== framed) surface.frame(frame);
 			framed = frame;
 		});

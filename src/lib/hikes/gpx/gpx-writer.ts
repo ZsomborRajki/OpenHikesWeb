@@ -1,0 +1,127 @@
+//
+// Writes a shared hike out as GPX 1.1, for whoever wants to take it into an
+// app of their own, OpenHikes included.
+//
+// The shape follows the iOS app's `GPXExport`: seven decimals of a degree,
+// centimeters of height, a `<trkseg>` per unbroken piece of the line, and a
+// `<wpt>` for each place. There is no `<time>`: the document carries the day
+// and the seconds since the start, but never the time of day, and a time in
+// the file would claim one.
+//
+
+import type { TextFile } from '#lib/general/file-saver.ts';
+import { routePieces, type RoutePoint } from '../route.ts';
+import type { SharedHike, SharedPlace } from '../share-document.ts';
+
+/** Named in the file, so a track that turns up in another app says where it came from. */
+const GPX_CREATOR = 'OpenHikes Web';
+const GPX_MIME_TYPE = 'application/gpx+xml';
+
+/** About a centimeter on the ground, and fixed-point: `xsd:decimal` has no exponent. */
+const COORDINATE_FRACTION_DIGITS = 7;
+const ELEVATION_FRACTION_DIGITS = 2;
+const MAXIMUM_FILE_STEM_LENGTH = 64;
+const FALLBACK_FILE_STEM = 'Hike';
+
+/** The hike as a file to save. */
+export function gpxFile(hike: SharedHike): TextFile {
+	return { name: gpxFileName(hike.title), mimeType: GPX_MIME_TYPE, contents: gpxDocument(hike) };
+}
+
+export function gpxDocument(hike: SharedHike): string {
+	const name = xmlEscaped(hike.title);
+	const segments = routePieces(hike.route).map(
+		(piece) => `    <trkseg>\n${piece.map(trackPoint).join('')}    </trkseg>\n`
+	);
+	const description = hike.notes === null ? '' : `    <desc>${xmlEscaped(hike.notes)}</desc>\n`;
+	return (
+		'<?xml version="1.0" encoding="UTF-8"?>\n' +
+		`<gpx version="1.1" creator="${xmlEscaped(GPX_CREATOR)}"` +
+		' xmlns="http://www.topografix.com/GPX/1/1">\n' +
+		'  <metadata>\n' +
+		`    <name>${name}</name>\n` +
+		description +
+		'  </metadata>\n' +
+		hike.places.map(waypoint).join('') +
+		'  <trk>\n' +
+		`    <name>${name}</name>\n` +
+		segments.join('') +
+		'  </trk>\n' +
+		'</gpx>\n'
+	);
+}
+
+/** A file name the title survives in: "Thumsee Loop.gpx". */
+export function gpxFileName(title: string): string {
+	const stem = Array.from(title, (character) =>
+		isReservedInFileNames(character) ? '-' : character
+	)
+		.slice(0, MAXIMUM_FILE_STEM_LENGTH)
+		.join('')
+		// A leading dot would hide the file; a trailing one confuses Windows.
+		.replace(/^[\s.]+|[\s.]+$/g, '');
+	return `${stem === '' ? FALLBACK_FILE_STEM : stem}.gpx`;
+}
+
+/**
+ * `text` made safe as element content or an attribute value. Characters XML
+ * 1.0 cannot carry at all are dropped: a title pasted from elsewhere can hold
+ * them, and a document with one in it is a document no parser reads back.
+ */
+export function xmlEscaped(text: string): string {
+	let escaped = '';
+	for (const character of text) {
+		if (!isXmlCharacter(character)) continue;
+		escaped += XML_ENTITIES[character] ?? character;
+	}
+	return escaped;
+}
+
+const XML_ENTITIES: Readonly<Record<string, string>> = {
+	'&': '&amp;',
+	'<': '&lt;',
+	'>': '&gt;',
+	'"': '&quot;',
+	"'": '&apos;'
+};
+
+function trackPoint(point: RoutePoint): string {
+	// Every height reached here came out of a checked document: a whole number of decimeters.
+	if (point.elevation === undefined) return `      <trkpt ${position(point)}/>\n`;
+	return (
+		`      <trkpt ${position(point)}>\n` +
+		`        <ele>${point.elevation.toFixed(ELEVATION_FRACTION_DIGITS)}</ele>\n` +
+		'      </trkpt>\n'
+	);
+}
+
+function waypoint(place: SharedPlace): string {
+	const note = place.note === null ? '' : `    <desc>${xmlEscaped(place.note)}</desc>\n`;
+	return (
+		`  <wpt ${position(place)}>\n` +
+		`    <name>${xmlEscaped(place.name)}</name>\n` +
+		note +
+		`    <type>${xmlEscaped(place.kind)}</type>\n` +
+		'  </wpt>\n'
+	);
+}
+
+function position(point: { readonly latitude: number; readonly longitude: number }): string {
+	return (
+		`lat="${point.latitude.toFixed(COORDINATE_FRACTION_DIGITS)}"` +
+		` lon="${point.longitude.toFixed(COORDINATE_FRACTION_DIGITS)}"`
+	);
+}
+
+/** Tab, newline and carriage return are the only control characters XML 1.0 allows. */
+function isXmlCharacter(character: string): boolean {
+	const code = character.codePointAt(0) ?? 0;
+	if (code < 0x20) return code === 0x9 || code === 0xa || code === 0xd;
+	const isLoneSurrogate = code >= 0xd800 && code <= 0xdfff;
+	return !isLoneSurrogate && code !== 0xfffe && code !== 0xffff;
+}
+
+/** Path separators, what Windows and iCloud Drive reject, and anything unprintable. */
+function isReservedInFileNames(character: string): boolean {
+	return '/\\:?%*|"<>'.includes(character) || (character.codePointAt(0) ?? 0) < 0x20;
+}
