@@ -112,7 +112,19 @@ describe('the Worker’s routes', () => {
 		expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
 		const page = await response.text();
 		expect(page).toContain('<title>Thumsee Loop · OpenHikes</title>');
-		expect(page).toContain(`content="https://openhikes.app/${ID}?utm=chat"`);
+	});
+
+	it('gives a messenger the link as the app hands it out, over https and without tracking', async () => {
+		const response = await route(
+			new Request(`http://openhikes.app/${ID}?fbclid=chat`),
+			workerAnswering(FOUND)
+		);
+
+		const page = await response.text();
+		expect(page).toContain(`<meta property="og:url" content="https://openhikes.app/${ID}">`);
+		expect(page).toContain(
+			'<meta property="og:image" content="https://openhikes.app/og-image.jpg">'
+		);
 	});
 
 	it('serves a link with nothing behind it as not found, with the site’s own preview', async () => {
