@@ -65,6 +65,28 @@ export function boundsOf(points: Iterable<Coordinate>): Bounds | null {
 	return bounds;
 }
 
+/**
+ * `points`, each longitude moved by whole turns to within half a turn of the
+ * one before, so a line across the antimeridian goes the short way: 179.99
+ * then -179.99 becomes 179.99 then 180.01. A map draws and frames a line
+ * like that over the seam, and a point between two of them falls between
+ * them. Distances come out the same either way.
+ */
+export function continuousLongitudes<Point extends Coordinate>(points: readonly Point[]): Point[] {
+	let previous: number | null = null;
+	return points.map((point) => {
+		const longitude =
+			previous === null ? point.longitude : longitudeNear(point.longitude, previous);
+		previous = longitude;
+		return longitude === point.longitude ? point : { ...point, longitude };
+	});
+}
+
+/** `longitude`, moved by whole turns to within half a turn of `reference`. */
+export function longitudeNear(longitude: number, reference: number): number {
+	return longitude + 360 * Math.round((reference - longitude) / 360);
+}
+
 /** Whether both numbers are a real place on the globe. */
 export function isCoordinate(latitude: number, longitude: number): boolean {
 	return (

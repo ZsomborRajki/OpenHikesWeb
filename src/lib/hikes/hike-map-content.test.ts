@@ -52,6 +52,33 @@ describe('hike map content', () => {
 		expect(hikeMapContent(hike).frame).toMatchObject({ north: 48, east: 13 });
 	});
 
+	it('draws and frames a hike across the antimeridian the short way, its places beside it', () => {
+		// Taveuni, Fiji, where the 180th meridian runs over the island.
+		const hike = aHike({
+			route: [
+				{ latitude: -16.8, longitude: 179.99 },
+				{ latitude: -16.8, longitude: -179.99 },
+				{ latitude: -16.81, longitude: -179.98 }
+			],
+			places: [
+				{ latitude: -16.8, longitude: -179.995, name: 'Meridian', kind: 'viewpoint', note: null }
+			]
+		});
+
+		const content = hikeMapContent(hike);
+
+		expect(content.lines[0]?.pieces[0]?.map((point) => point.longitude)).toEqual([
+			179.99, 180.01, 180.02
+		]);
+		expect(content.frame?.west).toBe(179.99);
+		expect(content.frame?.east).toBeCloseTo(180.02, 9);
+		expect(content.markers.map((marker) => marker.coordinate.longitude)).toEqual([
+			179.99,
+			expect.closeTo(180.02, 9),
+			expect.closeTo(180.005, 9)
+		]);
+	});
+
 	it('has no end pins for a line with no points', () => {
 		expect(hikeMapContent(aHike({ route: [], places: [] })).markers).toEqual([]);
 	});
