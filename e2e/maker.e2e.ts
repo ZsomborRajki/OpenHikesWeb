@@ -4,7 +4,7 @@ import { expect, test } from './support/app.ts';
 import {
 	alternatives,
 	crosshair,
-	dragStop,
+	dragMarker,
 	legLine,
 	legPoints,
 	mapSurface,
@@ -120,7 +120,7 @@ test.describe('the trail maker', () => {
 		await expect.poll(() => legPoints(page, 'solid')).toEqual([74, 80]);
 		const before = await stop(page, 'Stop 2').boundingBox();
 
-		await dragStop(page, 'Stop 2', { x: 40, y: 30 });
+		await dragMarker(page, 'Stop 2', { x: 40, y: 30 });
 
 		await expect
 			.poll(async () => (await stop(page, 'Stop 2').boundingBox())?.x)

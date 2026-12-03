@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest';
+import { MAXIMUM_GPX_BYTES } from '#lib/hikes/gpx/gpx-reader.ts';
+import { aHike } from '#lib/hikes/hike.fixtures.ts';
+import { routeLengthMeters } from '#lib/hikes/route-statistics.ts';
+import { startSpot } from './measured-line.ts';
+import { gpxTree, ScriptedGraph, ScriptedRouter } from './route-editor.fixtures.ts';
+import { RouteEditor, type GpxFileSource } from './route-editor.svelte.ts';
+
+const HIKE = aHike();
+const LENGTH = routeLengthMeters(HIKE.route);
+/** Beside the walk, east of its middle, where a pull takes the line. */
+const ASIDE = { latitude: 47.7205, longitude: 12.8712 };
+
+function editorWith(parseXml = () => gpxTree([0, 1, 2].map((step) => spotAt(step)))) {
+	const router = new ScriptedRouter();
+	const graph = new ScriptedGraph();
+	const editor = new RouteEditor({
+		router,
+		trailGraph: graph.read,
+		parseXml,
+		now: () => new Date(Date.UTC(2026, 11, 3, 12))
+	});
+	return { editor, router, graph };
+}
+
+function spotAt(step: number) {
+	return { latitude: 47.6 + step * 0.001, longitude: 13 };
+}
+
+function opened() {
+	const parts = editorWith();
+	parts.editor.openHike('thumseeWalkFixture0001', HIKE, '');
+	return parts;
+}
+
+/** Where on the line `meters` along it is. */
+function onLine(editor: RouteEditor, meters: number) {
+	const line = editor.session?.line;
+	if (line === undefined) throw new Error('The hike is open.');
+	return startSpot(line, meters);
+}
+
+/** A file whose text is handed over when the suite says so. */
+function fileOf(
+	name: string,
+	size = 100
+): GpxFileSource & { readonly give: (text: string) => void } {
+	const text = Promise.withResolvers<string>();
+	return { name, size, text: () => text.promise, give: (given) => text.resolve(given) };
+}
+
+describe('the route editor’s hold on the line', () => {
+	it('takes hold where the line is pressed, and keeps hold where it was pulled through', async () => {
+		const { editor, router } = opened();
+		const pressed = onLine(editor, LENGTH / 2);
+
+		expect(editor.takeHold(pressed)).toBe(true);
+		const grip = editor.grip;
+		expect(grip?.via).toEqual(pressed);
+		expect(grip?.stretch.from).toBeCloseTo(LENGTH / 2 - 250, 3);
+		expect(grip?.stretch.to).toBeCloseTo(LENGTH / 2 + 250, 3);
+
+		const pulling = editor.pullTo(ASIDE);
+		expect(editor.grip?.via).toEqual(ASIDE);
+		await router.answer();
+		await router.answer();
+
+		expect(await pulling).toBe(true);
+		expect(editor.session?.steps.map((step) => step.kind)).toEqual(['replace']);
+		expect(editor.grip?.via).toEqual(ASIDE);
+		expect(editor.grip?.ground).toBe(editor.session);
+	});
+
+	it('bounds a hold by the junctions once they are read', async () => {
+		const { editor, graph } = opened();
+		editor.takeHold(onLine(editor, LENGTH / 2));
+		const before = editor.grip?.stretch;
+
+		await graph.answer({ nodes: [], edges: [] });
+
+		expect(editor.grip?.stretch).toEqual(before);
+		expect(editor.grip).not.toBeNull();
+	});
+
+	it('takes no hold past a cut, off the line, or with nothing open', () => {
+		const { editor } = opened();
+		editor.moveCut('end', LENGTH / 2);
+
+		expect(editor.takeHold(onLine(editor, LENGTH * 0.75))).toBe(false);
+		expect(editor.takeHold({ latitude: 47.8, longitude: 12.9 })).toBe(false);
+		expect(editor.grip).toBeNull();
+		expect(editorWith().editor.takeHold(ASIDE)).toBe(false);
+	});
+
+	it('lets go when anything else changes the edit, and when asked', () => {
+		const { editor } = opened();
+		editor.takeHold(onLine(editor, LENGTH / 2));
+
+		editor.moveCut('start', 100);
+		expect(editor.grip).toBeNull();
+
+		editor.takeHold(onLine(editor, LENGTH / 2));
+		editor.letGo();
+		expect(editor.grip).toBeNull();
+	});
+
+	it('puts the spot back on the line when the pull is not made, and pulls nothing without a hold', async () => {
+		const { editor, router } = opened();
+		expect(await editor.pullTo(ASIDE)).toBe(false);
+		const pressed = onLine(editor, LENGTH / 2);
+		editor.takeHold(pressed);
+
+		const pulling = editor.pullTo(ASIDE);
+		expect(await editor.pullTo(ASIDE)).toBe(false);
+		await router.answer({ status: 'snapped' }, 6001);
+		await router.answer();
+
+		expect(await pulling).toBe(false);
+		expect(editor.refusal).toBe('tooMuchToKeep');
+		expect(editor.grip?.via).toEqual(pressed);
+	});
+
+	it('lets go of a hold whose pull a moved handle gave up on', async () => {
+		const { editor, router } = opened();
+		editor.takeHold(onLine(editor, LENGTH / 2));
+
+		const pulling = editor.pullTo(ASIDE);
+		editor.moveCut('end', LENGTH - 200);
+		await router.answer();
+
+		expect(router.asked[0]?.signal?.aborted).toBe(true);
+		expect(await pulling).toBe(false);
+		expect(editor.grip).toBeNull();
+	});
+
+	it('names the file it downloads as asked, or for the hike when the name is blank', () => {
+		const { editor } = opened();
+
+		const named = editor.download('  Round the Lake ');
+		const blank = editor.download('   ');
+
+		expect(named.ok && named.file.name).toBe('Round the Lake.gpx');
+		expect(named.ok && named.file.contents).toContain('<name>Round the Lake</name>');
+		expect(blank.ok && blank.file.name).toBe('Thumsee Loop.gpx');
+	});
+});
+
+describe('the route editor’s files', () => {
+	it('reads a file chosen, and names its lines', async () => {
+		const { editor } = editorWith(() => gpxTree([spotAt(0), spotAt(1)], [spotAt(2), spotAt(3)]));
+		const file = fileOf('days.gpx');
+
+		const opening = editor.openFileFrom(file);
+		file.give('<gpx/>');
+
+		expect(await opening).toEqual({ ok: true, lineCount: 2 });
+		expect(editor.fileLines).toEqual(['Day 1', 'Day 2']);
+	});
+
+	it('turns a file past the app’s limit away before reading it', async () => {
+		const { editor } = editorWith();
+		let read = false;
+
+		const opening = await editor.openFileFrom({
+			name: 'huge.gpx',
+			size: MAXIMUM_GPX_BYTES + 1,
+			text: () => {
+				read = true;
+				return Promise.resolve('');
+			}
+		});
+
+		expect(opening).toEqual({ ok: false, problem: 'tooLarge' });
+		expect(read).toBe(false);
+		expect(editor.fileLines).toEqual([]);
+	});
+
+	it('says a file that cannot be read is unreadable', async () => {
+		const { editor } = editorWith();
+
+		const opening = await editor.openFileFrom({
+			name: 'gone.gpx',
+			size: 10,
+			text: () => Promise.reject(new Error('The file went away.'))
+		});
+
+		expect(opening).toEqual({ ok: false, problem: 'unreadable' });
+	});
+
+	it('opens the file chosen last, whichever is read first', async () => {
+		const { editor } = editorWith();
+		const [first, second] = [fileOf('first.gpx'), fileOf('second.gpx')];
+
+		const opening = editor.openFileFrom(first);
+		const reopening = editor.openFileFrom(second);
+		second.give('<gpx/>');
+		first.give('<gpx/>');
+
+		expect(await reopening).toEqual({ ok: true, lineCount: 1 });
+		expect(await opening).toBeNull();
+		expect(editor.source).toMatchObject({ name: 'second.gpx' });
+	});
+
+	it('drops a file that failed to read after a later one was chosen', async () => {
+		const { editor } = editorWith();
+		const failing = Promise.withResolvers<string>();
+
+		const opening = editor.openFileFrom({ name: 'a.gpx', size: 1, text: () => failing.promise });
+		await editor.openFileFrom({ name: 'b.gpx', size: 1, text: () => Promise.resolve('<gpx/>') });
+		failing.reject(new Error('gone'));
+
+		expect(await opening).toBeNull();
+		expect(editor.source).toMatchObject({ name: 'b.gpx' });
+	});
+});

@@ -1,8 +1,9 @@
 <!--
 	The site's front page: what opens here, where to get the app that shares
-	it, and the way to draw a trail of one's own.
+	it, the way to draw a trail of one's own, and the way to edit a GPX file.
 -->
 <script lang="ts">
+	import FilePen from '@lucide/svelte/icons/file-pen';
 	import Mountain from '@lucide/svelte/icons/mountain';
 	import Route from '@lucide/svelte/icons/route';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -13,8 +14,14 @@
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import { APP_STORE_URL } from './app-store.ts';
 
-	/** Where a trail is made. */
-	let { makeHref }: { makeHref: string } = $props();
+	interface Props {
+		/** Where a trail is made. */
+		makeHref: string;
+		/** Where a GPX file is edited. */
+		editHref: string;
+	}
+
+	let { makeHref, editHref }: Props = $props();
 </script>
 
 <Screen>
@@ -28,10 +35,11 @@
 			Get OpenHikes
 		</ActionButton>
 		<ActionButton icon={Route} href={makeHref}>Make a Trail</ActionButton>
+		<ActionButton icon={FilePen} href={editHref}>Edit a GPX File</ActionButton>
 	</ActionRow>
 	<p class="make">
 		Or draw one here: click the map stop by stop, and download it as a GPX file to open with the
-		app.
+		app. A GPX file of your own can be cut, reshaped and downloaded again too.
 	</p>
 </Screen>
 

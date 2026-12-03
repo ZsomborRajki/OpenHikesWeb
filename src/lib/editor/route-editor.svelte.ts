@@ -20,6 +20,14 @@
 // of a dropped file lives here, and goes when the page does. Either leaves as
 // a GPX file of the edited line.
 //
+// A PULL
+//
+// A press on the line takes hold of it: the stretch a pull there redraws,
+// from the junction before the spot to the one after, and the spot itself,
+// which the map shows as a point to drag. Let go somewhere else, the line is
+// drawn through there, and the hold stays on that spot of the new line, so
+// a second drag moves it again. Anything else that changes the edit lets go.
+//
 // THE FIGURES
 //
 // While nothing has changed, a shared hike's figures are the app's own, as
@@ -28,10 +36,12 @@
 // (`edited-figures.ts`). A file's are always its line's.
 //
 
+import { boundedTitle } from '#lib/general/bounded-text.ts';
 import type { TextFile } from '#lib/general/file-saver.ts';
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 import {
+	MAXIMUM_GPX_BYTES,
 	readGpx,
 	type GpxLine,
 	type GpxProblem,
@@ -51,6 +61,7 @@ import {
 	editedRoute,
 	endingStretch,
 	hasChanges,
+	isTrimmed,
 	keptEndsMeet,
 	keptStretch,
 	makingStep,
@@ -65,9 +76,10 @@ import {
 	stretchOnKeptLine,
 	takingOff,
 	undoing,
-	type EditSession
+	type EditSession,
+	type Grip
 } from './edit-session.ts';
-import { endSpot, nearestMeters, startSpot } from './measured-line.ts';
+import { endSpot, metersAt, nearestMeters, startSpot } from './measured-line.ts';
 import { wayBetween, type LegAsking, type Way } from './reroute.ts';
 import { routePath, type RouteStep } from './route-steps.ts';
 import type { CutHandle, Stretch } from './route-trim.ts';
@@ -114,6 +126,22 @@ export type DownloadOutcome =
 	| { readonly ok: true; readonly file: TextFile }
 	| { readonly ok: false; readonly problem: 'nothingOpen' };
 
+/** A file chosen or dropped onto the page: its name, its size, and its text once asked for. */
+export interface GpxFileSource {
+	readonly name: string;
+	readonly size: number;
+	text(): Promise<string>;
+}
+
+/** How far from the line a press may land and still take hold of it: a press the map put on the line. */
+const HOLD_REACH_METERS = 25;
+/**
+ * How far either side a pull reaches where no junction bounds it: the app's
+ * 70 points of map (RouteTrimSession+Steps.swift:279-289) at the zoom a hike
+ * is edited at, since the map's scale is the map's own.
+ */
+const PULL_REACH_METERS = 250;
+
 interface Opened {
 	readonly line: EditableLine;
 	readonly source: EditSource;
@@ -126,6 +154,7 @@ export class RouteEditor {
 	#isRouting = $state(false);
 	#refusal = $state<EditRefusal | null>(null);
 	#junctionMeters = $state.raw<readonly number[]>([]);
+	#grip = $state.raw<Grip | null>(null);
 
 	readonly #edited = $derived(this.#opened === null ? [] : editedRoute(this.#opened.session));
 	/** The line the handles stand on, which a handle moving leaves the same: what reads it waits for a step. */
@@ -139,6 +168,8 @@ export class RouteEditor {
 	/** The question out to the router, and the edit it was asked about. */
 	#asking: { readonly controller: AbortController; readonly ground: EditSession } | null = null;
 	#junctionSearch: AbortController | null = null;
+	/** Counts the files read, so a file whose text comes late does not open over a later one. */
+	#fileReads = 0;
 
 	constructor(parts: RouteEditorParts) {
 		this.#parts = parts;
@@ -196,6 +227,18 @@ export class RouteEditor {
 		return this.#refusal;
 	}
 
+	/** The names of the lines in the file open, in its order: none for a shared hike. */
+	get fileLines(): readonly string[] {
+		return this.source?.kind === 'file'
+			? this.#fileLines.map((line, index) => line.name ?? `Track ${String(index + 1)}`)
+			: [];
+	}
+
+	/** The hold on the line for a pull, while there is one. */
+	get grip(): Grip | null {
+		return this.#grip;
+	}
+
 	/** How far along the line each junction it passes is, once they are known. */
 	get junctionMeters(): readonly number[] {
 		return this.#junctionMeters;
@@ -243,6 +286,23 @@ export class RouteEditor {
 		return { ok: true, lineCount: read.lines.length };
 	}
 
+	/**
+	 * Edits the first line of `file`, unread until now: not one past the
+	 * app's limit, which is turned away before its text is read. `null` when
+	 * another file was opened while this one was being read.
+	 */
+	async openFileFrom(file: GpxFileSource): Promise<FileOpening | null> {
+		const read = ++this.#fileReads;
+		if (file.size > MAXIMUM_GPX_BYTES) return { ok: false, problem: 'tooLarge' };
+		let text: string;
+		try {
+			text = await file.text();
+		} catch {
+			return read === this.#fileReads ? { ok: false, problem: 'unreadable' } : null;
+		}
+		return read === this.#fileReads ? this.openFile(text, file.name) : null;
+	}
+
 	/** Edits another line of the file open instead, from scratch. */
 	openFileLine(index: number): void {
 		const source = this.source;
@@ -272,6 +332,7 @@ export class RouteEditor {
 	#open(opened: Opened | null): void {
 		this.#giveUpAsking();
 		this.#refusal = null;
+		this.#grip = null;
 		this.#opened = opened;
 		this.#lookForJunctions();
 	}
@@ -437,14 +498,46 @@ export class RouteEditor {
 		return this.#make(step);
 	}
 
+	/**
+	 * Takes hold of the line at `coordinate`, on it, for a pull. Nothing
+	 * where the line cannot be pulled: past a cut, or while a stretch is
+	 * picked out or a way is being found.
+	 */
+	takeHold(coordinate: Coordinate): boolean {
+		const session = this.session;
+		const meters = session === null ? null : metersAt(session.line, coordinate, HOLD_REACH_METERS);
+		const stretch = meters === null ? null : this.pullBounds(meters, PULL_REACH_METERS);
+		this.#grip =
+			session === null || stretch === null ? null : { stretch, via: coordinate, ground: session };
+		return this.#grip !== null;
+	}
+
+	/** Pulls the line held through `via`, and keeps hold of it there; a pull not made puts the spot back. */
+	async pullTo(via: Coordinate): Promise<boolean> {
+		const grip = this.#grip;
+		if (grip === null || !this.canMakeSteps) return false;
+		const moved = { ...grip, via };
+		this.#grip = moved;
+		const pulled = await this.pull(grip.stretch, via, grip.ground);
+		if (pulled) this.takeHold(via);
+		else if (this.#grip === moved) this.#grip = grip;
+		return pulled;
+	}
+
+	/** Lets go of the line without pulling it. */
+	letGo(): void {
+		this.#grip = null;
+	}
+
 	// MARK: Saving
 
-	/** The edited line as a GPX file, named for the hike. */
-	download(): DownloadOutcome {
+	/** The edited line as a GPX file, named `title`, or for the hike when that is blank. */
+	download(title?: string): DownloadOutcome {
 		const opened = this.#opened;
 		if (opened === null) return { ok: false, problem: 'nothingOpen' };
-		const { title, notes, places } = opened.line;
-		return { ok: true, file: gpxFile({ title, notes, route: this.#edited, places }) };
+		const { notes, places } = opened.line;
+		const name = boundedTitle(title) ?? opened.line.title;
+		return { ok: true, file: gpxFile({ title: name, notes, route: this.#edited, places }) };
 	}
 
 	// MARK: Changing the edit
@@ -457,6 +550,7 @@ export class RouteEditor {
 		if (next === opened.session) return;
 		this.#opened = { ...opened, session: next };
 		if (this.#asking !== null && this.#asking.ground !== next) this.#giveUpAsking();
+		if (this.#grip !== null && this.#grip.ground !== next) this.#grip = null;
 		if (next.line !== opened.session.line) this.#lookForJunctions();
 	}
 
@@ -528,15 +622,22 @@ export class RouteEditor {
 			if (this.#junctionSearch !== controller || load.status !== 'loaded') return;
 			this.#junctionSearch = null;
 			this.#junctionMeters = junctionPasses(line.route, line.distances, load.graph);
+			// A hold taken before they were known is bounded by them now.
+			if (this.#grip !== null && this.canMakeSteps) this.takeHold(this.#grip.via);
 		});
 	}
 }
 
-/** The edited hike's figures: the app's own while nothing has changed, the edited line's once something has. */
+/**
+ * The edited hike's figures: the app's own while the line is as opened, the
+ * edited line's once a cut or a step changes it, a stretch being picked out
+ * on a cut line included, whose cuts are a step meanwhile.
+ */
 function figuresOf(opened: Opened | null, edited: readonly EditPoint[]): HikeFigures | null {
 	if (opened === null) return null;
 	const { line, session } = opened;
-	if (line.figures !== null && !hasChanges(session)) return line.figures;
+	const isAsOpened = session.steps.length === 0 && !isTrimmed(session);
+	if (line.figures !== null && isAsOpened) return line.figures;
 	return editedFigures(edited, distanceBasis(line));
 }
 

@@ -61,6 +61,13 @@ export interface EditSession {
 	readonly trimStepIsOnlyForTheStretch: boolean;
 }
 
+/** A hold on the line for a pull: the stretch it redraws, the spot it goes through, and the edit it was taken on. */
+export interface Grip {
+	readonly stretch: Stretch;
+	readonly via: Coordinate;
+	readonly ground: EditSession;
+}
+
 /** Where the two handles stand, and the pauses they take off. */
 export interface Cuts {
 	readonly stretch: Stretch;

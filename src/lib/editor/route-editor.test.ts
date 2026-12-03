@@ -244,6 +244,19 @@ describe('the route editor', () => {
 		expect(editor.hasChanges).toBe(false);
 	});
 
+	it('measures a cut line while a stretch is picked out of it, and the hike as shared while none is cut', () => {
+		const { editor } = opened();
+		editor.beginStretch();
+		expect(editor.figures).toBe(HIKE.figures);
+		editor.endStretch();
+
+		editor.moveCut('end', LENGTH / 2);
+		editor.beginStretch();
+
+		expect(editor.hasChanges).toBe(false);
+		expect(editor.figures?.distanceMeters).toBeCloseTo(LENGTH / 2, -1);
+	});
+
 	it('keeps a stretch being picked out in its fragment as the cuts it gives back', () => {
 		const { editor } = opened();
 		editor.moveCut('start', 250);

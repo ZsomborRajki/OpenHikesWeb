@@ -7,9 +7,11 @@
 // every other module to that.
 //
 
+import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
 import { readHeights } from '#lib/elevation/elevation-loader.ts';
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
+import { domXmlParser } from '#lib/hikes/adapters/dom-xml-parser.ts';
 import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
@@ -50,6 +52,8 @@ export interface App {
 	readonly routeColoring: RouteColoringChoice;
 	/** The trail being drawn at /make. */
 	readonly maker: TrailMaker;
+	/** The hike, or the file, being edited at /<id>/edit and /edit. */
+	readonly editor: RouteEditor;
 	readonly scene: MapScene;
 	readonly files: FileSaver;
 	readonly createMapSurface: MapSurfaceFactory;
@@ -61,11 +65,19 @@ export function composeApp(configuration: AppConfiguration): App {
 		fetch: (url, init) => fetch(url, init),
 		server: TILE_SERVER
 	});
+	// One router for the maker and the editor, so a region one read is the other's too.
+	const router = new TrailLegRouter({
+		squares,
+		inflate: inflateRaw,
+		now: () => Date.now(),
+		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
+	});
 	return {
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
-		maker: trailMaker(squares),
+		maker: trailMaker(squares, router),
+		editor: routeEditor(squares, router),
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
 		createMapSurface: mapSurfaceFactory(configuration)
@@ -94,14 +106,9 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
  * browser's clock, timers and ids. A leg's squares are waited on for as long
  * as a hike's, and a line's heights for as long as the app waits on them.
  */
-function trailMaker(squares: SquareSource): TrailMaker {
+function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
-		router: new TrailLegRouter({
-			squares,
-			inflate: inflateRaw,
-			now: () => Date.now(),
-			deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
-		}),
+		router,
 		heights: (coordinates, signal) => {
 			const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
 			return readHeights(
@@ -118,6 +125,26 @@ function trailMaker(squares: SquareSource): TrailMaker {
 		},
 		now: () => new Date(),
 		newId: () => crypto.randomUUID()
+	});
+}
+
+/**
+ * Edit Route, drawing a stretch along the trails with the maker's router,
+ * finding the junctions a pull is bounded by in the trail graph read as a
+ * hike's is, reading a file with the browser's own XML parser, and dating
+ * its points by the browser's clock.
+ */
+function routeEditor(squares: SquareSource, router: TrailLegRouter): RouteEditor {
+	return new RouteEditor({
+		router,
+		trailGraph: (coordinates, signal) =>
+			loadTrailGraph(
+				coordinates,
+				{ squares, inflate: inflateRaw },
+				AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)])
+			),
+		parseXml: domXmlParser(DOMParser),
+		now: () => new Date()
 	});
 }
 

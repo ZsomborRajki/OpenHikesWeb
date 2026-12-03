@@ -1,8 +1,8 @@
 # OpenHikes Web
 
 Where hikes shared from [OpenHikes](https://github.com/ZsomborRajki/OpenHikes),
-the iOS hiking app, open, and where a trail can be drawn for it:
-[openhikes.app](https://openhikes.app).
+the iOS hiking app, open, and where a trail can be drawn or a route edited
+for it: [openhikes.app](https://openhikes.app).
 
 A hiker shares a hike from the app and sends the link. Whoever opens it sees
 the hike without installing anything:
@@ -21,6 +21,7 @@ the hike without installing anything:
   on the map.
 - **The hiker's notes**, when they chose to share them.
 - **A GPX file** to take into another app.
+- **Edit Route**, to make the hike one's own: see below.
 
 Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make):
 
@@ -33,9 +34,28 @@ Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make)
   elevation, and its line colored by steepness or difficulty.
 - **Download it as a GPX file**, and open the file with OpenHikes to walk it.
 
+Anyone can edit a route too, as the app's Edit Route does: a shared hike's,
+from its Edit Route button, or a GPX file of their own at
+[openhikes.app/edit](https://openhikes.app/edit), chosen or dropped onto the
+page.
+
+- **Cut the ends off** with the two handles on its elevation, or on the map,
+  and take off a drive the recording was left running through in one press.
+- **Change a stretch**: pick it out with the handles, then draw it along the
+  mapped trails, straighten it, or remove it.
+- **Pull the line onto another path**: click it on the map and drag the spot
+  where it should go.
+- **Change the whole route**: reverse it, double it back, close it into a
+  loop, or begin a loop somewhere else. Undo takes a step back, and Start
+  Over takes them all.
+- **See what it adds up to** as it changes, and **download it as a GPX
+  file**. The shared hike itself is never changed.
+
 The site keeps nothing of its own. A link works for as long as the hiker
-shares it, and a trail being drawn lives in the page's address alone: a reload
-keeps it, and sending the address sends it.
+shares it, and a trail being drawn or a hike being edited lives in the page's
+address alone: a reload keeps it, and sending the address sends it. A GPX
+file being edited never leaves the browser, and its edit goes when the page
+does.
 
 ## Run it
 
@@ -49,7 +69,9 @@ npm run dev
 Then open http://localhost:5173/thumseeWalkFixture0001 or
 http://localhost:5173/drawnTrailFixture00001: two example hikes the dev server
 serves itself, on the real map. http://localhost:5173/make draws a trail, over
-the tile server's own trails and heights.
+the tile server's own trails and heights, and
+http://localhost:5173/thumseeWalkFixture0001/edit and http://localhost:5173/edit
+edit a route.
 
 To read hikes from CloudKit instead, copy `.dev.vars.example` to `.dev.vars`,
 paste an API token for the app's container, and run:
@@ -80,12 +102,13 @@ src/lib/
   map/          The map port, the OpenHikes style, and the two maps
   hikes/        What a shared hike is, its figures, steepness and trail, GPX, and its screens
   maker/        The trail maker: a trail drawn stop by stop, and its screen
+  editor/       Edit Route: a shared hike's or a GPX file's line cut and changed, and its screens
   routing/      OpenStreetMap's trail graph, what a line runs on, and the leg router
   elevation/    The heights under a line, from the tile server
   tiles/        The tile server's manifest and squares
   design/       Tokens and shared components
   general/      Geodesy and formatting
-src/worker/     The Worker: a shared hike's document and its link's page
+src/worker/     The Worker: a shared hike's document, and its link's pages
 scripts/        The golden hikes and squares, and the map's points copied from the app
 e2e/            Browser tests
 ```

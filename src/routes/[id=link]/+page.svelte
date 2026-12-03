@@ -1,5 +1,6 @@
 <!-- A shared hike, opened from its link: on the map, with its figures in the panel. -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 	import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
@@ -47,6 +48,7 @@
 		coloring={routeColoring.chosen}
 		{shades}
 		trail={trail.measurement}
+		editHref={resolve('/[id=link]/edit', { id: params.id })}
 		onColor={(coloring) => routeColoring.choose(coloring)}
 		onDownload={() => files.save(gpxFile(hike))}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}

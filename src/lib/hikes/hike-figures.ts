@@ -21,8 +21,11 @@ export interface StatisticTile {
 	readonly value: string;
 }
 
-/** The figures a hike has, in reading order. */
-export function figureTiles(hike: SharedHike, locale?: string): StatisticTile[] {
+/** The figures a hike has, in reading order: a shared hike's, or an edited line's. */
+export function figureTiles(
+	hike: Pick<SharedHike, 'figures' | 'route'>,
+	locale?: string
+): StatisticTile[] {
 	const { figures } = hike;
 	const distance = figures.distanceMeters ?? routeLengthMeters(hike.route);
 	const tile = (caption: string, value: number | null, format: (value: number) => string) =>

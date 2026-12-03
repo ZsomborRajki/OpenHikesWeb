@@ -99,6 +99,16 @@ export function alternatives(page: Page): Locator {
 	return map(page).locator('path.sketch-alternative');
 }
 
+/** What an edit cut off the route, gray under it. */
+export function removedLine(page: Page): Locator {
+	return map(page).locator('path.sketch-removed');
+}
+
+/** The stretch an edit works on, in orange dashes over the route. */
+export function pickedLine(page: Page): Locator {
+	return map(page).locator('path.sketch-picked');
+}
+
 /** The stops of a trail being drawn: a button a pin. */
 export function stops(page: Page): Locator {
 	return map(page).getByRole('button');
@@ -106,6 +116,14 @@ export function stops(page: Page): Locator {
 
 /** The stop named `name`: "Stop 1, Start", "Stop 2", "Stop 3, Destination". */
 export function stop(page: Page, name: string): Locator {
+	return marker(page, name);
+}
+
+/**
+ * The marker named `name` that can be moved: a stop, a handle of a route
+ * being edited, "Start handle on the map", or the spot it is pulled through.
+ */
+export function marker(page: Page, name: string): Locator {
 	return map(page).getByRole('button', { name, exact: true });
 }
 
@@ -177,14 +195,14 @@ export async function pressAlternative(page: Page): Promise<void> {
 	await page.mouse.click(x, y);
 }
 
-/** Drags the stop named `name` `by` pixels across and down, and lets it go. */
-export async function dragStop(
+/** Drags the marker named `name`, a stop or a handle, `by` pixels across and down, and lets it go. */
+export async function dragMarker(
 	page: Page,
 	name: string,
 	by: { readonly x: number; readonly y: number }
 ): Promise<void> {
-	const box = await stop(page, name).boundingBox();
-	if (box === null) throw new Error(`The stop ${name} is not on the map.`);
+	const box = await marker(page, name).boundingBox();
+	if (box === null) throw new Error(`The marker ${name} is not on the map.`);
 	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
 	await page.mouse.move(x, y);
 	await page.mouse.down();

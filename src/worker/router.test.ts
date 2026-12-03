@@ -151,6 +151,20 @@ describe('the Worker’s routes', () => {
 		);
 	});
 
+	it('serves a link’s editor named for its hike, with a preview of the hike it edits', async () => {
+		const worker = workerAnswering(FOUND);
+
+		const response = await route(get(`/${ID}/edit?from=chat`), worker);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('x-robots-tag')).toBe('noindex');
+		const page = await response.text();
+		expect(page).toContain('<title>Thumsee Loop · OpenHikes</title>');
+		expect(page).toContain(`<meta property="og:url" content="https://openhikes.app/${ID}/edit">`);
+		expect(worker.lookups).toEqual([ID]);
+		expect(worker.served).toEqual(['/']);
+	});
+
 	it('serves a link with nothing behind it as not found, with the site’s own preview', async () => {
 		const response = await route(
 			get(`/${ID}`),
@@ -171,7 +185,7 @@ describe('the Worker’s routes', () => {
 		expect(await response.text()).toContain('<title>OpenHikes</title>');
 	});
 
-	it.each([['/'], ['/robots.txt'], ['/plan'], [`/${ID}/more`]])(
+	it.each([['/'], ['/robots.txt'], ['/plan'], ['/edit'], ['/make'], [`/${ID}/more`], ['/x/edit']])(
 		'hands %s to the static files',
 		async (path) => {
 			const worker = workerAnswering(FOUND);

@@ -50,6 +50,31 @@ describe('HikeViewer', () => {
 		expect(viewer.state).toEqual({ status: 'failed', problem: 'notFound' });
 	});
 
+	it('asks for a link on show, or on its way, once, and for one that failed again', async () => {
+		const source = new ScriptedSource();
+		const asked: string[] = [];
+		const viewer = new HikeViewer({
+			load: (id) => {
+				asked.push(id);
+				return source.load(id);
+			}
+		});
+
+		void viewer.open(WALK_ID);
+		void viewer.open(WALK_ID);
+		await source.answer(WALK_ID);
+		await viewer.open(WALK_ID);
+		const opening = viewer.open('nobodySharedThis000000');
+		await source.answer('nobodySharedThis000000');
+		await opening;
+		const again = viewer.open('nobodySharedThis000000');
+		await source.answer('nobodySharedThis000000');
+		await again;
+
+		expect(asked).toEqual([WALK_ID, 'nobodySharedThis000000', 'nobodySharedThis000000']);
+		expect(viewer.state).toEqual({ status: 'failed', problem: 'notFound' });
+	});
+
 	it('keeps to the link opened last, whichever answer comes first', async () => {
 		const source = new ScriptedSource();
 		const viewer = new HikeViewer(source);

@@ -1,8 +1,9 @@
 //
 // What the Worker does with each request that reaches it: a shared hike's
-// document at /api/hikes/<id>, a link's page at /<id>, and everything else
-// handed to the site's static files. `wrangler.jsonc` sends the built
-// files under /_app/ and /map/ straight to them, without the Worker.
+// document at /api/hikes/<id>, a link's page at /<id> and its editor's at
+// /<id>/edit, and everything else handed to the site's static files, the
+// page's shell among them. `wrangler.jsonc` sends the built files under
+// /_app/ and /map/ straight to them, without the Worker.
 //
 
 import { isLinkId } from '#lib/hikes/share-document.ts';
@@ -19,6 +20,8 @@ export interface RouterDependencies extends ReaderDependencies {
 }
 
 const API_PREFIX = '/api/hikes/';
+/** What follows a link to edit its hike. */
+const EDIT_SUFFIX = '/edit';
 
 /** Headers on everything the Worker writes itself. The page's script policy is in its own meta tag. */
 const SECURITY_HEADERS = {
@@ -52,12 +55,23 @@ export async function route(request: Request, dependencies: RouterDependencies):
 			headers: { location: `/${segment.slice(0, -1)}${url.search}`, ...SECURITY_HEADERS }
 		});
 	}
-	if (isRead && isLinkId(segment)) {
-		// The link as the app hands it out, whatever scheme or tracking a visit arrived with.
+	const id = isRead ? hikeOfPage(segment) : null;
+	if (id !== null) {
+		// The page as the app hands its link out, whatever scheme or tracking a visit arrived with.
 		const link = new URL(url.pathname, `https://${url.host}`);
-		return linkPage(link, await readHike(segment, dependencies), dependencies.files);
+		return linkPage(link, await readHike(id, dependencies), dependencies.files);
 	}
 	return dependencies.files.fetch(request);
+}
+
+/**
+ * The link whose hike the page at `segment` shows, or `null` for a page of
+ * no hike: the link itself, and its editor, which a messenger previews as
+ * the hike it edits.
+ */
+function hikeOfPage(segment: string): string | null {
+	const id = segment.endsWith(EDIT_SUFFIX) ? segment.slice(0, -EDIT_SUFFIX.length) : segment;
+	return isLinkId(id) ? id : null;
 }
 
 /**

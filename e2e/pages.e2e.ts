@@ -27,6 +27,19 @@ test.describe('the site’s other pages', () => {
 		await expect(page.getByRole('heading', { name: 'Shared Hikes', level: 1 })).toBeVisible();
 	});
 
+	test('leads from the front page to a GPX file of one’s own, and back', async ({ page }) => {
+		await page.goto('/');
+
+		await page.getByRole('link', { name: 'Edit a GPX File' }).click();
+
+		await expect(page.getByRole('heading', { name: 'Edit a GPX File', level: 1 })).toBeVisible();
+		await expect(page).toHaveTitle('Edit a GPX File · OpenHikes');
+
+		await page.getByRole('link', { name: 'Shared Hikes' }).click();
+
+		await expect(page.getByRole('heading', { name: 'Shared Hikes', level: 1 })).toBeVisible();
+	});
+
 	test('says so at an address with nothing behind it, and leads to the front page', async ({
 		page
 	}) => {

@@ -7,6 +7,8 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
 	expect,
 	openHike,
@@ -23,6 +25,16 @@ import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 const WALK_STOPS = '1..opsg7CojpxY4-Jn1e3-JnlS';
 /** The two ends of a leg the router finds a second way for. */
 const ACROSS_THE_HILL = '1..21oi7C6ou2YhqQo8nB';
+
+/** The golden walk as the GPX file it was shared from. */
+const LOOP = path.join(import.meta.dirname, 'fixtures/thumsee-loop.gpx');
+
+/** Opens the golden walk's editor at `fragment`. */
+async function openEditor(page: Page, fragment = ''): Promise<void> {
+	await serveHike(page, WALK.id, 200, WALK.text);
+	await page.goto(`/${WALK.id}/edit${fragment === '' ? '' : `#${fragment}`}`);
+	await expect(page.getByRole('heading', { name: 'Edit Route' })).toBeVisible();
+}
 
 async function violations(page: Page): Promise<string[]> {
 	const { violations: found } = await new AxeBuilder({ page }).analyze();
@@ -177,6 +189,91 @@ test.describe('accessibility', () => {
 	test('the trail maker, with an address it cannot read', async ({ page }) => {
 		await page.goto('/make#9.x.ABC');
 		await expect(page.getByRole('alert')).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route on a shared walk, cut', async ({ page }) => {
+		await openEditor(page);
+		await page.getByRole('slider', { name: 'End of route' }).press('PageDown');
+		await expect(page).toHaveURL(/#1\./);
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route with its Whole Route menu open', async ({ page }) => {
+		await openEditor(page);
+		await page.getByRole('button', { name: 'Whole Route' }).click();
+		await expect(page.getByRole('menuitem', { name: 'Reverse' })).toBeFocused();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route with a stretch picked out', async ({ page }) => {
+		await openEditor(page);
+		await page.getByRole('button', { name: 'Change a Stretch' }).click();
+		await expect(page.getByRole('button', { name: 'Follow Trails' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route saying the trails cannot be reached', async ({ page }) => {
+		await failTrailSquares(page);
+		await openEditor(page);
+		await page.getByRole('button', { name: 'Change a Stretch' }).click();
+		await page.getByRole('button', { name: 'Follow Trails' }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route asking before it starts over', async ({ page }) => {
+		await openEditor(page);
+		await page.getByRole('slider', { name: 'Start of route' }).press('PageUp');
+		await page.getByRole('button', { name: 'Start Over' }).click();
+		await expect(page.getByRole('dialog', { name: 'Start Over?' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route with an address it cannot read', async ({ page }) => {
+		await openEditor(page, '9.x.ABC');
+		await expect(page.getByRole('alert')).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit a GPX File, with no file yet', async ({ page }) => {
+		await page.goto('/edit');
+		await expect(page.getByRole('heading', { name: 'Edit a GPX File' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit a GPX File, with a file that is no line', async ({ page }) => {
+		await page.goto('/edit');
+		const choosing = page.waitForEvent('filechooser');
+		await page.getByRole('button', { name: 'Choose a GPX File' }).click();
+		await (
+			await choosing
+		).setFiles({ name: 'notes.gpx', mimeType: 'text/plain', buffer: Buffer.from('Not XML') });
+		await expect(page.getByRole('alert')).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit a GPX File, editing a file of two tracks', async ({ page }) => {
+		const gpx = (await readFile(LOOP, 'utf8')).replace(
+			'</trk>',
+			'</trk><trk><name>Second Day</name><trkseg><trkpt lat="47.7165" lon="12.8661"/><trkpt lat="47.7216" lon="12.8504"/></trkseg></trk>'
+		);
+		await page.goto('/edit');
+		const choosing = page.waitForEvent('filechooser');
+		await page.getByRole('button', { name: 'Choose a GPX File' }).click();
+		await (
+			await choosing
+		).setFiles({ name: 'days.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from(gpx) });
+		await expect(page.getByRole('combobox', { name: 'Track' })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
 	});

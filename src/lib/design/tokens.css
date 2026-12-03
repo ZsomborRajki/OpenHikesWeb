@@ -73,12 +73,22 @@
 	 * What an edit cuts off a route, and the stretch it works on: the iOS
 	 * app's system gray and system orange, in dashes of its picked stretch's
 	 * width (MapRouteTrim.swift:109, MapRouteTrim+Stretch.swift:96-117). The
-	 * same in either scheme, on either map.
+	 * same in either scheme, on either map. In the panel, a stretch being
+	 * picked is marked in the orange dark enough to read there.
 	 */
 	--route-removed-color: rgb(142 142 147 / 85%);
 	--route-picked-color: #ff9500;
 	--route-picked-width: 7px;
 	--route-picked-dashes: 8px 6px;
+	--stretch-color: #c93400;
+
+	/*
+	 * Edit Route's trimmer: what is cut off is dimmed under the panel's own
+	 * color at 60%, and a handle's chevron is white on its color, as the app
+	 * draws them (RouteTrimChart.swift:121, 165-170).
+	 */
+	--trim-dim: rgb(255 255 255 / 60%);
+	--on-handle: #fff;
 
 	/*
 	 * The OpenHikes map is drawn in its light colors in either scheme, so
@@ -180,6 +190,8 @@
 		--on-accent: #04210d;
 		--destructive: #ff6961;
 		--warning: #ffb340;
+		--stretch-color: #ffb340;
+		--trim-dim: rgb(30 30 32 / 60%);
 
 		--label: #fff;
 		--secondary-label: rgb(235 235 245 / 72%);

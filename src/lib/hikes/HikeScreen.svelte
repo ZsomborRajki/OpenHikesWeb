@@ -1,10 +1,12 @@
 <!--
 	A shared hike: what it is, its figures and its elevation, what its line is
 	colored by, what OpenStreetMap says of its trail, the hiker's notes and
-	places, and what to do with it.
+	places, and what to do with it: download it, edit its route, as the app's
+	closing actions offer (HikeRouteTrimLink.swift), or get the app.
 -->
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
+	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
@@ -32,12 +34,14 @@
 		shades: readonly ShadedRun[];
 		/** What OpenStreetMap says of the hike's trail, once it has been asked. */
 		trail: TrailMeasurement;
+		/** Where its route is edited. */
+		editHref: string;
 		onColor: (coloring: RouteColoring) => void;
 		onDownload: () => void;
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, coloring, shades, trail, onColor, onDownload, onScrub }: Props = $props();
+	let { hike, coloring, shades, trail, editHref, onColor, onDownload, onScrub }: Props = $props();
 
 	const profile = $derived(routeProfile(hike.route));
 	const outcome = $derived(coloringOutcome(coloring, shades, trail));
@@ -85,6 +89,7 @@
 
 	<ActionRow>
 		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
+		<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>
 		<ActionButton variant="prominent" icon={Smartphone} href={APP_STORE_URL}>
 			Get OpenHikes
 		</ActionButton>

@@ -7,11 +7,13 @@ run it.
 
 This is the web side of the [OpenHikes](https://github.com/ZsomborRajki/OpenHikes)
 iOS app: where hikes shared from the app open, and where a trail can be drawn
-for it. A hiker shares a hike, the app saves it to CloudKit and makes a link,
-and anyone with the link sees the hike here, on the OpenHikes map. Anyone can
-also draw a trail here, stop by stop along OpenStreetMap's paths, and take it
-to the app as a GPX file; the site keeps nothing of it but the page's
-address. It is kept small on purpose. Clean structure comes before more
+or a route edited for it. A hiker shares a hike, the app saves it to
+CloudKit and makes a link, and anyone with the link sees the hike here, on
+the OpenHikes map. Anyone can also draw a trail here, stop by stop along
+OpenStreetMap's paths, or edit the route of a shared hike or of a GPX file
+of their own as the app's Edit Route does, and take either to the app as a
+GPX file; the site keeps nothing of it but the page's address. It is kept
+small on purpose. Clean structure comes before more
 features, and a feature that does not fit the structure waits until the
 structure is ready for it.
 
@@ -34,7 +36,7 @@ structure is ready for it.
 ```sh
 npm install
 
-npm run dev             # the dev server, with the golden hikes at /thumseeWalkFixture0001, and /make
+npm run dev             # the dev server, with the golden hikes at /thumseeWalkFixture0001, /make and /edit
 npm run dev:worker      # the build behind the real Worker, reading CloudKit; needs .dev.vars
 npm run lint            # Prettier, ESLint and Stylelint
 npm run format          # let Prettier and Stylelint fix what they can
@@ -56,8 +58,8 @@ node scripts/carto-points.ts     # copies the point table and icons out of the i
 - `npx playwright install chromium` once, before the first browser run.
 - CI (`.github/workflows/ci.yml`) runs `lint`, `check`, `analyze`,
   `test:unit` and `test:e2e`. None of them reaches the network, so
-  `test:e2e:live` is a local check: run it after changing
-  `maplibre-map-surface.ts` or anything under `map/style/`.
+  `test:e2e:live` is a local check: run it after changing a `maplibre-*`
+  adapter or anything under `map/style/`.
 - **CI is the only deploy.** On a push to main that passes every check, its
   `deploy` job builds and runs `npm run deploy`, which serves `build/` and the
   Worker at openhikes.app as `wrangler.jsonc` says. It reads two repository
@@ -98,8 +100,8 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - **The Worker** (`src/worker/`) sits in front of it on Cloudflare, for the
   paths that need a server:
   - `/api/hikes/<id>`: a shared hike's document, read from CloudKit and checked.
-  - `/<id>`: the page's shell, with the hike's title and link-preview tags
-    written in.
+  - `/<id>` and `/<id>/edit`: the page's shell, with the hike's title and
+    link-preview tags written in.
 
   Everything else, `/_app/` and `/map/` first of all, is served as static
   files without it (`run_worker_first` in `wrangler.jsonc`). The Worker reads
@@ -129,7 +131,7 @@ dependencies between folders point one way:
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
 | `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
-| `editor/`    | Edit Route: a hike's line cut and changed step by step, its figures, its link                     | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
+| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
 | `app/`       | The composition root                                                                              | everything                                                  |
 
@@ -236,7 +238,9 @@ Screens describe the map; they never touch it.
 - **A line has a role and a pattern.** A route is drawn solid, or in the
   app's long dashes for a leg no path joins and its short ones for a leg
   being routed; a way a route could take instead is drawn wide and faint
-  under every route, in the route's color at 40%, as the app draws one.
+  under every route, in the route's color at 40%, as the app draws one. What
+  an edit cuts off is gray under the route, and the stretch it works on is
+  in the app's orange dashes over everything.
 - **The map reports what is done to it**, through the `MapInteraction` a
   `MapContent` carries: a press on bare map, a press on a `pressable` line
   with where the press itself was, and a `draggable` marker let go or moved
@@ -250,7 +254,7 @@ Screens describe the map; they never touch it.
   one shown already is moved where it stands, never drawn again, so a stop
   being dragged stays under the pointer while a leg lands, and a stop moved
   by the arrow keys keeps the focus. A marker that can be dragged is a
-  button.
+  button: a stop, a handle on a cut, or the spot a route is pulled through.
 
 ### The trail graph
 
@@ -321,14 +325,29 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   Start Over leaves out all of them. A step is made on the line the cuts
   leave, the cuts kept as a step of their own first. `RouteEditor` holds the
   edit and makes one change at a time: Follow Trails, Close Loop and a pull
-  ask the router, and an answer lands only on the edit it was asked about.
-- It opens a shared hike's line, or a line of a GPX file dropped onto the
-  page (`hikes/gpx/gpx-reader.ts`, which reads a file as the app's importer
-  does). An edit of a shared hike lives in the page's address, in a fragment
-  of its own format (`edit-link.ts`); an edit of a file lives in the page.
-  Either leaves as a GPX file of the edited line.
-- The app's own figures stand until something changes; then the edited line
-  is measured by the app's rules for a saved edit (`edited-figures.ts`).
+  ask the trail maker's router, and an answer lands only on the edit it was
+  asked about. Follow Trails tells a stretch no mapped trail joins from one
+  whose trails could not be read, and asks the server again on its next try.
+- `/<id>/edit` opens a shared hike's line, the one the viewer has already
+  when it comes from the hike, as far as the address's fragment had edited
+  it, and writes the edit back after every change as the maker does
+  (`edit-link.ts`). `/edit` opens a line of a GPX file chosen or dropped
+  anywhere on the page (`hikes/gpx/gpx-reader.ts`, which reads a file as the
+  app's importer does), turning one past the app's limit away before it is
+  read. Either leaves as a GPX file of the edited line.
+- The map draws the edited line itself (`editor-map-content.ts`): what the
+  cuts keep, what they cut off, the stretch picked out, a handle on each
+  cut, and the spot a pull goes through. It frames the line and its places
+  once as it opens, as the hike's screen does, so the camera stays put going
+  from a hike to its editor.
+- A pull starts with a press on the line, which takes hold of it between
+  the junctions either side, or 250 m either side where none is known; the
+  spot it shows is dragged to where the line should go, and stays on the new
+  line for another drag. It is a pointer's gesture, as in the app; Change a
+  Stretch is the keyboard's way to the same lines.
+- The app's own figures stand while the line is as it opened; once a cut or
+  a step changes it, the edited line is measured by the app's rules for a
+  saved edit (`edited-figures.ts`).
 
 ### High-frequency state stays in a leaf
 
@@ -336,8 +355,10 @@ The iOS app's render-isolation rule, which Svelte makes cheap but not
 automatic. State that changes on every pointer event belongs to the component
 that draws it, or to a model field only that component's effect reads: the
 chart's scrub (`ElevationChart`), the sheet's drag (`Panel`), the map's
-highlight (`MapScene.highlight`). A stop dragged across the map is the map
-adapter's own until it is let go, and the drawing hears of it once.
+highlight (`MapScene.highlight`), the trimmer's handle under a pointer
+(`TrimChart`, whose strip follows it too). A stop or a handle dragged across
+the map is the map adapter's own until it is let go, and the drawing or the
+edit hears of it once.
 
 ## Conventions
 
@@ -385,10 +406,17 @@ adapter's own until it is let go, and the drawing hears of it once.
   puts a stop in the middle of what the panel leaves uncovered, into the leg
   there if one is, and a stop is a button the arrow keys move; the panel's
   rows move a stop up or down the route, or take it out, and a button under
-  a stop takes each other way its leg is offered.
+  a stop takes each other way its leg is offered. In the editor, each end of
+  the trimmer is a slider, a handle on the map is a button the arrow keys
+  move along the line, named as the map's (“Start handle on the map”) so it
+  is not taken for the slider, and Whole Route is a menu button with menu
+  items. The pull on the map is a pointer's alone, as in the app, with Change
+  a Stretch its keyboard's way.
 - A button that moves or takes away its own row hands the focus on to the
   control that does the next thing there, so the keyboard never falls back to
-  the top of the page.
+  the top of the page. A control that is only held for a moment, as the
+  editor's rows are while a way is found, is `aria-disabled` rather than
+  disabled, so it keeps the focus.
 - Honor `prefers-reduced-motion`, `prefers-reduced-transparency` and
   `prefers-color-scheme`. The tokens do, so a component that names tokens
   does; the map frames without animating for someone who asked for less
@@ -425,7 +453,8 @@ adapter's own until it is let go, and the drawing hears of it once.
 - **A check that cannot fail proves nothing.** Before trusting a new audit,
   guard or analyzer, watch it fail once on a deliberate fault.
 - **Browser tests read and press the map through `e2e/support/map.ts`**,
-  the one place that knows how the sketch map is built, the elevation chart's colors
+  the one place that knows how the sketch map is built (its lines by role and
+  pattern, its markers by name), the elevation chart's colors
   through `e2e/support/chart.ts`, and the Trail card's bars through
   `e2e/support/trail.ts`. They answer the page's request for a hike with
   `serveHike` and `openHike` (`e2e/support/app.ts`).
@@ -493,8 +522,11 @@ adapter's own until it is let go, and the drawing hears of it once.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **The site keeps nothing.** There is no account, no library and no storage
   in the browser; a hike is the link's, for as long as its sender shares it,
-  and a trail being drawn or a hike being edited lives in its page's address,
-  a fragment the server never sees, and nowhere else.
+  and a trail being drawn or a shared hike being edited lives in its page's
+  address, a fragment the server never sees, and nowhere else. A GPX file
+  being edited is read in the page and lives there alone, so it goes when the
+  page does; a file is never sent anywhere. The shared hike is never changed:
+  an edit leaves as a GPX file.
 
 ## Documentation
 
