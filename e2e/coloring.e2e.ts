@@ -107,13 +107,14 @@ test.describe('the colors of a hike’s line', () => {
 
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
 
-		await expect(page.getByText('Finding the difficulty grades…')).toBeVisible();
+		// A status, so a screen reader hears the grades arrive as well.
+		await expect(page.getByRole('status')).toHaveText('Finding the difficulty grades…');
 		await expect(shadedStretches(page)).toHaveCount(0);
 		release();
 		await expect(shadedStretches(page)).toHaveCount(WALK_GRADES.length);
-		await expect(
-			page.getByText('Colors the line by its OpenStreetMap difficulty grade.')
-		).toBeVisible();
+		await expect(page.getByRole('status')).toHaveText(
+			'Colors the line by its OpenStreetMap difficulty grade.'
+		);
 	});
 
 	test('draws the line plain, and says so, when the trail under it cannot be read', async ({
@@ -124,9 +125,9 @@ test.describe('the colors of a hike’s line', () => {
 
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
 
-		await expect(
-			page.getByText('No OpenStreetMap difficulty grades were found along this hike.')
-		).toBeVisible();
+		await expect(page.getByRole('status')).toHaveText(
+			'No OpenStreetMap difficulty grades were found along this hike. Choose Elevation to color it by how steep it is.'
+		);
 		await expect(shadedStretches(page)).toHaveCount(0);
 		await expect(shadedCasing(page)).toHaveCount(0);
 	});
@@ -164,9 +165,9 @@ test.describe('the colors of a hike’s line', () => {
 		await openHike(page, WALK_WITHOUT_HEIGHTS);
 
 		await expect(page.getByRole('radio', { name: 'Elevation' })).toBeChecked();
-		await expect(
-			page.getByText('This hike has no heights, so its steepness can’t be shown.')
-		).toBeVisible();
+		await expect(page.getByRole('status')).toHaveText(
+			'This hike has no heights, so its steepness can’t be shown. Choose Difficulty to color it by how hard its trails are.'
+		);
 		await expect(page.getByRole('slider', { name: 'Position along the hike' })).toHaveCount(0);
 		await expect(hikeLine(page)).toHaveCount(1);
 		await expect(shadedStretches(page)).toHaveCount(0);
@@ -174,5 +175,18 @@ test.describe('the colors of a hike’s line', () => {
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
 
 		await expect(shadedStretches(page)).toHaveCount(WALK_GRADES.length);
+	});
+
+	test('offers nothing else to color by when a hike has no heights and no grades', async ({
+		page
+	}) => {
+		await failTrailSquares(page);
+		await openHike(page, WALK_WITHOUT_HEIGHTS);
+
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+
+		await expect(page.getByRole('status')).toHaveText(
+			'No OpenStreetMap difficulty grades were found along this hike.'
+		);
 	});
 });

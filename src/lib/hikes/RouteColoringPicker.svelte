@@ -10,9 +10,12 @@
 	to “Harder”, as the app's does. A screen reader hears the ends of the
 	scale. Whenever the line shows none of the colors, at None or for a hike
 	with nothing to color it by, the key stays, its colors faded, to say what
-	the line would show, and the caption says why. Its labels do not fade with
-	the colors, as the app's do: faded, they fall far short of WCAG AA, which
-	`--secondary-label` is held to here.
+	the line would show, and the caption says why, and what else could color
+	it. Its labels do not fade with the colors, as the app's do: faded, they
+	fall far short of WCAG AA, which `--secondary-label` is held to here.
+
+	The caption is a status: the difficulty grades arrive after the choice,
+	or never, and a screen reader hears which, as anyone looking sees it.
 
 	By elevation the steps stand six in a row, under each its label, until the
 	labels no longer fit: with the browser's text made large enough, three to
@@ -30,10 +33,12 @@
 		coloring: RouteColoring;
 		/** What the line shows of `coloring`. */
 		outcome: ColoringOutcome;
+		/** Whether the hike has the heights its steepness is measured from. */
+		hasHeights: boolean;
 		onChoose: (coloring: RouteColoring) => void;
 	}
 
-	let { coloring, outcome, onChoose }: Props = $props();
+	let { coloring, outcome, hasHeights, onChoose }: Props = $props();
 
 	const OPTIONS: readonly { value: RouteColoring; label: string }[] = [
 		{ value: 'difficulty', label: 'Difficulty' },
@@ -43,19 +48,19 @@
 
 	const id = $props.id();
 
-	const caption = $derived(captionFor(coloring, outcome));
+	const caption = $derived(captionFor(coloring, outcome, hasHeights));
 
-	function captionFor(chosen: RouteColoring, shown: ColoringOutcome): string {
+	function captionFor(chosen: RouteColoring, shown: ColoringOutcome, heights: boolean): string {
 		if (chosen === 'off') return 'The line is drawn in its own color.';
 		if (chosen === 'elevation') {
 			return shown === 'colored'
 				? 'Colors the line by how steep it is, uphill or down.'
-				: 'This hike has no heights, so its steepness can’t be shown.';
+				: 'This hike has no heights, so its steepness can’t be shown. Choose Difficulty to color it by how hard its trails are.';
 		}
 		if (shown === 'finding') return 'Finding the difficulty grades…';
-		return shown === 'colored'
-			? 'Colors the line by its OpenStreetMap difficulty grade.'
-			: 'No OpenStreetMap difficulty grades were found along this hike.';
+		if (shown === 'colored') return 'Colors the line by its OpenStreetMap difficulty grade.';
+		const none = 'No OpenStreetMap difficulty grades were found along this hike.';
+		return heights ? `${none} Choose Elevation to color it by how steep it is.` : none;
 	}
 </script>
 
@@ -97,7 +102,7 @@
 		</div>
 		<p id="{id}-key" hidden>From green for hiking to black for difficult alpine hiking</p>
 	{/if}
-	<p class="caption">{caption}</p>
+	<p class="caption" role="status">{caption}</p>
 </div>
 
 <style>

@@ -56,7 +56,7 @@
 		<ElevationChart {profile} {shades} color={hike.tint} {onScrub} />
 	{/if}
 	<!-- Offered with no heights too: the difficulty needs none, and the control says what steepness lacks. -->
-	<RouteColoringPicker {coloring} {outcome} onChoose={onColor} />
+	<RouteColoringPicker {coloring} {outcome} hasHeights={profile !== null} onChoose={onColor} />
 
 	<HikeTrailSection trail={trail.status === 'measured' ? trail.analysis : null} />
 
