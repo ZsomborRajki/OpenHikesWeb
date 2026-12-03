@@ -3,6 +3,11 @@
 	control. To the browser and a screen reader it is a group of radio
 	buttons named by its label: Tab reaches the chosen one and moves past the
 	rest, and the arrow keys move the choice, as they do in any radio group.
+
+	The choices share one row equally while their labels fit in it. With the
+	browser's text made large enough that they do not, they wrap to a second
+	row rather than run past the panel's edge, where iOS would cut their
+	labels short.
 -->
 <script lang="ts" generics="Value extends string">
 	interface Option {
@@ -52,23 +57,30 @@
 		font: var(--text-caption);
 	}
 
+	/*
+	 * Rounded as much as a row of choices is high, so one row is a capsule,
+	 * and rows that wrap are a rounded box whose corners follow the choices'.
+	 */
 	.segments {
-		display: grid;
-		grid-auto-columns: 1fr;
-		grid-auto-flow: column;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 2px;
 		padding: 2px;
-		border-radius: 999px;
+		border-radius: max(calc(var(--tap-target) / 2), calc(0.5lh + 2px));
 		background: var(--fill);
+		font: var(--text-subheadline);
 	}
 
+	/* No narrower than its label, and as wide as the others where the row has room. */
 	.segment {
 		position: relative;
 		display: grid;
+		flex: 1 0 0;
 		place-items: center;
+		min-width: max-content;
 		min-height: calc(var(--tap-target) - 4px);
 		padding: 0 var(--space-3);
-		border-radius: 999px;
+		border-radius: max(calc(var(--tap-target) / 2 - 2px), 0.5lh);
 		font: var(--text-subheadline);
 		cursor: pointer;
 		transition:
