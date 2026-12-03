@@ -6,6 +6,7 @@
 
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const WALK_ID = 'thumseeWalkFixture0001';
@@ -121,4 +122,47 @@ test('keeps the hike in view when the window narrows from a desktop’s to a pho
 			);
 		})
 		.toBe(true);
+});
+
+test('routes a leg clicked onto the OpenHikes map along the paths under it', async ({ page }) => {
+	const requested: string[] = [];
+	page.context().on('request', (request) => requested.push(request.url()));
+	// Framed without flying there, so the map stands still the moment it is framed.
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	// Two stops along the golden walk, to frame the map on them; then put down again by clicking.
+	await page.goto('/make#1..opsg7CojpxY4-Jn1e');
+	const start = page.getByRole('button', { name: 'Stop 1, Start' });
+	const destination = page.getByRole('button', { name: 'Stop 2, Destination' });
+	await expect(destination).toBeVisible();
+	// The map may still frame them again inside the panel: wait until the pins stand still.
+	let last = '';
+	await expect
+		.poll(async () => {
+			const boxes = JSON.stringify([await start.boundingBox(), await destination.boundingBox()]);
+			const isStill = boxes === last;
+			last = boxes;
+			return isStill;
+		})
+		.toBe(true);
+	const points = await Promise.all([start.boundingBox(), destination.boundingBox()]);
+	await page.getByRole('button', { name: 'Start Over' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Start Over' }).click();
+	await expect(start).toHaveCount(0);
+
+	for (const box of points) {
+		if (box !== null) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+	}
+
+	await expect(destination).toBeVisible();
+	// The climb is measured once no leg is waiting for its path: distance, ascent and descent.
+	await expect(page.getByRole('definition')).toHaveCount(3, { timeout: 30_000 });
+	await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Download GPX' }).click();
+	const downloading = page.waitForEvent('download');
+	await page.getByRole('dialog').getByRole('button', { name: 'Download' }).click();
+	const contents = await readFile(await (await downloading).path(), 'utf8');
+	// A leg along the paths, not the straight line between two clicks.
+	expect(contents.match(/<trkpt /g)?.length ?? 0).toBeGreaterThan(20);
+	const hosts = new Set(requested.map((url) => new URL(url).hostname));
+	expect([...hosts].sort()).toEqual(['localhost', 'tiles.openhikes.app']);
 });
