@@ -66,6 +66,18 @@ export function formatList(items: readonly string[]): string {
 	return new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(items);
 }
 
+/**
+ * A moment as the locale writes a day and a time, both short: "Dec 3, 2026,
+ * 4:05 PM". In the reader's own time zone, unless `timeZone` names another.
+ */
+export function formatDateTime(date: Date, locale?: string, timeZone?: string): string {
+	return new Intl.DateTimeFormat(locale, {
+		dateStyle: 'medium',
+		timeStyle: 'short',
+		...(timeZone === undefined ? {} : { timeZone })
+	}).format(date);
+}
+
 function formatUnit(
 	value: number,
 	unit: 'meter' | 'kilometer' | 'minute' | 'hour',

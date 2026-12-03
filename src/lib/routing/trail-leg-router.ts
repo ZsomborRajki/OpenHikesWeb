@@ -45,7 +45,7 @@ export interface TrailLegEnds {
  *   joins them within the leg's budget.
  * - `tooFarApart`: the ends are more than 20 km apart, too far to ask about.
  */
-type LegGap = 'noPathBetween' | 'tooFarApart';
+export type LegGap = 'noPathBetween' | 'tooFarApart';
 
 /**
  * What a router said of a leg:
@@ -54,13 +54,13 @@ type LegGap = 'noPathBetween' | 'tooFarApart';
  * - `refused`: it is straight because a region could not be read. Asking
  *   again can change that.
  */
-type SettledSnap =
+export type SettledSnap =
 	| { readonly status: 'snapped' }
 	| { readonly status: 'unmapped'; readonly gap: LegGap }
 	| { readonly status: 'refused' };
 
 /** One way from a leg's start to its end, both included, and its length along the ground. */
-interface LegPath {
+export interface LegPath {
 	readonly coordinates: readonly Coordinate[];
 	readonly distanceMeters: number;
 }
@@ -72,7 +72,7 @@ export interface LegRoute extends LegPath {
 }
 
 /** What a drawing asks of a router. */
-interface TrailLegRouting {
+export interface TrailLegRouting {
 	/**
 	 * The way a leg takes. Never rejects: `null` only when it was given up on
 	 * through `signal`, which is no answer and no failure.
@@ -105,12 +105,12 @@ const NO_PATH: SettledSnap = { status: 'unmapped', gap: 'noPathBetween' };
 const TOO_FAR: SettledSnap = { status: 'unmapped', gap: 'tooFarApart' };
 
 /** The key a leg's ends are known by: every digit of both, so two ends are one key only if exactly equal. */
-function legKey({ start, end }: TrailLegEnds): string {
+export function legKey({ start, end }: TrailLegEnds): string {
 	return `${String(start.latitude)},${String(start.longitude)};${String(end.latitude)},${String(end.longitude)}`;
 }
 
 /** The straight line between a leg's ends, in `snap`. */
-function straightRoute(ends: TrailLegEnds, snap: SettledSnap): LegRoute {
+export function straightRoute(ends: TrailLegEnds, snap: SettledSnap): LegRoute {
 	return {
 		coordinates: [ends.start, ends.end],
 		distanceMeters: distanceMeters(ends.start, ends.end),

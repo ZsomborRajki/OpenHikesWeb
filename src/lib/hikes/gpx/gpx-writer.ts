@@ -1,6 +1,7 @@
 //
-// Writes a shared hike out as GPX 1.1, for whoever wants to take it into an
-// app of their own, OpenHikes included.
+// Writes a line out as GPX 1.1, for whoever wants to take it into an app of
+// their own, OpenHikes included: a shared hike, or a trail drawn here, which
+// is how a trail made on the web reaches the app.
 //
 // The shape follows the iOS app's `GPXExport`: seven decimals of a degree,
 // centimeters of height, a `<trkseg>` per unbroken piece of the line, and a
@@ -14,6 +15,9 @@ import { isKnownPlaceKind } from '../hike-figures.ts';
 import { routePieces, type RoutePoint } from '../route.ts';
 import type { SharedHike, SharedPlace } from '../share-document.ts';
 
+/** What a file is written from: the fields of a shared hike it reads, which a drawn trail has too. */
+export type GpxTrack = Pick<SharedHike, 'title' | 'notes' | 'route' | 'places'>;
+
 /** Named in the file, so a track that turns up in another app says where it came from. */
 const GPX_CREATOR = 'OpenHikes Web';
 const GPX_MIME_TYPE = 'application/gpx+xml';
@@ -26,12 +30,12 @@ const ELEVATION_FRACTION_DIGITS = 2;
 const MAXIMUM_FILE_STEM_LENGTH = 64;
 const FALLBACK_FILE_STEM = 'Hike';
 
-/** The hike as a file to save. */
-export function gpxFile(hike: SharedHike): TextFile {
-	return { name: gpxFileName(hike.title), mimeType: GPX_MIME_TYPE, contents: gpxDocument(hike) };
+/** The track as a file to save. */
+export function gpxFile(track: GpxTrack): TextFile {
+	return { name: gpxFileName(track.title), mimeType: GPX_MIME_TYPE, contents: gpxDocument(track) };
 }
 
-export function gpxDocument(hike: SharedHike): string {
+export function gpxDocument(hike: GpxTrack): string {
 	const name = xmlEscaped(hike.title);
 	const segments = routePieces(hike.route).map(
 		(piece) => `    <trkseg>\n${piece.map(trackPoint).join('')}    </trkseg>\n`

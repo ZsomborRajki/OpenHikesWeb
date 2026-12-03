@@ -131,6 +131,26 @@ describe('gpx writer', () => {
 		expect(gpxFileName(title)).toBe(expected);
 	});
 
+	it('writes a line drawn here, which has nothing of a shared hike but its line and its name', () => {
+		const file = gpxFile({
+			title: 'Trail, Dec 3, 2026, 4:05 PM',
+			notes: null,
+			route: [
+				{ latitude: 47.73, longitude: 12.95, elevation: 652 },
+				{ latitude: 47.7303, longitude: 12.95 }
+			],
+			places: []
+		});
+
+		expect(file.name).toBe('Trail, Dec 3, 2026, 4-05 PM.gpx');
+		expect(file.contents).toContain(
+			'<trkpt lat="47.7300000" lon="12.9500000">\n        <ele>652.00</ele>'
+		);
+		expect(file.contents).toContain('<trkpt lat="47.7303000" lon="12.9500000"/>');
+		expect(file.contents.match(/<trkseg>/g)).toHaveLength(1);
+		expect(file.contents).not.toContain('<wpt');
+	});
+
 	it('hands over the document as a GPX file', () => {
 		const hike = aHike();
 

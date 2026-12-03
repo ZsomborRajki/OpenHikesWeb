@@ -65,6 +65,7 @@ src/lib/
   shell/        The window: map, panel, sheet
   map/          The map port, the OpenHikes style, and the two maps
   hikes/        What a shared hike is, its figures, steepness and trail, GPX, and its screens
+  maker/        The trail maker: a trail drawn stop by stop
   routing/      OpenStreetMap's trail graph, what a line runs on, and the leg router
   elevation/    The heights under a line, from the tile server
   tiles/        The tile server's manifest and squares

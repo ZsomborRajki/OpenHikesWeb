@@ -1,0 +1,462 @@
+//
+// The trail being drawn on the web, and everything that answers for it: the
+// iOS app's `TrailDraftController` and `TrailDraftElevation` in one model
+// (TrailDraftController.swift:600-1036, TrailDraftElevation.swift).
+//
+// Every edit to the line ends the same way. The legs it made are marked as
+// waiting and asked of the router one at a time, oldest first: a hiker who
+// puts down twenty stops asks nineteen questions, not twenty at once, and
+// most are answered from squares the leg before already read. A question no
+// longer wanted, about a leg an edit took away, is given up on. An answer
+// lands only on a leg that is still there, with the same ends, still waiting:
+// a hiker who adds three stops while a leg is out still gets its answer.
+//
+// The climb is a question too, and it waits for the drawing to settle: two
+// seconds of nothing happening, on the scheduler it was handed. Every change
+// to the line takes the figure away at once and gives up on the question
+// out, so the climb shown is the climb of the line shown, or nothing. A line
+// with a leg still waiting is not measured: its straight placeholder is not
+// the line that will be kept. The stops' own heights are read in the same
+// question, whatever the legs are doing.
+//
+// Until the climb is known, the walking time is the flat pace, 4 km an hour;
+// then it is DIN 33466, which never makes a line quicker. The difficulty and
+// the steepness the app colors a line by are not measured here: they read the
+// line as it is here, `routeCoordinates` and the heights in `profile`.
+//
+// The drawing lives in the page's address (`fragment`, `openLink`), which is
+// all the site keeps of it: a reload keeps it, and sending the address sends
+// it. Download makes it a GPX file, the one way a trail made here reaches the
+// app.
+//
+
+import { boundedTitle } from '#lib/general/bounded-text.ts';
+import type { TextFile } from '#lib/general/file-saver.ts';
+import { formatDateTime } from '#lib/general/formatting.ts';
+import type { Coordinate } from '#lib/general/geodesy.ts';
+import type { HeightReader } from '#lib/elevation/elevation-loader.ts';
+import {
+	climbOf,
+	heightsAlong,
+	lineHeights,
+	sampleIndexes,
+	type Climb,
+	type LineHeights
+} from '#lib/elevation/line-elevation.ts';
+import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
+import { routeProfile, type RouteProfile } from '#lib/hikes/route-profile.ts';
+import type { RoutePoint } from '#lib/hikes/route.ts';
+import { walkingTimeSeconds } from '#lib/hikes/walking-time.ts';
+import {
+	legKey,
+	type LegRoute,
+	type TrailLegEnds,
+	type TrailLegRouting
+} from '#lib/routing/trail-leg-router.ts';
+import { draftFragment, readDraftFragment, type DraftLinkProblem } from './draft-link.ts';
+import { placementOf, placingStop } from './stop-placement.ts';
+import {
+	abandoningRouting,
+	applyingRoute,
+	beginningRouting,
+	choosingAlternative,
+	describingStop,
+	distancesAlongLine,
+	draftOf,
+	EMPTY_DRAFT,
+	isRouting,
+	isWaiting,
+	legsAwaitingRoutes,
+	lineMeters,
+	movingStop,
+	removingStop,
+	reorderingStop,
+	routeCoordinates,
+	settingFollowsPaths,
+	settingReturnsToStart,
+	slotsOf,
+	stopAt,
+	stoppingRouting,
+	type StopSlot,
+	type TrailDraft,
+	type TrailStop
+} from './trail-draft.ts';
+
+/** Runs `task` once, `delayMilliseconds` from now, unless the answer is called first. */
+export type Schedule = (task: () => void, delayMilliseconds: number) => () => void;
+
+/** What a maker is handed: everything it asks, and everything ambient. */
+export interface TrailMakerParts {
+	readonly router: TrailLegRouting;
+	readonly heights: HeightReader;
+	readonly schedule: Schedule;
+	readonly now: () => Date;
+	/** A new stop's id, unique in the drawing. */
+	readonly newId: () => string;
+	/** The reader's, unless a suite pins them. */
+	readonly locale?: string;
+	readonly timeZone?: string;
+}
+
+/** The figures of the line drawn. */
+export interface TrailFigures {
+	readonly distanceMeters: number;
+	/** What the line climbs, or `null` until it is measured, and where it cannot be. */
+	readonly climb: Climb | null;
+	/** DIN 33466 once the climb is known, the flat pace of 4 km an hour until then. */
+	readonly walkingSeconds: number;
+}
+
+export type LinkOutcome =
+	{ readonly ok: true } | { readonly ok: false; readonly problem: DraftLinkProblem };
+
+/** Why a drawing makes no file: it has no line, with fewer than two stops. */
+export type DownloadOutcome =
+	| { readonly ok: true; readonly file: TextFile }
+	| { readonly ok: false; readonly problem: 'tooFewStops' };
+
+/** How long the drawing stands still before its climb is asked (TrailDraftElevation.swift:114). */
+const QUIET_MILLISECONDS = 2000;
+
+export class TrailMaker {
+	readonly #parts: TrailMakerParts;
+	#draft = $state.raw<TrailDraft>(EMPTY_DRAFT);
+	#samples = $state.raw<LineHeights | null>(null);
+	#isMeasuring = $state(false);
+
+	readonly #slots = $derived(slotsOf(this.#draft));
+	readonly #distances = $derived(distancesAlongLine(this.#draft));
+	readonly #route = $derived(routeCoordinates(this.#draft));
+	readonly #heighted = $derived(heighted(this.#route, this.#samples));
+	readonly #climb = $derived(this.#samples === null ? null : climbOf(this.#samples));
+	readonly #profile = $derived(this.#samples === null ? null : routeProfile(this.#heighted));
+	readonly #fragment = $derived(draftFragment(this.#draft));
+
+	/** The legs still to ask about, oldest first, and the one out. */
+	#queue: TrailLegEnds[] = [];
+	#asking: { readonly key: string; readonly controller: AbortController } | null = null;
+	/** Calls off the wait before the climb is asked; every change to the line starts it again. */
+	#cancelQuiet: (() => void) | null = null;
+	#measurement: AbortController | null = null;
+
+	constructor(parts: TrailMakerParts) {
+		this.#parts = parts;
+	}
+
+	/** The whole drawing, for whatever reads it: `trail-draft.ts` and `stop-placement.ts` read it further. */
+	get draft(): TrailDraft {
+		return this.#draft;
+	}
+
+	/** The route list's rows. */
+	get slots(): readonly StopSlot[] {
+		return this.#slots;
+	}
+
+	/** How far along the line each stop is. */
+	get distancesAlongLine(): readonly number[] {
+		return this.#distances;
+	}
+
+	/** The whole line, legs end to end. */
+	get routeCoordinates(): readonly Coordinate[] {
+		return this.#route;
+	}
+
+	get figures(): TrailFigures {
+		const distanceMeters = lineMeters(this.#draft);
+		const climb = this.#climb;
+		return {
+			distanceMeters,
+			climb,
+			walkingSeconds: walkingTimeSeconds(distanceMeters, climb?.ascentMeters, climb?.descentMeters)
+		};
+	}
+
+	/** Whether the climb's one question is out. */
+	get isMeasuring(): boolean {
+		return this.#isMeasuring;
+	}
+
+	/** The line's heights along it, for the elevation chart, or `null` until they are known. */
+	get profile(): RouteProfile | null {
+		return this.#profile;
+	}
+
+	/** The address's fragment for the drawing, without its "#": empty for an empty drawing. */
+	get fragment(): string {
+		return this.#fragment;
+	}
+
+	// MARK: Editing
+
+	/**
+	 * Puts a stop down at `at`: in an open field, into the leg the pointer was
+	 * on (`onLeg`), or at the end — see `stop-placement.ts`.
+	 */
+	addStop(at: Coordinate, onLeg?: number): void {
+		const stop = stopAt(this.#parts.newId(), at);
+		this.#editLine((draft) => placingStop(draft, stop, placementOf(draft, onLeg)));
+	}
+
+	/** Moves the stop at `index` to `to`: what a drag lets go at. Its name and height go. */
+	moveStop(index: number, to: Coordinate): void {
+		this.#editLine((draft) => movingStop(draft, index, to));
+	}
+
+	removeStop(index: number): void {
+		this.#editLine((draft) => removingStop(draft, index));
+	}
+
+	/** Moves the stop at `index` one row up the list, or down it. */
+	reorderStop(index: number, by: -1 | 1): void {
+		this.#editLine((draft) => reorderingStop(draft, index, by));
+	}
+
+	/** Back to Start: closes the route into a loop, or opens it again. */
+	setReturnsToStart(returns: boolean): void {
+		this.#editLine((draft) => settingReturnsToStart(draft, returns));
+	}
+
+	/**
+	 * Follow Paths. Off straightens every leg and asks nothing; on asks again,
+	 * and the router answers what it answered before from memory.
+	 */
+	setFollowsPaths(follows: boolean): void {
+		if (follows === this.#draft.followsPaths) return;
+		this.#cancelRouting();
+		this.#draft = settingFollowsPaths(this.#draft, follows);
+		this.#resolveLegs(false);
+		this.#lineDidChange();
+	}
+
+	/** Draws alternative `alternative` of the leg at `legIndex`: a click on a gray way. */
+	chooseAlternative(legIndex: number, alternative: number): void {
+		const next = choosingAlternative(this.#draft, legIndex, alternative);
+		if (next === this.#draft) return;
+		this.#draft = next;
+		this.#lineDidChange();
+	}
+
+	/** Try Again: asks again about the legs a region could not be read for. */
+	retryRefusedLegs(): void {
+		this.#resolveLegs(true);
+	}
+
+	/**
+	 * Draws what the address's fragment holds, in place of whatever was
+	 * drawn. A fragment that cannot be read leaves an empty drawing, and says why.
+	 */
+	openLink(fragment: string): LinkOutcome {
+		const read = readDraftFragment(fragment);
+		this.#cancelRouting();
+		this.#draft = read.ok
+			? draftOf(
+					read.link.stops.map((at) => stopAt(this.#parts.newId(), at)),
+					read.link
+				)
+			: EMPTY_DRAFT;
+		this.#resolveLegs(false);
+		this.#lineDidChange();
+		return read.ok ? { ok: true } : { ok: false, problem: read.problem };
+	}
+
+	/** Throws the drawing away. Follow Paths stays as it was. */
+	clear(): void {
+		this.#cancelRouting();
+		this.#forget();
+		this.#draft = { ...EMPTY_DRAFT, followsPaths: this.#draft.followsPaths };
+	}
+
+	/** Stops asking anything, keeping the drawing: what leaving the maker does. */
+	close(): void {
+		this.#cancelRouting();
+		this.#forget();
+	}
+
+	// MARK: Saving
+
+	/** What the file is called when the hiker names it nothing: "Trail, Dec 3, 2026, 4:05 PM". */
+	defaultTitle(): string {
+		const { now, locale, timeZone } = this.#parts;
+		return boundedTitle(`Trail, ${formatDateTime(now(), locale, timeZone)}`) ?? 'Trail';
+	}
+
+	/**
+	 * The drawing as a GPX file named `title`, or the default title for none:
+	 * the line as drawn, a leg still waiting as its straight line, with
+	 * heights where the line has been measured.
+	 */
+	download(title?: string): DownloadOutcome {
+		if (this.#draft.stops.length < 2) return { ok: false, problem: 'tooFewStops' };
+		const name = boundedTitle(title) ?? this.defaultTitle();
+		return {
+			ok: true,
+			file: gpxFile({ title: name, notes: null, route: this.#heighted, places: [] })
+		};
+	}
+
+	// MARK: Asking the router
+
+	/** One edit to the stops and, if it changed them, its legs asked about and its climb forgotten. */
+	#editLine(change: (draft: TrailDraft) => TrailDraft): void {
+		const next = change(this.#draft);
+		if (next === this.#draft) return;
+		this.#draft = next;
+		this.#dropUnwanted();
+		this.#resolveLegs(false);
+		this.#lineDidChange();
+	}
+
+	/** Marks the legs that want an answer as waiting, and queues those not already asked about. */
+	#resolveLegs(retryingRefusals: boolean): void {
+		const pending = legsAwaitingRoutes(this.#draft, retryingRefusals);
+		if (pending.length === 0) return;
+		this.#draft = beginningRouting(this.#draft, pending.map(legKey));
+		for (const ends of pending) {
+			const key = legKey(ends);
+			if (this.#asking?.key === key || this.#queue.some((queued) => legKey(queued) === key))
+				continue;
+			this.#queue.push(ends);
+		}
+		this.#ask();
+	}
+
+	/** Asks about the oldest leg still waiting, unless one is out. */
+	#ask(): void {
+		while (this.#asking === null) {
+			const ends = this.#queue.shift();
+			if (ends === undefined) return;
+			const key = legKey(ends);
+			if (!isWaiting(this.#draft, key)) continue;
+			const controller = new AbortController();
+			this.#asking = { key, controller };
+			void this.#await(ends, this.#parts.router.route(ends, controller.signal), controller);
+		}
+	}
+
+	async #await(
+		ends: TrailLegEnds,
+		answer: Promise<LegRoute | null>,
+		controller: AbortController
+	): Promise<void> {
+		const route = await answer;
+		if (this.#asking?.controller !== controller) return;
+		this.#asking = null;
+		this.#draft =
+			route === null
+				? abandoningRouting(this.#draft, ends)
+				: this.#namingStops(applyingRoute(this.#draft, ends, route), ends);
+		this.#lineDidChange();
+		this.#ask();
+	}
+
+	/**
+	 * `draft` with the stops at either end of a leg that landed named after
+	 * the way under them, from the regions the leg was routed over. A stop
+	 * with a name keeps it (`describingStop`).
+	 */
+	#namingStops(draft: TrailDraft, ends: TrailLegEnds): TrailDraft {
+		let named = draft;
+		for (const stop of draft.stops) {
+			const isEnd = [ends.start, ends.end].some(
+				(end) => end.latitude === stop.latitude && end.longitude === stop.longitude
+			);
+			const name = isEnd ? this.#parts.router.trailName(stop) : null;
+			if (name !== null) named = describingStop(named, stop.id, stop, { name });
+		}
+		return named;
+	}
+
+	/** Gives up on the question out when an edit took its leg away. */
+	#dropUnwanted(): void {
+		if (this.#asking === null || isWaiting(this.#draft, this.#asking.key)) return;
+		this.#asking.controller.abort();
+		this.#asking = null;
+	}
+
+	#cancelRouting(): void {
+		this.#asking?.controller.abort();
+		this.#asking = null;
+		this.#queue = [];
+		this.#draft = stoppingRouting(this.#draft);
+	}
+
+	// MARK: Measuring the climb
+
+	/** The line moved: its climb goes at once, and is asked again once the drawing settles. */
+	#lineDidChange(): void {
+		this.#forget();
+		this.#cancelQuiet = this.#parts.schedule(() => {
+			this.#settle();
+		}, QUIET_MILLISECONDS);
+	}
+
+	/** Drops the climb, the question out about it, and the wait before the next. */
+	#forget(): void {
+		this.#cancelQuiet?.();
+		this.#cancelQuiet = null;
+		this.#measurement?.abort();
+		this.#measurement = null;
+		this.#isMeasuring = false;
+		this.#samples = null;
+	}
+
+	/** The drawing stood still: one question, about the line as it stands and the stops with no height. */
+	#settle(): void {
+		this.#cancelQuiet = null;
+		const route = this.#route;
+		const measuresLine = !isRouting(this.#draft) && route.length > 1;
+		const indexes = measuresLine ? sampleIndexes(route.length) : [];
+		const unmeasured = this.#draft.stops.filter((stop) => stop.heightMeters === null);
+		if (indexes.length === 0 && unmeasured.length === 0) return;
+		const asked = [
+			...indexes.flatMap((index) => route[index] ?? []),
+			...unmeasured.map(({ latitude, longitude }) => ({ latitude, longitude }))
+		];
+		const controller = new AbortController();
+		this.#measurement = controller;
+		this.#isMeasuring = measuresLine;
+		void this.#measure(this.#parts.heights(asked, controller.signal), controller, {
+			route,
+			indexes,
+			unmeasured
+		});
+	}
+
+	async #measure(
+		answer: ReturnType<HeightReader>,
+		controller: AbortController,
+		asked: {
+			readonly route: readonly Coordinate[];
+			readonly indexes: readonly number[];
+			readonly unmeasured: readonly TrailStop[];
+		}
+	): Promise<void> {
+		const heights = await answer;
+		if (this.#measurement !== controller) return;
+		this.#measurement = null;
+		this.#isMeasuring = false;
+		if (heights.status !== 'read') return;
+		const { route, indexes, unmeasured } = asked;
+		if (indexes.length > 0) {
+			this.#samples = lineHeights(route, indexes, heights.heights.slice(0, indexes.length));
+		}
+		let draft = this.#draft;
+		unmeasured.forEach((stop, at) => {
+			const height = heights.heights[indexes.length + at];
+			if (height === undefined || !Number.isFinite(height)) return;
+			draft = describingStop(draft, stop.id, stop, { heightMeters: height });
+		});
+		this.#draft = draft;
+	}
+}
+
+/** The line as points, each with the height measured along it where it has been. */
+function heighted(route: readonly Coordinate[], samples: LineHeights | null): RoutePoint[] {
+	const heights = samples === null ? null : heightsAlong(samples, route);
+	return route.map(({ latitude, longitude }, index) => {
+		const elevation = heights?.[index];
+		return elevation === undefined ? { latitude, longitude } : { latitude, longitude, elevation };
+	});
+}

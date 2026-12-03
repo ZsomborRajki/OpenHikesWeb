@@ -116,17 +116,18 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder       | What it owns                                                                                      | May import                            |
-| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                               |
-| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                               |
-| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                             |
-| `map/`       | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters      | `general`, `tiles`                    |
-| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                    |
-| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                    |
-| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing` |
-| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`            |
-| `app/`       | The composition root                                                                              | everything                            |
+| Folder       | What it owns                                                                                      | May import                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                     |
+| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                     |
+| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                   |
+| `map/`       | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters      | `general`, `tiles`                                          |
+| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
+| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
+| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
+| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link                                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
+| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
+| `app/`       | The composition root                                                                              | everything                                                  |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -137,15 +138,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                                                     |
-| ----------- | ----------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                          |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                          |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                               |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                 |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                         |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                           |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                | Must not touch                                                                              |
+| ----------- | ----------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                   |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                   |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                        |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                          |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                  |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                    |
+| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `maker`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -256,6 +257,18 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
 - What a line climbs is counted by the app's own accumulator, and how long
   it takes by DIN 33466 (`hikes/walking-time.ts`), so a line adds up the same
   on both.
+
+### The trail maker
+
+- The drawing is a value (`trail-draft.ts`): every edit answers a new one,
+  or the same one when nothing changed. `TrailMaker` holds it, asks the
+  router about its legs one at a time, and asks for its climb once the
+  drawing has stood still. It is handed the router, a height reader, a
+  scheduler, a clock and a maker of ids, as a domain module is handed
+  anything ambient.
+- The drawing lives in the page's address, in a fragment of its own format
+  (`draft-link.ts`), and leaves as a GPX file: the one way a trail made here
+  reaches the app.
 
 ### High-frequency state stays in a leaf
 
@@ -409,7 +422,8 @@ highlight (`MapScene.highlight`).
   server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **The site keeps nothing.** There is no account, no library and no storage
-  in the browser; a hike is the link's, for as long as its sender shares it.
+  in the browser; a hike is the link's, for as long as its sender shares it,
+  and a trail being drawn is its address's.
 
 ## Documentation
 

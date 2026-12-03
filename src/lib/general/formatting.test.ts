@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	formatDateTime,
 	formatDay,
 	formatDistance,
 	formatDuration,
@@ -56,5 +57,13 @@ describe('formatting', () => {
 	it('writes a day as the locale writes it, whatever the time zone', () => {
 		expect(formatDay('2026-09-06', LOCALE)).toBe('September 6, 2026');
 		expect(formatDay('2026-01-01', 'de-DE')).toBe('1. Januar 2026');
+	});
+
+	it('writes a moment as a short day and time, in the time zone asked for', () => {
+		const moment = new Date(Date.UTC(2026, 11, 3, 15, 5));
+
+		// ICU puts a space or a narrow one before the meridiem, by its version.
+		expect(formatDateTime(moment, LOCALE, 'UTC')).toMatch(/^Dec 3, 2026, 3:05\sPM$/);
+		expect(formatDateTime(moment, 'de-DE', 'Europe/Berlin')).toBe('03.12.2026, 16:05');
 	});
 });
