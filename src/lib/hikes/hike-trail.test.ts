@@ -96,6 +96,15 @@ describe('the trail under a shared hike', () => {
 		expect(await measureTrail(TRAIL, read)).toBeNull();
 	});
 
+	it('gives no answer when one region under the hike could be read and another could not', async () => {
+		// The walk's region and the trail's, of which only the walk's is read.
+		const both = [...WALK, ...TRAIL];
+		const read = goldenGraphReader({ 'routing/12/2195/1430': 'unavailable' });
+		expect(await read(both)).toMatchObject({ status: 'loaded', complete: false });
+
+		expect(await measureTrail(both, read)).toBeNull();
+	});
+
 	it('gives no answer when the reading is given up on', async () => {
 		expect(await measureTrail(WALK, goldenGraphReader(), AbortSignal.abort())).toBeNull();
 	});
