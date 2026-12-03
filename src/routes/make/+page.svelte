@@ -21,8 +21,7 @@
 	import { page } from '$app/state';
 	import { onDestroy, untrack } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
-	import { boundsOf } from '#lib/general/geodesy.ts';
-	import { makerMapContent } from '#lib/maker/maker-map-content.ts';
+	import { draftFrame, makerMapContent } from '#lib/maker/maker-map-content.ts';
 	import MakerScreen from '#lib/maker/MakerScreen.svelte';
 
 	const { maker, scene, files, routeColoring } = useApp();
@@ -32,7 +31,7 @@
 	let opened = $state.raw(maker.openLink(shown));
 	const linkProblem = $derived(opened.ok ? null : opened.problem);
 	// The stops as opened, framed once: the camera does not chase every stop put down.
-	let frame = $state.raw(boundsOf(maker.draft.stops));
+	let frame = $state.raw(draftFrame(maker.draft));
 
 	const shades = $derived(maker.shadesFor(routeColoring.chosen));
 
@@ -70,7 +69,7 @@
 		if (hash.slice(1) === written) return;
 		written = hash.slice(1);
 		opened = maker.openLink(hash);
-		frame = boundsOf(maker.draft.stops);
+		frame = draftFrame(maker.draft);
 	}
 
 	onDestroy(() => {

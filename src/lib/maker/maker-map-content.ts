@@ -18,8 +18,20 @@
 // go somewhere moves there. The frame is the caller's, so the
 // camera does not chase every stop put down.
 //
+// Drawn with continuous longitudes, as the viewer draws a hike: a trail
+// across the antimeridian is framed (`draftFrame`) and drawn over it the
+// short way, every line, stop and color moved by whole turns to the side of
+// the world its stops are on. A press there comes back onto the globe's
+// longitudes, which is where a stop is kept.
+//
 
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import {
+	boundsOf,
+	continuousLongitudes,
+	longitudeNear,
+	type Bounds,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
 import type { MapInteraction, MapLine, MapMarker, ShadedStretch } from '#lib/map/map-surface.ts';
 import { roleOf, roleTitle, type TrailDraft } from './trail-draft.ts';
@@ -51,26 +63,51 @@ export function makerMapContent(
 	frame: Bounds | null,
 	actions: MakerMapActions
 ): MapContent {
+	const near = besideStops(draft);
 	const legsOf: Record<LegLine, number[]> = { route: [], routing: [], degraded: [] };
 	draft.legs.forEach((leg, index) => legsOf[legLine(leg)].push(index));
-	const alternatives = alternativeLines(draft.legs);
+	const alternatives = alternativeLines(draft.legs, near);
+	const shaded = stretches.map((stretch) => ({
+		...stretch,
+		coordinates: stretch.coordinates.map(near)
+	}));
 	const routes = (Object.keys(legsOf) as LegLine[])
 		.filter((id) => legsOf[id].length > 0)
 		.map((id): MapLine => ({
 			id,
-			pieces: legsOf[id].map((index) => draft.legs[index]?.coordinates ?? []),
+			pieces: legsOf[id].map((index) => (draft.legs[index]?.coordinates ?? []).map(near)),
 			color: null,
 			role: 'route',
 			pattern: LEG_PATTERNS[id],
-			stretches: id === 'route' ? stretches : [],
+			stretches: id === 'route' ? shaded : [],
 			pressable: true
 		}));
 	return {
 		lines: [...alternatives.map(({ line }) => line), ...routes],
-		markers: stopMarkers(draft),
+		markers: stopMarkers(draft, near),
 		frame,
 		interaction: interactionFor(draft, legsOf, alternatives, actions)
 	};
+}
+
+/** What frames `draft`'s stops: with continuous longitudes, the short way across the antimeridian. */
+export function draftFrame(draft: TrailDraft): Bounds | null {
+	return boundsOf(continuousLongitudes(draft.stops));
+}
+
+/** Moves a coordinate by whole turns of longitude to the side of the world `draft`'s stops are on. */
+function besideStops(draft: TrailDraft): (coordinate: Coordinate) => Coordinate {
+	const frame = draftFrame(draft);
+	const middle = frame === null ? 0 : (frame.west + frame.east) / 2;
+	return (coordinate) => {
+		const longitude = longitudeNear(coordinate.longitude, middle);
+		return longitude === coordinate.longitude ? coordinate : { ...coordinate, longitude };
+	};
+}
+
+/** A coordinate a map reported, on the globe's longitudes, from -180° to 180°. */
+function onGlobe(coordinate: Coordinate): Coordinate {
+	return { latitude: coordinate.latitude, longitude: longitudeNear(coordinate.longitude, 0) };
 }
 
 /** Which of the lines a leg is drawn in: dashed while it waits, or where no path was found. */
@@ -85,12 +122,15 @@ interface AlternativeLine {
 	readonly alternative: number;
 }
 
-function alternativeLines(legs: readonly TrailLeg[]): AlternativeLine[] {
+function alternativeLines(
+	legs: readonly TrailLeg[],
+	near: (coordinate: Coordinate) => Coordinate
+): AlternativeLine[] {
 	return legs.flatMap((leg, legIndex) =>
 		leg.alternatives.map((way, alternative) => ({
 			line: {
 				id: `alternative-${String(legIndex)}-${String(alternative)}`,
-				pieces: [way.coordinates],
+				pieces: [way.coordinates.map(near)],
 				color: null,
 				role: 'alternative',
 				pattern: 'solid',
@@ -109,13 +149,13 @@ function alternativeLines(legs: readonly TrailLeg[]): AlternativeLine[] {
  * "Stop 1, Start", "Stop 2". The number it shows is in its name, so it can
  * be asked for by what it shows.
  */
-function stopMarkers(draft: TrailDraft): MapMarker[] {
+function stopMarkers(draft: TrailDraft, near: (coordinate: Coordinate) => Coordinate): MapMarker[] {
 	return draft.stops.map((stop, index) => {
 		const role = roleOf(draft, index);
 		const number = `Stop ${String(index + 1)}`;
 		return {
 			id: stop.id,
-			coordinate: { latitude: stop.latitude, longitude: stop.longitude },
+			coordinate: near({ latitude: stop.latitude, longitude: stop.longitude }),
 			role: 'stop',
 			label: role.kind === 'stop' ? number : `${number}, ${roleTitle(role)}`,
 			symbol: null,
@@ -133,7 +173,7 @@ function interactionFor(
 ): MapInteraction {
 	return {
 		onMapPress: (at) => {
-			actions.onAddStop(at);
+			actions.onAddStop(onGlobe(at));
 		},
 		onLinePress: ({ lineId, pieceIndex }, pressedAt) => {
 			const way = alternatives.find(({ line }) => line.id === lineId);
@@ -142,11 +182,11 @@ function interactionFor(
 				return;
 			}
 			const legs = Object.hasOwn(legsOf, lineId) ? legsOf[lineId as LegLine] : [];
-			actions.onAddStop(pressedAt, legs[pieceIndex]);
+			actions.onAddStop(onGlobe(pressedAt), legs[pieceIndex]);
 		},
 		onMarkerMove: (markerId, to) => {
 			const index = draft.stops.findIndex((stop) => stop.id === markerId);
-			if (index >= 0) actions.onMoveStop(index, to);
+			if (index >= 0) actions.onMoveStop(index, onGlobe(to));
 		}
 	};
 }

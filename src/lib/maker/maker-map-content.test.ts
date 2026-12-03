@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import type { LinePoint, ShadedStretch } from '#lib/map/map-surface.ts';
-import { makerMapContent, type MakerMapActions } from './maker-map-content.ts';
+import { draftFrame, makerMapContent, type MakerMapActions } from './maker-map-content.ts';
 import {
 	applyingRoute,
 	beginningRouting,
 	draftOf,
 	EMPTY_DRAFT,
 	settingReturnsToStart,
+	stopAt,
 	type TrailDraft
 } from './trail-draft.ts';
 import { answerFor, spot, stopNamed } from './trail-maker.fixtures.ts';
@@ -53,6 +54,23 @@ const BESIDE: Coordinate = { latitude: 47.7503, longitude: 12.9 };
 /** A press met the line `lineId`'s piece `pieceIndex` at `AT`. */
 function onLine(lineId: string, pieceIndex: number): LinePoint {
 	return { lineId, coordinate: AT, pieceIndex, segmentIndex: 0 };
+}
+
+/** Two stops 2 km apart on either side of the antimeridian, in Fiji, joined straight. */
+function acrossTheAntimeridian(): TrailDraft {
+	return draftOf(
+		[
+			stopAt('west', { latitude: -16.8, longitude: 179.99 }),
+			stopAt('east', { latitude: -16.8, longitude: -179.99 })
+		],
+		{ ...EMPTY_DRAFT, followsPaths: false }
+	);
+}
+
+/** How many degrees of longitude `coordinates` run across, west to east. */
+function span(coordinates: readonly Coordinate[]): number {
+	const longitudes = coordinates.map(({ longitude }) => longitude);
+	return Math.max(...longitudes) - Math.min(...longitudes);
 }
 
 describe('maker map content', () => {
@@ -119,6 +137,42 @@ describe('maker map content', () => {
 			['add', BESIDE, 0],
 			['add', BESIDE, undefined]
 		]);
+	});
+
+	it('frames and draws a trail across the antimeridian the short way, as the viewer does', () => {
+		const draft = acrossTheAntimeridian();
+		const stretch = { shade: 'easy' as const, coordinates: draft.legs[0]?.coordinates ?? [] };
+
+		const { lines, markers } = makerMapContent(draft, [stretch], null, recording().actions);
+		const frame = draftFrame(draft);
+
+		expect((frame?.east ?? 0) - (frame?.west ?? 0)).toBeCloseTo(0.02, 9);
+		expect(lines.flatMap((line) => line.pieces.flat())).toHaveLength(2);
+		expect(
+			span([
+				...lines.flatMap((line) => line.pieces.flat()),
+				...lines.flatMap((line) => line.stretches.flatMap(({ coordinates }) => coordinates)),
+				...markers.map(({ coordinate }) => coordinate)
+			])
+		).toBeCloseTo(0.02, 9);
+	});
+
+	it('puts down and moves a stop pressed past the antimeridian on the globe’s longitudes', () => {
+		const { actions, asked } = recording();
+		const { interaction } = makerMapContent(acrossTheAntimeridian(), [], null, actions);
+
+		interaction.onMapPress?.({ latitude: -16.8, longitude: 180.005 });
+		interaction.onMarkerMove?.('east', { latitude: -16.8, longitude: 180.02 });
+
+		const longitudes = asked.map(
+			(call) => (call.find((value) => typeof value === 'object') as Coordinate).longitude
+		);
+		expect(longitudes[0]).toBeCloseTo(-179.995, 9);
+		expect(longitudes[1]).toBeCloseTo(-179.98, 9);
+	});
+
+	it('frames nothing for a drawing with no stops', () => {
+		expect(draftFrame(EMPTY_DRAFT)).toBeNull();
 	});
 
 	it('takes the gray way pressed, and moves the stop let go', () => {
