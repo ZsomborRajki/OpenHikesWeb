@@ -10,8 +10,9 @@
 // too, which is how a suite tells them apart (`e2e/support/map.ts`).
 //
 // A screen that takes presses gets them here as on the real map: a click on
-// the sheet, on a line or beside it, Enter on the focused sheet, where a ring
-// marks the spot, and a stop dragged by a pointer or moved by the arrow keys,
+// the sheet, on a line or beside it, Enter on the focused sheet, which
+// presses where a ring marks the spot as a click there would, and a stop
+// dragged by a pointer or moved by the arrow keys,
 // which keep it in sight. A drag is this map's own until the pin is let go,
 // and is reported once.
 //
@@ -207,13 +208,25 @@ class SketchMapSurface implements MapSurface {
 		return pin;
 	}
 
-	/** A click on the sheet: on a line, or on bare ground. Never one that ends a drag on a pin. */
+	/** A click on the sheet. Never one that ends a drag on a pin. */
 	#press(event: MouseEvent): void {
 		if (event.target instanceof Element && event.target.closest('.sketch-pin') !== null) return;
+		const bounds = this.#sheet.getBoundingClientRect();
+		this.#pressAt({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+	}
+
+	/** Enter or Space on the sheet itself: a press in the middle of what is uncovered. */
+	#pressByKey(event: KeyboardEvent): void {
+		if (event.target !== this.#sheet || this.#interaction.onMapPress === null) return;
+		if (!pressesMap(event.key)) return;
+		event.preventDefault();
+		this.#pressAt(this.#uncoveredMiddle());
+	}
+
+	/** A press at `point` on the sheet, by a click or a key alike: on a line, or on bare ground. */
+	#pressAt(point: ScreenPoint): void {
 		const { onMapPress, onLinePress } = this.#interaction;
 		const viewport = this.#viewport();
-		const bounds = this.#sheet.getBoundingClientRect();
-		const point = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
 		const onLine =
 			onLinePress === null
 				? null
@@ -221,14 +234,6 @@ class SketchMapSurface implements MapSurface {
 		const pressedAt = unproject(point, viewport);
 		if (onLine !== null) onLinePress?.(onLine, pressedAt);
 		else onMapPress?.(pressedAt);
-	}
-
-	/** Enter or Space on the sheet itself: a press in the middle of what is uncovered. */
-	#pressByKey(event: KeyboardEvent): void {
-		const { onMapPress } = this.#interaction;
-		if (event.target !== this.#sheet || onMapPress === null || !pressesMap(event.key)) return;
-		event.preventDefault();
-		onMapPress(unproject(this.#uncoveredMiddle(), this.#viewport()));
 	}
 
 	#uncoveredMiddle(): ScreenPoint {

@@ -100,11 +100,15 @@ export interface LinePoint {
  * over `NO_INTERACTION`.
  */
 export interface MapInteraction {
-	/** A click on bare map, or Enter on the map, which presses the middle of what is uncovered. */
+	/**
+	 * A click on bare map, or Enter on the map, which presses the middle of
+	 * what is uncovered as a click there would.
+	 */
 	readonly onMapPress: ((at: Coordinate) => void) | null;
 	/**
-	 * A click on, or within a few pixels of, a pressable line: where it met
-	 * the line, and where the click itself was. Never a press on the map too.
+	 * A click on, or within a few pixels of, a pressable line, or Enter with
+	 * one there under the middle of what is uncovered: where it met the line,
+	 * and where the press itself was. Never a press on the map too.
 	 */
 	readonly onLinePress: ((line: LinePoint, pressedAt: Coordinate) => void) | null;
 	/** A draggable marker let go somewhere new, or moved by an arrow key. Never a press too. */

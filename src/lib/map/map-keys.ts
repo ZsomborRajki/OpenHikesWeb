@@ -3,7 +3,8 @@
 // pointer does to it, a key can do too:
 //
 // - Enter or Space on the map presses the middle of what the panel leaves
-//   uncovered, where the reader moved the map to with the arrow keys.
+//   uncovered, where the reader moved the map to with the arrow keys, as a
+//   click there would: on a line within reach, or on bare map.
 // - An arrow key on a focused marker that can be dragged moves it ten
 //   pixels that way, or fifty with Shift: a stop moves as far on every map,
 //   at every zoom, as a hand would drag it. Never past the edge of what the

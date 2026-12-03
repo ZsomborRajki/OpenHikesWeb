@@ -24,6 +24,8 @@ import { failTrailSquares, holdTrailSquares, mendTrailSquares } from './support/
 const WALK_STOPS = '1..opsg7CojpxY4-Jn1e3-JnlS';
 const WALK_START = '1..opsg7CojpxY4-Jn1e';
 const ACROSS_THE_HILL = '1..21oi7C6ou2YhqQo8nB';
+/** The walk's first two stops joined straight, so their leg runs through the middle of their frame. */
+const WALK_START_STRAIGHT = '1.s.opsg7CojpxY4-Jn1e';
 
 /** Opens the maker on the trail `fragment` holds, and waits for its title. */
 async function openTrail(page: Page, fragment = ''): Promise<void> {
@@ -179,6 +181,27 @@ test.describe('the trail maker', () => {
 		);
 		await expect(stop(page, 'Stop 1, Start')).toBeVisible();
 		await expect(stopRows(page)).toHaveText([/Start/, /Choose Destination/]);
+	});
+
+	test('puts a stop into the leg under the ring by Enter, as a click there would', async ({
+		page
+	}) => {
+		await openTrail(page, WALK_START_STRAIGHT);
+		await expect(stops(page)).toHaveCount(2);
+
+		await mapSurface(page).focus();
+		const ring = await crosshair(page).boundingBox();
+		await page.keyboard.press('Enter');
+
+		await expect(stops(page)).toHaveCount(3);
+		const inserted = await stop(page, 'Stop 2').boundingBox();
+		const middle = (box: typeof ring) => [
+			(box?.x ?? 0) + (box?.width ?? 0) / 2,
+			(box?.y ?? 0) + (box?.height ?? 0) / 2
+		];
+		const [[x, y], [ringX, ringY]] = [middle(inserted), middle(ring)];
+		expect(x).toBeCloseTo(ringX ?? 0, 0);
+		expect(y).toBeCloseTo(ringY ?? 0, 0);
 	});
 
 	test('takes a stop out, and moves one up and down the route', async ({ page }) => {

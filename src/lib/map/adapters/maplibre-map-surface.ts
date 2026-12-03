@@ -12,8 +12,8 @@
 // A screen that takes presses gets them from MapLibre's own events: a click
 // that was not a pan, on a line within a few pixels (`line-hit.ts`) or on
 // bare map, and Enter on the focused map, which presses the middle of what
-// the panel leaves uncovered, marked while the map has the focus. A click on
-// a marker is the marker's.
+// the panel leaves uncovered as a click there would, marked while the map
+// has the focus. A click on a marker is the marker's.
 //
 
 import {
@@ -249,21 +249,25 @@ class MapLibreMapSurface implements MapSurface {
 		this.#map.remove();
 	}
 
-	/** A click that was not a pan: on a line, or on bare map. Never one on a marker. */
+	/** A click that was not a pan. Never one on a marker. */
 	#press({ point, lngLat, originalEvent }: MapMouseEvent): void {
 		if (isOnMarker(originalEvent.target)) return;
-		const onLine = this.#lineAt(point);
-		if (onLine !== null) this.#interaction.onLinePress?.(onLine, coordinateOf(lngLat));
-		else this.#interaction.onMapPress?.(coordinateOf(lngLat));
+		this.#pressAt(point, coordinateOf(lngLat));
 	}
 
 	/** Enter or Space on the map: a press in the middle of what is uncovered. */
 	#pressByKey(event: KeyboardEvent): void {
-		const { onMapPress } = this.#interaction;
-		if (onMapPress === null || !pressesMap(event.key)) return;
+		if (this.#interaction.onMapPress === null || !pressesMap(event.key)) return;
 		event.preventDefault();
 		const middle = this.#uncoveredMiddle();
-		onMapPress(coordinateOf(this.#map.unproject([middle.x, middle.y])));
+		this.#pressAt(middle, coordinateOf(this.#map.unproject([middle.x, middle.y])));
+	}
+
+	/** A press at `point` on the screen, `at` on the ground, by a click or a key alike: on a line, or on bare map. */
+	#pressAt(point: ScreenPoint, at: Coordinate): void {
+		const onLine = this.#lineAt(point);
+		if (onLine !== null) this.#interaction.onLinePress?.(onLine, at);
+		else this.#interaction.onMapPress?.(at);
 	}
 
 	#uncoveredMiddle(): ScreenPoint {

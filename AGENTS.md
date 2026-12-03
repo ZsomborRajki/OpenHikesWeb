@@ -242,8 +242,8 @@ Screens describe the map; they never touch it.
   `NO_INTERACTION`. Both maps find the line pressed on the screen, within a
   few pixels (`line-hit.ts`), and take the keyboard the same way
   (`map-keys.ts`): Enter presses the middle of what the panel leaves
-  uncovered, which a ring marks while the map has the focus, and an arrow
-  key never moves a marker out of it.
+  uncovered as a click there would, which a ring marks while the map has
+  the focus, and an arrow key never moves a marker out of it.
 - **A marker is kept by its id** (`marker-diff.ts`, `adapters/map-pins.ts`):
   one shown already is moved where it stands, never drawn again, so a stop
   being dragged stays under the pointer while a leg lands, and a stop moved
@@ -359,10 +359,10 @@ adapter's own until it is let go, and the drawing hears of it once.
 - Whatever a pointer can do to a custom control, the keyboard can too: the
   elevation chart is a slider, a segmented control is a group of radio
   buttons, and the sheet's grabber is a button. On the maker's map, Enter
-  puts a stop in the middle of what the panel leaves uncovered, and a stop is
-  a button the arrow keys move; the panel's rows move a stop up or down the
-  route, or take it out, and a button under a stop takes each other way its
-  leg is offered.
+  puts a stop in the middle of what the panel leaves uncovered, into the leg
+  there if one is, and a stop is a button the arrow keys move; the panel's
+  rows move a stop up or down the route, or take it out, and a button under
+  a stop takes each other way its leg is offered.
 - A button that moves or takes away its own row hands the focus on to the
   control that does the next thing there, so the keyboard never falls back to
   the top of the page.
