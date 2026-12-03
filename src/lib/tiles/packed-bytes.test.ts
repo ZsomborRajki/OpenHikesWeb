@@ -76,7 +76,11 @@ describe('the packed format', () => {
 	it('reads a body unpacked in several pieces whole', async () => {
 		const body = bodyOf(1_000_000);
 
-		expect(await unpackedBody(packedFile(MAGIC, 1, body), MAGIC, 1, inflateRaw)).toEqual(body);
+		const read = await unpackedBody(packedFile(MAGIC, 1, body), MAGIC, 1, inflateRaw);
+
+		// Byte by byte, saying where the two part: `toEqual` takes over a second on a megabyte.
+		expect(read.length).toBe(body.length);
+		expect(read.findIndex((byte, index) => byte !== body[index])).toBe(-1);
 	});
 
 	it('refuses a packed body longer than the envelope says, rather than cutting it to the length it gave', async () => {
