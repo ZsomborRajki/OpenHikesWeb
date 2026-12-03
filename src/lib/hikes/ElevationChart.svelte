@@ -34,11 +34,13 @@
 		 * "#RRGGBB", or a token's, "var(--route-color)", for a line with none.
 		 */
 		color: string;
+		/** What the line is, in the slider's name: a shared hike, or a trail being drawn. */
+		subject?: 'hike' | 'trail';
 		/** Where the scrub is on the ground, or `null` when it has ended. */
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { profile, shades, color, onScrub }: Props = $props();
+	let { profile, shades, color, subject = 'hike', onScrub }: Props = $props();
 
 	const gradientId = $props.id();
 
@@ -111,7 +113,7 @@
 		bind:clientWidth={width}
 		role="slider"
 		tabindex="0"
-		aria-label="Position along the hike"
+		aria-label="Position along the {subject}"
 		aria-valuemin={0}
 		aria-valuemax={Math.round(length)}
 		aria-valuenow={Math.round(

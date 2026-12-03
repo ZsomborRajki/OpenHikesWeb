@@ -2,6 +2,12 @@
 	A trail drawn on the map, kept in the page's address and nowhere else:
 	opened from the address's fragment once, and written back into it, in
 	place, after every change, so a reload or a link sent on draws it again.
+
+	The address is the one the browser shows. A fragment written in place is
+	a shallow navigation, which SvelteKit keeps apart from the page's own
+	URL, and it is the page's own URL that Back and Forward bring the page
+	back with: read from there, a trail would come back as it was first
+	opened, and its first edit would write the newer stops out of the address.
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
@@ -15,8 +21,9 @@
 
 	const { maker, scene, files, routeColoring } = useApp();
 
-	// Read once, as the screen opens: what the address says is drawn, or nothing.
-	const opened = maker.openLink(untrack(() => page.url.hash));
+	// Read once, as the screen opens: what the address shows is drawn, or nothing.
+	const shown = untrack(() => (page.shallow?.url ?? page.url).hash);
+	const opened = maker.openLink(shown);
 	const linkProblem = opened.ok ? null : opened.problem;
 	// The stops as opened, framed once: the camera does not chase every stop put down.
 	const frame = boundsOf(maker.draft.stops);
@@ -40,7 +47,7 @@
 	});
 
 	// The drawing in the address, replacing the entry: no history entry a stop.
-	let written = untrack(() => page.url.hash.slice(1));
+	let written = shown.slice(1);
 	$effect(() => {
 		const fragment = maker.fragment;
 		if (fragment === written) return;

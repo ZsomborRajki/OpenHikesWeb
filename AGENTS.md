@@ -296,9 +296,10 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
 - `/make` reads the drawing from the address's fragment (`draft-link.ts`)
   once as it opens, and writes it back after every change, replacing the
   history entry, so a reload or a link sent on draws the trail again and the
-  back button leaves the maker. A drawing holds no more stops than its link
-  does. The drawing leaves as a GPX file: the one way a trail made here
-  reaches the app.
+  back button leaves the maker. It reads the address the browser shows
+  (`page.shallow`), which is what Back brings the page back to. A drawing
+  holds no more stops than its link does. The drawing leaves as a GPX file:
+  the one way a trail made here reaches the app.
 - The map frames the stops a link opened with, once; the camera does not
   chase every stop put down (`maker-map-content.ts`).
 - The line is colored as a hike's is, from what is there already
@@ -360,7 +361,11 @@ adapter's own until it is let go, and the drawing hears of it once.
   buttons, and the sheet's grabber is a button. On the maker's map, Enter
   puts a stop in the middle of what the panel leaves uncovered, and a stop is
   a button the arrow keys move; the panel's rows move a stop up or down the
-  route, or take it out.
+  route, or take it out, and a button under a stop takes each other way its
+  leg is offered.
+- A button that moves or takes away its own row hands the focus on to the
+  control that does the next thing there, so the keyboard never falls back to
+  the top of the page.
 - Honor `prefers-reduced-motion`, `prefers-reduced-transparency` and
   `prefers-color-scheme`. The tokens do, so a component that names tokens
   does; the map frames without animating for someone who asked for less

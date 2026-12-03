@@ -71,4 +71,10 @@
 	input:checked::before {
 		transform: translateX(20px);
 	}
+
+	/* After the rule above, whose outline is stronger than the page's focus ring: a switch that is on still shows it has the focus. */
+	input:focus-visible {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+	}
 </style>

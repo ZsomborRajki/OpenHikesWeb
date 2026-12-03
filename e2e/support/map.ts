@@ -94,7 +94,7 @@ export async function legPoints(page: Page, pattern: keyof typeof LEG_PATTERNS):
 		.map((piece) => piece.split('L').length);
 }
 
-/** The gray ways a leg could take instead. */
+/** The faint ways a leg could take instead. */
 export function alternatives(page: Page): Locator {
 	return map(page).locator('path.sketch-alternative');
 }
@@ -127,23 +127,51 @@ export async function pressMap(page: Page, across: number, down: number): Promis
 	await page.mouse.click(left + (window.width - left) * across, bottom * down);
 }
 
-/** Where on the page the point `fraction` of the way along `path` is drawn. */
-async function pointAlong(path: Locator, fraction: number): Promise<{ x: number; y: number }> {
-	return path.evaluate((element, share) => {
-		const line = element as SVGPathElement;
-		const point = line.getPointAtLength(line.getTotalLength() * share);
-		const sheet = line.ownerSVGElement?.getBoundingClientRect() ?? new DOMRect();
-		return { x: sheet.left + point.x, y: sheet.top + point.y };
-	}, fraction);
+/**
+ * Where on the page the point `fraction` of the way along `path` is drawn,
+ * or `beside` pixels off it to its right, square to the line there.
+ */
+async function pointAlong(
+	path: Locator,
+	fraction: number,
+	beside = 0
+): Promise<{ x: number; y: number }> {
+	return path.evaluate(
+		(element, [share, off]) => {
+			const line = element as SVGPathElement;
+			const length = line.getTotalLength() * share;
+			const point = line.getPointAtLength(length);
+			const [before, after] = [
+				line.getPointAtLength(length - 1),
+				line.getPointAtLength(length + 1)
+			];
+			const [dx, dy] = [after.x - before.x, after.y - before.y];
+			const run = Math.hypot(dx, dy) || 1;
+			const sheet = line.ownerSVGElement?.getBoundingClientRect() ?? new DOMRect();
+			return {
+				x: sheet.left + point.x - (dy / run) * off,
+				y: sheet.top + point.y + (dx / run) * off
+			};
+		},
+		[fraction, beside] as const
+	);
 }
 
-/** Clicks a trail's solid line `fraction` of the way along it, from 0 to 1. */
-export async function pressLine(page: Page, fraction: number): Promise<void> {
-	const { x, y } = await pointAlong(legLine(page, 'solid'), fraction);
-	await page.mouse.click(x, y);
+/**
+ * Clicks a trail's solid line `fraction` of the way along it, from 0 to 1,
+ * or `beside` pixels off it, and says where on the page.
+ */
+export async function pressLine(
+	page: Page,
+	fraction: number,
+	beside = 0
+): Promise<{ x: number; y: number }> {
+	const at = await pointAlong(legLine(page, 'solid'), fraction, beside);
+	await page.mouse.click(at.x, at.y);
+	return at;
 }
 
-/** Clicks the first gray way a leg could take instead, halfway along it. */
+/** Clicks the first faint way a leg could take instead, halfway along it. */
 export async function pressAlternative(page: Page): Promise<void> {
 	const { x, y } = await pointAlong(alternatives(page).first(), 0.5);
 	await page.mouse.click(x, y);
@@ -168,4 +196,9 @@ export async function dragStop(
 /** The map itself, as the keyboard reaches it: what Enter presses the middle of. */
 export function mapSurface(page: Page): Locator {
 	return map(page).getByRole('region', { name: 'Sketch map' });
+}
+
+/** The ring that marks where Enter on the focused map puts a stop. */
+export function crosshair(page: Page): Locator {
+	return map(page).locator('.sketch-crosshair');
 }

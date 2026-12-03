@@ -9,6 +9,8 @@
 
 	interface Props {
 		label: string;
+		/** For a screen that moves the focus onto it once what it did has been drawn. */
+		id?: string;
 		icon: LucideIcon;
 		tone?: 'standard' | 'destructive';
 		compact?: boolean;
@@ -18,6 +20,7 @@
 
 	let {
 		label,
+		id,
 		icon: Icon,
 		tone = 'standard',
 		compact = false,
@@ -30,6 +33,7 @@
 	type="button"
 	class="icon-button {tone}"
 	class:compact
+	{id}
 	aria-label={label}
 	title={label}
 	{disabled}

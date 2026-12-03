@@ -47,8 +47,7 @@
 	}
 
 	.time {
-		font: var(--text-headline);
-		font-size: 1.25rem;
+		font: var(--text-title3);
 		font-variant-numeric: tabular-nums;
 	}
 

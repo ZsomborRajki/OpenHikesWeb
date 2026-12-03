@@ -27,9 +27,13 @@ import { isDegraded, type TrailLeg } from './trail-leg.ts';
  * - `finding`: none yet, and they are on their way: a leg is being routed,
  *   or the heights are being read.
  * - `noLine`: none, for want of two stops.
- * - `uncolored`: none, and none are coming.
+ * - `straight`: none, because no leg is one the coloring colors: by
+ *   steepness, every leg is straight for want of a path; by difficulty, no
+ *   leg follows a path, Follow Paths off included.
+ * - `uncolored`: none, and none are coming: the heights could not be read,
+ *   or the paths have no grade.
  */
-export type TrailColoringState = 'colored' | 'finding' | 'noLine' | 'uncolored';
+export type TrailColoringState = 'colored' | 'finding' | 'noLine' | 'straight' | 'uncolored';
 
 /**
  * The stretches the line of `legs`, `route`, is drawn in by `coloring`, in
@@ -137,8 +141,13 @@ export function trailColoringState(
 ): TrailColoringState {
 	if (runs.length > 0) return 'colored';
 	if (!canBeSaved(draft)) return 'noLine';
-	const finding = coloring === 'elevation' ? awaitsHeights : isRouting(draft);
-	return coloring !== 'off' && finding ? 'finding' : 'uncolored';
+	if (coloring === 'off') return 'uncolored';
+	if (coloring === 'elevation') {
+		if (draft.legs.every((leg) => isDegraded(leg.snap))) return 'straight';
+		return awaitsHeights ? 'finding' : 'uncolored';
+	}
+	if (isRouting(draft)) return 'finding';
+	return draft.legs.some((leg) => leg.snap.status === 'snapped') ? 'uncolored' : 'straight';
 }
 
 function withoutHeight({ latitude, longitude, startsSegment }: RoutePoint): RoutePoint {

@@ -16,10 +16,13 @@ import {
 	WALK,
 	WALK_WITHOUT_HEIGHTS
 } from './support/app.ts';
+import { mapSurface } from './support/map.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 
 /** Three stops along the golden walk, as the maker's address holds them. */
 const WALK_STOPS = '1..opsg7CojpxY4-Jn1e3-JnlS';
+/** The two ends of a leg the router finds a second way for. */
+const ACROSS_THE_HILL = '1..21oi7C6ou2YhqQo8nB';
 
 async function violations(page: Page): Promise<string[]> {
 	const { violations: found } = await new AxeBuilder({ page }).analyze();
@@ -141,6 +144,16 @@ test.describe('accessibility', () => {
 		await expect(
 			page.getByText('Colors the line by its OpenStreetMap difficulty grade.')
 		).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('the trail maker, with another way on offer and the map in the keyboard’s hands', async ({
+		page
+	}) => {
+		await page.goto(`/make#${ACROSS_THE_HILL}`);
+		await expect(page.getByRole('button', { name: /^Take the [\d.]+ km Way/ })).toBeVisible();
+		await mapSurface(page).focus();
 
 		expect(await violations(page)).toEqual([]);
 	});

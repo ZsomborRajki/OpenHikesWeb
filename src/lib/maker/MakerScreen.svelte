@@ -3,13 +3,16 @@
 	(TrailDraftView.swift), with the map as the only way to add a stop and a
 	GPX file as the way out.
 
-	In order: how to begin, while nothing is drawn; the stops; what the line
-	adds up to; its elevation, and what its line is colored by; Follow Paths;
-	the worst thing any leg has to say; and what to do with it. Every gesture
-	on the map has a way by the keyboard, and the words say both.
+	In order: how to begin, while nothing is drawn; the stops, and under them
+	the worst thing any leg has to say; what the line adds up to; its
+	elevation, and what its line is colored by; Follow Paths; and what to do
+	with it. Every gesture on the map has a way by the keyboard, and the words
+	say both: a pointer's in the words of the reader's own, a click or a tap.
+	Start Over leaves the focus on how to begin again.
 -->
 <script lang="ts">
-	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
+	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import Screen from '#lib/design/Screen.svelte';
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import Switch from '#lib/design/Switch.svelte';
@@ -19,11 +22,12 @@
 	import RouteColoringPicker from '#lib/hikes/RouteColoringPicker.svelte';
 	import type { RouteColoring } from '#lib/hikes/route-shading.ts';
 	import type { ShadedRun } from '#lib/hikes/shaded-run.ts';
-	import type { DraftLinkProblem } from './draft-link.ts';
+	import { MAXIMUM_STOPS, type DraftLinkProblem } from './draft-link.ts';
 	import MakerActions from './MakerActions.svelte';
 	import MakerFigures from './MakerFigures.svelte';
 	import MakerStops from './MakerStops.svelte';
-	import { canBeSaved, isWarning, noticeText, worstNotice } from './trail-draft.ts';
+	import { isFull } from './stop-placement.ts';
+	import { canBeSaved } from './trail-draft.ts';
 	import type { TrailMaker } from './trail-maker.svelte.ts';
 	import { trailColoringState, type TrailColoringState } from './trail-shading.ts';
 
@@ -44,10 +48,15 @@
 	let { maker, coloring, shades, linkProblem, homeHref, onColor, onSave, onScrub }: Props =
 		$props();
 
+	/** A touch screen, whose reader taps the map, and has no keyboard to speak of. */
+	const touch = new MediaQuery('pointer: coarse');
+
+	let howTo = $state<HTMLElement>();
+
 	const draft = $derived(maker.draft);
 	const hasLine = $derived(canBeSaved(draft));
-	const notice = $derived(worstNotice(draft));
 	const colorState = $derived(trailColoringState(coloring, shades, draft, maker.awaitsHeights));
+	const press = $derived(touch.current ? 'Tap' : 'Click');
 
 	function captionFor(chosen: RouteColoring, shown: TrailColoringState): string {
 		if (chosen === 'off') return 'The line is drawn in one color.';
@@ -61,6 +70,10 @@
 				return steepness ? 'Measuring how steep the line is…' : 'Finding the difficulty grades…';
 			case 'noLine':
 				return 'Put down two stops, and their line is colored.';
+			case 'straight':
+				return steepness
+					? 'Legs drawn straight aren’t colored: nobody walks them as they’re drawn.'
+					: 'Legs drawn straight follow no mapped path, so they have no difficulty grade.';
 			case 'uncolored':
 				return steepness
 					? 'The heights along this trail couldn’t be read, so its steepness can’t be shown.'
@@ -78,6 +91,13 @@
 		const outcome = maker.download(title);
 		if (outcome.ok) onSave(outcome.file);
 	}
+
+	/** Throws the drawing away, and leaves the focus on how to begin again. */
+	async function startOver(): Promise<void> {
+		maker.clear();
+		await tick();
+		howTo?.focus();
+	}
 </script>
 
 <Screen>
@@ -88,21 +108,31 @@
 	{/if}
 
 	{#if draft.stops.length === 0}
-		<div class="how-to">
-			<p>Click the map to add a stop. Each leg follows the paths mapped in OpenStreetMap.</p>
-			<p class="keys">
-				With a keyboard, move the map with the arrow keys, then press Enter to put a stop in the
-				middle of it.
+		<div class="how-to" tabindex="-1" bind:this={howTo}>
+			<p>
+				Zoom in to where you’ll walk, then {press.toLowerCase()} the map to add a stop. Each leg follows
+				the paths mapped in OpenStreetMap.
 			</p>
+			{#if !touch.current}
+				<p class="keys">
+					With a keyboard, focus the map, move it with the arrow keys and zoom with + and −, then
+					press Enter to put a stop at the ring in its middle.
+				</p>
+			{/if}
 		</div>
+	{:else if isFull(draft)}
+		<p class="tip">
+			This trail has {MAXIMUM_STOPS} stops, as many as its link can hold, so no more can be added.
+		</p>
 	{:else}
 		<p class="tip">
-			Drag a stop to move it, or focus it and use the arrow keys. Click the line to put a stop
-			between two others, and click a gray way to take it instead.
+			Drag a stop to move it{touch.current ? '' : ', or focus it and use the arrow keys'}.
+			{press} the line to put a stop between two others. Where a fainter way runs beside a leg,
+			{press.toLowerCase()} it, or its button under the stop, to take it instead.
 		</p>
 	{/if}
 
-	<MakerStops {maker} />
+	<MakerStops {maker} {press} />
 
 	{#if hasLine}
 		<MakerFigures figures={maker.figures} isMeasuring={maker.isMeasuring} />
@@ -110,7 +140,13 @@
 
 	{#if maker.profile !== null}
 		<div class="elevation">
-			<ElevationChart profile={maker.profile} {shades} color="var(--route-color)" {onScrub} />
+			<ElevationChart
+				profile={maker.profile}
+				{shades}
+				color="var(--route-color)"
+				subject="trail"
+				{onScrub}
+			/>
 			<p class="credit">
 				Elevation from <a
 					href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM"
@@ -138,13 +174,6 @@
 		<p class="footnote">
 			Legs run along paths mapped in OpenStreetMap. Turn this off to draw straight lines.
 		</p>
-		<!-- Always there, so a screen reader hears each notice as it comes. -->
-		<p class="notice" class:warning={notice !== null && isWarning(notice)} role="status">
-			{#if notice !== null}
-				{#if isWarning(notice)}<TriangleAlert size={16} aria-hidden="true" />{/if}
-				<span>{noticeText(notice)}</span>
-			{/if}
-		</p>
 	</div>
 
 	<MakerActions
@@ -152,7 +181,7 @@
 		canStartOver={draft.stops.length > 0}
 		defaultTitle={() => maker.defaultTitle()}
 		onDownload={download}
-		onStartOver={() => maker.clear()}
+		onStartOver={() => void startOver()}
 	/>
 </Screen>
 
@@ -200,18 +229,5 @@
 
 	.footnote {
 		padding: 0 var(--space-4);
-	}
-
-	.notice {
-		display: flex;
-		align-items: center;
-		gap: var(--space-1);
-		padding: 0 var(--space-4);
-		color: var(--secondary-label);
-		font: var(--text-footnote);
-	}
-
-	.warning {
-		color: var(--warning);
 	}
 </style>

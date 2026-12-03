@@ -27,8 +27,8 @@ Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make)
 - **Click the map to put a stop down.** Each leg between two stops follows the
   paths mapped in OpenStreetMap, or runs straight with Follow Paths off.
 - **Change it on the map**: drag a stop, click the line to put a stop between
-  two others, or click a gray way to take it instead. Every one of these has a
-  way by the keyboard too.
+  two others, or click a fainter way beside a leg to take it instead. Every
+  one of these has a way by the keyboard too.
 - **See what it adds up to**: its distance, climb and walking time, its
   elevation, and its line colored by steepness or difficulty.
 - **Download it as a GPX file**, and open the file with OpenHikes to walk it.

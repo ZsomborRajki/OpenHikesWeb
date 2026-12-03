@@ -178,4 +178,21 @@ describe('trail shading', () => {
 		expect(trailColoringState('off', [], routing, true)).toBe('uncolored');
 		expect(trailColoringState('difficulty', [], lone, false)).toBe('noLine');
 	});
+
+	it('says no leg is one the coloring colors where every leg is drawn straight', () => {
+		const stops = [stopNamed('a', 0), stopNamed('b', 1)];
+		const ends = { start: spot(0), end: spot(1) };
+		const unmapped = applyingRoute(
+			beginningRouting(draftOf(stops, EMPTY_DRAFT), [legKey(ends)]),
+			ends,
+			straightRoute(ends, { status: 'unmapped', gap: 'tooFarApart' })
+		);
+		const freehand = draftOf(stops, { ...EMPTY_DRAFT, followsPaths: false });
+
+		expect(trailColoringState('elevation', [], unmapped, true)).toBe('straight');
+		expect(trailColoringState('difficulty', [], unmapped, false)).toBe('straight');
+		expect(trailColoringState('difficulty', [], freehand, false)).toBe('straight');
+		expect(trailColoringState('elevation', [], freehand, false)).toBe('uncolored');
+		expect(trailColoringState('off', [], unmapped, false)).toBe('uncolored');
+	});
 });
