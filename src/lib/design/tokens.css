@@ -26,6 +26,9 @@
 	--on-accent: #fff;
 	--destructive: #d70015;
 
+	/* What is wrong but can be put right: the app's orange, dark enough to read on the panel. */
+	--warning: #c93400;
+
 	--label: #000;
 
 	/* Stronger than iOS's 60%, which falls short of WCAG AA at these sizes. */
@@ -135,6 +138,15 @@
 	/* The smallest thing a finger is asked to hit. */
 	--tap-target: 44px;
 
+	/*
+	 * A glyph button in a row of several, where three full targets would
+	 * leave the row's words no room: still past WCAG's 24 px.
+	 */
+	--tap-target-compact: 32px;
+
+	/* A switch's knob: white in either scheme, as iOS draws one. */
+	--switch-thumb: #fff;
+
 	/* The chosen segment of a segmented control, raised off its track. */
 	--control-thumb: #fff;
 	--control-thumb-shadow: 0 3px 8px rgb(0 0 0 / 12%), 0 3px 1px rgb(0 0 0 / 4%);
@@ -149,6 +161,7 @@
 		--accent: #44ee6e;
 		--on-accent: #04210d;
 		--destructive: #ff6961;
+		--warning: #ffb340;
 
 		--label: #fff;
 		--secondary-label: rgb(235 235 245 / 72%);

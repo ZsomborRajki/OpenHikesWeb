@@ -501,6 +501,18 @@ describe('the leg router', () => {
 		expect(router.trailName(at(47.719))).toBeNull();
 	});
 
+	it('hands over the graph a leg was routed over, and none where it has read no region', async () => {
+		const { router, squares } = routerOver([PATH]);
+		await router.route(leg(at(47.718), at(47.721)));
+		const asked = squares.asked.length;
+
+		const graph = router.graphAround([at(47.718), at(47.722)]);
+
+		expect(graph?.edges.map((edge) => edge.tags.name)).toEqual(Array(4).fill('Ridge Path'));
+		expect(router.graphAround([at(47.718), at(47.718, 13.5)])).toBeNull();
+		expect(squares.asked).toHaveLength(asked);
+	});
+
 	// The tile server's own square, cut to these legs' ways: the same answers,
 	// to the last digit, as over the whole square, and as an independent
 	// reading of the app's router gives over it.

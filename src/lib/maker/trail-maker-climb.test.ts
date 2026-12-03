@@ -5,6 +5,7 @@ import type { Coordinate } from '#lib/general/geodesy.ts';
 import { aHike, WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
 import { walkingTimeSeconds } from '#lib/hikes/walking-time.ts';
 import { goldenRouter } from '#lib/routing/trail-leg-router.fixtures.ts';
+import type { TrailGraph } from '#lib/routing/trail-graph.ts';
 import type { LegRoute, TrailLegEnds, TrailLegRouting } from '#lib/routing/trail-leg-router.ts';
 import { TrailMaker } from './trail-maker.svelte.ts';
 import { ManualSchedule, ScriptedHeights, ScriptedRouter, spot } from './trail-maker.fixtures.ts';
@@ -259,6 +260,10 @@ class AwaitedRouter implements TrailLegRouting {
 
 	trailName(point: Coordinate): string | null {
 		return this.#router.trailName(point);
+	}
+
+	graphAround(coordinates: readonly Coordinate[]): TrailGraph | null {
+		return this.#router.graphAround(coordinates);
 	}
 
 	/** Waits for every answer, and every one the answers lead to. */

@@ -1,5 +1,6 @@
 <!-- The front page: what opens at openhikes.app, over a map of the Alps. -->
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { useApp } from '#lib/app/app-context.ts';
 	import WelcomeScreen from '#lib/hikes/WelcomeScreen.svelte';
 	import { OPENING_BOUNDS } from '#lib/map/framing.ts';
@@ -12,4 +13,4 @@
 	});
 </script>
 
-<WelcomeScreen />
+<WelcomeScreen makeHref={resolve('/make')} />

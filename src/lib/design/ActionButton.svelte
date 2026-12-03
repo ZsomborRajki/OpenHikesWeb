@@ -10,6 +10,8 @@
 		/** `prominent` for the one thing a screen is for. */
 		variant?: 'prominent' | 'standard' | 'destructive';
 		href?: string;
+		/** Whether it sends the form it is in, as Enter in the form's field does. */
+		submit?: boolean;
 		disabled?: boolean;
 		icon?: LucideIcon;
 		onclick?: () => void;
@@ -19,6 +21,7 @@
 	let {
 		variant = 'standard',
 		href,
+		submit = false,
 		disabled = false,
 		icon: Icon,
 		onclick,
@@ -34,7 +37,9 @@
 {#if href !== undefined}
 	<a class="button {variant}" {href}>{@render content()}</a>
 {:else}
-	<button type="button" class="button {variant}" {disabled} {onclick}>{@render content()}</button>
+	<button type={submit ? 'submit' : 'button'} class="button {variant}" {disabled} {onclick}>
+		{@render content()}
+	</button>
 {/if}
 
 <style>

@@ -7,18 +7,22 @@
 // every other module to that.
 //
 
+import { readHeights } from '#lib/elevation/elevation-loader.ts';
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
+import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
+import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
+import type { SquareSource } from '#lib/tiles/square-source.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /**
@@ -40,18 +44,26 @@ export interface App {
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
-	/** What a hike's line is colored by, chosen once for every hike the page shows. */
+	/** What a hike's line is colored by, chosen once for every hike the page shows, and every trail drawn. */
 	readonly routeColoring: RouteColoringChoice;
+	/** The trail being drawn at /make. */
+	readonly maker: TrailMaker;
 	readonly scene: MapScene;
 	readonly files: FileSaver;
 	readonly createMapSurface: MapSurfaceFactory;
 }
 
 export function composeApp(configuration: AppConfiguration): App {
+	// One source for every square: it holds the requests out to eight, and shares a tile asked twice.
+	const squares = new HttpSquareSource({
+		fetch: (url, init) => fetch(url, init),
+		server: TILE_SERVER
+	});
 	return {
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
-		trail: trailAnalysis(),
+		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
+		maker: trailMaker(squares),
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
 		createMapSurface: mapSurfaceFactory(configuration)
@@ -63,11 +75,7 @@ export function composeApp(configuration: AppConfiguration): App {
  * app reads it. The squares come from the same server the map does, and
  * nothing else is asked.
  */
-function trailAnalysis(): HikeTrailAnalysis {
-	const squares = new HttpSquareSource({
-		fetch: (url, init) => fetch(url, init),
-		server: TILE_SERVER
-	});
+function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 	return new HikeTrailAnalysis((coordinates, signal) => {
 		const deadline = AbortSignal.timeout(TRAIL_TIMEOUT_MS);
 		return loadTrailGraph(
@@ -75,6 +83,27 @@ function trailAnalysis(): HikeTrailAnalysis {
 			{ squares, inflate: inflateRaw },
 			signal === undefined ? deadline : AbortSignal.any([signal, deadline])
 		);
+	});
+}
+
+/**
+ * The trail maker, routing over the routing archive's squares and measuring
+ * over the elevation archive's, both from the tile server, with the
+ * browser's clock, timers and ids.
+ */
+function trailMaker(squares: SquareSource): TrailMaker {
+	return new TrailMaker({
+		router: new TrailLegRouter({ squares, inflate: inflateRaw, now: () => Date.now() }),
+		heights: (coordinates, signal) =>
+			readHeights(coordinates, { squares, inflate: inflateRaw }, signal),
+		schedule: (task, delay) => {
+			const timer = setTimeout(task, delay);
+			return () => {
+				clearTimeout(timer);
+			};
+		},
+		now: () => new Date(),
+		newId: () => crypto.randomUUID()
 	});
 }
 

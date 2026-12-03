@@ -114,6 +114,20 @@ describe('the trail region library', () => {
 		expect(again?.key).toBe(first?.key);
 	});
 
+	it('says whether it holds every region under some points', async () => {
+		const squares = new CountingSquares();
+		const [west, east] = [inRegion(2194), inRegion(2195)];
+		squares.held[keyOf(west)] = squareAt(west, 10);
+		const regions = library(squares);
+		await regions.assemble([west]);
+
+		expect(regions.held([west]).isWhole).toBe(true);
+		expect(regions.held([west, east])).toMatchObject({
+			isWhole: false,
+			graphs: [expect.anything()]
+		});
+	});
+
 	it('answers nothing for a corridor given up on, and holds nothing it did not finish', async () => {
 		const squares = new CountingSquares();
 		const point = inRegion(2194);

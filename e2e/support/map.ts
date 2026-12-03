@@ -1,12 +1,12 @@
 //
-// The sketch map, as a test reads it. The one place the suites know how the
-// stand-in map is built.
+// The sketch map, as a test reads it and presses it. The one place the
+// suites know how the stand-in map is built.
 //
 
 import type { Locator, Page } from '@playwright/test';
 
 function map(page: Page): Locator {
-	return page.getByRole('region', { name: 'Map' });
+	return page.getByRole('region', { name: 'Map', exact: true });
 }
 
 /** The pin named `name`: "Start", "Finish", "Start and finish", or a place's name. */
@@ -69,4 +69,103 @@ function luminance(color: string): number {
 		return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 	});
 	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/** The legs of a trail being drawn, as each is stroked: following a path or straight on purpose, without a path, or waiting for one. */
+const LEG_PATTERNS = {
+	solid: 'path.sketch-line-solid',
+	longDashes: 'path.sketch-line-long-dashes',
+	shortDashes: 'path.sketch-line-short-dashes'
+} as const;
+
+/** The line a trail's legs are drawn in, in `pattern`: one path, a piece a leg. */
+export function legLine(page: Page, pattern: keyof typeof LEG_PATTERNS): Locator {
+	return map(page).locator(LEG_PATTERNS[pattern]);
+}
+
+/** How many legs the line in `pattern` is drawn as, and how many points each has. */
+export async function legPoints(page: Page, pattern: keyof typeof LEG_PATTERNS): Promise<number[]> {
+	const line = legLine(page, pattern);
+	if ((await line.count()) === 0) return [];
+	const data = (await line.getAttribute('d')) ?? '';
+	return data
+		.split('M')
+		.filter((piece) => piece.trim() !== '')
+		.map((piece) => piece.split('L').length);
+}
+
+/** The gray ways a leg could take instead. */
+export function alternatives(page: Page): Locator {
+	return map(page).locator('path.sketch-alternative');
+}
+
+/** The stops of a trail being drawn: a button a pin. */
+export function stops(page: Page): Locator {
+	return map(page).getByRole('button');
+}
+
+/** The stop named `name`: "Stop 1, Start", "Stop 2", "Stop 3, Destination". */
+export function stop(page: Page, name: string): Locator {
+	return map(page).getByRole('button', { name, exact: true });
+}
+
+/**
+ * Clicks the map `across` and `down` its uncovered part, each from 0 to 1,
+ * so a test presses bare map whichever way the panel is laid out.
+ */
+export async function pressMap(page: Page, across: number, down: number): Promise<void> {
+	const panel = page.getByRole('main');
+	const [window, covered, layout] = [
+		page.viewportSize(),
+		await panel.boundingBox(),
+		await panel.getAttribute('data-layout')
+	];
+	if (window === null || covered === null)
+		throw new Error('The page has no panel to press around.');
+	const left = layout === 'sidePanel' ? covered.x + covered.width : 0;
+	const bottom = layout === 'sidePanel' ? window.height : covered.y;
+	await page.mouse.click(left + (window.width - left) * across, bottom * down);
+}
+
+/** Where on the page the point `fraction` of the way along `path` is drawn. */
+async function pointAlong(path: Locator, fraction: number): Promise<{ x: number; y: number }> {
+	return path.evaluate((element, share) => {
+		const line = element as SVGPathElement;
+		const point = line.getPointAtLength(line.getTotalLength() * share);
+		const sheet = line.ownerSVGElement?.getBoundingClientRect() ?? new DOMRect();
+		return { x: sheet.left + point.x, y: sheet.top + point.y };
+	}, fraction);
+}
+
+/** Clicks a trail's solid line `fraction` of the way along it, from 0 to 1. */
+export async function pressLine(page: Page, fraction: number): Promise<void> {
+	const { x, y } = await pointAlong(legLine(page, 'solid'), fraction);
+	await page.mouse.click(x, y);
+}
+
+/** Clicks the first gray way a leg could take instead, halfway along it. */
+export async function pressAlternative(page: Page): Promise<void> {
+	const { x, y } = await pointAlong(alternatives(page).first(), 0.5);
+	await page.mouse.click(x, y);
+}
+
+/** Drags the stop named `name` `by` pixels across and down, and lets it go. */
+export async function dragStop(
+	page: Page,
+	name: string,
+	by: { readonly x: number; readonly y: number }
+): Promise<void> {
+	const box = await stop(page, name).boundingBox();
+	if (box === null) throw new Error(`The stop ${name} is not on the map.`);
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + by.x / 2, y + by.y / 2, { steps: 4 });
+	await page.mouse.move(x + by.x, y + by.y, { steps: 4 });
+	await page.mouse.up();
+}
+
+/** The map itself, as the keyboard reaches it: what Enter presses the middle of. */
+export function mapSurface(page: Page): Locator {
+	return map(page).getByRole('region', { name: 'Sketch map' });
 }

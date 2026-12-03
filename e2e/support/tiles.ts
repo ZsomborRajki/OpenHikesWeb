@@ -3,10 +3,11 @@
 // address and the shape of its answers.
 //
 // The page asks it for the squares of the trail graph under every hike it
-// shows, and the network is shut, so every suite answers it: with a manifest
-// naming one routing archive, the golden squares where it has them, and
-// ground with nothing on it everywhere else, as the server answers a square
-// it does not hold.
+// shows, and for those of the trail graph and the heights under a trail
+// being drawn, and the network is shut, so every suite answers it: with a
+// manifest naming one routing archive and one elevation archive, the golden
+// squares where it has them, and ground with nothing on it everywhere else,
+// as the server answers a square it does not hold.
 //
 
 import type { BrowserContext, Page } from '@playwright/test';
@@ -14,27 +15,37 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const TILE_SERVER = 'https://tiles.openhikes.app';
-/** The archive the golden squares were cut from: `src/lib/routing/fixtures/README.md`. */
+/**
+ * The archives the golden squares were cut from, and where they are kept:
+ * `src/lib/routing/fixtures/README.md`, `src/lib/elevation/fixtures/README.md`.
+ */
 const ROUTING_ARCHIVE = 'routing-20261201-11';
+const ELEVATION_ARCHIVE = 'elevation-20261126-20';
+const GOLDEN_FOLDERS: Readonly<Record<string, string>> = {
+	[ROUTING_ARCHIVE]: 'routing',
+	[ELEVATION_ARCHIVE]: 'elevation'
+};
 const MANIFEST = {
 	version: 1,
 	revision: 1,
-	routing: [{ name: ROUTING_ARCHIVE, generation: 1, zoom: 12 }]
+	routing: [{ name: ROUTING_ARCHIVE, generation: 1, zoom: 12 }],
+	elevation: [{ name: ELEVATION_ARCHIVE, generation: 1, zoom: 12 }]
 };
 /** What the server sends with everything, so the page may read it. */
 const CROSS_ORIGIN = { 'access-control-allow-origin': '*' };
-/** Every square of every archive. */
-const SQUARES = `${TILE_SERVER}/**/*.bin`;
-const SQUARE_PATH = new RegExp(`^/${ROUTING_ARCHIVE}/(\\d+)/(\\d+)/(\\d+)\\.bin$`);
+/** Every square of the trail graph. */
+const TRAIL_SQUARES = `${TILE_SERVER}/${ROUTING_ARCHIVE}/**/*.bin`;
+const SQUARE_PATH = /^\/([a-z0-9-]+)\/(\d+)\/(\d+)\/(\d+)\.bin$/;
 const NO_CONTENT = 204;
 
 /** The golden square filed at `pathname` on the server, or `null` where there is none. */
 function goldenSquare(pathname: string): Buffer | null {
-	const tile = SQUARE_PATH.exec(pathname)?.slice(1);
-	if (tile === undefined) return null;
+	const [archive, ...tile] = SQUARE_PATH.exec(pathname)?.slice(1) ?? [];
+	const folder = archive === undefined ? undefined : GOLDEN_FOLDERS[archive];
+	if (folder === undefined) return null;
 	const file = path.join(
 		import.meta.dirname,
-		`../../src/lib/routing/fixtures/${tile.join('-')}.bin`
+		`../../src/lib/${folder}/fixtures/${tile.join('-')}.bin`
 	);
 	return existsSync(file) ? readFileSync(file) : null;
 }
@@ -55,20 +66,25 @@ export async function serveTileServer(context: BrowserContext): Promise<void> {
 	});
 }
 
-/** Answers every square the page asks for with the server failing, as a 500. */
+/** Answers every square of the trail graph the page asks for with the server failing, as a 500. */
 export async function failTrailSquares(page: Page): Promise<void> {
-	await page.route(SQUARES, (route) =>
+	await page.route(TRAIL_SQUARES, (route) =>
 		route.fulfill({ status: 500, headers: CROSS_ORIGIN, body: 'Internal Server Error' })
 	);
 }
 
+/** Answers the trail graph's squares as the server does again, after `failTrailSquares`. */
+export async function mendTrailSquares(page: Page): Promise<void> {
+	await page.unroute(TRAIL_SQUARES);
+}
+
 /**
- * Holds every square the page asks for until the function it gives is
- * called, and then answers each as the server would.
+ * Holds every square of the trail graph the page asks for until the
+ * function it gives is called, and then answers each as the server would.
  */
 export async function holdTrailSquares(page: Page): Promise<() => void> {
 	const released = Promise.withResolvers<undefined>();
-	await page.route(SQUARES, async (route) => {
+	await page.route(TRAIL_SQUARES, async (route) => {
 		await released.promise;
 		await route.fallback();
 	});

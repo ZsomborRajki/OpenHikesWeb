@@ -6,11 +6,14 @@ changing anything. [`README.md`](README.md) says what the site is and how to
 run it.
 
 This is the web side of the [OpenHikes](https://github.com/ZsomborRajki/OpenHikes)
-iOS app: a read-only viewer of hikes shared from the app. A hiker shares a
-hike, the app saves it to CloudKit and makes a link, and anyone with the link
-sees the hike here, on the OpenHikes map. It is kept small on purpose. Clean
-structure comes before more features, and a feature that does not fit the
-structure waits until the structure is ready for it.
+iOS app: where hikes shared from the app open, and where a trail can be drawn
+for it. A hiker shares a hike, the app saves it to CloudKit and makes a link,
+and anyone with the link sees the hike here, on the OpenHikes map. Anyone can
+also draw a trail here, stop by stop along OpenStreetMap's paths, and take it
+to the app as a GPX file; the site keeps nothing of it but the page's
+address. It is kept small on purpose. Clean structure comes before more
+features, and a feature that does not fit the structure waits until the
+structure is ready for it.
 
 ## House rules
 
@@ -31,7 +34,7 @@ structure waits until the structure is ready for it.
 ```sh
 npm install
 
-npm run dev             # the dev server, with the golden hikes at /thumseeWalkFixture0001
+npm run dev             # the dev server, with the golden hikes at /thumseeWalkFixture0001, and /make
 npm run dev:worker      # the build behind the real Worker, reading CloudKit; needs .dev.vars
 npm run lint            # Prettier, ESLint and Stylelint
 npm run format          # let Prettier and Stylelint fix what they can
@@ -125,7 +128,7 @@ dependencies between folders point one way:
 | `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
 | `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
-| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link                                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
+| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
 | `app/`       | The composition root                                                                              | everything                                                  |
 
@@ -282,9 +285,17 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   drawing has stood still. It is handed the router, a height reader, a
   scheduler, a clock and a maker of ids, as a domain module is handed
   anything ambient.
-- The drawing lives in the page's address, in a fragment of its own format
-  (`draft-link.ts`), and leaves as a GPX file: the one way a trail made here
-  reaches the app.
+- `/make` reads the drawing from the address's fragment (`draft-link.ts`)
+  once as it opens, and writes it back after every change, replacing the
+  history entry, so a reload or a link sent on draws the trail again and the
+  back button leaves the maker. The drawing leaves as a GPX file: the one way
+  a trail made here reaches the app.
+- The map frames the stops a link opened with, once; the camera does not
+  chase every stop put down (`maker-map-content.ts`).
+- The line is colored as a hike's is, from what is there already
+  (`trail-shading.ts`): by difficulty from the regions the router holds,
+  read without a fetch, and by steepness from the heights read for the
+  climb. A leg drawn straight for want of a path is colored by neither.
 
 ### High-frequency state stays in a leaf
 
@@ -336,7 +347,10 @@ adapter's own until it is let go, and the drawing hears of it once.
   history entry show.
 - Whatever a pointer can do to a custom control, the keyboard can too: the
   elevation chart is a slider, a segmented control is a group of radio
-  buttons, and the sheet's grabber is a button.
+  buttons, and the sheet's grabber is a button. On the maker's map, Enter
+  puts a stop in the middle of what the panel leaves uncovered, and a stop is
+  a button the arrow keys move; the panel's rows move a stop up or down the
+  route, or take it out.
 - Honor `prefers-reduced-motion`, `prefers-reduced-transparency` and
   `prefers-color-scheme`. The tokens do, so a component that names tokens
   does; the map frames without animating for someone who asked for less
@@ -372,15 +386,16 @@ adapter's own until it is let go, and the drawing hears of it once.
   awaits a locator.
 - **A check that cannot fail proves nothing.** Before trusting a new audit,
   guard or analyzer, watch it fail once on a deliberate fault.
-- **Browser tests read the map through `e2e/support/map.ts`**, the one place
-  that knows how the sketch map is built, the elevation chart's colors
+- **Browser tests read and press the map through `e2e/support/map.ts`**,
+  the one place that knows how the sketch map is built, the elevation chart's colors
   through `e2e/support/chart.ts`, and the Trail card's bars through
   `e2e/support/trail.ts`. They answer the page's request for a hike with
   `serveHike` and `openHike` (`e2e/support/app.ts`).
-- **Every browser test answers the tile server** with the golden squares,
-  and ground with nothing on it everywhere else (`e2e/support/tiles.ts`). A
-  test that needs the squares to fail or to wait says so with
-  `failTrailSquares` or `holdTrailSquares`, and no test names the server.
+- **Every browser test answers the tile server** with the golden squares of
+  both archives, and ground with nothing on it everywhere else
+  (`e2e/support/tiles.ts`). A test that needs the trails' squares to fail,
+  to come back or to wait says so with `failTrailSquares`,
+  `mendTrailSquares` or `holdTrailSquares`, and no test names the server.
 - **The coverage floor** is in `vite.config.ts`, beside the list of files it
   leaves out: ports, plain values, wiring, and the adapters only a real
   browser can run. Anything with logic in it stays off that list.
@@ -440,7 +455,8 @@ adapter's own until it is let go, and the drawing hears of it once.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **The site keeps nothing.** There is no account, no library and no storage
   in the browser; a hike is the link's, for as long as its sender shares it,
-  and a trail being drawn is its address's.
+  and a trail being drawn lives in its page's address, a fragment the server
+  never sees, and nowhere else.
 
 ## Documentation
 

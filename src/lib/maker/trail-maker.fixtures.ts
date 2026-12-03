@@ -15,6 +15,7 @@ import {
 	type TrailLegEnds,
 	type TrailLegRouting
 } from '#lib/routing/trail-leg-router.ts';
+import type { TrailGraph } from '#lib/routing/trail-graph.ts';
 import { stopAt, type TrailStop } from './trail-draft.ts';
 import type { Schedule } from './trail-maker.svelte.ts';
 
@@ -77,6 +78,15 @@ export class ScriptedRouter implements TrailLegRouting {
 
 	trailName(point: Coordinate): string | null {
 		return this.names.get(nameKey(point)) ?? null;
+	}
+
+	/** The graph the suite says the router holds: none until it says. */
+	held: TrailGraph | null = null;
+	readonly heldAround: (readonly Coordinate[])[] = [];
+
+	graphAround(coordinates: readonly Coordinate[]): TrailGraph | null {
+		this.heldAround.push(coordinates);
+		return this.held;
 	}
 
 	/** Whether the question about `ends` was given up on. */

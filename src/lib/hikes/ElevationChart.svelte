@@ -29,7 +29,10 @@
 		profile: RouteProfile;
 		/** The stretches the map colors the line in, which the chart colors too. None for its own color. */
 		shades: readonly ShadedRun[];
-		/** The hike's own color, "#RRGGBB": the profile's, wherever no stretch colors it. */
+		/**
+		 * The profile's color wherever no stretch colors it: the hike's own,
+		 * "#RRGGBB", or a token's, "var(--route-color)", for a line with none.
+		 */
 		color: string;
 		/** Where the scrub is on the ground, or `null` when it has ended. */
 		onScrub: (coordinate: Coordinate | null) => void;

@@ -1,7 +1,8 @@
 # OpenHikes Web
 
 Where hikes shared from [OpenHikes](https://github.com/ZsomborRajki/OpenHikes),
-the iOS hiking app, open: [openhikes.app](https://openhikes.app).
+the iOS hiking app, open, and where a trail can be drawn for it:
+[openhikes.app](https://openhikes.app).
 
 A hiker shares a hike from the app and sends the link. Whoever opens it sees
 the hike without installing anything:
@@ -21,8 +22,20 @@ the hike without installing anything:
 - **The hiker's notes**, when they chose to share them.
 - **A GPX file** to take into another app.
 
+Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make):
+
+- **Click the map to put a stop down.** Each leg between two stops follows the
+  paths mapped in OpenStreetMap, or runs straight with Follow Paths off.
+- **Change it on the map**: drag a stop, click the line to put a stop between
+  two others, or click a gray way to take it instead. Every one of these has a
+  way by the keyboard too.
+- **See what it adds up to**: its distance, climb and walking time, its
+  elevation, and its line colored by steepness or difficulty.
+- **Download it as a GPX file**, and open the file with OpenHikes to walk it.
+
 The site keeps nothing of its own. A link works for as long as the hiker
-shares it.
+shares it, and a trail being drawn lives in the page's address alone: a reload
+keeps it, and sending the address sends it.
 
 ## Run it
 
@@ -35,7 +48,8 @@ npm run dev
 
 Then open http://localhost:5173/thumseeWalkFixture0001 or
 http://localhost:5173/drawnTrailFixture00001: two example hikes the dev server
-serves itself, on the real map.
+serves itself, on the real map. http://localhost:5173/make draws a trail, over
+the tile server's own trails and heights.
 
 To read hikes from CloudKit instead, copy `.dev.vars.example` to `.dev.vars`,
 paste an API token for the app's container, and run:
@@ -65,7 +79,7 @@ src/lib/
   shell/        The window: map, panel, sheet
   map/          The map port, the OpenHikes style, and the two maps
   hikes/        What a shared hike is, its figures, steepness and trail, GPX, and its screens
-  maker/        The trail maker: a trail drawn stop by stop
+  maker/        The trail maker: a trail drawn stop by stop, and its screen
   routing/      OpenStreetMap's trail graph, what a line runs on, and the leg router
   elevation/    The heights under a line, from the tile server
   tiles/        The tile server's manifest and squares

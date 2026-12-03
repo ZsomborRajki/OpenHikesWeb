@@ -1,0 +1,68 @@
+<!--
+	A trail drawn on the map, kept in the page's address and nowhere else:
+	opened from the address's fragment once, and written back into it, in
+	place, after every change, so a reload or a link sent on draws it again.
+-->
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { onDestroy, untrack } from 'svelte';
+	import { useApp } from '#lib/app/app-context.ts';
+	import { boundsOf } from '#lib/general/geodesy.ts';
+	import { makerMapContent } from '#lib/maker/maker-map-content.ts';
+	import MakerScreen from '#lib/maker/MakerScreen.svelte';
+
+	const { maker, scene, files, routeColoring } = useApp();
+
+	// Read once, as the screen opens: what the address says is drawn, or nothing.
+	const opened = maker.openLink(untrack(() => page.url.hash));
+	const linkProblem = opened.ok ? null : opened.problem;
+	// The stops as opened, framed once: the camera does not chase every stop put down.
+	const frame = boundsOf(maker.draft.stops);
+
+	const shades = $derived(maker.shadesFor(routeColoring.chosen));
+
+	$effect(() => {
+		scene.show(
+			makerMapContent(maker.draft, shades, frame, {
+				onAddStop: (at, onLeg) => {
+					maker.addStop(at, onLeg);
+				},
+				onMoveStop: (index, to) => {
+					maker.moveStop(index, to);
+				},
+				onChooseAlternative: (leg, alternative) => {
+					maker.chooseAlternative(leg, alternative);
+				}
+			})
+		);
+	});
+
+	// The drawing in the address, replacing the entry: no history entry a stop.
+	let written = untrack(() => page.url.hash.slice(1));
+	$effect(() => {
+		const fragment = maker.fragment;
+		if (fragment === written) return;
+		written = fragment;
+		void goto(fragment === '' ? resolve('/make') : resolve(`/make#${fragment}`), {
+			shallow: true,
+			replace: true
+		});
+	});
+
+	onDestroy(() => {
+		maker.close();
+	});
+</script>
+
+<MakerScreen
+	{maker}
+	coloring={routeColoring.chosen}
+	{shades}
+	{linkProblem}
+	homeHref={resolve('/')}
+	onColor={(coloring) => routeColoring.choose(coloring)}
+	onSave={(file) => files.save(file)}
+	onScrub={(coordinate) => scene.highlightAt(coordinate)}
+/>

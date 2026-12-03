@@ -18,6 +18,9 @@ import {
 } from './support/app.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 
+/** Three stops along the golden walk, as the maker's address holds them. */
+const WALK_STOPS = '1..opsg7CojpxY4-Jn1e3-JnlS';
+
 async function violations(page: Page): Promise<string[]> {
 	const { violations: found } = await new AxeBuilder({ page }).analyze();
 	return found.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.html).join(' ')}`);
@@ -117,6 +120,53 @@ test.describe('accessibility', () => {
 			expect(await violations(page)).toEqual([]);
 		});
 	}
+
+	test('the trail maker, with nothing drawn', async ({ page }) => {
+		await page.goto('/make');
+		await expect(page.getByRole('heading', { name: 'New Trail' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('the trail maker, with a trail drawn and measured', async ({ page }) => {
+		await page.goto(`/make#${WALK_STOPS}`);
+		await expect(page.getByRole('definition')).toHaveText(['3.4 km', '216 m', '166 m']);
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('the trail maker, colored by difficulty', async ({ page }) => {
+		await page.goto(`/make#${WALK_STOPS}`);
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+		await expect(
+			page.getByText('Colors the line by its OpenStreetMap difficulty grade.')
+		).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('the trail maker, with a leg whose trails cannot be read', async ({ page }) => {
+		await failTrailSquares(page);
+		await page.goto(`/make#${WALK_STOPS}`);
+		await expect(page.getByRole('button', { name: 'Try Again' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('the trail maker, asking for a trail’s name', async ({ page }) => {
+		await page.goto(`/make#${WALK_STOPS}`);
+		await page.getByRole('button', { name: 'Download GPX' }).click();
+		await expect(page.getByRole('dialog', { name: 'Name Your Trail' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('the trail maker, with an address it cannot read', async ({ page }) => {
+		await page.goto('/make#9.x.ABC');
+		await expect(page.getByRole('alert')).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
 
 	test('an address with nothing behind it', async ({ page }) => {
 		await page.goto('/plan');

@@ -15,7 +15,9 @@
 	fall far short of WCAG AA, which `--secondary-label` is held to here.
 
 	The caption is a status: the difficulty grades arrive after the choice,
-	or never, and a screen reader hears which, as anyone looking sees it.
+	or never, and a screen reader hears which, as anyone looking sees it. A
+	screen with another line to color, such as a trail being drawn, says it
+	in words of its own.
 
 	By elevation the steps stand six in a row, under each its label, until the
 	labels no longer fit: with the browser's text made large enough, three to
@@ -35,10 +37,12 @@
 		outcome: ColoringOutcome;
 		/** Whether the hike has the heights its steepness is measured from. */
 		hasHeights: boolean;
+		/** What to say under the key in place of what is said of a shared hike. */
+		caption?: string;
 		onChoose: (coloring: RouteColoring) => void;
 	}
 
-	let { coloring, outcome, hasHeights, onChoose }: Props = $props();
+	let { coloring, outcome, hasHeights, caption: ownCaption, onChoose }: Props = $props();
 
 	const OPTIONS: readonly { value: RouteColoring; label: string }[] = [
 		{ value: 'difficulty', label: 'Difficulty' },
@@ -48,7 +52,7 @@
 
 	const id = $props.id();
 
-	const caption = $derived(captionFor(coloring, outcome, hasHeights));
+	const caption = $derived(ownCaption ?? captionFor(coloring, outcome, hasHeights));
 
 	function captionFor(chosen: RouteColoring, shown: ColoringOutcome, heights: boolean): string {
 		if (chosen === 'off') return 'The line is drawn in its own color.';

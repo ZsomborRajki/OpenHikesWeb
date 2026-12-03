@@ -1,0 +1,150 @@
+//
+// The map behind the trail being drawn, and what a press on it does: the
+// iOS app's draft overlay (MapTrailDraftOverlay.swift,
+// MapTrailDraftRouteChoices.swift).
+//
+// - The legs, in the design's green: solid where they follow a path or were
+//   drawn straight on purpose, in long dashes where no path joins their
+//   ends, and in short ones while a path is being found. A leg is a piece of
+//   its line, so a press on it says which leg it was.
+// - Under them, wide and gray, the other ways the router found for a leg.
+// - A numbered pin on each stop, which a pointer drags and the arrow keys
+//   move.
+//
+// A click on bare map puts a stop down where `stop-placement.ts` says; a
+// click on a leg puts one into that leg; a click on a gray way takes it;
+// a stop let go somewhere moves there. The frame is the caller's, so the
+// camera does not chase every stop put down.
+//
+
+import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import type { MapContent } from '#lib/map/map-content.ts';
+import type { MapInteraction, MapLine, MapMarker, ShadedStretch } from '#lib/map/map-surface.ts';
+import { roleOf, roleTitle, type TrailDraft } from './trail-draft.ts';
+import { isDegraded, type TrailLeg } from './trail-leg.ts';
+
+/** What a press on the map asks of the drawing. */
+export interface MakerMapActions {
+	/** A stop put down at `at`: into the leg at `onLeg` when the press was on one. */
+	readonly onAddStop: (at: Coordinate, onLeg?: number) => void;
+	readonly onMoveStop: (index: number, to: Coordinate) => void;
+	readonly onChooseAlternative: (legIndex: number, alternative: number) => void;
+}
+
+type LegLine = 'route' | 'routing' | 'degraded';
+
+const LEG_PATTERNS: Readonly<Record<LegLine, MapLine['pattern']>> = {
+	route: 'solid',
+	routing: 'shortDashes',
+	degraded: 'longDashes'
+};
+
+/**
+ * The map for `draft`: its legs, the ways a leg could take instead, its
+ * stops, and `stretches` over the solid legs, framed on `frame`.
+ */
+export function makerMapContent(
+	draft: TrailDraft,
+	stretches: readonly ShadedStretch[],
+	frame: Bounds | null,
+	actions: MakerMapActions
+): MapContent {
+	const legsOf: Record<LegLine, number[]> = { route: [], routing: [], degraded: [] };
+	draft.legs.forEach((leg, index) => legsOf[legLine(leg)].push(index));
+	const alternatives = alternativeLines(draft.legs);
+	const routes = (Object.keys(legsOf) as LegLine[])
+		.filter((id) => legsOf[id].length > 0)
+		.map((id): MapLine => ({
+			id,
+			pieces: legsOf[id].map((index) => draft.legs[index]?.coordinates ?? []),
+			color: null,
+			role: 'route',
+			pattern: LEG_PATTERNS[id],
+			stretches: id === 'route' ? stretches : [],
+			pressable: true
+		}));
+	return {
+		lines: [...alternatives.map(({ line }) => line), ...routes],
+		markers: stopMarkers(draft),
+		frame,
+		interaction: interactionFor(draft, legsOf, alternatives, actions)
+	};
+}
+
+/** Which of the lines a leg is drawn in: dashed while it waits, or where no path was found. */
+function legLine(leg: TrailLeg): LegLine {
+	if (leg.snap.status === 'routing') return 'routing';
+	return isDegraded(leg.snap) ? 'degraded' : 'route';
+}
+
+interface AlternativeLine {
+	readonly line: MapLine;
+	readonly legIndex: number;
+	readonly alternative: number;
+}
+
+function alternativeLines(legs: readonly TrailLeg[]): AlternativeLine[] {
+	return legs.flatMap((leg, legIndex) =>
+		leg.alternatives.map((way, alternative) => ({
+			line: {
+				id: `alternative-${String(legIndex)}-${String(alternative)}`,
+				pieces: [way.coordinates],
+				color: null,
+				role: 'alternative',
+				pattern: 'solid',
+				stretches: [],
+				pressable: true
+			},
+			legIndex,
+			alternative
+		}))
+	);
+}
+
+/**
+ * A numbered pin on each stop, as every pin of the app's shows its number,
+ * named by its number and by its role where that is more than the number:
+ * "Stop 1, Start", "Stop 2". The number it shows is in its name, so it can
+ * be asked for by what it shows.
+ */
+function stopMarkers(draft: TrailDraft): MapMarker[] {
+	return draft.stops.map((stop, index) => {
+		const role = roleOf(draft, index);
+		const number = `Stop ${String(index + 1)}`;
+		return {
+			id: stop.id,
+			coordinate: { latitude: stop.latitude, longitude: stop.longitude },
+			role: 'stop',
+			label: role.kind === 'stop' ? number : `${number}, ${roleTitle(role)}`,
+			symbol: null,
+			glyph: String(index + 1),
+			draggable: true
+		};
+	});
+}
+
+function interactionFor(
+	draft: TrailDraft,
+	legsOf: Readonly<Record<LegLine, readonly number[]>>,
+	alternatives: readonly AlternativeLine[],
+	actions: MakerMapActions
+): MapInteraction {
+	return {
+		onMapPress: (at) => {
+			actions.onAddStop(at);
+		},
+		onLinePress: ({ lineId, pieceIndex, coordinate }) => {
+			const way = alternatives.find(({ line }) => line.id === lineId);
+			if (way !== undefined) {
+				actions.onChooseAlternative(way.legIndex, way.alternative);
+				return;
+			}
+			const legs = Object.hasOwn(legsOf, lineId) ? legsOf[lineId as LegLine] : [];
+			actions.onAddStop(coordinate, legs[pieceIndex]);
+		},
+		onMarkerMove: (markerId, to) => {
+			const index = draft.stops.findIndex((stop) => stop.id === markerId);
+			if (index >= 0) actions.onMoveStop(index, to);
+		}
+	};
+}

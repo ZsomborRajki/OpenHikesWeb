@@ -47,6 +47,8 @@ export interface HeldRegions {
 	 * and a region read again since is another key.
 	 */
 	readonly key: string;
+	/** Whether every region a point falls in is held. */
+	readonly isWhole: boolean;
 }
 
 /** The regions a corridor was given. */
@@ -106,7 +108,8 @@ export class TrailRegionLibrary {
 		});
 		return {
 			graphs: found.map(({ held }) => held.graph),
-			key: found.map(({ key, held }) => `${key}#${String(held.read)}`).join(' ')
+			key: found.map(({ key, held }) => `${key}#${String(held.read)}`).join(' '),
+			isWhole: found.length === keys.size
 		};
 	}
 

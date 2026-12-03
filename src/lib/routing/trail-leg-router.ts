@@ -83,6 +83,14 @@ export interface TrailLegRouting {
 	 * hiking route it is part of, or its own. `null` where none is known.
 	 */
 	trailName(point: Coordinate): string | null;
+	/**
+	 * The trail graph around `coordinates`, from the regions already read
+	 * and nothing else: what a drawn line's legs were routed over, as the app
+	 * grades a drawing from its cache alone. `null` where a region the points
+	 * fall in is not held: a graph with ground missing would count its trails
+	 * as none.
+	 */
+	graphAround(coordinates: readonly Coordinate[]): TrailGraph | null;
 }
 
 /** How far from a path a tap still means it (TrailLegRouter.swift:109). */
@@ -147,6 +155,11 @@ export class TrailLegRouter implements TrailLegRouting {
 	trailName(point: Coordinate): string | null {
 		const [graph] = this.#regions.held([point]).graphs;
 		return graph === undefined ? null : boundedTitle(trailNameIn(graph, point));
+	}
+
+	graphAround(coordinates: readonly Coordinate[]): TrailGraph | null {
+		const held = this.#regions.held(coordinates);
+		return held.isWhole ? graphOf(held.graphs) : null;
 	}
 
 	async #graphRoute(ends: TrailLegEnds, signal: AbortSignal | undefined): Promise<LegRoute | null> {

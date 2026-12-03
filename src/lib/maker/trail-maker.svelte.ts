@@ -20,9 +20,10 @@
 // question, whatever the legs are doing.
 //
 // Until the climb is known, the walking time is the flat pace, 4 km an hour;
-// then it is DIN 33466, which never makes a line quicker. The difficulty and
-// the steepness the app colors a line by are not measured here: they read the
-// line as it is here, `routeCoordinates` and the heights in `profile`.
+// then it is DIN 33466, which never makes a line quicker. The colors the line
+// is drawn in come from what is here already (`trail-shading.ts`): the
+// heights read for the climb, and the trail graph the router holds, measured
+// once no leg is waiting, and only when the line is colored by difficulty.
 //
 // The drawing lives in the page's address (`fragment`, `openLink`), which is
 // all the site keeps of it: a reload keeps it, and sending the address sends
@@ -45,8 +46,11 @@ import {
 } from '#lib/elevation/line-elevation.ts';
 import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 import { routeProfile, type RouteProfile } from '#lib/hikes/route-profile.ts';
+import type { RouteColoring } from '#lib/hikes/route-shading.ts';
 import type { RoutePoint } from '#lib/hikes/route.ts';
+import type { ShadedRun } from '#lib/hikes/shaded-run.ts';
 import { walkingTimeSeconds } from '#lib/hikes/walking-time.ts';
+import type { TrailAnalysis } from '#lib/routing/trail-breakdown.ts';
 import {
 	legKey,
 	type LegRoute,
@@ -55,10 +59,12 @@ import {
 } from '#lib/routing/trail-leg-router.ts';
 import { draftFragment, readDraftFragment, type DraftLinkProblem } from './draft-link.ts';
 import { placementOf, placingStop } from './stop-placement.ts';
+import { measuredTrail, trailShades } from './trail-shading.ts';
 import {
 	abandoningRouting,
 	applyingRoute,
 	beginningRouting,
+	canBeSaved,
 	choosingAlternative,
 	describingStop,
 	distancesAlongLine,
@@ -123,6 +129,8 @@ export class TrailMaker {
 	#draft = $state.raw<TrailDraft>(EMPTY_DRAFT);
 	#samples = $state.raw<LineHeights | null>(null);
 	#isMeasuring = $state(false);
+	/** Whether the wait before the climb is asked is running. */
+	#isWaiting = $state(false);
 
 	readonly #slots = $derived(slotsOf(this.#draft));
 	readonly #distances = $derived(distancesAlongLine(this.#draft));
@@ -131,6 +139,8 @@ export class TrailMaker {
 	readonly #climb = $derived(this.#samples === null ? null : climbOf(this.#samples));
 	readonly #profile = $derived(this.#samples === null ? null : routeProfile(this.#heighted));
 	readonly #fragment = $derived(draftFragment(this.#draft));
+	/** What OpenStreetMap says of the line, from the regions held: read only when asked for. */
+	readonly #trail = $derived.by(() => this.#measureTrail());
 
 	/** The legs still to ask about, oldest first, and the one out. */
 	#queue: TrailLegEnds[] = [];
@@ -186,6 +196,25 @@ export class TrailMaker {
 	/** The address's fragment for the drawing, without its "#": empty for an empty drawing. */
 	get fragment(): string {
 		return this.#fragment;
+	}
+
+	/**
+	 * Whether the line's heights are on their way: it has two stops at least,
+	 * none measured yet, and a leg being routed, the drawing settling, or the
+	 * question out.
+	 */
+	get awaitsHeights(): boolean {
+		return (
+			canBeSaved(this.#draft) &&
+			this.#samples === null &&
+			(this.#isWaiting || this.#isMeasuring || isRouting(this.#draft))
+		);
+	}
+
+	/** The stretches the line is drawn in by `coloring`, for the map and the chart alike. */
+	shadesFor(coloring: RouteColoring): ShadedRun[] {
+		const trail = coloring === 'difficulty' ? this.#trail : null;
+		return trailShades(this.#heighted, this.#draft.legs, coloring, trail);
 	}
 
 	// MARK: Editing
@@ -387,6 +416,7 @@ export class TrailMaker {
 	/** The line moved: its climb goes at once, and is asked again once the drawing settles. */
 	#lineDidChange(): void {
 		this.#forget();
+		this.#isWaiting = true;
 		this.#cancelQuiet = this.#parts.schedule(() => {
 			this.#settle();
 		}, QUIET_MILLISECONDS);
@@ -396,6 +426,7 @@ export class TrailMaker {
 	#forget(): void {
 		this.#cancelQuiet?.();
 		this.#cancelQuiet = null;
+		this.#isWaiting = false;
 		this.#measurement?.abort();
 		this.#measurement = null;
 		this.#isMeasuring = false;
@@ -405,6 +436,7 @@ export class TrailMaker {
 	/** The drawing stood still: one question, about the line as it stands and the stops with no height. */
 	#settle(): void {
 		this.#cancelQuiet = null;
+		this.#isWaiting = false;
 		const route = this.#route;
 		const measuresLine = !isRouting(this.#draft) && route.length > 1;
 		const indexes = measuresLine ? sampleIndexes(route.length) : [];
@@ -449,6 +481,18 @@ export class TrailMaker {
 			draft = describingStop(draft, stop.id, stop, { heightMeters: height });
 		});
 		this.#draft = draft;
+	}
+
+	/**
+	 * What OpenStreetMap says of the line, over the graph its legs were
+	 * routed over, once none is waiting (TrailDraftShading.swift:205-218).
+	 * `null` for no line, and where the router does not hold every region.
+	 */
+	#measureTrail(): TrailAnalysis | null {
+		const route = this.#route;
+		if (isRouting(this.#draft) || route.length < 2) return null;
+		const graph = this.#parts.router.graphAround(route);
+		return graph === null ? null : measuredTrail(route, this.#draft.legs, graph);
 	}
 }
 
