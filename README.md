@@ -9,8 +9,8 @@ the hike without installing anything:
 - **The line on the OpenHikes map**, with its start, its finish and its
   places.
 - **How steep it is**: the line colored from green on level ground to black
-  where it is steepest, on the map and along its elevation, or drawn in the
-  hiker's own color instead.
+  on grades of 40% or more, on the map and along its elevation, or drawn in
+  the hiker's own color instead.
 - **Its figures**: distance, climb, the highest and lowest points, and the
   time it took or should take.
 - **Its elevation**, to scrub along, with the place under the finger marked

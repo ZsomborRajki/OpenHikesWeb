@@ -211,14 +211,11 @@ Screens describe the map; they never touch it.
   map's pins are too.
 - The hike's own color is data, carried in the document; the colors of pins,
   the dot and the route scale are design tokens, read by both adapters.
-- **A line can be shaded.** A `MapLine` carries `stretches`, each in one step
-  of the route scale (`route-shade.ts`, the app's `RouteShade`), drawn over the
-  line in route order and edged in dark rather than white. A domain module
-  names a step, never a color: the six colors are the `--route-shade-*`
-  tokens, in their light values in either scheme, because the map is drawn
-  light and the key in the panel is read against it. The real map fades where
-  two stretches meet, as the app does (`shade-blends.ts`); the sketch map
-  draws each stretch as a path classed by its step.
+- **A line can be shaded.** A `MapLine` can carry `stretches`, each in a
+  step of the route scale (`route-shade.ts`, the app's `RouteShade`) rather
+  than a color. The real map fades where two stretches meet, as the app does
+  (`shade-blends.ts`); the sketch map draws each stretch as a path of its
+  own.
 
 ### High-frequency state stays in a leaf
 
@@ -311,10 +308,9 @@ highlight (`MapScene.highlight`).
   examples.
 - **The figures are the app's.** A document carries what the app worked out
   from the whole route, so a hike adds up the same on both.
-- **Steepness is measured here, by the app's rule.** The app stores no
-  colors either: it measures a line's steepness from its heights each time it
-  draws it. `route-steepness.ts` is a port of `RouteSteepness.swift`, so a
-  climb is the same color on both.
+- **Steepness is measured here, by the app's rule.** A document carries no
+  colors, and the app stores none either: it measures a line's steepness from
+  its heights each time it draws it, as `route-steepness.ts` does here.
 - **A link is never edited in place.** A changed hike gets a new link, and
   Stop Sharing deletes the record. The Worker keeps a hike at the edge for
   five minutes (`hike-reader.ts`), so a stopped link is gone within that.
