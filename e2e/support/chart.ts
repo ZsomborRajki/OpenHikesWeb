@@ -3,7 +3,7 @@
 // its colors are drawn.
 //
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 /**
  * The color of each band the chart's profile is drawn in, left to right, as
@@ -21,4 +21,9 @@ export async function chartBandColors(page: Page): Promise<string[]> {
 export async function plainChartColor(page: Page): Promise<string> {
 	const line = page.getByRole('slider', { name: 'Position along the hike' }).locator('path.line');
 	return line.evaluate((path) => getComputedStyle(path).stroke);
+}
+
+/** The casing under the profile in its own color, drawn only where the panel would swallow the color. */
+export function plainChartCasing(page: Page): Locator {
+	return page.getByRole('slider', { name: 'Position along the hike' }).locator('path.plain-casing');
 }

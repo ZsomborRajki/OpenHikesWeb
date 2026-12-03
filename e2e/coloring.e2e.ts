@@ -1,4 +1,4 @@
-import { chartBandColors, plainChartColor } from './support/chart.ts';
+import { chartBandColors, plainChartCasing, plainChartColor } from './support/chart.ts';
 import { expect, openHike, test, TRAIL, WALK, WALK_WITHOUT_HEIGHTS } from './support/app.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 import {
@@ -23,6 +23,12 @@ const WALK_GRADES = ['easy', 'easy', 'easiest', 'easy', 'easy', 'easy'];
 const TRAIL_GRADES = ['easiest', 'easiest', 'easy', 'easy', 'easy'];
 /** The trail's own color, which is not the site's: the line's and the chart's where no grade is. */
 const TRAIL_COLOR = 'rgb(194, 65, 12)';
+
+/** The Thumsee Loop in white, which the light panel would swallow. */
+const WHITE_WALK = {
+	...WALK,
+	text: JSON.stringify({ ...(JSON.parse(WALK.text) as object), tint: '#FFFFFF' })
+};
 
 test.describe('the colors of a hike’s line', () => {
 	test('colors the walk by how steep it is, with a key to the colors', async ({ page }) => {
@@ -181,6 +187,28 @@ test.describe('the colors of a hike’s line', () => {
 			// WCAG's least for the parts of a graphic it is read by.
 			await expect.poll(() => shadedCasingContrast(page)).toBeGreaterThanOrEqual(3);
 		}
+	});
+
+	test('draws the elevation in a white hike’s color over a casing on the light panel alone', async ({
+		page
+	}) => {
+		await openHike(page, WHITE_WALK);
+		await page.getByRole('radio', { name: 'None' }).click();
+
+		await expect(plainChartCasing(page)).toBeVisible();
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await expect(plainChartCasing(page)).toBeHidden();
+	});
+
+	test('draws the elevation in the walk’s green with no casing where the panel shows it plainly', async ({
+		page
+	}) => {
+		await openHike(page, WALK);
+		await page.getByRole('radio', { name: 'None' }).click();
+
+		await expect(plainChartCasing(page)).toBeHidden();
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await expect(plainChartCasing(page)).toBeVisible();
 	});
 
 	test('moves the choice with the arrow keys, as a radio group does', async ({ page }) => {

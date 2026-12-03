@@ -12,7 +12,9 @@
 	casing, so the scale's yellow and black read on either scheme, and in
 	bands that meet at hard edges. Between two stretches, where the map leaves
 	the line in the hike's own color, so does the chart, so ground that no
-	coloring reaches looks the same whatever the line is colored by.
+	coloring reaches looks the same whatever the line is colored by. A hike's
+	own color that the panel's ground would swallow, such as white on the
+	light scheme, is drawn over the same casing (`tint-legibility.ts`).
 -->
 <script lang="ts">
 	import { formatDistance, formatElevation } from '#lib/general/formatting.ts';
@@ -21,6 +23,7 @@
 	import { chartBands, type ChartBand } from './elevation-chart-shade.ts';
 	import { sampleAt, type ProfileSample, type RouteProfile } from './route-profile.ts';
 	import type { ShadedRun } from './shaded-run.ts';
+	import { tintLegibility } from './tint-legibility.ts';
 
 	interface Props {
 		profile: RouteProfile;
@@ -47,6 +50,7 @@
 	const length = $derived(profile.endMeters - profile.startMeters);
 	const geometry = $derived(width > 0 ? chartGeometry(profile, size) : null);
 	const bands = $derived(chartBands(shades, profile.startMeters, profile.endMeters));
+	const legibility = $derived(tintLegibility(color));
 	const marker = $derived(scrubbed === null ? null : chartPoint(profile, size, scrubbed));
 	const readout = $derived(
 		scrubbed === null
@@ -140,6 +144,14 @@
 				<path class="shaded-line" d={geometry.line} stroke="url(#{gradientId})" />
 			{:else if geometry}
 				<path class="area" d={geometry.area} style:fill={color} />
+				{#if legibility.isFaintOnLight || legibility.isFaintOnDark}
+					<path
+						class="casing plain-casing"
+						class:faint-on-light={legibility.isFaintOnLight}
+						class:faint-on-dark={legibility.isFaintOnDark}
+						d={geometry.line}
+					/>
+				{/if}
 				<path class="line" d={geometry.line} style:stroke={color} />
 			{/if}
 			{#if marker}
@@ -220,6 +232,25 @@
 
 	.shaded-line {
 		stroke-width: 2.5px;
+	}
+
+	/* Under the hike's own color only on the scheme whose ground would swallow it. */
+	.plain-casing {
+		display: none;
+	}
+
+	.faint-on-light {
+		display: inline;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.faint-on-light {
+			display: none;
+		}
+
+		.faint-on-dark {
+			display: inline;
+		}
 	}
 
 	.rule {
