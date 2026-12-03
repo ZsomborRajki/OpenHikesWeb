@@ -354,11 +354,14 @@ export class TrailMaker {
 		this.#lineDidChange();
 	}
 
-	/** Marks the legs that want an answer as waiting, and queues those not already asked about. */
+	/**
+	 * Marks the legs that want an answer as waiting, queues those not already
+	 * asked about, and asks the next in line: an edit that called off the
+	 * question out may have queued nothing, and the leg behind it still waits.
+	 */
 	#resolveLegs(retryingRefusals: boolean): void {
 		const pending = legsAwaitingRoutes(this.#draft, retryingRefusals);
-		if (pending.length === 0) return;
-		this.#draft = beginningRouting(this.#draft, pending.map(legKey));
+		if (pending.length > 0) this.#draft = beginningRouting(this.#draft, pending.map(legKey));
 		for (const ends of pending) {
 			const key = legKey(ends);
 			if (this.#asking?.key === key || this.#queue.some((queued) => legKey(queued) === key))

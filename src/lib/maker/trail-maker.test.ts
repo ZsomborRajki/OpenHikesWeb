@@ -107,6 +107,17 @@ describe('the trail maker', () => {
 		expect(statuses(maker)).toEqual(['routing']);
 	});
 
+	it('asks the next leg in line when an edit takes the one out away and makes none', () => {
+		const { maker, router } = scripted();
+		for (const step of [0, 1, 2]) maker.addStop(spot(step));
+
+		maker.removeStop(0);
+
+		expect(router.wasGivenUpOn(ENDS(0, 1))).toBe(true);
+		expect(router.asked.at(-1)).toEqual(ENDS(1, 2));
+		expect(statuses(maker)).toEqual(['routing']);
+	});
+
 	// The router answers nothing for a question given up on, and that late
 	// nothing must not free the maker to ask a second question at once.
 	it('takes no answer to a question it gave up on, and keeps asking one leg at a time', async () => {
