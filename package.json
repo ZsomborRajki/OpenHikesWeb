@@ -56,7 +56,7 @@
 		"wrangler": "^4.164.0"
 	},
 	"dependencies": {
-		"@lucide/svelte": "^1.73.0",
+		"@lucide/svelte": "^1.84.0",
 		"maplibre-gl": "6.19.0"
 	}
 }
