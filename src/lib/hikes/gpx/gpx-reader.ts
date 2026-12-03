@@ -12,7 +12,7 @@
 // document holds. A waypoint the app wrote as a photograph is not a place.
 // In a file of several tracks a waypoint belongs to the track it lies on,
 // within 50 m, the nearest of two; one on none of them is dropped
-// (GPXTrackSplit.swift).
+// (`track-split.ts`).
 //
 // A dropped file was chosen by its reader, but whoever wrote it is anyone,
 // so the app's limits hold: 32 MiB, half a million points and 50 tracks.
@@ -22,14 +22,6 @@
 //
 
 import { boundedText, boundedTitle } from '#lib/general/bounded-text.ts';
-import {
-	boundsOf,
-	continuousLongitudes,
-	distanceMeters,
-	longitudeNear,
-	type Coordinate
-} from '#lib/general/geodesy.ts';
-import { projectOntoSegment } from '#lib/routing/trail-graph-index.ts';
 import { isKnownPlaceKind, placeKindName } from '../hike-figures.ts';
 import type { RoutePoint } from '../route.ts';
 import type { SharedPlace } from '../share-document.ts';
@@ -42,6 +34,7 @@ import {
 	type XmlElement
 } from './gpx-document.ts';
 import { gpxPoint, withoutPlaceholders, type GpxPoint } from './gpx-points.ts';
+import { sharedOut } from './track-split.ts';
 
 /** Builds the element tree of an XML text, or answers `null` for text that is not well-formed XML. */
 export type XmlParser = (text: string) => XmlElement | null;
@@ -80,13 +73,8 @@ const MAXIMUM_PLACES = 500;
 /** A description's bound, and a place note's (TextBound.notes; HikeLinkDocument.swift:350). */
 const NOTES_CHARACTERS = 4096;
 const PLACE_NOTE_CHARACTERS = 1024;
-/** How far from a track a waypoint may lie and be on it (TrailPlace.swift:381). */
-const TOUCHED_OFF_ROUTE_METERS = 50;
 /** What the app writes a photograph's waypoint as (GPXExport.swift:179-182). */
 const PHOTOGRAPH_LABEL = 'photo';
-const METERS_PER_DEGREE = 111_320;
-/** A floor on a degree of longitude's share of a degree of latitude, near a pole. */
-const MINIMUM_LONGITUDE_SCALE = 0.01;
 
 /**
  * The lines in `text`, a GPX file, parsed by `parseXml`. `now` is the time
@@ -166,7 +154,8 @@ function withPlaces(
 	});
 	const shared = sharedOut(
 		places,
-		built.map(({ route }) => route)
+		built.map(({ route }) => route),
+		MAXIMUM_PLACES
 	);
 	return built.map((line, index) => ({ ...line, places: shared[index] ?? [] }));
 }
@@ -236,79 +225,6 @@ function placeOf(waypoint: ParsedPoint, now: number): SharedPlace | null {
 		kind,
 		note: boundedText(waypoint.note, PLACE_NOTE_CHARACTERS)
 	};
-}
-
-/**
- * `places` shared out among `routes`: each to the nearest it lies within
- * 50 m of, the first on a tie, or to none; at most a share document's
- * worth each (GPXTrackSplit.swift:80-91).
- */
-function sharedOut(
-	places: readonly SharedPlace[],
-	routes: readonly (readonly RoutePoint[])[]
-): SharedPlace[][] {
-	const reaches = routes.map(reachOf);
-	const shared = routes.map((): SharedPlace[] => []);
-	for (const place of places) {
-		let nearest: { readonly index: number; readonly meters: number } | null = null;
-		for (const [index, route] of routes.entries()) {
-			if (reaches[index]?.(place) !== true) continue;
-			const meters = offRouteMeters(place, route);
-			if (meters <= TOUCHED_OFF_ROUTE_METERS && meters < (nearest?.meters ?? Infinity)) {
-				nearest = { index, meters };
-			}
-		}
-		const kept = nearest === null ? undefined : shared[nearest.index];
-		if (kept !== undefined && kept.length < MAXIMUM_PLACES) kept.push(place);
-	}
-	return shared;
-}
-
-/**
- * Whether a place could lie on `route`: inside its box grown by 50 m, its
- * longitudes taken the short way round so a track across the antimeridian
- * is a narrow box and not the world.
- */
-function reachOf(route: readonly RoutePoint[]): (place: Coordinate) => boolean {
-	const { south, west, north, east } = boundsOf(continuousLongitudes(route)) ?? {
-		south: 0,
-		west: 0,
-		north: 0,
-		east: 0
-	};
-	const latitudeMargin = TOUCHED_OFF_ROUTE_METERS / METERS_PER_DEGREE;
-	const steepest = Math.max(Math.abs(south), Math.abs(north));
-	const longitudeMargin =
-		TOUCHED_OFF_ROUTE_METERS /
-		(METERS_PER_DEGREE * Math.max(Math.cos((steepest * Math.PI) / 180), MINIMUM_LONGITUDE_SCALE));
-	return ({ latitude, longitude }) => {
-		const near = longitudeNear(longitude, (west + east) / 2);
-		return (
-			latitude >= south - latitudeMargin &&
-			latitude <= north + latitudeMargin &&
-			near >= west - longitudeMargin &&
-			near <= east + longitudeMargin
-		);
-	};
-}
-
-/**
- * How far `place` is from the ground `route` walked: its walked legs, and
- * a point with a pause on both sides of it; never a paused leg
- * (GPXTrackSplit.swift:371-411).
- */
-function offRouteMeters(place: Coordinate, route: readonly RoutePoint[]): number {
-	let nearest = Infinity;
-	for (const [index, point] of route.entries()) {
-		const next = route[index + 1];
-		const leavesPaused = next === undefined || next.startsSegment === true;
-		if (!leavesPaused)
-			nearest = Math.min(nearest, projectOntoSegment(place, point, next).offRouteMeters);
-		// A pause on both sides of it, or the one side it has: a lone fix the file recorded.
-		const arrivesPaused = index === 0 || point.startsSegment === true;
-		if (arrivesPaused && leavesPaused) nearest = Math.min(nearest, distanceMeters(place, point));
-	}
-	return nearest;
 }
 
 /** `text` trimmed, or `null` for none or nothing but white space. */
