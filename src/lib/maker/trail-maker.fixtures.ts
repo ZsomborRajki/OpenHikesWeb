@@ -89,6 +89,13 @@ export class ScriptedRouter implements TrailLegRouting {
 		return this.held;
 	}
 
+	/** How many times the maker had the router forget the squares that failed. */
+	failuresForgotten = 0;
+
+	forgetFailures(): void {
+		this.failuresForgotten += 1;
+	}
+
 	/** Whether the question about `ends` was given up on. */
 	wasGivenUpOn(ends: TrailLegEnds): boolean {
 		return this.#requests.get(legKey(ends))?.signal?.aborted === true;

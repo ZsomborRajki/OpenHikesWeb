@@ -264,7 +264,9 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   in the regions along the straight line between its ends
   (`trail-leg-router.ts`). The router keeps the regions it has read, its
   answers, and the index of the last graph it routed over, so a trail of
-  twenty stops reads each square once.
+  twenty stops reads each square once. A leg whose squares take longer than
+  the app waits on them is refused, as one a region could not be read for is,
+  and Try Again asks the server again at once.
 
 ### The heights
 
@@ -288,14 +290,16 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
 - `/make` reads the drawing from the address's fragment (`draft-link.ts`)
   once as it opens, and writes it back after every change, replacing the
   history entry, so a reload or a link sent on draws the trail again and the
-  back button leaves the maker. The drawing leaves as a GPX file: the one way
-  a trail made here reaches the app.
+  back button leaves the maker. A drawing holds no more stops than its link
+  does. The drawing leaves as a GPX file: the one way a trail made here
+  reaches the app.
 - The map frames the stops a link opened with, once; the camera does not
   chase every stop put down (`maker-map-content.ts`).
 - The line is colored as a hike's is, from what is there already
-  (`trail-shading.ts`): by difficulty from the regions the router holds,
-  read without a fetch, and by steepness from the heights read for the
-  climb. A leg drawn straight for want of a path is colored by neither.
+  (`trail-shading.ts`): by difficulty from whatever of the regions under it
+  the router holds, read without a fetch, and by steepness from the heights
+  read for the climb. A leg drawn straight for want of a path is colored by
+  neither.
 
 ### High-frequency state stays in a leaf
 

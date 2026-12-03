@@ -31,6 +31,8 @@ import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
  * routing archive (TrailGraphSquareLibrary.swift:105).
  */
 const TRAIL_TIMEOUT_MS = 120_000;
+/** How long the heights under a drawn trail may take in all: the app's limit on one answer of the elevation archive (ElevationSquareLibrary.swift:92). */
+const HEIGHTS_TIMEOUT_MS = 60_000;
 
 export interface AppConfiguration {
 	/** The OpenHikes map, or the sketch map the browser suites run on. */
@@ -89,13 +91,25 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 /**
  * The trail maker, routing over the routing archive's squares and measuring
  * over the elevation archive's, both from the tile server, with the
- * browser's clock, timers and ids.
+ * browser's clock, timers and ids. A leg's squares are waited on for as long
+ * as a hike's, and a line's heights for as long as the app waits on them.
  */
 function trailMaker(squares: SquareSource): TrailMaker {
 	return new TrailMaker({
-		router: new TrailLegRouter({ squares, inflate: inflateRaw, now: () => Date.now() }),
-		heights: (coordinates, signal) =>
-			readHeights(coordinates, { squares, inflate: inflateRaw }, signal),
+		router: new TrailLegRouter({
+			squares,
+			inflate: inflateRaw,
+			now: () => Date.now(),
+			deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
+		}),
+		heights: (coordinates, signal) => {
+			const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
+			return readHeights(
+				coordinates,
+				{ squares, inflate: inflateRaw },
+				signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+			);
+		},
 		schedule: (task, delay) => {
 			const timer = setTimeout(task, delay);
 			return () => {

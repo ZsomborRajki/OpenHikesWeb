@@ -62,8 +62,12 @@ const VERSION = '1';
 const LOOP = 'l';
 const STRAIGHT = 's';
 const OPEN_START = 'o';
-/** The most stops a link holds: far past a long day's drawing, and a bound on what a stranger's asks. */
-const MAXIMUM_STOPS = 500;
+/**
+ * The most stops a link holds: far past a long day's drawing, and a bound on
+ * what a stranger's asks. A drawing takes no more (`stop-placement.ts`), so
+ * every drawing made here opens again from its link.
+ */
+export const MAXIMUM_STOPS = 500;
 /**
  * The most digits a stop takes: seven chunks a number, which holds any
  * difference of a coordinate. A longer fragment is too many stops, refused

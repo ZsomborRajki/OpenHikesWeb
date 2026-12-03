@@ -13,7 +13,10 @@
 //
 // Every answer is a line to draw. A leg the graph cannot join is straight and
 // says why; a leg a region could not be read for is straight and refused,
-// which asking again can change, so a refusal is never kept. Every other
+// which asking again can change, so a refusal is never kept. So is a leg
+// whose squares took longer than the router's deadline, as the app gives up
+// on a call after two minutes: a stalled request would otherwise keep the
+// leg waiting, and every leg after it, for as long as it stalls. Every other
 // answer is kept by the leg's exact ends, the last 256 of them, and so is the
 // index of the graph the last leg was routed over, while the next leg's
 // regions are the same.
@@ -86,11 +89,19 @@ export interface TrailLegRouting {
 	/**
 	 * The trail graph around `coordinates`, from the regions already read
 	 * and nothing else: what a drawn line's legs were routed over, as the app
-	 * grades a drawing from its cache alone. `null` where a region the points
-	 * fall in is not held: a graph with ground missing would count its trails
-	 * as none.
+	 * colors a drawing from its cache alone (HikeTrailAnalysis.swift:79-87).
+	 * Whatever of it is held, so a stretch over a region not held goes
+	 * ungraded and the rest is still graded; `null` where none of it is.
 	 */
 	graphAround(coordinates: readonly Coordinate[]): TrailGraph | null;
+	/** Asks again at once for every square that could not be read: what Try Again means. */
+	forgetFailures(): void;
+}
+
+/** What a router reads its squares with, and how long it waits on one leg's. */
+export interface TrailLegRouterParts extends TrailRegionSquares {
+	/** A signal that aborts when one leg's question has taken too long, asked once a question. None waits for ever. */
+	readonly deadline?: () => AbortSignal;
 }
 
 /** How far from a path a tap still means it (TrailLegRouter.swift:109). */
@@ -106,6 +117,8 @@ const ANSWERS_KEPT = 256;
 const DUPLICATE_METERS = 0.05;
 /** How far from a named way a stop may stand and be on it (TrailStopGround.swift:83). */
 const TRAIL_REACH_METERS = 30;
+/** How many spots' names are kept, each with the read of the region it was looked up in. */
+const NAMES_KEPT = 256;
 
 const SNAPPED: SettledSnap = { status: 'snapped' };
 const REFUSED: SettledSnap = { status: 'refused' };
@@ -129,13 +142,20 @@ export function straightRoute(ends: TrailLegEnds, snap: SettledSnap): LegRoute {
 
 export class TrailLegRouter implements TrailLegRouting {
 	readonly #regions: TrailRegionLibrary;
+	readonly #deadline: (() => AbortSignal) | undefined;
 	/** By `legKey`, the oldest first. */
 	readonly #answers = new Map<string, LegRoute>();
+	/**
+	 * By spot and the read of the region it lies in, the oldest first: a stop
+	 * is asked its name after every edit, and a region read again may name it.
+	 */
+	readonly #names = new Map<string, string | null>();
 	#built: { readonly key: string; readonly index: TrailRoutingIndex } | null = null;
 	#indexesBuilt = 0;
 
-	constructor(squares: TrailRegionSquares) {
+	constructor({ deadline, ...squares }: TrailLegRouterParts) {
 		this.#regions = new TrailRegionLibrary(squares);
+		this.#deadline = deadline;
 	}
 
 	/** How many indexes this router has built: a suite's one view of keeping one (TrailLegRouter.swift:188-194). */
@@ -147,19 +167,32 @@ export class TrailLegRouter implements TrailLegRouting {
 		const key = legKey(ends);
 		const kept = this.#answers.get(key);
 		if (kept !== undefined) return kept;
-		const answer = await this.#graphRoute(ends, signal);
-		if (answer !== null && answer.snap.status !== 'refused') this.#keep(key, answer);
+		const answer = await this.#graphRoute(ends, eitherOf(signal, this.#deadline?.()));
+		// Out of time is no one giving up: the leg is refused, which asking again may change.
+		if (answer === null) return signal?.aborted === true ? null : straightRoute(ends, REFUSED);
+		if (answer.snap.status !== 'refused') this.#keep(key, answer);
 		return answer;
 	}
 
 	trailName(point: Coordinate): string | null {
-		const [graph] = this.#regions.held([point]).graphs;
-		return graph === undefined ? null : boundedTitle(trailNameIn(graph, point));
+		const held = this.#regions.held([point]);
+		const [graph] = held.graphs;
+		if (graph === undefined) return null;
+		const key = `${String(point.latitude)},${String(point.longitude)} ${held.key}`;
+		const known = this.#names.get(key);
+		if (known !== undefined) return known;
+		const name = boundedTitle(trailNameIn(graph, point));
+		keepNewest(this.#names, key, name, NAMES_KEPT);
+		return name;
 	}
 
 	graphAround(coordinates: readonly Coordinate[]): TrailGraph | null {
-		const held = this.#regions.held(coordinates);
-		return held.isWhole ? graphOf(held.graphs) : null;
+		const { graphs } = this.#regions.held(coordinates);
+		return graphs.length === 0 ? null : graphOf(graphs);
+	}
+
+	forgetFailures(): void {
+		this.#regions.forgetFailures();
 	}
 
 	async #graphRoute(ends: TrailLegEnds, signal: AbortSignal | undefined): Promise<LegRoute | null> {
@@ -186,11 +219,30 @@ export class TrailLegRouter implements TrailLegRouting {
 	}
 
 	#keep(key: string, answer: LegRoute): void {
-		this.#answers.set(key, answer);
-		for (const oldest of this.#answers.keys()) {
-			if (this.#answers.size <= ANSWERS_KEPT) break;
-			this.#answers.delete(oldest);
-		}
+		keepNewest(this.#answers, key, answer, ANSWERS_KEPT);
+	}
+}
+
+/** A signal that aborts when either does, or the one there is. */
+function eitherOf(
+	signal: AbortSignal | undefined,
+	deadline: AbortSignal | undefined
+): AbortSignal | undefined {
+	if (signal === undefined || deadline === undefined) return signal ?? deadline;
+	return AbortSignal.any([signal, deadline]);
+}
+
+/** `value` kept in `map` under `key`, and the oldest let go past `limit`. */
+function keepNewest<Value>(
+	map: Map<string, Value>,
+	key: string,
+	value: Value,
+	limit: number
+): void {
+	map.set(key, value);
+	for (const oldest of map.keys()) {
+		if (map.size <= limit) break;
+		map.delete(oldest);
 	}
 }
 

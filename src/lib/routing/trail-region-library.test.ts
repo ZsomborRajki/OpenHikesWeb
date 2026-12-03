@@ -114,18 +114,32 @@ describe('the trail region library', () => {
 		expect(again?.key).toBe(first?.key);
 	});
 
-	it('says whether it holds every region under some points', async () => {
+	it('holds what it has of the regions under some points, and leaves out the rest', async () => {
 		const squares = new CountingSquares();
 		const [west, east] = [inRegion(2194), inRegion(2195)];
 		squares.held[keyOf(west)] = squareAt(west, 10);
 		const regions = library(squares);
 		await regions.assemble([west]);
 
-		expect(regions.held([west]).isWhole).toBe(true);
-		expect(regions.held([west, east])).toMatchObject({
-			isWhole: false,
-			graphs: [expect.anything()]
-		});
+		expect(regions.held([west, east]).graphs).toEqual(regions.held([west]).graphs);
+		expect(regions.held([east]).graphs).toEqual([]);
+	});
+
+	it('asks again at once for a square that failed, once its failures are forgotten', async () => {
+		const squares = new CountingSquares();
+		const point = inRegion(2194);
+		squares.held[keyOf(point)] = 'unavailable';
+		const regions = library(squares, () => 0);
+
+		const failed = await regions.assemble([point]);
+		squares.held[keyOf(point)] = squareAt(point, 10);
+		const resting = await regions.assemble([point]);
+		regions.forgetFailures();
+		const again = await regions.assemble([point]);
+
+		expect(failed?.isMissingRegion).toBe(true);
+		expect(resting?.isMissingRegion).toBe(true);
+		expect(again).toMatchObject({ isMissingRegion: false, graphs: [expect.anything()] });
 	});
 
 	it('answers nothing for a corridor given up on, and holds nothing it did not finish', async () => {

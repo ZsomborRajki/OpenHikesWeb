@@ -91,6 +91,32 @@ describe('the trail maker’s climb', () => {
 		expect(maker.profile).toBeNull();
 	});
 
+	it('times a line too short to time as a minute, never as none', () => {
+		const parts = scripted();
+		parts.maker.addStop(spot(0));
+		parts.maker.addStop({ latitude: spot(0).latitude + 0.0002, longitude: spot(0).longitude });
+
+		expect(parts.maker.figures.distanceMeters).toBeLessThan(33);
+		expect(parts.maker.figures.walkingSeconds).toBe(60);
+	});
+
+	it('forgets the climb of a refused leg’s straight line when Try Again asks about it', async () => {
+		const parts = scripted();
+		parts.maker.addStop(spot(0));
+		parts.maker.addStop(spot(1));
+		await parts.router.answerAll({ status: 'refused' });
+		parts.schedule.elapse();
+		await parts.heights.answer(hills);
+		const known = parts.maker.figures.climb;
+
+		parts.maker.retryRefusedLegs();
+
+		expect(known).not.toBeNull();
+		expect(parts.maker.figures.climb).toBeNull();
+		expect(parts.maker.profile).toBeNull();
+		expect(parts.maker.shadesFor('elevation')).toEqual([]);
+	});
+
 	it('asks one question for a run of changes', async () => {
 		const { maker, router, heights, schedule } = await drawn(0, 1);
 
@@ -264,6 +290,10 @@ class AwaitedRouter implements TrailLegRouting {
 
 	graphAround(coordinates: readonly Coordinate[]): TrailGraph | null {
 		return this.#router.graphAround(coordinates);
+	}
+
+	forgetFailures(): void {
+		this.#router.forgetFailures();
 	}
 
 	/** Waits for every answer, and every one the answers lead to. */

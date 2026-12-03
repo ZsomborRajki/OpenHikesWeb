@@ -20,14 +20,22 @@
 // question, whatever the legs are doing.
 //
 // Until the climb is known, the walking time is the flat pace, 4 km an hour;
-// then it is DIN 33466, which never makes a line quicker. The colors the line
+// then it is DIN 33466, which never makes a line quicker; and never under a
+// minute, as the app's time for a route still to walk is never "0 min"
+// (HikeFormat.travelTime). The colors the line
 // is drawn in come from what is here already (`trail-shading.ts`): the
 // heights read for the climb, and the trail graph the router holds, measured
 // once no leg is waiting, and only when the line is colored by difficulty.
 //
+// A stop nothing has named is named after the way under it, from the
+// regions the router holds already, after every edit to the line and again
+// when a leg lands, as the app names one (TrailDraftController.swift:705-713):
+// with Follow Paths off too, wherever a leg routed before read the ground.
+//
 // The drawing lives in the page's address (`fragment`, `openLink`), which is
 // all the site keeps of it: a reload keeps it, and sending the address sends
-// it. Download makes it a GPX file, the one way a trail made here reaches the
+// it, so a drawing holds no more stops than its link can (`MAXIMUM_STOPS`).
+// Download makes it a GPX file, the one way a trail made here reaches the
 // app.
 //
 
@@ -70,6 +78,7 @@ import {
 	distancesAlongLine,
 	draftOf,
 	EMPTY_DRAFT,
+	hasRetryableLegs,
 	isRouting,
 	isWaiting,
 	legsAwaitingRoutes,
@@ -123,6 +132,8 @@ export type DownloadOutcome =
 
 /** How long the drawing stands still before its climb is asked (TrailDraftElevation.swift:114). */
 const QUIET_MILLISECONDS = 2000;
+/** The least time a line takes: a leg too short to time still takes a minute (WidgetFormat.timeLeft). */
+const SHORTEST_WALK_SECONDS = 60;
 
 export class TrailMaker {
 	readonly #parts: TrailMakerParts;
@@ -176,11 +187,8 @@ export class TrailMaker {
 	get figures(): TrailFigures {
 		const distanceMeters = lineMeters(this.#draft);
 		const climb = this.#climb;
-		return {
-			distanceMeters,
-			climb,
-			walkingSeconds: walkingTimeSeconds(distanceMeters, climb?.ascentMeters, climb?.descentMeters)
-		};
+		const walking = walkingTimeSeconds(distanceMeters, climb?.ascentMeters, climb?.descentMeters);
+		return { distanceMeters, climb, walkingSeconds: Math.max(walking, SHORTEST_WALK_SECONDS) };
 	}
 
 	/** Whether the climb's one question is out. */
@@ -254,7 +262,7 @@ export class TrailMaker {
 	setFollowsPaths(follows: boolean): void {
 		if (follows === this.#draft.followsPaths) return;
 		this.#cancelRouting();
-		this.#draft = settingFollowsPaths(this.#draft, follows);
+		this.#draft = this.#namingUnnamed(settingFollowsPaths(this.#draft, follows));
 		this.#resolveLegs(false);
 		this.#lineDidChange();
 	}
@@ -267,9 +275,16 @@ export class TrailMaker {
 		this.#lineDidChange();
 	}
 
-	/** Try Again: asks again about the legs a region could not be read for. */
+	/**
+	 * Try Again: asks again about the legs a region could not be read for,
+	 * and asks the server again for those regions however lately they failed.
+	 * Their straight lines' climb goes with them, as for any change to the line.
+	 */
 	retryRefusedLegs(): void {
+		if (!hasRetryableLegs(this.#draft)) return;
+		this.#parts.router.forgetFailures();
 		this.#resolveLegs(true);
+		this.#lineDidChange();
 	}
 
 	/**
@@ -280,9 +295,11 @@ export class TrailMaker {
 		const read = readDraftFragment(fragment);
 		this.#cancelRouting();
 		this.#draft = read.ok
-			? draftOf(
-					read.link.stops.map((at) => stopAt(this.#parts.newId(), at)),
-					read.link
+			? this.#namingUnnamed(
+					draftOf(
+						read.link.stops.map((at) => stopAt(this.#parts.newId(), at)),
+						read.link
+					)
 				)
 			: EMPTY_DRAFT;
 		this.#resolveLegs(false);
@@ -331,7 +348,7 @@ export class TrailMaker {
 	#editLine(change: (draft: TrailDraft) => TrailDraft): void {
 		const next = change(this.#draft);
 		if (next === this.#draft) return;
-		this.#draft = next;
+		this.#draft = this.#namingUnnamed(next);
 		this.#dropUnwanted();
 		this.#resolveLegs(false);
 		this.#lineDidChange();
@@ -375,23 +392,20 @@ export class TrailMaker {
 		this.#draft =
 			route === null
 				? abandoningRouting(this.#draft, ends)
-				: this.#namingStops(applyingRoute(this.#draft, ends, route), ends);
+				: this.#namingUnnamed(applyingRoute(this.#draft, ends, route));
 		this.#lineDidChange();
 		this.#ask();
 	}
 
 	/**
-	 * `draft` with the stops at either end of a leg that landed named after
-	 * the way under them, from the regions the leg was routed over. A stop
-	 * with a name keeps it (`describingStop`).
+	 * `draft` with every stop nothing has named named after the way under it,
+	 * from the regions the router holds: those a leg was routed over, and
+	 * nothing fetched for it.
 	 */
-	#namingStops(draft: TrailDraft, ends: TrailLegEnds): TrailDraft {
+	#namingUnnamed(draft: TrailDraft): TrailDraft {
 		let named = draft;
 		for (const stop of draft.stops) {
-			const isEnd = [ends.start, ends.end].some(
-				(end) => end.latitude === stop.latitude && end.longitude === stop.longitude
-			);
-			const name = isEnd ? this.#parts.router.trailName(stop) : null;
+			const name = stop.name === '' ? this.#parts.router.trailName(stop) : null;
 			if (name !== null) named = describingStop(named, stop.id, stop, { name });
 		}
 		return named;

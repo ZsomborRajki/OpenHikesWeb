@@ -12,7 +12,12 @@ import { regionOf } from './trail-graph-grid.ts';
 import { encodedSquare, wayThrough } from './trail-graph-square.fixtures.ts';
 import type { SquareWay } from './trail-graph-square-file.ts';
 import { goldenRouter, ROUTER_LEGS, ROUTER_REGION } from './trail-leg-router.fixtures.ts';
-import { TrailLegRouter, type LegRoute, type TrailLegEnds } from './trail-leg-router.ts';
+import {
+	straightRoute,
+	TrailLegRouter,
+	type LegRoute,
+	type TrailLegEnds
+} from './trail-leg-router.ts';
 
 /** A path running north along one meridian, a node every 111 m, in region 12/2193/1428. */
 const WEST = 12.8;
@@ -43,6 +48,32 @@ class ScriptedSquares implements SquareSource {
 
 	readonly squares: SquareSource['squares'] = (set, tiles, signal) =>
 		Promise.all(tiles.map((tile) => this.square(set, tile, signal)));
+}
+
+/** A source that never answers until it is given up on, as a stalled server does. */
+class StalledSquares implements SquareSource {
+	readonly asked = Promise.withResolvers<undefined>();
+
+	square(_set: SquareSet, _tile: SquareTile, signal?: AbortSignal): Promise<SquareOutcome> {
+		this.asked.resolve(undefined);
+		return new Promise((resolve) => {
+			signal?.addEventListener('abort', () => {
+				resolve({ status: 'unavailable' });
+			});
+		});
+	}
+
+	readonly squares: SquareSource['squares'] = (set, tiles, signal) =>
+		Promise.all(tiles.map((tile) => this.square(set, tile, signal)));
+}
+
+/** A router over squares that never come, each leg's question given up on at `deadline`. */
+function stalledRouter(deadline: () => AbortSignal) {
+	const squares = new StalledSquares();
+	return {
+		squares,
+		router: new TrailLegRouter({ squares, inflate: inflateRaw, now: () => 0, deadline })
+	};
 }
 
 /** The key of the square holding the region `point` lies in. */
@@ -509,8 +540,53 @@ describe('the leg router', () => {
 		const graph = router.graphAround([at(47.718), at(47.722)]);
 
 		expect(graph?.edges.map((edge) => edge.tags.name)).toEqual(Array(4).fill('Ridge Path'));
-		expect(router.graphAround([at(47.718), at(47.718, 13.5)])).toBeNull();
+		expect(router.graphAround([at(47.718, 13.5)])).toBeNull();
 		expect(squares.asked).toHaveLength(asked);
+	});
+
+	// A routed path can leave the regions its corridor asked for, and the
+	// stretch over a region not held is what goes ungraded, not the line.
+	it('hands over what it holds of the graph around a line that leaves the regions read', async () => {
+		const { router } = routerOver([PATH]);
+		await router.route(leg(at(47.718), at(47.721)));
+
+		const graph = router.graphAround([at(47.718), at(47.722), at(47.722, 13.5)]);
+
+		expect(graph?.edges).toHaveLength(4);
+	});
+
+	it('asks a square that failed again at once, once told to forget failures', async () => {
+		const squares = new ScriptedSquares();
+		squares.held.set(regionKey(at(47.718)), 'unavailable');
+		const router = new TrailLegRouter({ squares, inflate: inflateRaw, now: () => 0 });
+		const ends = leg(at(47.718), at(47.721));
+
+		await answer(router, ends);
+		squares.held.set(regionKey(at(47.718)), encodedSquare({ coordinateScale: 1e6, ways: [PATH] }));
+		const resting = await answer(router, ends);
+		router.forgetFailures();
+		const again = await answer(router, ends);
+
+		expect(resting.snap).toEqual({ status: 'refused' });
+		expect(again.snap).toEqual({ status: 'snapped' });
+		expect(squares.asked).toHaveLength(2);
+	});
+
+	it('refuses a leg whose squares outlast its deadline, and answers nothing for one given up on', async () => {
+		const deadline = new AbortController();
+		const late = stalledRouter(() => deadline.signal);
+		const given = stalledRouter(() => new AbortController().signal);
+		const controller = new AbortController();
+		const ends = leg(at(47.718), at(47.721));
+
+		const asking = [late.router.route(ends), given.router.route(ends, controller.signal)];
+		await Promise.all([late.squares.asked.promise, given.squares.asked.promise]);
+		deadline.abort();
+		controller.abort();
+		const [refused, nothing] = await Promise.all(asking);
+
+		expect(refused).toEqual(straightRoute(ends, { status: 'refused' }));
+		expect(nothing).toBeNull();
 	});
 
 	// The tile server's own square, cut to these legs' ways: the same answers,

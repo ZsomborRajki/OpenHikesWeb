@@ -107,6 +107,23 @@ describe('the trail maker', () => {
 		expect(statuses(maker)).toEqual(['routing']);
 	});
 
+	// The router answers nothing for a question given up on, and that late
+	// nothing must not free the maker to ask a second question at once.
+	it('takes no answer to a question it gave up on, and keeps asking one leg at a time', async () => {
+		const { maker, router } = scripted();
+		for (const step of [0, 1, 2, 3]) maker.addStop(spot(step));
+		maker.removeStop(1);
+		const asked = [...router.asked];
+
+		await router.answer(ENDS(0, 1), null);
+
+		expect(router.asked).toEqual(asked);
+		expect(statuses(maker)).toEqual(['routing', 'routing']);
+		await router.answer(ENDS(2, 3));
+		expect(statuses(maker)).toEqual(['routing', 'snapped']);
+		expect(router.asked.at(-1)).toEqual(ENDS(0, 2));
+	});
+
 	it('takes no answer for a leg that is gone, and asks nothing about one no longer waiting', async () => {
 		const { maker, router } = scripted();
 		for (const step of [0, 1, 2]) maker.addStop(spot(step));
@@ -132,7 +149,19 @@ describe('the trail maker', () => {
 
 		expect(beforeRetry).toBe(2);
 		expect(router.asked.at(-1)).toEqual(ENDS(0, 1));
+		expect(router.failuresForgotten).toBe(1);
 		expect(statuses(maker)).toEqual(['snapped', 'snapped']);
+	});
+
+	it('has nothing forgotten or asked by Try Again with no leg refused', () => {
+		const { maker, router } = scripted();
+		maker.addStop(spot(0));
+		maker.addStop(spot(1));
+
+		maker.retryRefusedLegs();
+
+		expect(router.failuresForgotten).toBe(0);
+		expect(router.asked).toEqual([ENDS(0, 1)]);
 	});
 
 	it('gives a leg the router gave up on back straight, to be asked again on the next edit', async () => {
@@ -225,20 +254,32 @@ describe('the trail maker', () => {
 		]);
 	});
 
-	it('forgets a moved stop’s name, and names it again for where it stands', async () => {
+	it('forgets a moved stop’s name, and names it again for where it stands once a leg there lands', async () => {
 		const { maker, router } = scripted();
 		router.names.set(nameKey(spot(1)), 'Old Spot');
-		router.names.set(nameKey(spot(3)), 'New Spot');
 		maker.addStop(spot(0));
 		maker.addStop(spot(1));
 		await router.answerAll();
 
 		maker.moveStop(1, spot(3));
 		const moved = maker.draft.stops[1]?.name;
+		router.names.set(nameKey(spot(3)), 'New Spot');
 		await router.answerAll();
 
 		expect(moved).toBe('');
 		expect(maker.draft.stops[1]?.name).toBe('New Spot');
+	});
+
+	it('names a stop from the ground the router holds as it goes down, with Follow Paths off too', () => {
+		const { maker, router } = scripted();
+		router.names.set(nameKey(spot(1)), 'Ridge Path');
+		maker.setFollowsPaths(false);
+
+		maker.addStop(spot(0));
+		maker.addStop(spot(1));
+
+		expect(maker.draft.stops.map((stop) => stop.name)).toEqual(['', 'Ridge Path']);
+		expect(router.asked).toEqual([]);
 	});
 
 	it('draws an alternative chosen, and keeps it through Follow Paths off and on', async () => {

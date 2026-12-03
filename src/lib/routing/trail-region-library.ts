@@ -7,8 +7,10 @@
 // valley are nineteen questions about one or two squares. Each square is
 // fetched and decoded once, and kept among the last 64 used; the browser's
 // cache keeps its bytes for a day besides. A square that could not be read
-// is not asked for again for a minute, so a leg asked again at once is
-// answered at once, and the server is not asked once a leg.
+// is not asked for again for a minute, so the next leg is answered at once,
+// and the server is not asked once a leg. The app's minute is spent asking
+// Overpass instead; the site has nothing else to ask, so the hiker's own Try
+// Again asks the server again at once (`forgetFailures`).
 //
 // What a corridor is given is the app's: every region its points fall in is
 // fetched, the first 24 of them, and then the graph of every region held
@@ -47,8 +49,6 @@ export interface HeldRegions {
 	 * and a region read again since is another key.
 	 */
 	readonly key: string;
-	/** Whether every region a point falls in is held. */
-	readonly isWhole: boolean;
 }
 
 /** The regions a corridor was given. */
@@ -108,9 +108,13 @@ export class TrailRegionLibrary {
 		});
 		return {
 			graphs: found.map(({ held }) => held.graph),
-			key: found.map(({ key, held }) => `${key}#${String(held.read)}`).join(' '),
-			isWhole: found.length === keys.size
+			key: found.map(({ key, held }) => `${key}#${String(held.read)}`).join(' ')
 		};
+	}
+
+	/** Asks again for every square that could not be read, the next time it is wanted, however recently it failed. */
+	forgetFailures(): void {
+		this.#failed.clear();
 	}
 
 	/** Whether `region` is held once this returns: read now, or before. */
