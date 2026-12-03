@@ -20,7 +20,7 @@
 // An edit of a shared hike lives in the page's address (`fragment`,
 // `edit-link.ts`), so a reload keeps it and the address can be sent. An edit
 // of a dropped file lives here, and goes when the page does. Either leaves as
-// a GPX file of the edited line.
+// a GPX file of the edited line, a file's with the times it had.
 //
 // A PULL
 //
@@ -574,9 +574,12 @@ export class RouteEditor {
 	download(title?: string): DownloadOutcome {
 		const opened = this.#opened;
 		if (opened === null) return { ok: false, problem: 'nothingOpen' };
-		const { notes, places } = opened.line;
+		const { notes, places, startsAt } = opened.line;
 		const name = boundedTitle(title) ?? opened.line.title;
-		return { ok: true, file: gpxFile({ title: name, notes, route: this.#edited, places }) };
+		return {
+			ok: true,
+			file: gpxFile({ title: name, notes, route: this.#edited, places, startsAt })
+		};
 	}
 
 	// MARK: Changing the edit

@@ -499,7 +499,9 @@ edit hears of it as it is taken and once more where it is let go.
   container's API token, a Worker secret, and the recipient's browser asks
   only openhikes.app and tiles.openhikes.app.
 - **A hike leaves as GPX** for whoever wants it, in the shape the app's own
-  export writes, without times: the document has no time of day.
+  export writes, without times: the document has no time of day. An edit of
+  a GPX file leaves with the times the file had, as the app's export keeps
+  a recording's.
 
 ## Settled decisions
 

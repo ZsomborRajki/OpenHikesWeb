@@ -5,9 +5,12 @@
 //
 // The shape follows the iOS app's `GPXExport`: seven decimals of a degree,
 // centimeters of height, a `<trkseg>` per unbroken piece of the line, and a
-// `<wpt>` for each place. There is no `<time>`: the document carries the day
-// and the seconds since the start, but never the time of day, and a time in
-// the file would claim one.
+// `<wpt>` for each place. A shared hike's file has no `<time>`: the document
+// carries the day and the seconds since the start, but never the time of
+// day, and a time in the file would claim one. A line that knows when its
+// seconds count from, a GPX file's being edited, has a `<time>` at every
+// timed point, as the app writes one, so an edit of a recording is still a
+// recording.
 //
 
 import type { TextFile } from '#lib/general/file-saver.ts';
@@ -15,8 +18,14 @@ import { isKnownPlaceKind } from '../hike-figures.ts';
 import { routePieces, type RoutePoint } from '../route.ts';
 import type { SharedHike, SharedPlace } from '../share-document.ts';
 
-/** What a file is written from: the fields of a shared hike it reads, which a drawn trail has too. */
-export type GpxTrack = Pick<SharedHike, 'title' | 'notes' | 'route' | 'places'>;
+/**
+ * What a file is written from: the fields of a shared hike it reads, which a
+ * drawn trail has too, and for a line with a clock, the time its seconds
+ * count from, in milliseconds since 1970.
+ */
+export type GpxTrack = Pick<SharedHike, 'title' | 'notes' | 'route' | 'places'> & {
+	readonly startsAt?: number | null;
+};
 
 /** Named in the file, so a track that turns up in another app says where it came from. */
 const GPX_CREATOR = 'OpenHikes Web';
@@ -28,6 +37,7 @@ const EAST_ANTIMERIDIAN = (180).toFixed(COORDINATE_FRACTION_DIGITS);
 const WEST_ANTIMERIDIAN = (-180).toFixed(COORDINATE_FRACTION_DIGITS);
 const ELEVATION_FRACTION_DIGITS = 2;
 const MAXIMUM_FILE_STEM_LENGTH = 64;
+const MILLISECONDS_PER_SECOND = 1000;
 const FALLBACK_FILE_STEM = 'Hike';
 
 /** The track as a file to save. */
@@ -37,8 +47,10 @@ export function gpxFile(track: GpxTrack): TextFile {
 
 export function gpxDocument(hike: GpxTrack): string {
 	const name = xmlEscaped(hike.title);
+	const startsAt = hike.startsAt ?? null;
 	const segments = routePieces(hike.route).map(
-		(piece) => `    <trkseg>\n${piece.map(trackPoint).join('')}    </trkseg>\n`
+		(piece) =>
+			`    <trkseg>\n${piece.map((point) => trackPoint(point, startsAt)).join('')}    </trkseg>\n`
 	);
 	const description = hike.notes === null ? '' : `    <desc>${xmlEscaped(hike.notes)}</desc>\n`;
 	return (
@@ -92,14 +104,24 @@ const XML_ENTITIES: Readonly<Record<string, string>> = {
 	"'": '&apos;'
 };
 
-function trackPoint(point: RoutePoint): string {
-	// Every height reached here came out of a checked document: a whole number of decimeters.
-	if (point.elevation === undefined) return `      <trkpt ${position(point)}/>\n`;
+function trackPoint(point: RoutePoint, startsAt: number | null): string {
+	const time =
+		startsAt === null || point.seconds === undefined ? null : timeOf(startsAt, point.seconds);
+	if (point.elevation === undefined && time === null) return `      <trkpt ${position(point)}/>\n`;
 	return (
 		`      <trkpt ${position(point)}>\n` +
-		`        <ele>${point.elevation.toFixed(ELEVATION_FRACTION_DIGITS)}</ele>\n` +
+		// Every height reached here came out of a checked document or file: a finite number.
+		(point.elevation === undefined
+			? ''
+			: `        <ele>${point.elevation.toFixed(ELEVATION_FRACTION_DIGITS)}</ele>\n`) +
+		(time === null ? '' : `        <time>${time}</time>\n`) +
 		'      </trkpt>\n'
 	);
+}
+
+/** `seconds` after `startsAt` as ISO 8601 in UTC, to the millisecond, as the app writes a time. */
+function timeOf(startsAt: number, seconds: number): string {
+	return new Date(Math.round(startsAt + seconds * MILLISECONDS_PER_SECOND)).toISOString();
 }
 
 /**

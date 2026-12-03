@@ -6,7 +6,8 @@
 // tracks is a line for each, never one line joined across the gaps.
 //
 // What a line keeps: its points' heights and their times as the seconds
-// since its first timed point; its name, the track's own or the file's;
+// since its first timed point, and that point's time, which they count from;
+// its name, the track's own or the file's;
 // its description; and every other waypoint as a place, as many as a share
 // document holds. A waypoint the app wrote as a photograph is not a place.
 // In a file of several tracks a waypoint belongs to the track it lies on,
@@ -52,6 +53,8 @@ export interface GpxLine {
 	/** Two points or more. */
 	readonly route: readonly RoutePoint[];
 	readonly places: readonly SharedPlace[];
+	/** The time its points' seconds count from, in milliseconds since 1970, or `null` for a line with no time. */
+	readonly startsAt: number | null;
 }
 
 /**
@@ -210,7 +213,12 @@ function lineOf(
 		.flatMap(({ description, comment }) => [description, comment])
 		.map(nonEmpty)
 		.find((text) => text !== null);
-	return { name: boundedTitle(name), notes: boundedText(notes, NOTES_CHARACTERS), route };
+	return {
+		name: boundedTitle(name),
+		notes: boundedText(notes, NOTES_CHARACTERS),
+		route,
+		startsAt: first
+	};
 }
 
 /** A waypoint as a place, or `null` for a photograph or one the map cannot draw (GPXImport.swift:456-465). */

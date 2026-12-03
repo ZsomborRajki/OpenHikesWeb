@@ -92,8 +92,11 @@ export class ScriptedGraph {
 	}
 }
 
-/** A GPX document's tree, as a parser would build it: a track for each list of coordinates. */
-export function gpxTree(...tracks: readonly (readonly Coordinate[])[]): XmlElement {
+/** A point of a GPX track, at the time it gives, written as a file writes one. */
+type TreePoint = Coordinate & { readonly time?: string };
+
+/** A GPX document's tree, as a parser would build it: a track for each list of points. */
+export function gpxTree(...tracks: readonly (readonly TreePoint[])[]): XmlElement {
 	const namespace = 'http://www.topografix.com/GPX/1/1';
 	const element = (
 		localName: string,
@@ -114,8 +117,11 @@ export function gpxTree(...tracks: readonly (readonly Coordinate[])[]): XmlEleme
 				element('name', [], {}, `Day ${String(index + 1)}`),
 				element(
 					'trkseg',
-					points.map(({ latitude, longitude }) =>
-						element('trkpt', [], { lat: String(latitude), lon: String(longitude) })
+					points.map(({ latitude, longitude, time }) =>
+						element('trkpt', time === undefined ? [] : [element('time', [], {}, time)], {
+							lat: String(latitude),
+							lon: String(longitude)
+						})
 					)
 				)
 			])

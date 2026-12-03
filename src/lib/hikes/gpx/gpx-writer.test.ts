@@ -16,6 +16,30 @@ describe('gpx writer', () => {
 		expect(document).not.toContain('<time>');
 	});
 
+	it('writes the time of each timed point of a line that knows when its seconds count from', () => {
+		const document = gpxDocument({
+			...aHike({
+				route: [
+					{ latitude: 47.7165, longitude: 12.852, seconds: 0 },
+					{ latitude: 47.7166, longitude: 12.852, elevation: 530, seconds: 90.123 },
+					{ latitude: 47.7167, longitude: 12.852 }
+				]
+			}),
+			startsAt: Date.parse('2026-06-12T07:30:00Z')
+		});
+
+		expect(document).toContain(
+			'      <trkpt lat="47.7165000" lon="12.8520000">\n' +
+				'        <time>2026-06-12T07:30:00.000Z</time>\n' +
+				'      </trkpt>\n' +
+				'      <trkpt lat="47.7166000" lon="12.8520000">\n' +
+				'        <ele>530.00</ele>\n' +
+				'        <time>2026-06-12T07:31:30.123Z</time>\n' +
+				'      </trkpt>\n' +
+				'      <trkpt lat="47.7167000" lon="12.8520000"/>\n'
+		);
+	});
+
 	it('closes a point with no height on its own tag', () => {
 		const document = gpxDocument(aHike({ route: [{ latitude: 1, longitude: 2 }] }));
 

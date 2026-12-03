@@ -22,6 +22,12 @@ export interface EditableLine {
 	readonly figures: HikeFigures | null;
 	/** The line's color, "#RRGGBB", or `null` for a file, which has none. */
 	readonly tint: string | null;
+	/**
+	 * The time the route's seconds count from, in milliseconds since 1970: a
+	 * file's, which its GPX is written with again. `null` for a shared hike,
+	 * whose document carries no time of day, and for a file with no times.
+	 */
+	readonly startsAt: number | null;
 }
 
 /** What a file is called when neither it nor its track names it. */
@@ -30,7 +36,7 @@ const UNNAMED = 'Hike';
 /** A shared hike, to edit. */
 export function lineOfHike(hike: SharedHike): EditableLine {
 	const { title, notes, route, places, figures, tint } = hike;
-	return { title, notes, route, places, figures, tint };
+	return { title, notes, route, places, figures, tint, startsAt: null };
 }
 
 /** A line of a GPX file called `fileName`, to edit: named by its track, its file, or the file's name. */
@@ -42,7 +48,8 @@ export function lineOfGpx(line: GpxLine, fileName: string): EditableLine {
 		route: line.route,
 		places: line.places,
 		figures: null,
-		tint: null
+		tint: null,
+		startsAt: line.startsAt
 	};
 }
 

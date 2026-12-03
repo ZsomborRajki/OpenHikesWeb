@@ -75,6 +75,7 @@ describe('a GPX file read', () => {
 			seconds: 0
 		});
 		expect(line.route[2]?.seconds).toBe(300);
+		expect(line.startsAt).toBe(Date.parse('2026-06-12T07:30:00Z'));
 		expect(line.places).toEqual([]);
 	});
 

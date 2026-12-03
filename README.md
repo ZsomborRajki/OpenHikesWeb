@@ -49,7 +49,8 @@ page.
   loop, or begin a loop somewhere else. Undo takes a step back, and Start
   Over takes them all.
 - **See what it adds up to** as it changes, and **download it as a GPX
-  file**. The shared hike itself is never changed.
+  file**, an edited file still with the times it had. The shared hike itself
+  is never changed.
 
 The site keeps nothing of its own. A link works for as long as the hiker
 shares it, and a trail being drawn or a hike being edited lives in the page's

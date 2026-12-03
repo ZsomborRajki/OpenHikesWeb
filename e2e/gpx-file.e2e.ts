@@ -37,6 +37,9 @@ test.describe('Edit a GPX File', () => {
 		expect(download.suggestedFilename()).toBe('Thumsee Loop.gpx');
 		const contents = await readFile(await download.path(), 'utf8');
 		expect(contents.match(/<trkpt /g)?.length).toBeLessThan(49);
+		// A recording leaves still a recording, its first point when it was walked.
+		expect(contents.match(/<time>/g)?.length).toBe(contents.match(/<trkpt /g)?.length);
+		expect(contents).toContain('<time>2026-06-12T07:30:00.000Z</time>');
 	});
 
 	test('edits a file dropped anywhere on the page', async ({ page }) => {

@@ -229,6 +229,32 @@ describe('the route editor’s files', () => {
 		expect(editor.source).toMatchObject({ name: 'second.gpx' });
 	});
 
+	it('downloads an edit of a recorded file with the times its points had', () => {
+		const minutes = [0, 1, 2, 3, 4];
+		const recorded = minutes.map((minute) => ({
+			...spotAt(minute),
+			time: `2026-06-12T07:3${String(minute)}:00Z`
+		}));
+		const { editor } = editorWith(() => gpxTree(recorded));
+		editor.openFile('<gpx/>', 'walk.gpx');
+		const legMeters = editor.session?.line.distances[1] ?? 0;
+
+		editor.moveCut('start', legMeters * 1.5);
+		const download = editor.download();
+
+		const contents = download.ok ? download.file.contents : '';
+		const times = [...contents.matchAll(/<time>([^<]+)<\/time>/g)].map(([, time]) => time);
+		expect(times).toHaveLength(contents.match(/<trkpt /g)?.length ?? 0);
+		expect(times.slice(1)).toEqual([
+			'2026-06-12T07:32:00.000Z',
+			'2026-06-12T07:33:00.000Z',
+			'2026-06-12T07:34:00.000Z'
+		]);
+		expect(Math.abs(Date.parse(times[0] ?? '') - Date.parse('2026-06-12T07:31:30Z'))).toBeLessThan(
+			10
+		);
+	});
+
 	it('drops a file that failed to read after a later one was chosen', async () => {
 		const { editor } = editorWith();
 		const failing = Promise.withResolvers<string>();
