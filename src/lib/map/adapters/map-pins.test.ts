@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import type { MapMarker } from '../map-surface.ts';
-import { labelPin, MapPins, nudgeOnKeys, pinElement } from './map-pins.ts';
+import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
 
 function stop(id: string, longitude: number, overrides: Partial<MapMarker> = {}): MapMarker {
 	return {
@@ -141,12 +141,16 @@ describe('map pins', () => {
 
 	it('moves a pin by an arrow key, and keeps the key from the map under it', () => {
 		const pin = pinElement(stop('1', 12.8), 'sketch');
-		const moves: { x: number; y: number }[] = [];
+		const moves: unknown[] = [];
 		const heard: string[] = [];
 		const map = document.createElement('div');
 		map.append(pin);
 		map.addEventListener('keydown', (event) => heard.push(event.key));
-		nudgeOnKeys(pin, (by) => moves.push(by));
+		moveOnKeys(pin, {
+			isHandle: () => false,
+			nudge: (by) => moves.push(by),
+			step: (by, isLong) => moves.push([by, isLong])
+		});
 
 		const arrow = new KeyboardEvent('keydown', {
 			key: 'ArrowRight',
@@ -168,5 +172,52 @@ describe('map pins', () => {
 		]);
 		expect(arrow.defaultPrevented).toBe(true);
 		expect(heard).toEqual(['ArrowUp', 'Enter']);
+	});
+
+	it('steps a handle along its line by an arrow key, a long step with Shift, while it is one', () => {
+		const pin = pinElement(stop('1', 12.8, { role: 'handle' }), 'sketch');
+		const moves: unknown[] = [];
+		let isHandle = true;
+		moveOnKeys(pin, {
+			isHandle: () => isHandle,
+			nudge: (by) => moves.push(by),
+			step: (by, isLong) => moves.push([by, isLong])
+		});
+		const press = (key: string, shiftKey = false) => {
+			const event = new KeyboardEvent('keydown', {
+				key,
+				shiftKey,
+				bubbles: true,
+				cancelable: true
+			});
+			pin.dispatchEvent(event);
+			return event.defaultPrevented;
+		};
+
+		expect([press('ArrowRight'), press('ArrowDown', true), press('Home')]).toEqual([
+			true,
+			true,
+			false
+		]);
+		isHandle = false;
+		press('ArrowLeft');
+
+		expect(moves).toEqual([[1, false], [-1, true], { x: -10, y: 0 }]);
+	});
+
+	it('puts a pin let go back where its marker is, until the marker moves', () => {
+		const { pins, parent } = sheet();
+		pins.show([stop('1', 12.8)]);
+		const pin = parent.firstElementChild as HTMLElement;
+		pins.held = '1';
+		pin.dataset.at = '13.5';
+
+		pins.settle('1');
+		expect(pin.dataset.at).toBe('13.5');
+		pins.held = null;
+		pins.settle('1');
+		pins.settle('gone');
+
+		expect(pin.dataset.at).toBe('12.8');
 	});
 });

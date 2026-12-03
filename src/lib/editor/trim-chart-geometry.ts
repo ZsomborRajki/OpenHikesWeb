@@ -11,19 +11,24 @@
 // point stands a quarter of the way up, so the shape has a body there, and a
 // line with no heights is a level band.
 //
+// The handle's measures are the app's, written here once: the arithmetic
+// places the cuts by them, and the component hands them to its styles, so a
+// handle is drawn where its cut is.
+//
 
 import { sampleAt, type RouteProfile } from '#lib/hikes/route-profile.ts';
+import { CUT_STEP, LONG_CUT_STEP } from './edit-session.ts';
 
-/** A handle's width, which the line is inset by either side (RouteTrimChart.swift:117). */
+/** A handle's width, which the line is inset by either side (RouteTrimChart.swift:93). */
 export const HANDLE_WIDTH = 18;
+/** How far past its edge, either side, a handle is taken hold of (RouteTrimChart.swift:97). */
+export const HANDLE_REACH = 13;
+/** How round a handle's outer corners are (RouteTrimChart.swift:95). */
+export const HANDLE_CORNER = 6;
 /** How much of the height the lowest point still stands (RouteTrimChart.swift:61). */
 const FLOOR_SHARE = 0.25;
 /** How far apart the silhouette is read, in pixels. */
 const COLUMN_SPACING = 2;
-/** How far one press of an arrow key moves a cut, as a share of the line (RouteTrimChart.swift:127). */
-const KEY_STEP = 0.02;
-/** How far Page Up and Page Down move it: five presses. */
-const PAGE_STEP = 0.1;
 
 /** How wide the line is drawn: the chart less a handle either side. */
 function plotWidth(width: number): number {
@@ -57,8 +62,8 @@ export function draggedMeters(
  * as right is.
  */
 export function keyedMeters(key: string, meters: number, totalMeters: number): number | null {
-	const step = totalMeters * KEY_STEP;
-	const page = totalMeters * PAGE_STEP;
+	const step = totalMeters * CUT_STEP;
+	const page = totalMeters * LONG_CUT_STEP;
 	const destinations = new Map([
 		['ArrowRight', meters + step],
 		['ArrowUp', meters + step],

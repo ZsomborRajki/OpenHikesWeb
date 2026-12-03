@@ -243,18 +243,21 @@ Screens describe the map; they never touch it.
   in the app's orange dashes over everything.
 - **The map reports what is done to it**, through the `MapInteraction` a
   `MapContent` carries: a press on bare map, a press on a `pressable` line
-  with where the press itself was, and a `draggable` marker let go or moved
-  by an arrow key, each once. A screen that only shows hands over
-  `NO_INTERACTION`. Both maps find the line pressed on the screen, within a
-  few pixels (`line-hit.ts`), and take the keyboard the same way
-  (`map-keys.ts`): Enter presses the middle of what the panel leaves
-  uncovered as a click there would, which a ring marks while the map has
-  the focus, and an arrow key never moves a marker out of it.
+  with where the press itself was, and a `draggable` marker taken in hand,
+  let go, or moved by an arrow key, each once. A screen that only shows
+  hands over `NO_INTERACTION`. Both maps find the line pressed on the
+  screen, within a few pixels (`line-hit.ts`), and take the keyboard the
+  same way (`map-keys.ts`): Enter presses the middle of what the panel
+  leaves uncovered as a click there would, which a ring marks while the map
+  has the focus, an arrow key never moves a marker out of it, and on a
+  handle steps it along its line instead.
 - **A marker is kept by its id** (`marker-diff.ts`, `adapters/map-pins.ts`):
   one shown already is moved where it stands, never drawn again, so a stop
   being dragged stays under the pointer while a leg lands, and a stop moved
-  by the arrow keys keeps the focus. A marker that can be dragged is a
-  button: a stop, a handle on a cut, or the spot a route is pulled through.
+  by the arrow keys keeps the focus. A pin let go stands where its marker
+  does once the drop is reported, so a drop the screen does not take leaves
+  no pin where nothing is. A marker that can be dragged is a button: a stop,
+  a handle on a cut, or the spot a route is pulled through.
 
 ### The trail graph
 
@@ -358,7 +361,7 @@ chart's scrub (`ElevationChart`), the sheet's drag (`Panel`), the map's
 highlight (`MapScene.highlight`), the trimmer's handle under a pointer
 (`TrimChart`, whose strip follows it too). A stop or a handle dragged across
 the map is the map adapter's own until it is let go, and the drawing or the
-edit hears of it once.
+edit hears of it as it is taken and once more where it is let go.
 
 ## Conventions
 
@@ -457,7 +460,8 @@ edit hears of it once.
   pattern, its markers by name), the elevation chart's colors
   through `e2e/support/chart.ts`, and the Trail card's bars through
   `e2e/support/trail.ts`. They answer the page's request for a hike with
-  `serveHike` and `openHike` (`e2e/support/app.ts`).
+  `serveHike` and `openHike` (`e2e/support/app.ts`), and hand the page a
+  GPX file through `e2e/support/files.ts`.
 - **Every browser test answers the tile server** with the golden squares of
   both archives, and ground with nothing on it everywhere else
   (`e2e/support/tiles.ts`). A test that needs the trails' squares to fail,

@@ -7,8 +7,11 @@
 // again (`marker-diff.ts`), so a stop under a pointer stays under it while a
 // leg lands, and a stop being moved by the arrow keys keeps the focus. The
 // one being dragged is not moved at all until it is let go: the pointer has
-// it. The pins stay in the order they were handed in, which is the order Tab
-// reaches them in.
+// it. Once it is let go and the drop reported, it is put back where its
+// marker is (`settle`), and goes wherever the screen moves the marker: a
+// drop the screen does not take, a handle pulled past its line's end, leaves
+// no pin where nothing is. The pins stay in the order they were handed in,
+// which is the order Tab reaches them in.
 //
 // A pin is a picture with a name, or, for one that can be moved, a button,
 // as the iOS app makes a stop's pin an element a hand can grab and VoiceOver
@@ -16,8 +19,8 @@
 //
 
 import type { ScreenPoint } from '../line-hit.ts';
-import { nudgeFor } from '../map-keys.ts';
-import type { MapMarker } from '../map-surface.ts';
+import { nudgeFor, stepFor } from '../map-keys.ts';
+import type { MapMarker, MarkerStep } from '../map-surface.ts';
 import { markerChanges } from '../marker-diff.ts';
 
 /** How a map makes, moves and takes away one pin. */
@@ -74,6 +77,15 @@ export class MapPins<Pin> {
 		this.#reorder(markers);
 	}
 
+	/**
+	 * Puts the pin of `id`, let go, where its marker is: where the screen
+	 * has it, until the screen moves it, whatever the drop was.
+	 */
+	settle(id: string): void {
+		const shown = this.#shown.get(id);
+		if (shown !== undefined && id !== this.held) this.#hooks.update(shown.pin, shown.marker, false);
+	}
+
 	/** Takes every pin away. */
 	clear(): void {
 		this.show([]);
@@ -124,17 +136,36 @@ export function labelPin(pin: HTMLElement, marker: MapMarker, prefix: string): v
 	pin.textContent = marker.glyph ?? '';
 }
 
+/** What the arrow keys on a pin that can be moved do, as `map-keys.ts` has them. */
+export interface PinKeys {
+	/** Whether the pin is a handle just now, which its keys step along its line. */
+	isHandle(): boolean;
+	/** Any other pin moved across the map: how far, on the screen. */
+	nudge(by: ScreenPoint): void;
+	/** A handle stepped along its line, a long step with Shift. */
+	step(by: MarkerStep, isLong: boolean): void;
+}
+
 /**
- * Has the arrow keys on `pin` move it, through `nudge`: how far, on the
- * screen. The map under it does not see them, so it does not move too.
+ * Has the arrow keys on `pin` move it, as `keys` say. The map under it does
+ * not see them, so it does not move too.
  */
-export function nudgeOnKeys(pin: HTMLElement, nudge: (by: ScreenPoint) => void): void {
+export function moveOnKeys(pin: HTMLElement, keys: PinKeys): void {
 	pin.addEventListener('keydown', (event) => {
 		if (event.altKey || event.ctrlKey || event.metaKey) return;
-		const by = nudgeFor(event.key, event.shiftKey);
-		if (by === null) return;
+		const move = keyedMove(event, keys);
+		if (move === null) return;
 		event.preventDefault();
 		event.stopPropagation();
-		nudge(by);
+		move();
 	});
+}
+
+function keyedMove({ key, shiftKey }: KeyboardEvent, keys: PinKeys): (() => void) | null {
+	if (keys.isHandle()) {
+		const by = stepFor(key);
+		return by === null ? null : () => keys.step(by, shiftKey);
+	}
+	const by = nudgeFor(key, shiftKey);
+	return by === null ? null : () => keys.nudge(by);
 }

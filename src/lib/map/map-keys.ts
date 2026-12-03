@@ -9,12 +9,15 @@
 //   pixels that way, or fifty with Shift: a stop moves as far on every map,
 //   at every zoom, as a hand would drag it. Never past the edge of what the
 //   panel leaves uncovered, where the focus on it could no longer be seen.
+// - An arrow key on a handle steps it along its line instead, on with Right
+//   or Up and back with Left or Down, as a slider's keys do: which way the
+//   line runs on the screen is no business of the keys.
 //
 // Both maps ask this, each with its own projection.
 //
 
 import type { ScreenPoint } from './line-hit.ts';
-import type { Insets } from './map-surface.ts';
+import type { Insets, MarkerStep } from './map-surface.ts';
 
 /** How far an arrow key moves a marker, in pixels, and with Shift. */
 const NUDGE_PIXELS = 10;
@@ -35,6 +38,18 @@ export function nudgeFor(key: string, isLarge: boolean): ScreenPoint | null {
 	if (direction === undefined) return null;
 	const pixels = isLarge ? LARGE_NUDGE_PIXELS : NUDGE_PIXELS;
 	return { x: direction.x * pixels, y: direction.y * pixels };
+}
+
+const STEPS: Readonly<Record<string, MarkerStep>> = {
+	ArrowRight: 1,
+	ArrowUp: 1,
+	ArrowLeft: -1,
+	ArrowDown: -1
+};
+
+/** Which way `key` steps a focused handle along its line, or `null` for a key that steps none. */
+export function stepFor(key: string): MarkerStep | null {
+	return Object.hasOwn(STEPS, key) ? (STEPS[key] ?? null) : null;
 }
 
 /** Whether `key` on the map presses it, as a click would: Enter, or Space. */

@@ -3,12 +3,14 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, openHike, serveHike, test, WALK } from './support/app.ts';
 import {
 	dragMarker,
+	dragMarkerOnto,
 	hikeLine,
 	legPoints,
 	marker,
 	pickedLine,
 	pressLine,
-	removedLine
+	removedLine,
+	takeMarker
 } from './support/map.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 
@@ -58,6 +60,13 @@ async function pickStretch(page: Page, from: number, to: number): Promise<void> 
 
 /** Moves the chart's handle named `name` `by` pixels across, with the pointer, and lets it go. */
 async function dragHandle(page: Page, name: string, by: number): Promise<void> {
+	await (
+		await takeHandle(page, name, by)
+	)();
+}
+
+/** Takes the chart's handle named `name` and moves it `by` pixels across, holding it until the function it gives is called. */
+async function takeHandle(page: Page, name: string, by: number): Promise<() => Promise<void>> {
 	const box = await slider(page, name).boundingBox();
 	if (box === null) throw new Error(`The handle ${name} is not on the chart.`);
 	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -65,7 +74,7 @@ async function dragHandle(page: Page, name: string, by: number): Promise<void> {
 	await page.mouse.down();
 	await page.mouse.move(x + by / 2, y, { steps: 4 });
 	await page.mouse.move(x + by, y, { steps: 4 });
-	await page.mouse.up();
+	return () => page.mouse.up();
 }
 
 async function chooseFromWholeRoute(page: Page, item: string): Promise<void> {
@@ -155,6 +164,22 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(handle).toBeFocused();
 	});
 
+	test('cuts an end off anywhere along the line its handle on the map is let go', async ({
+		page
+	}) => {
+		await openEditor(page);
+		const end = slider(page, 'End of route');
+
+		// On a loop the end's handle lies over the start's.
+		await dragMarkerOnto(page, 'End handle on the map', 0.4);
+
+		// Some 3 km back along the 5.3 km walk, well past the kilometer the app's own drag looks within.
+		await expect
+			.poll(async () => Number(await end.getAttribute('aria-valuenow')))
+			.toBeLessThan(2800);
+		await expect(removedLine(page)).toHaveCount(1);
+	});
+
 	test('straightens a stretch picked out, and takes the step back with Undo', async ({ page }) => {
 		await openEditor(page);
 		const before = await legPoints(page, 'solid');
@@ -226,6 +251,34 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(page.getByRole('button', { name: 'Change a Stretch' })).toBeFocused();
 		await expect.poll(() => legPoints(page, 'solid')).not.toEqual(before);
 		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+	});
+
+	test('gives up a way still being found once a handle is taken in hand, on the chart or the map', async ({
+		page
+	}) => {
+		await openEditor(page);
+		await pickStretch(page, 0, 3);
+		const finding = page.getByRole('status').filter({ hasText: 'Finding a path…' });
+		const end = slider(page, 'End of stretch');
+		const release = await holdTrailSquares(page);
+
+		await page.getByRole('button', { name: 'Follow Trails' }).click();
+		await expect(finding).toBeVisible();
+		const picked = await end.getAttribute('aria-valuenow');
+		const letGoOfChart = await takeHandle(page, 'End of stretch', -40);
+		// Given up while the pointer still has the handle, before any cut is made.
+		await expect(finding).toHaveCount(0);
+		await letGoOfChart();
+		await expect(end).not.toHaveAttribute('aria-valuenow', picked ?? '');
+
+		await page.getByRole('button', { name: 'Follow Trails' }).click();
+		await expect(finding).toBeVisible();
+		const letGoOfMap = await takeMarker(page, 'End handle on the map', { x: 20, y: 20 });
+		await expect(finding).toHaveCount(0);
+		await letGoOfMap();
+		release();
+		await expect(end).toBeVisible();
+		await expect(pickedLine(page)).toHaveCount(1);
 	});
 
 	test('says so when no mapped trail joins the ends of the stretch', async ({ page }) => {

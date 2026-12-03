@@ -81,7 +81,9 @@ const MARKER: MapMarker = {
 const PRESSES: MapInteraction = {
 	onMapPress: () => undefined,
 	onLinePress: null,
-	onMarkerMove: () => undefined
+	onMarkerTake: null,
+	onMarkerMove: () => undefined,
+	onMarkerStep: null
 };
 const FRAME: Bounds = { south: 0, west: 0, north: 1, east: 1 };
 

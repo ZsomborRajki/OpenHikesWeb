@@ -165,7 +165,7 @@ class MapLibreMapSurface implements MapSurface {
 		this.#dot = new Marker({ element: dotElement() });
 		this.#pins = mapLibrePins(
 			map,
-			(id, to) => this.#interaction.onMarkerMove?.(id, to),
+			() => this.#interaction,
 			() => this.#coveredInsets()
 		);
 		map.getContainer().append(this.#crosshair);

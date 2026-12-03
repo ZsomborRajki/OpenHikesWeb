@@ -51,7 +51,9 @@ function recorder(): EditorMapActions & { readonly asked: unknown[][] } {
 	const asked: unknown[][] = [];
 	return {
 		asked,
+		onTake: () => asked.push(['take']),
 		onMoveHandle: (handle: CutHandle, toward: Coordinate) => asked.push(['move', handle, toward]),
+		onStepHandle: (handle, by, isLong) => asked.push(['step', handle, by, isLong]),
 		onTakeHold: (at) => asked.push(['hold', at]),
 		onPull: (through) => asked.push(['pull', through])
 	};
@@ -151,7 +153,7 @@ describe('the map behind an edit', () => {
 		expect(actions.asked).toEqual([['pull', via]]);
 	});
 
-	it('takes hold of the line where it was pressed, and moves the handle that was let go', () => {
+	it('takes hold of the line where it was pressed, and moves the handle taken and let go', () => {
 		const actions = recorder();
 		const content = editorMapContent(stateOf(some(openedSession(LINE))), actions);
 		const at = { latitude: 0, longitude: 0.003 };
@@ -160,14 +162,33 @@ describe('the map behind an edit', () => {
 			{ lineId: 'kept', coordinate: at, pieceIndex: 0, segmentIndex: 3 },
 			{ latitude: 0.00001, longitude: 0.003 }
 		);
+		content.interaction.onMarkerTake?.('start-handle');
 		content.interaction.onMarkerMove?.('start-handle', at);
 		content.interaction.onMarkerMove?.('end-handle', at);
+		content.interaction.onMarkerTake?.('place-0');
 		content.interaction.onMarkerMove?.('place-0', at);
 
 		expect(actions.asked).toEqual([
 			['hold', at],
+			['take'],
 			['move', 'start', at],
 			['move', 'end', at]
+		]);
+	});
+
+	it('steps a handle along the line by its keys, and nothing else', () => {
+		const actions = recorder();
+		const content = editorMapContent(stateOf(some(openedSession(LINE))), actions);
+
+		content.interaction.onMarkerStep?.('end-handle', -1, false);
+		content.interaction.onMarkerStep?.('start-handle', 1, true);
+		content.interaction.onMarkerStep?.('via', 1, false);
+		content.interaction.onMarkerTake?.('via');
+
+		expect(actions.asked).toEqual([
+			['step', 'end', -1, false],
+			['step', 'start', 1, true],
+			['take']
 		]);
 	});
 
@@ -198,7 +219,9 @@ describe('the map behind an edit', () => {
 			editedRoute: LINE,
 			grip: null,
 			canMakeSteps: true,
+			beginDrag: () => asked.push(['take']),
 			moveCutToward: (handle, toward) => asked.push(['move', handle, toward]),
+			stepCut: (handle, by, isLong) => asked.push(['step', handle, by, isLong]),
 			takeHold: (at) => asked.push(['hold', at]) > 0,
 			pullTo: (through) => Promise.resolve(asked.push(['pull', through]) > 0)
 		};
@@ -209,14 +232,18 @@ describe('the map behind an edit', () => {
 			{ lineId: 'kept', coordinate: at, pieceIndex: 0, segmentIndex: 2 },
 			at
 		);
+		content.interaction.onMarkerTake?.('end-handle');
 		content.interaction.onMarkerMove?.('end-handle', at);
+		content.interaction.onMarkerStep?.('end-handle', 1, false);
 		content.interaction.onMarkerMove?.('via', at);
 
 		expect(content.lines.find((each) => each.id === 'kept')?.color).toBe(line.tint);
 		expect(content.frame).toBe(FRAME);
 		expect(asked).toEqual([
 			['hold', at],
+			['take'],
 			['move', 'end', at],
+			['step', 'end', 1, false],
 			['pull', at]
 		]);
 		expect(editorMap({ ...editor, canMakeSteps: false }, FRAME).interaction.onLinePress).toBeNull();

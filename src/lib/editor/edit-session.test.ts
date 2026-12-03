@@ -23,6 +23,7 @@ import {
 	spotOf,
 	startingLoopAtCut,
 	startingOver,
+	steppingCut,
 	stepStretch,
 	stretchOnKeptLine,
 	takingOff,
@@ -377,6 +378,17 @@ describe('an edit', () => {
 			status: 'refused',
 			problem: 'tooMuchToKeep'
 		});
+	});
+
+	it('steps a cut a fiftieth of the line on or back, or a tenth at a time', () => {
+		const session = opened();
+		const total = session.line.totalMeters;
+
+		const stepped = steppingCut(session, 'start', 1, false);
+		expect(stepped.startMeters).toBe(wholeMillimeters(total * 0.02));
+		expect(steppingCut(stepped, 'start', -1, true).startMeters).toBe(0);
+		expect(steppingCut(session, 'end', -1, true).endMeters).toBe(wholeMillimeters(total * 0.9));
+		expect(steppingCut(session, 'end', 1, false)).toBe(session);
 	});
 
 	it('keeps its cuts in whole millimeters, and a cut on the end as the end', () => {

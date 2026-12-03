@@ -1,63 +1,14 @@
+import type { Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import type { Page } from '@playwright/test';
 import { expect, test } from './support/app.ts';
-import { legPoints, marker } from './support/map.ts';
+import { chooseFile, driveThenWalk, dropFile, loopFile } from './support/files.ts';
+import { dragMarker, legPoints, marker } from './support/map.ts';
 
-const LOOP = path.join(import.meta.dirname, 'fixtures/thumsee-loop.gpx');
-
-/** A file as the page is handed one: its name, its type and its text. */
-interface GivenFile {
-	readonly name: string;
-	readonly mimeType: string;
-	readonly text: string;
-}
-
-async function loopFile(): Promise<GivenFile> {
-	return {
-		name: 'thumsee-loop.gpx',
-		mimeType: 'application/gpx+xml',
-		text: await readFile(LOOP, 'utf8')
-	};
-}
-
-/**
- * A recording left running in the car: a kilometer north at 20 m/s, then a
- * kilometer walked on at a little over a meter a second.
- */
-function driveThenWalk(): string {
-	const start = Date.UTC(2026, 5, 12, 7);
-	const points = Array.from({ length: 21 }, (_, index) => {
-		const seconds = index <= 10 ? index * 5 : 50 + (index - 10) * 80;
-		const time = new Date(start + seconds * 1000).toISOString();
-		return `<trkpt lat="${(47.7 + index * 0.0009).toFixed(7)}" lon="12.86"><time>${time}</time></trkpt>`;
-	});
-	return `<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><trk><trkseg>${points.join('')}</trkseg></trk></gpx>`;
-}
-
-/** Chooses `file` with the page's button, as a reader picks one from their files. */
-async function chooseFile(
-	page: Page,
-	file: GivenFile,
-	button = 'Choose a GPX File'
-): Promise<void> {
-	const choosing = page.waitForEvent('filechooser');
-	await page.getByRole('button', { name: button }).click();
-	await (
-		await choosing
-	).setFiles({ name: file.name, mimeType: file.mimeType, buffer: Buffer.from(file.text) });
-}
-
-/** Drops `file` onto the map, as a reader drags one onto the page. */
-async function dropFile(page: Page, file: GivenFile): Promise<void> {
-	const dataTransfer = await page.evaluateHandle(({ name, mimeType, text }) => {
-		const transfer = new DataTransfer();
-		transfer.items.add(new File([text], name, { type: mimeType }));
-		return transfer;
-	}, file);
-	const map = page.getByRole('region', { name: 'Map', exact: true });
-	await map.dispatchEvent('dragover', { dataTransfer });
-	await map.dispatchEvent('drop', { dataTransfer });
+/** Where the middle of `locator` is on the page. */
+async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
+	const box = await locator.boundingBox();
+	if (box === null) throw new Error('It is not on the page.');
+	return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
 test.describe('Edit a GPX File', () => {
@@ -148,11 +99,7 @@ test.describe('Edit a GPX File', () => {
 	}) => {
 		await page.goto('/edit');
 
-		await chooseFile(page, {
-			name: 'drive-then-walk.gpx',
-			mimeType: 'application/gpx+xml',
-			text: driveThenWalk()
-		});
+		await chooseFile(page, driveThenWalk());
 		const offer = page.getByRole('button', { name: /^Remove [\d.]+ km at the Start$/ });
 		await expect(page.getByRole('region', { name: 'Not on Foot' })).toBeVisible();
 		await offer.click();
@@ -160,6 +107,45 @@ test.describe('Edit a GPX File', () => {
 		await expect(offer).toHaveCount(0);
 		await expect(page.getByRole('slider', { name: 'Start of route' })).toBeFocused();
 		await expect(page.getByRole('slider', { name: 'Start of route' })).not.toHaveAttribute(
+			'aria-valuetext',
+			'0 m'
+		);
+	});
+
+	test('steps a handle on the map along its line by the arrow keys, whichever way the line runs', async ({
+		page
+	}) => {
+		await page.goto('/edit');
+		// Due north, so the line runs up and down the map.
+		await chooseFile(page, driveThenWalk());
+		const end = page.getByRole('slider', { name: 'End of route' });
+		const handle = marker(page, 'End handle on the map');
+		const share = async () =>
+			Number(await end.getAttribute('aria-valuenow')) /
+			Number(await end.getAttribute('aria-valuemax'));
+
+		await handle.focus();
+		await page.keyboard.press('ArrowLeft');
+		await expect.poll(share).toBeCloseTo(0.98, 3);
+		await page.keyboard.press('Shift+ArrowDown');
+		await expect.poll(share).toBeCloseTo(0.88, 3);
+		await page.keyboard.press('ArrowRight');
+
+		await expect.poll(share).toBeCloseTo(0.9, 3);
+		await expect(handle).toBeFocused();
+	});
+
+	test('puts a handle let go past its line’s end back on the end', async ({ page }) => {
+		await page.goto('/edit');
+		await chooseFile(page, driveThenWalk());
+		const start = marker(page, 'Start handle on the map');
+		const before = await centerOf(start);
+
+		// South, past where the line begins.
+		await dragMarker(page, 'Start handle on the map', { x: 0, y: 60 });
+
+		await expect.poll(() => centerOf(start)).toEqual(before);
+		await expect(page.getByRole('slider', { name: 'Start of route' })).toHaveAttribute(
 			'aria-valuetext',
 			'0 m'
 		);

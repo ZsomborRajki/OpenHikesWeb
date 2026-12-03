@@ -15,7 +15,9 @@
 	where the pointer let go, as AGENTS.md has state that changes with every
 	pointer event kept in the leaf that draws it. A handle moves as far as the
 	pointer does, never jumping to it, and can be taken a little way past its
-	own edge.
+	own edge. It says so as it starts to move, which gives up a way still
+	being found, as moving it does; and a drag on a line a step has since
+	redrawn is dropped, since it measured the line that was.
 -->
 <script lang="ts">
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -25,7 +27,15 @@
 	import { movingCut, type EditSession } from './edit-session.ts';
 	import { cutFigures, type DistanceBasis } from './edited-figures.ts';
 	import type { CutHandle } from './route-trim.ts';
-	import { cutX, draggedMeters, keyedMeters, silhouette } from './trim-chart-geometry.ts';
+	import {
+		cutX,
+		draggedMeters,
+		HANDLE_CORNER,
+		HANDLE_REACH,
+		HANDLE_WIDTH,
+		keyedMeters,
+		silhouette
+	} from './trim-chart-geometry.ts';
 
 	interface Props {
 		session: EditSession;
@@ -37,9 +47,11 @@
 		color: string;
 		/** A cut moved to `meters` along the line, by a drag let go or by a key. */
 		onMove: (handle: CutHandle, meters: number) => void;
+		/** A handle taken in hand, as it starts to move. */
+		onTake: () => void;
 	}
 
-	let { session, profile, basis, color, onMove }: Props = $props();
+	let { session, profile, basis, color, onMove, onTake }: Props = $props();
 
 	const id = $props.id();
 
@@ -48,21 +60,30 @@
 	/** The rails along the top and bottom of what is kept (RouteTrimChart.swift:118). */
 	const RAIL = 3;
 
-	/** A handle under a pointer: where its cut and the pointer were when it was taken, and where the pointer is. */
+	/**
+	 * A handle under a pointer: the line it measures, where its cut and the
+	 * pointer were when it was taken, where the pointer is, and whether it
+	 * has moved yet.
+	 */
 	interface Drag {
 		readonly handle: CutHandle;
 		readonly pointerId: number;
+		readonly line: EditSession['line'];
 		readonly originMeters: number;
 		readonly originX: number;
-		meters: number;
+		readonly meters: number;
+		readonly hasMoved: boolean;
 	}
 
 	let width = $state(0);
-	let drag = $state<Drag | null>(null);
+	// Raw, and replaced rather than changed: the line it holds is compared with the session's own.
+	let drag = $state.raw<Drag | null>(null);
 	const handles = $state<Partial<Record<CutHandle, HTMLElement>>>({});
 
+	/** A drag on the line on show: none once a step has redrawn the line under it. */
+	const held = $derived(drag?.line === session.line ? drag : null);
 	/** The edit as the chart shows it: with the cut under the pointer where the pointer has it. */
-	const shown = $derived(drag === null ? session : movingCut(session, drag.handle, drag.meters));
+	const shown = $derived(held === null ? session : movingCut(session, held.handle, held.meters));
 	const total = $derived(session.line.totalMeters);
 	const isStretch = $derived(session.isSelectingStretch);
 	const accent = $derived(isStretch ? 'var(--stretch-color)' : color);
@@ -92,23 +113,29 @@
 		drag = {
 			handle,
 			pointerId: event.pointerId,
+			line: session.line,
 			originMeters: meters,
 			originX: event.clientX,
-			meters
+			meters,
+			hasMoved: false
 		};
 	}
 
 	function follow(event: PointerEvent): void {
 		if (drag?.pointerId !== event.pointerId) return;
-		drag.meters = draggedMeters(drag.originMeters, event.clientX - drag.originX, total, width);
+		const meters = draggedMeters(drag.originMeters, event.clientX - drag.originX, total, width);
+		const isTaken = !drag.hasMoved && meters !== drag.originMeters;
+		drag = { ...drag, meters, hasMoved: drag.hasMoved || isTaken };
+		if (isTaken) onTake();
 	}
 
-	/** The cut made where the pointer let go, once. */
+	/** The cut made where the pointer let go, once, on the line it was taken on. */
 	function letGo(event: PointerEvent): void {
 		if (drag?.pointerId !== event.pointerId) return;
 		const { handle, meters, originMeters } = drag;
+		const isOnLine = held !== null;
 		drag = null;
-		if (meters !== originMeters) onMove(handle, meters);
+		if (isOnLine && meters !== originMeters) onMove(handle, meters);
 	}
 
 	function cancel(event: PointerEvent): void {
@@ -124,7 +151,14 @@
 </script>
 
 <div class="trim">
-	<div class="chart" bind:clientWidth={width} style:--accent-color={accent}>
+	<div
+		class="chart"
+		bind:clientWidth={width}
+		style:--accent-color={accent}
+		style:--handle-width="{HANDLE_WIDTH}px"
+		style:--handle-reach="{HANDLE_REACH}px"
+		style:--handle-corner="{HANDLE_CORNER}px"
+	>
 		<svg {width} height={HEIGHT} aria-hidden="true">
 			<path class="silhouette" d={outline} style:fill={color} />
 			{#if !isStretch}
@@ -228,27 +262,27 @@
 	}
 
 	/*
-	 * A handle: the app's 18 points wide and the chart's height, its outer
-	 * corners rounded, beside its cut. Taken hold of 13 points past its edge
-	 * either side (RouteTrimChart.swift:117-122).
+	 * A handle: the app's width and the chart's height, its outer corners
+	 * rounded, beside its cut. Taken hold of a reach past its edge either
+	 * side. The measures are `trim-chart-geometry.ts`'s, which places the cuts.
 	 */
 	.handle {
 		position: absolute;
 		top: 0;
 		bottom: 0;
-		width: calc(18px + 2 * 13px);
-		padding: 0 13px;
+		width: calc(var(--handle-width) + 2 * var(--handle-reach));
+		padding: 0 var(--handle-reach);
 		cursor: ew-resize;
 		touch-action: none;
 	}
 
 	.start {
-		transform: translateX(calc(-100% + 13px));
+		transform: translateX(calc(-100% + var(--handle-reach)));
 	}
 
 	.end {
 		z-index: 1;
-		transform: translateX(-13px);
+		transform: translateX(calc(-1 * var(--handle-reach)));
 	}
 
 	.grip {
@@ -260,11 +294,11 @@
 	}
 
 	.start .grip {
-		border-radius: 6px 0 0 6px;
+		border-radius: var(--handle-corner) 0 0 var(--handle-corner);
 	}
 
 	.end .grip {
-		border-radius: 0 6px 6px 0;
+		border-radius: 0 var(--handle-corner) var(--handle-corner) 0;
 	}
 
 	/* The ring round the handle drawn, not round the reach it is taken hold of by. */

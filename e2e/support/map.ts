@@ -201,6 +201,20 @@ export async function dragMarker(
 	name: string,
 	by: { readonly x: number; readonly y: number }
 ): Promise<void> {
+	await (
+		await takeMarker(page, name, by)
+	)();
+}
+
+/**
+ * Takes the marker named `name` and moves it `by` pixels across and down,
+ * holding it there until the function it gives is called.
+ */
+export async function takeMarker(
+	page: Page,
+	name: string,
+	by: { readonly x: number; readonly y: number }
+): Promise<() => Promise<void>> {
 	const box = await marker(page, name).boundingBox();
 	if (box === null) throw new Error(`The marker ${name} is not on the map.`);
 	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -208,6 +222,22 @@ export async function dragMarker(
 	await page.mouse.down();
 	await page.mouse.move(x + by.x / 2, y + by.y / 2, { steps: 4 });
 	await page.mouse.move(x + by.x, y + by.y, { steps: 4 });
+	return () => page.mouse.up();
+}
+
+/**
+ * Drags the marker named `name` onto the solid line `fraction` of the way
+ * along it, from 0 to 1, and lets it go there.
+ */
+export async function dragMarkerOnto(page: Page, name: string, fraction: number): Promise<void> {
+	const box = await marker(page, name).boundingBox();
+	if (box === null) throw new Error(`The marker ${name} is not on the map.`);
+	const to = await pointAlong(legLine(page, 'solid'), fraction);
+	const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
+	await page.mouse.move(to.x, to.y, { steps: 4 });
 	await page.mouse.up();
 }
 

@@ -13,9 +13,10 @@
 // A screen that takes presses gets them here as on the real map: a click on
 // the sheet, on a line or beside it, Enter on the focused sheet, which
 // presses where a ring marks the spot as a click there would, and a stop
-// dragged by a pointer or moved by the arrow keys,
-// which keep it in sight. A drag is this map's own until the pin is let go,
-// and is reported once.
+// dragged by a pointer or moved by the arrow keys, which keep it in sight,
+// or a handle stepped along its line by them. A drag is this map's own until
+// the pin is let go, and is reported as it starts and where it ends; the pin
+// then stands where its marker does.
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
@@ -31,7 +32,7 @@ import {
 	type MapMarker,
 	type MapSurface
 } from '../map-surface.ts';
-import { labelPin, MapPins, nudgeOnKeys, pinElement } from './map-pins.ts';
+import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
 import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
 import './sketch-map-surface.css';
 
@@ -197,8 +198,14 @@ class SketchMapSurface implements MapSurface {
 		const pin = pinElement(marker, 'sketch');
 		place(pin, marker.coordinate, this.#viewport());
 		if (marker.draggable) {
-			nudgeOnKeys(pin, (by) => {
-				this.#nudge(marker.id, by);
+			moveOnKeys(pin, {
+				isHandle: () => this.#pins.markerOf(marker.id)?.role === 'handle',
+				nudge: (by) => {
+					this.#nudge(marker.id, by);
+				},
+				step: (by, isLong) => {
+					this.#interaction.onMarkerStep?.(marker.id, by, isLong);
+				}
 			});
 			pin.addEventListener('pointerdown', (event) => {
 				this.#grab(marker.id, pin, event);
@@ -278,11 +285,14 @@ class SketchMapSurface implements MapSurface {
 		const drag = this.#drag;
 		if (drag?.pointerId !== event.pointerId) return;
 		const by = { x: event.clientX - drag.grabbed.x, y: event.clientY - drag.grabbed.y };
-		drag.moved ||= Math.hypot(by.x, by.y) >= DRAG_THRESHOLD_PIXELS;
+		if (!drag.moved && Math.hypot(by.x, by.y) >= DRAG_THRESHOLD_PIXELS) {
+			drag.moved = true;
+			this.#interaction.onMarkerTake?.(drag.id);
+		}
 		if (drag.moved) placeAt(pin, movedBy(drag.from, by));
 	}
 
-	/** A pin let go: where it was dropped, reported, and left there for the marker to follow. */
+	/** A pin let go: where it was dropped, reported, and then where its marker is, which follows the drop or does not. */
 	#letGo(pin: HTMLElement, event: PointerEvent): void {
 		const drag = this.#drag;
 		if (drag?.pointerId !== event.pointerId) return;
@@ -294,6 +304,7 @@ class SketchMapSurface implements MapSurface {
 		this.#pins.held = null;
 		const by = { x: event.clientX - drag.grabbed.x, y: event.clientY - drag.grabbed.y };
 		this.#interaction.onMarkerMove?.(drag.id, unproject(movedBy(drag.from, by), this.#viewport()));
+		this.#pins.settle(drag.id);
 	}
 
 	/** The pin where its marker is, until the marker says otherwise. */

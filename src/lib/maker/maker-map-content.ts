@@ -184,9 +184,12 @@ function interactionFor(
 			const legs = Object.hasOwn(legsOf, lineId) ? legsOf[lineId as LegLine] : [];
 			actions.onAddStop(onGlobe(pressedAt), legs[pieceIndex]);
 		},
+		onMarkerTake: null,
 		onMarkerMove: (markerId, to) => {
 			const index = draft.stops.findIndex((stop) => stop.id === markerId);
 			if (index >= 0) actions.onMoveStop(index, onGlobe(to));
-		}
+		},
+		// A stop is no handle: its keys move it across the map.
+		onMarkerStep: null
 	};
 }

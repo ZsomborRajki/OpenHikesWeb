@@ -10,9 +10,12 @@
 // and for a browser that cannot draw one.
 //
 // What comes back is as plain: a press on bare map, a press on a line, a
-// marker let go somewhere new, each reported once, through the callbacks the
-// screen on show handed over with its content. A drag is the engine's own
-// until it ends, so a stop following a pointer runs nothing but the engine.
+// marker taken in hand, let go somewhere new, or stepped along its line by a
+// key, each reported once, through the callbacks the screen on show handed
+// over with its content. A drag is the engine's own until it ends, so a stop
+// following a pointer runs nothing but the engine. A pin let go stands where
+// its marker does once the drop is reported: the screen moves the marker
+// there, or somewhere near, or leaves it where it was, and the pin follows.
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
@@ -73,7 +76,10 @@ export interface MapLine {
 
 /**
  * What a pin stands for, which decides how it is drawn: a handle is an end
- * of what an edit keeps, and a via the spot a route is pulled through.
+ * of what an edit keeps, and a via the spot a route is pulled through. A
+ * handle that can be moved is stepped along its line by the arrow keys
+ * (`onMarkerStep`), as a slider is, rather than moved across the map: a
+ * handle only ever stands on its line.
  */
 type MarkerRole = 'start' | 'finish' | 'place' | 'stop' | 'handle' | 'via';
 
@@ -90,7 +96,8 @@ export interface MapMarker {
 	readonly glyph: string | null;
 	/**
 	 * Whether it can be dragged, or moved by the arrow keys, somewhere new:
-	 * a button rather than a picture, reported through `onMarkerMove`.
+	 * a button rather than a picture, reported through `onMarkerMove`, or a
+	 * handle's keys through `onMarkerStep`.
 	 */
 	readonly draggable: boolean;
 }
@@ -103,6 +110,9 @@ export interface LinePoint {
 	/** The index, in its piece, of the segment's first point. */
 	readonly segmentIndex: number;
 }
+
+/** Which way an arrow key steps a handle along its line: on, with Right or Up, or back, with Left or Down. */
+export type MarkerStep = 1 | -1;
 
 /**
  * What the map reports, each once, as it happens. A `null` reports nothing,
@@ -121,14 +131,23 @@ export interface MapInteraction {
 	 * and where the press itself was. Never a press on the map too.
 	 */
 	readonly onLinePress: ((line: LinePoint, pressedAt: Coordinate) => void) | null;
+	/**
+	 * A draggable marker taken in hand by a pointer, once it starts to move:
+	 * once a drag, before `onMarkerMove` says where it was let go.
+	 */
+	readonly onMarkerTake: ((markerId: string) => void) | null;
 	/** A draggable marker let go somewhere new, or moved by an arrow key. Never a press too. */
 	readonly onMarkerMove: ((markerId: string, to: Coordinate) => void) | null;
+	/** An arrow key on a draggable handle: a step along its line, and a long one with Shift. */
+	readonly onMarkerStep: ((markerId: string, by: MarkerStep, isLong: boolean) => void) | null;
 }
 
 export const NO_INTERACTION: MapInteraction = {
 	onMapPress: null,
 	onLinePress: null,
-	onMarkerMove: null
+	onMarkerTake: null,
+	onMarkerMove: null,
+	onMarkerStep: null
 };
 
 /** The edges of the map that something else covers, in pixels. */
@@ -151,7 +170,8 @@ export interface MapSurface {
 	/**
 	 * Replaces every marker: one with an id shown already is moved and
 	 * relabeled where it stands, never drawn again, and one being dragged is
-	 * left under the pointer until it is let go.
+	 * left under the pointer until it is let go, and then put where its
+	 * marker is.
 	 */
 	setMarkers(markers: readonly MapMarker[]): void;
 	/** Moves the highlight dot, or takes it away. */

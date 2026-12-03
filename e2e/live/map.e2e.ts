@@ -4,7 +4,7 @@
 // the style. Every other suite runs on the sketch map with the network shut.
 //
 
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -41,6 +41,13 @@ async function orangePixels(page: Page): Promise<number> {
 		}
 		return count;
 	}, shot);
+}
+
+/** Where the middle of `locator` is on the page, to the pixel. */
+async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
+	const box = await locator.boundingBox();
+	if (box === null) throw new Error('It is not on the page.');
+	return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
 }
 
 async function serveWalk(page: Page): Promise<void> {
@@ -224,6 +231,33 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	await page.mouse.up();
 
 	await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 km');
+	// An arrow key steps the handle along the line, and the handle keeps the keyboard.
+	const dragged = (await end.getAttribute('aria-valuenow')) ?? '';
+	await handle.focus();
+	await page.keyboard.press('ArrowLeft');
+	await expect(end).not.toHaveAttribute('aria-valuenow', dragged);
+	await expect(handle).toBeFocused();
+
+	// A handle let go where its cut cannot go, behind the start, stands on the start again.
+	const startHandle = page.getByRole('button', { name: 'Start handle on the map' });
+	const start = page.getByRole('slider', { name: 'Start of route' });
+	const atStart = await centerOf(startHandle);
+	await start.press('ArrowRight');
+	await expect.poll(() => centerOf(startHandle)).not.toEqual(atStart);
+	const onward = await centerOf(startHandle);
+	await start.press('Home');
+	await expect.poll(() => centerOf(startHandle)).toEqual(atStart);
+	const away = Math.hypot(onward.x - atStart.x, onward.y - atStart.y);
+	const behind = {
+		x: atStart.x - (15 * (onward.x - atStart.x)) / away,
+		y: atStart.y - (15 * (onward.y - atStart.y)) / away
+	};
+	await page.mouse.move(atStart.x, atStart.y);
+	await page.mouse.down();
+	await page.mouse.move(behind.x, behind.y, { steps: 5 });
+	await page.mouse.up();
+	await expect(start).toHaveAttribute('aria-valuetext', '0 m');
+	await expect.poll(() => centerOf(startHandle)).toEqual(atStart);
 
 	const orangeBefore = await orangePixels(page);
 	await page.getByRole('button', { name: 'Change a Stretch' }).click();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movedBy, nudged, nudgeFor, pressesMap, uncoveredMiddle } from './map-keys.ts';
+import { movedBy, nudged, nudgeFor, pressesMap, stepFor, uncoveredMiddle } from './map-keys.ts';
 
 describe('map keys', () => {
 	it('moves a marker ten pixels the way an arrow points, and fifty with Shift', () => {
@@ -12,6 +12,12 @@ describe('map keys', () => {
 	it('moves a marker for no other key', () => {
 		expect(nudgeFor('Enter', false)).toBeNull();
 		expect(nudgeFor('toString', false)).toBeNull();
+	});
+
+	it('steps a handle on for Right and Up, back for Left and Down, and for no other key', () => {
+		expect(
+			['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'Home', 'toString'].map(stepFor)
+		).toEqual([1, 1, -1, -1, null, null]);
 	});
 
 	it('presses the map for Enter and Space alone', () => {

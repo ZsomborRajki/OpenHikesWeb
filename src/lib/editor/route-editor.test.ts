@@ -4,6 +4,7 @@ import { aHike } from '#lib/hikes/hike.fixtures.ts';
 import { routeLengthMeters } from '#lib/hikes/route-statistics.ts';
 import type { TrailGraph } from '#lib/routing/trail-graph.ts';
 import { keptEndsMeet, spotOf } from './edit-session.ts';
+import { startSpot } from './measured-line.ts';
 import { gpxTree, ScriptedGraph, ScriptedRouter } from './route-editor.fixtures.ts';
 import { RouteEditor } from './route-editor.svelte.ts';
 
@@ -289,6 +290,37 @@ describe('the route editor', () => {
 		editor.takeOff('end');
 		editor.moveCutToward('end', { latitude: 47.5999, longitude: 12.983 });
 		expect(editor.session?.endMeters).toBeLessThan(editor.session?.line.totalMeters ?? 0);
+	});
+
+	it('moves a cut to wherever along the line its handle is let go on the map, or a key steps it', () => {
+		const { editor } = opened();
+		const line = editor.session?.line;
+		if (line === undefined) throw new Error('The hike is open.');
+
+		editor.moveCutToward('start', startSpot(line, LENGTH * 0.6));
+		expect(editor.session?.startMeters).toBeCloseTo(LENGTH * 0.6, 0);
+
+		editor.stepCut('end', -1, false);
+		expect(editor.session?.endMeters).toBeCloseTo(LENGTH * 0.98, 2);
+		editor.stepCut('start', 1, true);
+		expect(editor.session?.startMeters).toBeCloseTo(LENGTH * 0.7, 2);
+	});
+
+	it('gives up a way still being found once a handle is taken in hand', async () => {
+		const { editor, router } = opened();
+		editor.beginStretch();
+		const asked = editor.session;
+
+		const following = editor.followTrails();
+		editor.beginDrag();
+		expect([editor.isRouting, editor.canMakeSteps]).toEqual([false, true]);
+		await router.answer();
+		await following;
+
+		expect(router.asked[0]?.signal?.aborted).toBe(true);
+		expect(editor.session).toBe(asked);
+		editor.beginDrag();
+		expect(editor.session).toBe(asked);
 	});
 
 	it('edits a dropped GPX file’s first line, then another, and keeps no fragment of it', () => {

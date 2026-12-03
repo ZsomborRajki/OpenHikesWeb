@@ -22,7 +22,9 @@ describe('hike map content', () => {
 		expect(content.interaction).toEqual({
 			onMapPress: null,
 			onLinePress: null,
-			onMarkerMove: null
+			onMarkerTake: null,
+			onMarkerMove: null,
+			onMarkerStep: null
 		});
 	});
 

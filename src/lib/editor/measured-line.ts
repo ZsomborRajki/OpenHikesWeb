@@ -28,9 +28,7 @@ export interface MeasuredLine {
 	readonly carriedEnds: CarriedEnds;
 }
 
-/** How far either side of a handle a drag on the map looks for the line (RouteProfile.swift:44). */
-const CONTINUITY_SEARCH_METERS = 1000;
-/** How many meters nearer the pointer a spot has to be for each meter further along the line (RouteTrimLine.swift:300). */
+/** How many meters nearer the pointer a spot has to be for each meter further along the line (RouteTrimLine.swift:325). */
 const CONTINUITY_WEIGHT = 0.02;
 
 /** `route`, measured. A route of fewer than two points is no line to edit. */
@@ -83,25 +81,25 @@ export function timeAtCut(
 }
 
 /**
- * How far along the line the spot nearest `coordinate` is, looking only
- * within a kilometer of `anchor`, where the handle being dragged stands; a
- * spot further along has to be nearer the pointer to win. That keeps a handle
- * on its own leg of an out-and-back (RouteTrimLine.swift:296-316). A paused
- * leg is no place on the line.
+ * How far along the line the spot nearest `coordinate` is, where a handle
+ * that stood `anchor` along it was let go; a spot further along from it has
+ * to be nearer the pointer to win. That keeps a handle on its own leg of an
+ * out-and-back (RouteTrimLine.swift:296-325). A paused leg is no place on
+ * the line.
+ *
+ * The app looks only within a kilometer of the handle, because its drag
+ * moves the handle with every movement of the finger. A drag here is
+ * reported once, where it was let go, which may be anywhere along the line,
+ * so the whole line is looked at, and the weight alone keeps the handle on
+ * its own pass.
  */
 export function nearestMeters(
 	line: MeasuredLine,
 	coordinate: Coordinate,
 	anchor: number
 ): number | null {
-	const { route, distances, totalMeters } = line;
-	const reference = Math.min(Math.max(anchor, 0), totalMeters);
-	const lowest = firstAtOrPast(distances, Math.max(0, reference - CONTINUITY_SEARCH_METERS));
-	const highest = firstPast(distances, Math.min(totalMeters, reference + CONTINUITY_SEARCH_METERS));
-	const lowerLeg = Math.max(0, lowest - 1);
-	const upperLeg = Math.min(route.length - 1, Math.max(lowerLeg + 1, highest));
 	let best: { readonly cost: number; readonly meters: number } | null = null;
-	for (let index = lowerLeg; index < upperLeg; index++) {
+	for (let index = 0; index < line.route.length - 1; index++) {
 		const meters = metersOnLeg(line, index, coordinate);
 		if (meters === null) continue;
 		const cost = meters.offRouteMeters + CONTINUITY_WEIGHT * Math.abs(meters.along - anchor);

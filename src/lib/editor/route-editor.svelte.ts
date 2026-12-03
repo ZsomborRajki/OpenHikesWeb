@@ -11,7 +11,9 @@
 // answer has landed: no second step, no Undo, no Start Over. The handles
 // still move. An answer lands only on the edit it was asked about: a handle
 // moved while a way was being found is a new question, so the one out is
-// given up on, and its answer, if it comes, is dropped.
+// given up on, and its answer, if it comes, is dropped. A handle taken in
+// hand gives it up as it starts to move (`beginDrag`), so no answer lands
+// under a drag the hiker is still making.
 //
 // WHERE AN EDIT IS KEPT
 //
@@ -72,6 +74,7 @@ import {
 	spotOf,
 	startingLoopAtCut,
 	startingOver,
+	steppingCut,
 	stepStretch,
 	stretchOnKeptLine,
 	takingOff,
@@ -344,7 +347,20 @@ export class RouteEditor {
 		this.#change((session) => movingCut(session, handle, meters));
 	}
 
-	/** Slides the cut at `handle` toward where the pointer is on the map. */
+	/** Steps the cut at `handle` on along the line, `by` 1, or back, `by` -1: what the map handle's keys do. */
+	stepCut(handle: CutHandle, by: 1 | -1, isLong: boolean): void {
+		this.#change((session) => steppingCut(session, handle, by, isLong));
+	}
+
+	/**
+	 * A handle, or the spot a pull goes through, taken in hand: moving it is
+	 * a new question, so a way still being found is given up on now.
+	 */
+	beginDrag(): void {
+		this.#giveUpAsking();
+	}
+
+	/** Moves the cut at `handle` to the spot on the line nearest where its handle was let go on the map. */
 	moveCutToward(handle: CutHandle, coordinate: Coordinate): void {
 		this.#change((session) => {
 			const anchor = handle === 'start' ? session.startMeters : session.endMeters;

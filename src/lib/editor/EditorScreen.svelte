@@ -108,6 +108,9 @@
 			onMove={(handle, meters) => {
 				editor.moveCut(handle, meters);
 			}}
+			onTake={() => {
+				editor.beginDrag();
+			}}
 		/>
 
 		<NotOnFoot

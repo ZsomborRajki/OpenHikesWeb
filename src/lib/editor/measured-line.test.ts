@@ -139,8 +139,8 @@ describe('the measured line', () => {
 		expect(line.shape).toBe('pointToPoint');
 	});
 
-	it('looks for a handle’s spot no further than a kilometer along the line from it', () => {
-		// North 1.5 km, 200 m east, and back south: the pointer is beside the start, 3 km back along the line.
+	it('lets a handle go anywhere along the line, and of two passes as near, onto the nearer along it', () => {
+		// North 1.5 km, 200 m east, and back south.
 		const hairpin = [
 			[0, 0],
 			[0, 1500],
@@ -157,8 +157,15 @@ describe('the measured line', () => {
 			)
 		);
 		const line = measuredLine(hairpin);
-		const pointer = { latitude: LATITUDE + 50 / 111_195, longitude: LONGITUDE };
+		const north = LATITUDE + 50 / 111_195;
+		const metersEast = (east: number) => east / (111_195 * Math.cos((LATITUDE * Math.PI) / 180));
+		// On the way up, 50 m from the start and 3.15 km back from the end handle.
+		const onTheWayUp = { latitude: north, longitude: LONGITUDE };
+		// Halfway between the way up and the way down.
+		const between = { latitude: north, longitude: LONGITUDE + metersEast(100) };
 
-		expect(nearestMeters(line, pointer, line.totalMeters)).toBeGreaterThan(line.totalMeters - 1000);
+		expect(nearestMeters(line, onTheWayUp, line.totalMeters)).toBeCloseTo(50, 0);
+		expect(nearestMeters(line, between, line.totalMeters)).toBeCloseTo(line.totalMeters - 50, 0);
+		expect(nearestMeters(line, between, 0)).toBeCloseTo(50, 0);
 	});
 });

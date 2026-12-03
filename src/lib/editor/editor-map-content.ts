@@ -8,10 +8,11 @@
 // - What they cut off, gray, under it.
 // - The stretch the handles pick out, or the one a pull redraws, in the
 //   app's orange dashes over it.
-// - A handle on either cut, which a pointer drags along the line and the
-//   arrow keys nudge, and the spot a pull goes through, which a pointer
-//   drags somewhere else. Their names say they are the map's, so they are
-//   not taken for the chart's sliders.
+// - A handle on either cut, which a pointer drags to the line and the arrow
+//   keys step along it, and the spot a pull goes through, which a pointer
+//   drags, or the arrow keys move, somewhere else. Taking either in hand
+//   gives up a way still being found. Their names say they are the map's,
+//   so they are not taken for the chart's sliders.
 // - A pin on each of the hike's places.
 //
 // Every longitude is brought within half a turn of the line's first point,
@@ -24,7 +25,7 @@ import { boundsOf, longitudeNear, type Bounds, type Coordinate } from '#lib/gene
 import { routePieces } from '#lib/hikes/route.ts';
 import type { SharedPlace } from '#lib/hikes/share-document.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from '#lib/map/map-content.ts';
-import type { MapInteraction, MapLine, MapMarker } from '#lib/map/map-surface.ts';
+import type { MapInteraction, MapLine, MapMarker, MarkerStep } from '#lib/map/map-surface.ts';
 import type { EditableLine } from './editable-line.ts';
 import type { EditPoint } from './edit-point.ts';
 import { keptStretch, spotOf, type EditSession, type Grip } from './edit-session.ts';
@@ -45,9 +46,11 @@ export interface EditorMapState {
 	readonly frame: Bounds | null;
 }
 
-/** What a press on the map, or a marker moved, asks of the edit. */
+/** What a press on the map, or a marker taken, moved or stepped, asks of the edit. */
 export interface EditorMapActions {
+	readonly onTake: () => void;
 	readonly onMoveHandle: (handle: CutHandle, toward: Coordinate) => void;
+	readonly onStepHandle: (handle: CutHandle, by: MarkerStep, isLong: boolean) => void;
 	readonly onTakeHold: (at: Coordinate) => void;
 	readonly onPull: (through: Coordinate) => void;
 }
@@ -68,7 +71,9 @@ export interface EditorOnMap {
 	readonly editedRoute: readonly EditPoint[];
 	readonly grip: Grip | null;
 	readonly canMakeSteps: boolean;
+	beginDrag(): void;
 	moveCutToward(handle: CutHandle, toward: Coordinate): void;
+	stepCut(handle: CutHandle, by: MarkerStep, isLong: boolean): void;
 	takeHold(at: Coordinate): boolean;
 	pullTo(through: Coordinate): Promise<boolean>;
 }
@@ -92,8 +97,14 @@ export function editorMap(editor: EditorOnMap, frame: Bounds | null): MapContent
 			frame
 		},
 		{
+			onTake: () => {
+				editor.beginDrag();
+			},
 			onMoveHandle: (handle, toward) => {
 				editor.moveCutToward(handle, toward);
+			},
+			onStepHandle: (handle, by, isLong) => {
+				editor.stepCut(handle, by, isLong);
 			},
 			onTakeHold: (at) => {
 				editor.takeHold(at);
@@ -111,6 +122,12 @@ const HANDLE_LABELS: Readonly<Record<CutHandle, string>> = {
 const VIA_LABEL = 'Spot the line is pulled through';
 
 const MARKER_IDS = { start: 'start-handle', end: 'end-handle', via: 'via' } as const;
+
+/** The handle a marker is, or `null` for the spot a pull goes through, or anything else. */
+function handleOf(markerId: string): CutHandle | null {
+	if (markerId === MARKER_IDS.start) return 'start';
+	return markerId === MARKER_IDS.end ? 'end' : null;
+}
 
 /** The map for an edit: see the file header. */
 export function editorMapContent(state: EditorMapState, actions: EditorMapActions): MapContent {
@@ -221,10 +238,17 @@ function interactionFor(canPull: boolean, actions: EditorMapActions): MapInterac
 					actions.onTakeHold(point.coordinate);
 				}
 			: null,
+		onMarkerTake: (id) => {
+			if (handleOf(id) !== null || id === MARKER_IDS.via) actions.onTake();
+		},
 		onMarkerMove: (id, to) => {
-			if (id === MARKER_IDS.start) actions.onMoveHandle('start', to);
-			else if (id === MARKER_IDS.end) actions.onMoveHandle('end', to);
+			const handle = handleOf(id);
+			if (handle !== null) actions.onMoveHandle(handle, to);
 			else if (id === MARKER_IDS.via) actions.onPull(to);
+		},
+		onMarkerStep: (id, by, isLong) => {
+			const handle = handleOf(id);
+			if (handle !== null) actions.onStepHandle(handle, by, isLong);
 		}
 	};
 }

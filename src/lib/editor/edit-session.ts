@@ -93,6 +93,14 @@ const MINIMUM_STRETCH_METERS = 10;
 const MAXIMUM_PULL_METERS = 3000;
 /** The most steps one edit keeps: the web's own, so an edit always fits the address it is kept in. */
 export const MAXIMUM_STEPS = 100;
+/**
+ * How far one step of a handle moves its cut, as a share of the line: an
+ * arrow key on the chart's handle or the map's, as the app's chart and
+ * VoiceOver step one (RouteTrimChart.swift:127, MapRouteTrim.swift:119).
+ */
+export const CUT_STEP = 0.02;
+/** A long step, five of them: Page Up or Page Down on the chart, Shift and an arrow on the map. */
+export const LONG_CUT_STEP = 0.1;
 const MILLIMETERS_PER_METER = 1000;
 /** A new stretch is picked out on the middle third of the line. */
 const THIRDS = 3;
@@ -191,6 +199,18 @@ export function movingCut(session: EditSession, handle: CutHandle, meters: numbe
 				};
 	if (moved.startMeters === startMeters && moved.endMeters === endMeters) return session;
 	return { ...session, ...moved, pausesTakenOff: session.pausesTakenOff & ~endPauseOf(handle) };
+}
+
+/** The cut at `handle` stepped on along the line, `by` 1, or back, `by` -1: a step, or a long one. */
+export function steppingCut(
+	session: EditSession,
+	handle: CutHandle,
+	by: 1 | -1,
+	isLong: boolean
+): EditSession {
+	const meters = handle === 'start' ? session.startMeters : session.endMeters;
+	const step = session.line.totalMeters * (isLong ? LONG_CUT_STEP : CUT_STEP);
+	return movingCut(session, handle, meters + by * step);
 }
 
 /** Where the cut at `handle` stands on the map. A stretch picked out keeps a pause at its edge on its side. */
