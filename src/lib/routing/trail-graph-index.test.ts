@@ -160,10 +160,14 @@ describe('a trail graph index', () => {
 		]);
 	});
 
+	// Measuring every edge for each of 2,000 places is slow on purpose, so this
+	// test gets more than the default five seconds: under coverage, on a shared
+	// runner, it takes about four.
 	it('finds what a search of every edge finds, over a valley’s worth of trails', async () => {
 		const graph = await goldenGraph();
 		const index = new TrailGraphIndex(graph, 'walking');
 		const bounds = regionBounds({ zoom: 12, x: 2194, y: 1428 });
+		const places = new Map(graph.nodes.map((node) => [node.id, node]));
 		let found = 0;
 
 		for (let sample = 0; sample < 2000; sample += 1) {
@@ -172,20 +176,20 @@ describe('a trail graph index', () => {
 				longitude: bounds.west + (bounds.east - bounds.west) * ((sample * 0.7548776662) % 1)
 			};
 			const nearest = index.nearestEdge(point, 60);
-			expect(nearest).toBe(bruteForceNearest(index, graph, point, 60));
+			expect(nearest).toBe(bruteForceNearest(index, places, point, 60));
 			if (nearest !== null) found += 1;
 		}
 		expect(found).toBeGreaterThan(100);
-	});
+	}, 20_000);
 });
 
+/** The edge `index.nearestEdge` should find, by measuring every one; `places` are the graph's nodes by id. */
 function bruteForceNearest(
 	index: TrailGraphIndex,
-	graph: TrailGraph,
+	places: ReadonlyMap<number, Coordinate>,
 	point: Coordinate,
 	radius: number
 ): number | null {
-	const places = new Map(graph.nodes.map((node) => [node.id, node]));
 	let nearest: number | null = null;
 	let nearestMeters = Infinity;
 	for (const [position, edge] of index.edges.entries()) {
