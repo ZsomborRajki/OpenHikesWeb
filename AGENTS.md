@@ -116,16 +116,17 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder     | What it owns                                                                                      | May import                            |
-| ---------- | ------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `general/` | Geodesy, formatting, and what every domain needs                                                  | nothing                               |
-| `design/`  | Tokens and the handful of components every screen is built of                                     | nothing                               |
-| `tiles/`   | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                             |
-| `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters      | `general`, `tiles`                    |
-| `routing/` | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                    |
-| `hikes/`   | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing` |
-| `shell/`   | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`            |
-| `app/`     | The composition root                                                                              | everything                            |
+| Folder       | What it owns                                                                                      | May import                            |
+| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                               |
+| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                               |
+| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                             |
+| `map/`       | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters      | `general`, `tiles`                    |
+| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                    |
+| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                    |
+| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing` |
+| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`            |
+| `app/`       | The composition root                                                                              | everything                            |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -136,15 +137,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                                        |
-| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state             |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                             |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                  |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                    |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                            |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                              |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                | Must not touch                                                                     |
+| ----------- | ----------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                          |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                          |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                               |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                 |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                         |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                           |
+| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -245,6 +246,17 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   answers, and the index of the last graph it routed over, so a trail of
   twenty stops reads each square once.
 
+### The heights
+
+- A line with no heights of its own takes them from the tile server's
+  elevation archive: the Copernicus DEM's posts, an eighth of a degree a
+  square (`elevation-square-grid.ts`). A height between posts is the plane
+  through the four around it, and a line crossing ground with no height has
+  no climb at all (`line-elevation.ts`).
+- What a line climbs is counted by the app's own accumulator, and how long
+  it takes by DIN 33466 (`hikes/walking-time.ts`), so a line adds up the same
+  on both.
+
 ### High-frequency state stays in a leaf
 
 The iOS app's render-isolation rule, which Svelte makes cheap but not
@@ -265,8 +277,9 @@ highlight (`MapScene.highlight`).
   saying so: the Earth radius, the 3 m climb threshold, the 128-character
   title, seven decimals in a GPX coordinate, every limit of the share
   document, the windows, thresholds and shortest stretch steepness is
-  measured by, the reach of a fade between two shades, and every constant of
-  the trail graph, its breakdown and the leg router.
+  measured by, the reach of a fade between two shades, every constant of the
+  trail graph, its breakdown and the leg router, every constant of the
+  elevation squares, and DIN 33466's paces.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
@@ -316,8 +329,11 @@ highlight (`MapScene.highlight`).
   are the routing archive's squares under the golden hikes, cut to the ways
   near them, which is all a breakdown of either reads, and the square the leg
   router is pinned on, cut to the ways its legs reach.
+  `src/lib/elevation/fixtures/*.bin` are the elevation archive's squares
+  under the golden hikes and the points the app's reading was checked at,
+  every post further away made one with no height.
   `scripts/square-fixtures.ts` writes them from the live server, and the
-  README beside them says which archive, and whose data it is.
+  READMEs beside them say which archive, and whose data it is.
 - **A suite that tests effects or the DOM starts with
   `// @vitest-environment jsdom`.** The default environment is Node, where
   Svelte compiles for a server and no effect ever runs.
@@ -373,10 +389,11 @@ highlight (`MapScene.highlight`).
 - **MapLibre GL JS draws the map, from the owner's tile server alone.** The
   map is the iOS app's own, and the browser fetches no third party's tiles,
   fonts or icons.
-- **OpenStreetMap's trails come from the same server alone**, from the
-  routing archive the app reads, by the app's rules. The app falls back on
-  Overpass or Apple Maps; the page has no fallback, shows nothing of what the
-  server could not answer, and draws a leg it could not route straight.
+- **OpenStreetMap's trails and the heights come from the same server
+  alone**, from the routing and elevation archives the app reads, by the
+  app's rules. The app falls back on Overpass or Apple Maps; the page has no
+  fallback, shows nothing of what the server could not answer, and draws a
+  leg it could not route straight.
 - **Shared hikes come from CloudKit's public database**, where the app saves
   them, read by the Worker and never by the page. The app needs no server of
   ours to share, an Apple Account is what may write, and the token stays off

@@ -6,22 +6,42 @@
 //   golden hikes, cut to the ways that pass within 300 meters of either, and
 //   the square the leg router is pinned on, cut to the ways within reach of
 //   its legs' answers.
+// - src/lib/elevation/fixtures/: the elevation archive's squares under the
+//   two golden hikes, every post more than 400 meters from either made a post
+//   with no height, and the square of the heights the app's own reading was
+//   checked at, all but the posts around those points made the same.
 //
-//   node scripts/square-fixtures.ts && npx prettier --write src/lib/routing/fixtures
+//   node scripts/square-fixtures.ts && npx prettier --write src/lib/routing/fixtures src/lib/elevation/fixtures
 //
-// It reads the server through the site's own source, decoder and region rule, and
+// It reads the server through the site's own source, decoders and grids, and
 // writes each square back with the app's writer, so the files are squares
 // the server could have served. A breakdown of either hike reads nothing
 // more than 25 meters from it, and the router's legs are routed over the cut
 // square and checked to come out exactly as over the whole one, so the
-// answers over the cut squares are the answers over the whole. The data is
-// OpenStreetMap's, under the ODbL, and the README the script writes beside
-// the squares says so.
+// answers over the cut squares are the answers over the whole. The routing
+// data is OpenStreetMap's, under the ODbL; the heights are the Copernicus
+// DEM's; the READMEs the script writes beside the squares say so.
 //
 
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { distanceMeters, interpolate, type Coordinate } from '#lib/general/geodesy.ts';
+import { readElevationSquare, UNKNOWN_HEIGHT } from '#lib/elevation/elevation-square-file.ts';
+import {
+	encodedElevationSquare,
+	GOLDEN_ELEVATION,
+	goldenElevationFile,
+	PINNED_POINTS
+} from '#lib/elevation/elevation-square.fixtures.ts';
+import {
+	columnsPerSquare,
+	placeOf,
+	postsAround,
+	postsPerDegreeOfLongitude,
+	ROWS_PER_SQUARE,
+	squareTile,
+	type ElevationSquare
+} from '#lib/elevation/elevation-square-grid.ts';
 import { aHike, TRAIL_TEXT, WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
 import { TrailGraphIndex } from '#lib/routing/trail-graph-index.ts';
 import { regionsCovering, type TrailGraphRegion } from '#lib/routing/trail-graph-grid.ts';
@@ -44,11 +64,17 @@ import { squareListingIn, TILE_SERVER, type SquareSet } from '#lib/tiles/tile-ma
 
 /** How near a hike a way has to pass to be kept. */
 const KEPT_WITHIN_METERS = 300;
+/** How near a hike a post has to stand to keep its height, and near a pinned point. */
+const HEIGHTS_WITHIN_METERS = 400;
+const PINNED_HEIGHTS_WITHIN_METERS = 100;
 /** How near the router's answers a way is kept, widened until the cut square answers as the whole. */
 const ROUTER_MARGINS_METERS = [250, 500, 1000];
-/** How far apart the points of a line are that a way is measured from. */
+/** How far apart the points of a line are that a way or a post is measured from. */
 const PROBE_SPACING_METERS = 20;
+const METERS_PER_DEGREE = 111_195;
 const THE_WORLD = { south: -90, west: -180, north: 90, east: 180 };
+const COPERNICUS_NOTICE =
+	'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved';
 
 const hikes = [aHike({}, WALK_TEXT), aHike({}, TRAIL_TEXT)];
 const source = new HttpSquareSource({
@@ -60,13 +86,18 @@ const archives = await archivesListed();
 writeFolder(GOLDEN_SQUARES, await routingSquares(), (lines) =>
 	routingReadme(archives.routing, lines)
 );
+writeFolder(GOLDEN_ELEVATION, await elevationSquares(), (lines) =>
+	elevationReadme(archives.elevation, lines)
+);
 
 async function archivesListed(): Promise<Readonly<Record<SquareSet, string>>> {
 	const response = await fetch(`${TILE_SERVER}/manifest.json`);
-	const routing = squareListingIn(await response.json())?.archives.get('routing');
-	if (routing === undefined)
-		throw new Error('The tile server lists no routing archive this build reads.');
-	return { routing };
+	const listing = squareListingIn(await response.json());
+	const routing = listing?.archives.get('routing');
+	const elevation = listing?.archives.get('elevation');
+	if (routing === undefined || elevation === undefined)
+		throw new Error('The tile server lists no archive of a set this build reads.');
+	return { routing, elevation };
 }
 
 interface Written {
@@ -206,6 +237,66 @@ function waysNear(
 	return near;
 }
 
+// MARK: The heights
+
+async function elevationSquares(): Promise<Written[]> {
+	const areas = [
+		...hikes.map(({ route }) => ({ points: [...probes(route)], meters: HEIGHTS_WITHIN_METERS })),
+		{ points: PINNED_POINTS, meters: PINNED_HEIGHTS_WITHIN_METERS }
+	];
+	const squares = new Map<string, { square: ElevationSquare; kept: Set<number> }>();
+	for (const { points, meters } of areas) {
+		for (const point of points) {
+			for (const [square, index] of postsWithin(point, meters)) {
+				const key = `${String(square.row)}/${String(square.column)}`;
+				const entry = squares.get(key) ?? { square, kept: new Set<number>() };
+				entry.kept.add(index);
+				squares.set(key, entry);
+			}
+		}
+	}
+	const written: Written[] = [];
+	for (const { square, kept } of squares.values()) written.push(await cutHeights(square, kept));
+	return written;
+}
+
+/** Every post within `meters` of `point` north, south, east or west, by its square and its index there. */
+function* postsWithin(point: Coordinate, meters: number): Generator<[ElevationSquare, number]> {
+	const around = postsAround(point);
+	if (around === null) return;
+	const rows = Math.ceil((meters / METERS_PER_DEGREE) * 3600);
+	for (let row = around.northWest.row - rows; row <= around.southWest.row + rows; row += 1) {
+		const latitude = 90 - row / 3600;
+		const perDegree = postsPerDegreeOfLongitude(89 - Math.floor(row / 3600));
+		const columns = Math.ceil(
+			(meters / (METERS_PER_DEGREE * Math.cos((latitude * Math.PI) / 180))) * perDegree
+		);
+		const west = Math.floor((point.longitude + 180) * perDegree);
+		for (let column = west - columns; column <= west + 1 + columns; column += 1) {
+			const { square, index } = placeOf({ row, column });
+			yield [square, index];
+		}
+	}
+}
+
+async function cutHeights(square: ElevationSquare, kept: ReadonlySet<number>): Promise<Written> {
+	const tile = squareTile(square);
+	const outcome = await source.square('elevation', tile);
+	if (outcome.status !== 'found') throw new Error(`Square ${tileName(tile)} is ${outcome.status}.`);
+	const read = await readElevationSquare(outcome.file, inflateRaw);
+	if (!read.ok) throw new Error(`Square ${tileName(tile)} is ${read.problem}.`);
+	const { rows, columns, heights } = read.square;
+	if (rows !== ROWS_PER_SQUARE || columns !== columnsPerSquare(square.row))
+		throw new Error(`Square ${tileName(tile)} is of another size.`);
+	const cut = heights.map((height, index) => (kept.has(index) ? height : UNKNOWN_HEIGHT));
+	const file = encodedElevationSquare({ rows, columns, heights: cut });
+	return {
+		url: goldenElevationFile(square),
+		file,
+		line: `${tileName(tile)}: ${String(kept.size)} of ${String(heights.length)} posts, ${String(file.length)} bytes`
+	};
+}
+
 // MARK: Lines and words
 
 /** Points along `line`, every step cut into steps no longer than `PROBE_SPACING_METERS`. */
@@ -240,6 +331,24 @@ function routingReadme(archive: string, squares: readonly string[]): string {
 		'',
 		'The data is © OpenStreetMap contributors, available under the Open Database License (ODbL):',
 		'https://www.openstreetmap.org/copyright.',
+		''
+	].join('\n');
+}
+
+function elevationReadme(archive: string, squares: readonly string[]): string {
+	return [
+		'# Golden squares of heights',
+		'',
+		`Squares of the tile server’s elevation archive \`${archive}\`, read on ${today()}`,
+		'from https://tiles.openhikes.app, written back as the app writes a square by `scripts/square-fixtures.ts`:',
+		`those under the two golden hikes in \`src/lib/hikes/fixtures/\`, keeping the heights of the posts within ${String(HEIGHTS_WITHIN_METERS)} m`,
+		`of either, and the one of the points the app’s reading was checked at, keeping those within ${String(PINNED_HEIGHTS_WITHIN_METERS)} m of them.`,
+		'Every other post is one with no height, as the archive writes ground Copernicus does not give away.',
+		'',
+		...squares.map((square) => `- ${square}`),
+		'',
+		'The heights are the Copernicus DEM’s (GLO-30), in whole meters:',
+		`${COPERNICUS_NOTICE}.`,
 		''
 	].join('\n');
 }

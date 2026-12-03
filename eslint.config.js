@@ -29,9 +29,10 @@ const FOLDER_DEPENDENCIES = {
 	tiles: ['general'],
 	map: ['general', 'tiles'],
 	routing: ['general', 'tiles'],
+	elevation: ['general', 'tiles'],
 	hikes: ['general', 'design', 'map', 'routing'],
 	shell: ['general', 'design', 'map'],
-	app: ['general', 'design', 'tiles', 'map', 'routing', 'hikes', 'shell']
+	app: ['general', 'design', 'tiles', 'map', 'routing', 'elevation', 'hikes', 'shell']
 };
 
 /**
@@ -260,7 +261,7 @@ export default defineConfig(
 				{
 					patterns: [
 						{
-							regex: '^#lib/(design|tiles|map|routing|shell|app)/',
+							regex: '^#lib/(design|tiles|map|routing|elevation|shell|app)/',
 							message: 'The Worker reads hikes and their figures, and nothing of the page.'
 						},
 						FORBIDDEN.adapters,
