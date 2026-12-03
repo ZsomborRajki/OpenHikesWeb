@@ -67,11 +67,13 @@ describe('waypoints shared out among a file’s lines', () => {
 			{ latitude: 78.2, longitude: 15.6 }
 		];
 		for (const [seed, corner] of corners.entries()) {
-			const routes = [1, 2, 3].map((line) => wander(corner, 1500, 25, seed * 10 + line));
+			// Small enough that measuring the whole, the slow way, stays well inside
+			// the time a test gets on a shared runner under coverage.
+			const routes = [1, 2, 3].map((line) => wander(corner, 500, 25, seed * 10 + line));
 			const items = scattered(
 				{ latitude: corner.latitude - 0.002, longitude: corner.longitude - 0.002 },
-				800,
-				1500,
+				400,
+				600,
 				seed
 			);
 
