@@ -70,6 +70,17 @@
 	--route-alternative-width: 7px;
 
 	/*
+	 * What an edit cuts off a route, and the stretch it works on: the iOS
+	 * app's system gray and system orange, in dashes of its picked stretch's
+	 * width (MapRouteTrim.swift:109, MapRouteTrim+Stretch.swift:96-117). The
+	 * same in either scheme, on either map.
+	 */
+	--route-removed-color: rgb(142 142 147 / 85%);
+	--route-picked-color: #ff9500;
+	--route-picked-width: 7px;
+	--route-picked-dashes: 8px 6px;
+
+	/*
 	 * The OpenHikes map is drawn in its light colors in either scheme, so
 	 * what is drawn on it keeps them too: a trail and its pins in the light
 	 * accent, white on it, and a white edge round the hike, as the app draws

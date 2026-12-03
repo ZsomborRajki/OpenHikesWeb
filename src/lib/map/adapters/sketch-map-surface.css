@@ -61,6 +61,20 @@
 	stroke-width: var(--route-alternative-width);
 }
 
+/* What an edit cut off a route: gray, under it. */
+.sketch-removed {
+	stroke: var(--route-removed-color);
+	stroke-width: var(--route-width);
+}
+
+/* The stretch an edit works on, in dashes over the route. Square ends, or the dashes would run together. */
+.sketch-picked {
+	stroke: var(--route-picked-color);
+	stroke-width: var(--route-picked-width);
+	stroke-dasharray: var(--route-picked-dashes);
+	stroke-linecap: butt;
+}
+
 /* A line drawn in the route scale, edged in dark as on the real map, and in light on a dark sheet. */
 .sketch-casing-shaded {
 	stroke: var(--route-shaded-casing-color);
@@ -139,6 +153,27 @@
 }
 
 .sketch-pin-stop:active {
+	cursor: grabbing;
+}
+
+/* An end of what an edit keeps, and the spot a route is pulled through: a ring to grab. */
+.sketch-pin-handle,
+.sketch-pin-via {
+	width: 22px;
+	height: 22px;
+	border: 4px solid var(--route-color);
+	background: var(--pin-edge);
+	cursor: grab;
+	pointer-events: auto;
+	touch-action: none;
+}
+
+.sketch-pin-via {
+	border-color: var(--route-picked-color);
+}
+
+.sketch-pin-handle:active,
+.sketch-pin-via:active {
 	cursor: grabbing;
 }
 

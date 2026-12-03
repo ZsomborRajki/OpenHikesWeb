@@ -6,8 +6,9 @@
 // does not pan or zoom; the camera goes where it is framed. A shaded stretch
 // is a path of its own, classed by its step of the scale, drawn in the
 // step's token and meeting the next at a hard edge: the fades are the real
-// map's. A dashed line, and a way a route could take instead, are classed
-// too, which is how a suite tells them apart (`e2e/support/map.ts`).
+// map's. A dashed line, a way a route could take instead, what an edit cut
+// off and the stretch it works on are classed too, which is how a suite
+// tells them apart (`e2e/support/map.ts`).
 //
 // A screen that takes presses gets them here as on the real map: a click on
 // the sheet, on a line or beside it, Enter on the focused sheet, which
@@ -169,13 +170,21 @@ class SketchMapSurface implements MapSurface {
 		placeAt(this.#crosshair, this.#uncoveredMiddle());
 	}
 
-	/** Every way a route could take instead first, under every route. */
+	/**
+	 * Every way a route could take instead first, and what an edit cut off,
+	 * under every route; the stretch an edit works on over them all.
+	 */
 	#drawLines(viewport: Viewport): void {
-		const alternatives = this.#lines.filter((line) => line.role === 'alternative');
+		const plain = (role: 'alternative' | 'removed' | 'picked') =>
+			this.#lines
+				.filter((line) => line.role === role)
+				.map((line) => path(pathData(line.pieces, viewport), `sketch-${role}`));
 		const routes = this.#lines.filter((line) => line.role === 'route');
 		this.#drawing.replaceChildren(
-			...alternatives.map((line) => path(pathData(line.pieces, viewport), 'sketch-alternative')),
-			...routes.flatMap((line) => routePaths(line, viewport))
+			...plain('alternative'),
+			...plain('removed'),
+			...routes.flatMap((line) => routePaths(line, viewport)),
+			...plain('picked')
 		);
 	}
 

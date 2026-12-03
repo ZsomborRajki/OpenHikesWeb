@@ -7,11 +7,12 @@
 // apply.
 //
 // In order, from the bottom: the ways a route could take instead, wide and
-// faint; every route's casing; the solid routes, each followed by the
-// stretches it is shaded in, in pieces of one color each (`shade-blends.ts`),
-// in the order they were handed over, so a later route is drawn over the
-// whole of an earlier one; and the dashed routes, in the app's long or short
-// dashes, a layer each, because a pattern is the layer's and not a feature's.
+// faint; what an edit cut off, gray; every route's casing; the solid routes,
+// each followed by the stretches it is shaded in, in pieces of one color each
+// (`shade-blends.ts`), in the order they were handed over, so a later route
+// is drawn over the whole of an earlier one; the dashed routes, in the app's
+// long or short dashes, a layer each, because a pattern is the layer's and
+// not a feature's; and on top the stretch an edit works on, in orange dashes.
 //
 // One source, drawn unsimplified: at MapLibre's default tolerance a piece of
 // a fade shorter than half a pixel is dropped from the tile, and the line's
@@ -87,7 +88,8 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 		}
 	});
 	return [
-		alternativeLayer(token),
+		plainLayer('hike-alternative', 'alternative', pixels(token('--route-alternative-width'))),
+		plainLayer('hike-removed', 'removed', width),
 		{
 			type: 'line',
 			source: LINE_SOURCE,
@@ -106,21 +108,43 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 		},
 		line('hike-line', 'solid'),
 		line('hike-line-long-dashes', 'longDashes'),
-		line('hike-line-short-dashes', 'shortDashes')
+		line('hike-line-short-dashes', 'shortDashes'),
+		pickedLayer(token)
 	];
 }
 
-/** The ways a route could take instead, under every route, faint and with no casing, as the app draws one. */
-function alternativeLayer(token: TokenReader): LineLayerSpecification {
+/**
+ * A line with no casing and no pattern, in its role's color: a way a route
+ * could take instead, faint, as the app draws one, or what an edit cut off.
+ */
+function plainLayer(
+	id: string,
+	role: 'alternative' | 'removed',
+	width: number
+): LineLayerSpecification {
 	return {
 		type: 'line',
 		source: LINE_SOURCE,
-		id: 'hike-alternative',
-		filter: isRole('alternative'),
+		id,
+		filter: isRole(role),
 		layout: LAYOUT,
+		paint: { 'line-color': ['get', 'color'], 'line-width': width }
+	};
+}
+
+/** The stretch an edit works on, over everything, in the app's orange dashes. */
+function pickedLayer(token: TokenReader): LineLayerSpecification {
+	const width = pixels(token('--route-picked-width'));
+	return {
+		type: 'line',
+		source: LINE_SOURCE,
+		id: 'hike-picked',
+		filter: isRole('picked'),
+		layout: DASHED_LAYOUT,
 		paint: {
 			'line-color': ['get', 'color'],
-			'line-width': pixels(token('--route-alternative-width'))
+			'line-width': width,
+			'line-dasharray': dashes(token('--route-picked-dashes'), width)
 		}
 	};
 }
@@ -160,9 +184,11 @@ export function drawRouteLines(
 	palette: ShadePalette | null,
 	token: TokenReader
 ): void {
-	const roleColors = {
+	const roleColors: Readonly<Record<MapLine['role'], string>> = {
 		route: token('--map-route-color'),
-		alternative: token('--map-route-alternative-color')
+		alternative: token('--map-route-alternative-color'),
+		removed: token('--route-removed-color'),
+		picked: token('--route-picked-color')
 	};
 	const features: StrokeFeature[] = [];
 	const stroke = (pieces: MapLine['pieces'], properties: StrokeProperties) => {

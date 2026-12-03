@@ -30,10 +30,16 @@ export interface ShadedStretch {
 }
 
 /**
- * What a line is to the map: a route, or a way a route could take instead,
- * drawn wide and faint under every route, as the iOS app draws one.
+ * What a line is to the map:
+ * - `route`: a route, in its color and its pattern, edged.
+ * - `alternative`: a way a route could take instead, drawn wide and faint
+ *   under every route, as the iOS app draws one.
+ * - `removed`: what an edit cuts off a route, gray and unedged under it,
+ *   as the app grays a cut-off end.
+ * - `picked`: the stretch of a route an edit works on, in the app's orange
+ *   dashes over it.
  */
-type LineRole = 'route' | 'alternative';
+type LineRole = 'route' | 'alternative' | 'removed' | 'picked';
 
 /**
  * How a line is stroked: whole, or in the iOS app's long dashes for a leg no
@@ -48,8 +54,9 @@ export interface MapLine {
 	/**
 	 * "#RRGGBB": the hiker's own color for the line, which is data, not a
 	 * design token. `null` for a line in the design's color for its role:
-	 * `--route-color` or `--route-alternative-color`, and on the OpenHikes
-	 * map, which is light in either scheme, their light values.
+	 * `--route-color`, `--route-alternative-color`, `--route-removed-color`
+	 * or `--route-picked-color`, and on the OpenHikes map, which is light in
+	 * either scheme, their light values.
 	 */
 	readonly color: string | null;
 	readonly role: LineRole;
@@ -64,8 +71,11 @@ export interface MapLine {
 	readonly pressable: boolean;
 }
 
-/** What a pin stands for, which decides how it is drawn. */
-type MarkerRole = 'start' | 'finish' | 'place' | 'stop';
+/**
+ * What a pin stands for, which decides how it is drawn: a handle is an end
+ * of what an edit keeps, and a via the spot a route is pulled through.
+ */
+type MarkerRole = 'start' | 'finish' | 'place' | 'stop' | 'handle' | 'via';
 
 export interface MapMarker {
 	/** Unique among the markers shown: a marker is kept by it, and moved rather than drawn again. */

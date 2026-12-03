@@ -45,6 +45,25 @@
 	cursor: grabbing;
 }
 
+/* An end of what an edit keeps, and the spot a route is pulled through: a ring to grab. */
+.maplibre-pin-handle,
+.maplibre-pin-via {
+	width: 22px;
+	height: 22px;
+	border: 4px solid var(--map-route-color);
+	background: var(--pin-edge);
+	cursor: grab;
+}
+
+.maplibre-pin-via {
+	border-color: var(--route-picked-color);
+}
+
+.maplibre-pin-handle:active,
+.maplibre-pin-via:active {
+	cursor: grabbing;
+}
+
 .maplibre-dot {
 	width: 16px;
 	height: 16px;
