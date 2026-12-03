@@ -4,7 +4,10 @@
 // moves, and a recording as long as a document can carry.
 //
 // Routes are built along a meridian with heights set from the distance
-// actually walked, so a stretch built at 12% measures at 12%.
+// actually walked, so a stretch built at 12% measures at 12%. Their points
+// are an exact binary fraction of a degree apart, so every leg is the same
+// length to the last bit, and two stretches built alike tie as the app's
+// tie-breaks mean them to rather than by rounding.
 //
 
 import { describe, expect, it } from 'vitest';
@@ -21,8 +24,12 @@ import {
 
 /** Meters between points: twenty points to a window. */
 const SPACING = 10;
-/** A hair over `SPACING` in degrees, so twenty steps always fill a window. */
-const LATITUDE_STEP = 10.01 / 111_195;
+/**
+ * A little over `SPACING` in degrees (10.18 m), so twenty steps always fill a
+ * window and nineteen never do. The app's tests step 10.01 m, which no binary
+ * fraction is.
+ */
+const LATITUDE_STEP = 3 / 2 ** 15;
 
 /**
  * A route walked north in legs of `meters` at `percent`, one point every
@@ -45,6 +52,15 @@ function route(legs: readonly (readonly [meters: number, percent: number])[]): R
 /** `point` with no height. */
 function withoutHeight({ latitude, longitude }: RoutePoint): RoutePoint {
 	return { latitude, longitude };
+}
+
+/** `points` walked again a little to the east, after a pause. */
+function afterPause(points: readonly RoutePoint[]): RoutePoint[] {
+	return points.map((point, index) => ({
+		...point,
+		longitude: point.longitude + 0.02,
+		...(index === 0 ? { startsSegment: true } : {})
+	}));
 }
 
 function shades(points: readonly RoutePoint[]): RouteShade[] {
@@ -146,11 +162,7 @@ describe('route steepness', () => {
 
 	it('splits the stretch at a pause even when the ground either side of it matches', () => {
 		const walk = route([[400, 0]]);
-		const resumed = walk.map((point, index) => ({
-			...point,
-			longitude: point.longitude + 0.02,
-			...(index === 0 ? { startsSegment: true } : {})
-		}));
+		const resumed = afterPause(walk);
 
 		const runs = steepnessRuns([...walk, ...resumed]);
 
@@ -160,11 +172,7 @@ describe('route steepness', () => {
 
 	it('gives a paused leg no length, so the stretch after it starts where the one before ends', () => {
 		const walk = route([[400, 0]]);
-		const resumed = walk.map((point, index) => ({
-			...point,
-			longitude: point.longitude + 0.02,
-			...(index === 0 ? { startsSegment: true } : {})
-		}));
+		const resumed = afterPause(walk);
 
 		const [before, after] = steepnessRuns([...walk, ...resumed]);
 
@@ -187,6 +195,33 @@ describe('route steepness', () => {
 		points.forEach((point, index) => {
 			expect(smoothed[index]).toBeCloseTo(point.elevation ?? Number.NaN, 2);
 		});
+	});
+
+	it('averages each height over the 50 m of route either side of it', () => {
+		// A knee from level ground into a 20% climb, at the 40th point: half the
+		// 100 m averaged over is level and half climbs 10 m, so the height there
+		// is 2.5 m over the knee's. A different reach is a different number.
+		const points = route([
+			[400, 0],
+			[400, 20]
+		]);
+
+		expect(smoothedHeights(points)[40]).toBeCloseTo(502.5, 6);
+	});
+
+	it('joins a short climb just after a pause to the stretch after it, never across the pause', () => {
+		const walk = route([[400, 0]]);
+		const resumed = afterPause(
+			route([
+				[100, 40],
+				[600, 0]
+			])
+		);
+
+		const runs = steepnessRuns([...walk, ...resumed]);
+
+		expect(runs.map((run) => run.shade)).toEqual(['easiest', 'easiest']);
+		expect(runs.map((run) => run.coordinates.length)).toEqual([walk.length, resumed.length]);
 	});
 
 	it('folds a short last window into the stretch before it', () => {
@@ -227,6 +262,29 @@ describe('route steepness', () => {
 		expect(runs[0]?.coordinates).toHaveLength(points.length);
 	});
 
+	it('gives a climb just short of 300 m the color of the ground before it', () => {
+		// One window at 35% and a short last one folded into it: 285 m.
+		const points = route([
+			[1000, 0],
+			[280, 35]
+		]);
+
+		expect(shades(points)).toEqual(['easiest']);
+	});
+
+	it('joins a short stretch to the longer neighbor and then to the other of its color', () => {
+		const points = route([
+			[600, 0],
+			[200, 50],
+			[400, 0]
+		]);
+
+		const runs = steepnessRuns(points);
+
+		expect(runs.map((run) => run.shade)).toEqual(['easiest']);
+		expect(runs[0]?.coordinates).toHaveLength(points.length);
+	});
+
 	it('gives a short stretch as far from both neighbors the color of the longer one', () => {
 		const points = route([
 			[400, 0],
@@ -238,6 +296,19 @@ describe('route steepness', () => {
 
 		expect(runs.map((run) => run.shade)).toEqual(['easiest', 'harder']);
 		expect(runs.reduce((count, run) => count + run.coordinates.length, 0)).toBe(points.length + 1);
+	});
+
+	it('gives a short stretch as far from two neighbors as long as each other the color of the one before', () => {
+		const points = route([
+			[400, 0],
+			[200, 17],
+			[400, 35]
+		]);
+
+		const runs = steepnessRuns(points);
+
+		expect(runs.map((run) => run.shade)).toEqual(['easiest', 'harder']);
+		expect(runs.map((run) => run.coordinates.length)).toEqual([61, 41]);
 	});
 
 	it('keeps the steepness of a climb split across a threshold', () => {
@@ -279,11 +350,7 @@ describe('route steepness', () => {
 	it('gives a piece of one point between two pauses no color', () => {
 		const walk = route([[400, 0]]);
 		const lone = { latitude: 47.1, longitude: 12, elevation: 900, startsSegment: true };
-		const resumed = route([[400, 0]]).map((point, index) => ({
-			...point,
-			longitude: point.longitude + 0.02,
-			...(index === 0 ? { startsSegment: true } : {})
-		}));
+		const resumed = afterPause(route([[400, 0]]));
 
 		const runs = steepnessRuns([...walk, lone, ...resumed]);
 
