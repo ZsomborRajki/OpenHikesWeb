@@ -11,6 +11,10 @@
 //   read again at once, past the browser's cache and at most once a minute,
 //   and the square asked once more of the archive it names now.
 // - A manifest older than the one held, by its revision, is not taken.
+// - A read of the manifest is every reader's, and goes on when one gives up,
+//   as the app's does; the reader stops waiting at once. A read that has not
+//   finished in 30 seconds is given up, so a stalled one holds up no square
+//   for longer than the app would wait on it.
 // - Requests for one tile share one answer, and no more than eight are out
 //   at a time.
 // - The browser's cache keeps the tiles (a day, as the server says). The
@@ -35,6 +39,12 @@ const READ_INTERVAL_MS = 60 * 60 * 1000;
 const RETIRED_READ_INTERVAL_MS = 60 * 1000;
 /** How many squares are asked for at once (SquareArchiveServer.swift:169). */
 const CONCURRENT_REQUESTS = 8;
+/**
+ * How long a read of the manifest may take: the app's limit on a request to
+ * the routing archive that has gone quiet (TrailGraphSquareLibrary.swift:104).
+ * A manifest is a few kilobytes, so the page holds the whole read to it.
+ */
+const MANIFEST_TIMEOUT_MS = 30 * 1000;
 
 const OK = 200;
 const NO_CONTENT = 204;
@@ -58,12 +68,15 @@ export interface HttpSquareSourceOptions {
 	readonly server: string;
 	/** Milliseconds since the epoch: `Date.now`, or a suite's clock. */
 	readonly now?: () => number;
+	/** How long a read of the manifest may take, in milliseconds: the app's, or a suite's. */
+	readonly manifestTimeout?: number;
 }
 
 export class HttpSquareSource implements SquareSource {
 	readonly #fetch: Fetch;
 	readonly #server: string;
 	readonly #now: () => number;
+	readonly #manifestTimeout: number;
 	#listing: SquareListing | null = null;
 	#lastRead: number | null = null;
 	#reading: Promise<void> | null = null;
@@ -71,27 +84,46 @@ export class HttpSquareSource implements SquareSource {
 	#running = 0;
 	readonly #queue: (() => void)[] = [];
 
-	constructor({ fetch, server, now = () => Date.now() }: HttpSquareSourceOptions) {
+	constructor({
+		fetch,
+		server,
+		now = () => Date.now(),
+		manifestTimeout = MANIFEST_TIMEOUT_MS
+	}: HttpSquareSourceOptions) {
 		this.#fetch = fetch;
 		this.#server = server;
 		this.#now = now;
+		this.#manifestTimeout = manifestTimeout;
 	}
 
 	async square(set: SquareSet, tile: SquareTile, signal?: AbortSignal): Promise<SquareOutcome> {
-		await this.#readListing(this.#listing === null ? RETIRED_READ_INTERVAL_MS : READ_INTERVAL_MS);
-		const asked = this.#pathOf(set, tile);
+		const interval = this.#listing === null ? RETIRED_READ_INTERVAL_MS : READ_INTERVAL_MS;
+		const asked = await this.#pathOf(set, tile, this.#currentListing(interval), signal);
 		if (asked === null) return UNAVAILABLE;
 		const answer = await this.#ask(asked, signal);
 		if (answer.status !== 'retired') return answer;
-		await this.#readListing(RETIRED_READ_INTERVAL_MS, 'no-cache');
-		const next = this.#pathOf(set, tile);
+		const reread = this.#currentListing(RETIRED_READ_INTERVAL_MS, 'no-cache');
+		const next = await this.#pathOf(set, tile, reread, signal);
 		if (next === null || next === asked) return UNAVAILABLE;
 		const again = await this.#ask(next, signal);
 		return again.status === 'retired' ? UNAVAILABLE : again;
 	}
 
-	#pathOf(set: SquareSet, tile: SquareTile): string | null {
-		return this.#listing === null ? null : squarePath(this.#listing, set, tile);
+	/** Where `listing` keeps the tile, or `null` when it has none or the reader gave up waiting on it. */
+	async #pathOf(
+		set: SquareSet,
+		tile: SquareTile,
+		listing: Promise<SquareListing | null>,
+		signal: AbortSignal | undefined
+	): Promise<string | null> {
+		const read = await untilAborted(listing, signal);
+		return read === null ? null : squarePath(read, set, tile);
+	}
+
+	/** The manifest held once `#readListing` is done with it. */
+	async #currentListing(interval: number, cache?: RequestCache): Promise<SquareListing | null> {
+		await this.#readListing(interval, cache);
+		return this.#listing;
 	}
 
 	/** Reads the manifest unless it was read within `interval`, or waits on the read under way. */
@@ -111,9 +143,10 @@ export class HttpSquareSource implements SquareSource {
 	async #fetchListing(cache: RequestCache | undefined): Promise<void> {
 		let manifest: unknown;
 		try {
+			const signal = AbortSignal.timeout(this.#manifestTimeout);
 			const response = await this.#fetch(
 				`${this.#server}/manifest.json`,
-				cache === undefined ? undefined : { cache }
+				cache === undefined ? { signal } : { cache, signal }
 			);
 			if (response.status !== OK) return;
 			manifest = await response.json();
@@ -186,9 +219,10 @@ export class HttpSquareSource implements SquareSource {
 	}
 }
 
-/** `promise`'s value, or `null` as soon as `signal` aborts. */
+/** `promise`'s value, or `null` as soon as `signal` aborts, or at once if it has. */
 function untilAborted<Value>(promise: Promise<Value>, signal?: AbortSignal): Promise<Value | null> {
 	if (signal === undefined) return promise;
+	if (signal.aborted) return Promise.resolve(null);
 	return new Promise((resolve) => {
 		const abandon = () => {
 			resolve(null);

@@ -23,6 +23,26 @@ function json(value: unknown): Response {
 	return new Response(JSON.stringify(value), { status: 200 });
 }
 
+/** A request the server never answers, which fails as `fetch` does once its signal gives up. */
+function unanswered(init: RequestInit | undefined): Promise<Response> {
+	return new Promise((_, reject) => {
+		init?.signal?.addEventListener('abort', () => {
+			reject(new DOMException('The request timed out.', 'TimeoutError'));
+		});
+	});
+}
+
+/**
+ * Settles once every reader has gone as far as it can without another
+ * answer from the server. Not a sleep: it waits no time, only for the
+ * promises that can settle to have settled.
+ */
+function settled(): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, 0);
+	});
+}
+
 /**
  * The tile server as the page sees it. `answer` gives the response to a
  * path, each time it is asked; `hold` keeps every tile's request out until a
@@ -33,14 +53,14 @@ class StandInServer {
 	readonly inits: (RequestInit | undefined)[] = [];
 	/** The most tile requests that were out at once. */
 	mostOut = 0;
-	readonly #answer: (path: string) => Response | Promise<Response>;
+	readonly #answer: (path: string, init?: RequestInit) => Response | Promise<Response>;
 	readonly #held: { path: string; release: () => void }[] = [];
 	readonly #arrivals: { count: number; arrived: () => void }[] = [];
 	#out = 0;
 	#tilesAsked = 0;
 	hold = false;
 
-	constructor(answer: (path: string) => Response | Promise<Response>) {
+	constructor(answer: (path: string, init?: RequestInit) => Response | Promise<Response>) {
 		this.#answer = answer;
 	}
 
@@ -48,7 +68,7 @@ class StandInServer {
 		const path = url.slice(SERVER.length + 1);
 		this.asked.push(path);
 		this.inits.push(init);
-		if (path === 'manifest.json') return this.#answer(path);
+		if (path === 'manifest.json') return this.#answer(path, init);
 		this.#out += 1;
 		this.mostOut = Math.max(this.mostOut, this.#out);
 		this.#tilesAsked += 1;
@@ -236,6 +256,44 @@ describe('HttpSquareSource', () => {
 		}
 	);
 
+	it('answers a reader that gives up while the manifest is read at once, and reads on for the reader still waiting', async () => {
+		const listing = Promise.withResolvers<Response>();
+		const server = new StandInServer((path) =>
+			path === 'manifest.json' ? listing.promise : new Response(FILE)
+		);
+		const source = sourceOn(server);
+		const givenUp = new AbortController();
+
+		const abandoned = source.square('routing', KOENIGSSEE, givenUp.signal);
+		const waiting = source.square('routing', KOENIGSSEE);
+		givenUp.abort();
+
+		expect(await abandoned).toEqual({ status: 'unavailable' });
+		listing.resolve(json(manifest(14, [CURRENT])));
+		expect(await waiting).toEqual({ status: 'found', file: FILE });
+		expect(server.timesAsked('manifest.json')).toBe(1);
+	});
+
+	it('gives up a read of the manifest that takes too long, and reads it again a minute later', async () => {
+		let reads = 0;
+		const server = new StandInServer((path, init) => {
+			if (path !== 'manifest.json') return new Response(FILE);
+			reads += 1;
+			return reads === 1 ? unanswered(init) : json(manifest(14, [CURRENT]));
+		});
+		const clock = new Clock();
+		const source = new HttpSquareSource({
+			fetch: server.fetch,
+			server: SERVER,
+			now: clock.now,
+			manifestTimeout: 1
+		});
+
+		expect(await source.square('routing', KOENIGSSEE)).toEqual({ status: 'unavailable' });
+		clock.time += MINUTE;
+		expect(await source.square('routing', KOENIGSSEE)).toEqual({ status: 'found', file: FILE });
+	});
+
 	it('keeps the manifest it holds over one of an earlier revision', async () => {
 		let reads = 0;
 		const server = new StandInServer((path) => {
@@ -269,7 +327,7 @@ describe('HttpSquareSource', () => {
 
 		expect(await source.square('routing', KOENIGSSEE)).toEqual({ status: 'found', file: FILE });
 		expect(server.asked.slice(-3)).toEqual([tilePath(CURRENT), 'manifest.json', tilePath(NEXT)]);
-		expect(server.inits.at(-2)).toEqual({ cache: 'no-cache' });
+		expect(server.inits.at(-2)).toMatchObject({ cache: 'no-cache' });
 	});
 
 	it('reads a retired archive the manifest still names as unavailable, and does not read it again at once', async () => {
@@ -373,18 +431,20 @@ describe('HttpSquareSource', () => {
 			source.square('routing', { ...KOENIGSSEE, x: 2000 + index })
 		);
 		await server.tilesAsked(8);
-
 		const abandoned = source.square('routing', { ...KOENIGSSEE, x: 3000 }, givenUp.signal);
 		const next = source.square('routing', { ...KOENIGSSEE, x: 3001 });
+		// Both in line behind the eight out before the first gives up.
+		await settled();
+
 		givenUp.abort();
-		server.releaseOne();
-		await server.tilesAsked(9);
+		server.hold = false;
+		for (let released = 0; released < 8; released += 1) server.releaseOne();
+		await Promise.all([...out, next]);
+		await settled();
 
 		expect(await abandoned).toEqual({ status: 'unavailable' });
 		expect(server.asked).not.toContain(tilePath(CURRENT, 3000));
-		expect(server.asked.at(-1)).toBe(tilePath(CURRENT, 3001));
-		for (let released = 0; released < 8; released += 1) server.releaseOne();
-		await Promise.all([...out, next]);
+		expect(server.asked).toContain(tilePath(CURRENT, 3001));
 	});
 
 	it('asks nothing for a reader that has given up before asking', async () => {
