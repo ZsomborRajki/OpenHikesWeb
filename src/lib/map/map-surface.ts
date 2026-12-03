@@ -128,7 +128,11 @@ export interface Insets {
 export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export interface MapSurface {
-	/** Replaces every line. Later lines are drawn over earlier ones. */
+	/**
+	 * Replaces every line. Later lines are drawn over earlier ones: a way a
+	 * route could take instead under every route, and on the OpenHikes map a
+	 * dashed route over every solid one, whose pattern is a layer's own.
+	 */
 	setLines(lines: readonly MapLine[]): void;
 	/**
 	 * Replaces every marker: one with an id shown already is moved and

@@ -7,10 +7,15 @@
 // apply.
 //
 // In order, from the bottom: the ways a route could take instead, wide and
-// faint; every route's casing; each route in its pattern, solid or in the
-// app's long or short dashes, a layer each, because a pattern is the layer's
-// and not a feature's; and over them the stretches a route is shaded in, in
-// pieces of one color each (`shade-blends.ts`).
+// faint; every route's casing; the solid routes, each followed by the
+// stretches it is shaded in, in pieces of one color each (`shade-blends.ts`),
+// in the order they were handed over, so a later route is drawn over the
+// whole of an earlier one; and the dashed routes, in the app's long or short
+// dashes, a layer each, because a pattern is the layer's and not a feature's.
+//
+// One source, drawn unsimplified: at MapLibre's default tolerance a piece of
+// a fade shorter than half a pixel is dropped from the tile, and the line's
+// own color shows through where it was.
 //
 
 import type {
@@ -24,7 +29,6 @@ import type { MapLine } from '../map-surface.ts';
 import { shadePieces, type ShadePalette } from '../shade-blends.ts';
 
 const LINE_SOURCE = 'hike';
-const STRETCH_SOURCE = 'hike-stretches';
 
 /** Reads a design token's value. */
 export type TokenReader = (name: string) => string;
@@ -37,9 +41,11 @@ export function tokenReader(map: MapLibreMap): TokenReader {
 
 /** Adds the sources and layers every line is drawn into, under the first name of the style. */
 export function addRouteLayers(map: MapLibreMap, token: TokenReader): void {
-	for (const source of [LINE_SOURCE, STRETCH_SOURCE]) {
-		map.addSource(source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-	}
+	map.addSource(LINE_SOURCE, {
+		type: 'geojson',
+		tolerance: 0,
+		data: { type: 'FeatureCollection', features: [] }
+	});
 	const firstNames = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
 	const width = pixels(token('--route-width'));
 	for (const layer of routeLayers(token, width)) map.addLayer(layer, firstNames);
@@ -49,7 +55,10 @@ const LAYOUT = { 'line-cap': 'round', 'line-join': 'round' } as const;
 // Square ends on a dash, or a short one would be a dot.
 const DASHED_LAYOUT = { 'line-cap': 'butt', 'line-join': 'round' } as const;
 
-function isRole(role: MapLine['role']): ExpressionSpecification {
+/** What a stroke of the source is: a line, by its role, or a piece of the stretches a route is shaded in. */
+type StrokeRole = MapLine['role'] | 'shade';
+
+function isRole(role: StrokeRole): ExpressionSpecification {
 	return ['==', ['get', 'role'], role];
 }
 
@@ -58,8 +67,17 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 		type: 'line',
 		source: LINE_SOURCE,
 		id,
-		filter: ['all', isRole('route'), ['==', ['get', 'pattern'], pattern]],
-		layout: pattern === 'solid' ? LAYOUT : DASHED_LAYOUT,
+		filter: [
+			'all',
+			// A shade is drawn with the solid route it lies on.
+			pattern === 'solid' ? ['any', isRole('route'), isRole('shade')] : isRole('route'),
+			['==', ['get', 'pattern'], pattern]
+		],
+		// In the order handed over: a later piece over an earlier one, so a trail that doubles back draws its way back on top.
+		layout: {
+			...(pattern === 'solid' ? LAYOUT : DASHED_LAYOUT),
+			'line-sort-key': ['get', 'order']
+		},
 		paint: {
 			'line-color': ['get', 'color'],
 			'line-width': width,
@@ -80,7 +98,7 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 				'line-color': [
 					'case',
 					['get', 'shaded'],
-					token('--route-shaded-casing-color'),
+					token('--map-route-shaded-casing-color'),
 					token('--map-route-casing-color')
 				],
 				'line-width': pixels(token('--route-casing-width'))
@@ -88,15 +106,7 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 		},
 		line('hike-line', 'solid'),
 		line('hike-line-long-dashes', 'longDashes'),
-		line('hike-line-short-dashes', 'shortDashes'),
-		{
-			type: 'line',
-			source: STRETCH_SOURCE,
-			id: 'hike-stretches',
-			// A later piece over an earlier one, so a trail that doubles back draws its way back on top.
-			layout: { ...LAYOUT, 'line-sort-key': ['get', 'order'] },
-			paint: { 'line-color': ['get', 'color'], 'line-width': width }
-		}
+		line('hike-line-short-dashes', 'shortDashes')
 	];
 }
 
@@ -120,9 +130,29 @@ const DASH_TOKENS = {
 	shortDashes: '--route-short-dashes'
 } as const;
 
+/** What a stroke of the source is drawn with. */
+interface StrokeProperties {
+	readonly role: StrokeRole;
+	readonly pattern: MapLine['pattern'];
+	readonly color: string;
+	/** Whether a route is shaded, which darkens its casing. */
+	readonly shaded: boolean;
+}
+
+interface StrokeFeature {
+	readonly type: 'Feature';
+	/** `order`: where it is drawn among the strokes of its layer, bottom first. */
+	readonly properties: StrokeProperties & { readonly order: number };
+	readonly geometry: {
+		readonly type: 'MultiLineString';
+		readonly coordinates: [number, number][][];
+	};
+}
+
 /**
- * Hands every line to the map, each in its own color or its role's, and the
- * stretches it is shaded in, which need the scale's token colors to fade.
+ * Hands every line to the map, each in its own color or its role's, and
+ * after each the stretches it is shaded in, which need the scale's token
+ * colors to fade.
  */
 export function drawRouteLines(
 	map: MapLibreMap,
@@ -134,33 +164,30 @@ export function drawRouteLines(
 		route: token('--map-route-color'),
 		alternative: token('--map-route-alternative-color')
 	};
-	// Each settles once the worker has the line; nothing waits for that.
-	void map.getSource<GeoJSONSource>(LINE_SOURCE)?.setData({
-		type: 'FeatureCollection',
-		features: lines.map((line) => ({
+	const features: StrokeFeature[] = [];
+	const stroke = (pieces: MapLine['pieces'], properties: StrokeProperties) => {
+		features.push({
 			type: 'Feature',
-			properties: {
-				color: line.color ?? roleColors[line.role],
-				shaded: palette !== null && line.stretches.length > 0,
-				role: line.role,
-				pattern: line.pattern
-			},
-			geometry: {
-				type: 'MultiLineString',
-				coordinates: line.pieces.map((piece) => piece.map(lngLat))
-			}
-		}))
-	});
-	const pieces =
-		palette === null ? [] : lines.flatMap((line) => shadePieces(line.stretches, palette));
-	void map.getSource<GeoJSONSource>(STRETCH_SOURCE)?.setData({
-		type: 'FeatureCollection',
-		features: pieces.map((piece, order) => ({
-			type: 'Feature',
-			properties: { color: piece.color, order },
-			geometry: { type: 'LineString', coordinates: piece.coordinates.map(lngLat) }
-		}))
-	});
+			properties: { ...properties, order: features.length },
+			geometry: { type: 'MultiLineString', coordinates: pieces.map((piece) => piece.map(lngLat)) }
+		});
+	};
+	for (const line of lines) {
+		const shades = palette === null ? [] : shadePieces(line.stretches, palette);
+		const { role, pattern } = line;
+		const color = line.color ?? roleColors[role];
+		stroke(line.pieces, { role, pattern, color, shaded: shades.length > 0 });
+		for (const shade of shades) {
+			stroke([shade.coordinates], {
+				role: 'shade',
+				pattern: 'solid',
+				color: shade.color,
+				shaded: false
+			});
+		}
+	}
+	// It settles once the worker has the lines; nothing waits for that.
+	void map.getSource<GeoJSONSource>(LINE_SOURCE)?.setData({ type: 'FeatureCollection', features });
 }
 
 /** A token's length, "5px", as a number of pixels. */
