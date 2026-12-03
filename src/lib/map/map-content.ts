@@ -7,8 +7,9 @@ export interface MapContent {
 	readonly markers: readonly MapMarker[];
 	/**
 	 * What the camera should take in, or `null` to leave it where it is. The
-	 * camera moves when it is handed a frame it has not shown, so a screen
-	 * that keeps one frame object through its updates frames once.
+	 * camera moves when it is handed other bounds than it last framed, so a
+	 * screen that hands over the same bounds through its updates frames once:
+	 * a hike whose line changes color stays where the reader moved the map.
 	 */
 	readonly frame: Bounds | null;
 }

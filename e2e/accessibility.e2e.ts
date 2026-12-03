@@ -7,7 +7,15 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { expect, openHike, serveHike, test, TRAIL, WALK } from './support/app.ts';
+import {
+	expect,
+	openHike,
+	serveHike,
+	test,
+	TRAIL,
+	WALK,
+	WALK_WITHOUT_HEIGHTS
+} from './support/app.ts';
 
 async function violations(page: Page): Promise<string[]> {
 	const { violations: found } = await new AxeBuilder({ page }).analyze();
@@ -24,6 +32,20 @@ test.describe('accessibility', () => {
 
 	test('a shared walk', async ({ page }) => {
 		await openHike(page, WALK);
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('a shared walk drawn in its own color', async ({ page }) => {
+		await openHike(page, WALK);
+		await page.getByRole('radio', { name: 'None' }).click();
+		await expect(page.getByRole('radio', { name: 'None' })).toBeChecked();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('a shared walk with no heights', async ({ page }) => {
+		await openHike(page, WALK_WITHOUT_HEIGHTS);
 
 		expect(await violations(page)).toEqual([]);
 	});

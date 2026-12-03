@@ -11,6 +11,7 @@ import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
+import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
@@ -25,6 +26,8 @@ export interface AppConfiguration {
 /** Everything the screens are given to work with. */
 export interface App {
 	readonly viewer: HikeViewer;
+	/** What a hike's line is colored by, chosen once for every hike the page shows. */
+	readonly routeColoring: RouteColoringChoice;
 	readonly scene: MapScene;
 	readonly files: FileSaver;
 	readonly createMapSurface: MapSurfaceFactory;
@@ -33,6 +36,7 @@ export interface App {
 export function composeApp(configuration: AppConfiguration): App {
 	return {
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
+		routeColoring: new RouteColoringChoice(),
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
 		createMapSurface: mapSurfaceFactory(configuration)

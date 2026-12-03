@@ -5,9 +5,10 @@
 // the icons are this site's own.
 //
 // The hike is a GeoJSON line over the roads and under the names, as the iOS
-// app draws a route. Its pins and the scrub's dot are DOM markers: each has a
-// role and a name, as on the sketch map, and the dot moves by `setLngLat`,
-// with nothing reactive in between.
+// app draws a route, and the stretches it is shaded in are a second line over
+// it, in pieces of one color each (`shade-blends.ts`). Its pins and the
+// scrub's dot are DOM markers: each has a role and a name, as on the sketch
+// map, and the dot moves by `setLngLat`, with nothing reactive in between.
 //
 
 import {
@@ -31,6 +32,7 @@ import {
 	type MapMarker,
 	type MapSurface
 } from '../map-surface.ts';
+import { shadePalette, shadePieces, type ShadePalette } from '../shade-blends.ts';
 import { openHikesStyle, type TileArchives } from '../style/openhikes-style.ts';
 import { pointIconIds } from '../style/point-layers.ts';
 import { archivesIn, DEFAULT_ARCHIVES } from '../tile-manifest.ts';
@@ -42,6 +44,7 @@ const MAXIMUM_PIXEL_RATIO = 2;
 /** The icons are drawn at twice their size, so they stay sharp at the highest pixel ratio. */
 const ICON_PIXEL_RATIO = 2;
 const HIKE_SOURCE = 'hike';
+const STRETCH_SOURCE = 'hike-stretches';
 /** Room between a framed hike and whatever covers the map, in pixels. */
 const FRAME_MARGIN = 16;
 /** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
@@ -123,11 +126,14 @@ class MapLibreMapSurface implements MapSurface {
 	#archives: TileArchives;
 	readonly #language: string;
 	#hasReadManifestAgain = false;
+	/** The scale's token colors, which a fade mixes, or `null` if the tokens cannot be read. */
+	readonly #palette: ShadePalette | null;
 
 	constructor(map: MapLibreMap, archives: TileArchives, language: string) {
 		this.#map = map;
 		this.#archives = archives;
 		this.#language = language;
+		this.#palette = shadePalette(tokenReader(map));
 		this.#dot = new Marker({ element: pinElement('maplibre-dot', HIGHLIGHT_LABEL) });
 		map.on('error', ({ error }) => {
 			if (error instanceof AJAXError && error.status === 410) void this.#readManifestAgain();
@@ -144,18 +150,28 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	#drawLines(): void {
-		// Settles once the worker has the line; nothing waits for that.
+		const palette = this.#palette;
+		const shaded = (line: MapLine) => palette !== null && line.stretches.length > 0;
+		// Each settles once the worker has the line; nothing waits for that.
 		void this.#map.getSource<GeoJSONSource>(HIKE_SOURCE)?.setData({
 			type: 'FeatureCollection',
 			features: this.#lines.map((line) => ({
 				type: 'Feature',
-				properties: { color: line.color },
+				properties: { color: line.color, shaded: shaded(line) },
 				geometry: {
 					type: 'MultiLineString',
-					coordinates: line.pieces.map((piece) =>
-						piece.map(({ latitude, longitude }) => [longitude, latitude])
-					)
+					coordinates: line.pieces.map((piece) => piece.map(lngLat))
 				}
+			}))
+		});
+		const pieces =
+			palette === null ? [] : this.#lines.flatMap((line) => shadePieces(line.stretches, palette));
+		void this.#map.getSource<GeoJSONSource>(STRETCH_SOURCE)?.setData({
+			type: 'FeatureCollection',
+			features: pieces.map((piece, order) => ({
+				type: 'Feature',
+				properties: { color: piece.color, order },
+				geometry: { type: 'LineString', coordinates: piece.coordinates.map(lngLat) }
 			}))
 		});
 	}
@@ -249,27 +265,30 @@ class MapLibreMapSurface implements MapSurface {
  * The hike's line and its casing, over the roads and under the first name,
  * in the design tokens the sketch map draws with: MapLibre paints, so it is
  * handed their values rather than their names. The line's color is the
- * hike's own, from its document.
+ * hike's own, from its document. Over it, the pieces of the stretches it is
+ * shaded in, in route order, and under a shaded line a dark casing.
  */
 function addHikeLayers(map: MapLibreMap): void {
-	map.addSource(HIKE_SOURCE, {
-		type: 'geojson',
-		data: { type: 'FeatureCollection', features: [] }
-	});
-	const tokens = getComputedStyle(map.getContainer());
-	const token = (name: string) => tokens.getPropertyValue(name).trim();
+	for (const source of [HIKE_SOURCE, STRETCH_SOURCE]) {
+		map.addSource(source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+	}
+	const token = tokenReader(map);
 	const firstNames = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
-	const line = {
-		type: 'line',
-		source: HIKE_SOURCE,
-		layout: { 'line-cap': 'round', 'line-join': 'round' }
-	} as const;
+	const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
+	const width = Number.parseFloat(token('--route-width'));
 	map.addLayer(
 		{
-			...line,
+			type: 'line',
+			source: HIKE_SOURCE,
 			id: 'hike-casing',
+			layout,
 			paint: {
-				'line-color': token('--map-route-casing-color'),
+				'line-color': [
+					'case',
+					['get', 'shaded'],
+					token('--route-shaded-casing-color'),
+					token('--map-route-casing-color')
+				],
 				'line-width': Number.parseFloat(token('--route-casing-width'))
 			}
 		},
@@ -277,15 +296,31 @@ function addHikeLayers(map: MapLibreMap): void {
 	);
 	map.addLayer(
 		{
-			...line,
+			type: 'line',
+			source: HIKE_SOURCE,
 			id: 'hike-line',
-			paint: {
-				'line-color': ['get', 'color'],
-				'line-width': Number.parseFloat(token('--route-width'))
-			}
+			layout,
+			paint: { 'line-color': ['get', 'color'], 'line-width': width }
 		},
 		firstNames
 	);
+	map.addLayer(
+		{
+			type: 'line',
+			source: STRETCH_SOURCE,
+			id: 'hike-stretches',
+			// A later piece over an earlier one, so a trail that doubles back draws its way back on top.
+			layout: { ...layout, 'line-sort-key': ['get', 'order'] },
+			paint: { 'line-color': ['get', 'color'], 'line-width': width }
+		},
+		firstNames
+	);
+}
+
+/** Reads a design token's value off the map's container, where the page's tokens apply. */
+function tokenReader(map: MapLibreMap): (name: string) => string {
+	const tokens = getComputedStyle(map.getContainer());
+	return (name) => tokens.getPropertyValue(name).trim();
 }
 
 /** The archives the server's manifest names, or the ones the site was built with if it cannot be read. */

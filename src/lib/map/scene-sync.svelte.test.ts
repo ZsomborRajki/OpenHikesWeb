@@ -52,7 +52,7 @@ class RecordingSurface implements MapSurface {
 	}
 }
 
-const LINE: MapLine = { id: 'line', pieces: [], color: '#1B7F3B' };
+const LINE: MapLine = { id: 'line', pieces: [], color: '#1B7F3B', stretches: [] };
 const MARKER: MapMarker = {
 	id: 'pin',
 	coordinate: { latitude: 1, longitude: 2 },
@@ -130,6 +130,31 @@ describe('syncScene', () => {
 		flushSync();
 
 		expect(surface.framed).toHaveLength(1);
+	});
+
+	it('keeps the camera where it is for new content with the bounds it framed', () => {
+		const { scene, surface } = synced();
+
+		scene.show(contentWith({ frame: FRAME }));
+		flushSync();
+		// A line that changes color: the same hike, the same bounds, a new frame object.
+		scene.show(contentWith({ frame: { ...FRAME }, lines: [LINE] }));
+		flushSync();
+
+		expect(surface.framed).toEqual([FRAME]);
+		expect(surface.lines).toEqual([LINE]);
+	});
+
+	it('frames bounds other than those it framed', () => {
+		const { scene, surface } = synced();
+		const elsewhere = { ...FRAME, north: 2 };
+
+		scene.show(contentWith({ frame: FRAME }));
+		flushSync();
+		scene.show(contentWith({ frame: elsewhere }));
+		flushSync();
+
+		expect(surface.framed).toEqual([FRAME, elsewhere]);
 	});
 
 	it('frames again when handed the frame it showed before the last one', () => {

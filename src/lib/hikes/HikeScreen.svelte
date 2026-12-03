@@ -1,6 +1,6 @@
 <!--
-	A shared hike: what it is, its figures and its elevation, the hiker's
-	notes and places, and what to do with it.
+	A shared hike: what it is, its figures and its elevation, what its line is
+	colored by, the hiker's notes and places, and what to do with it.
 -->
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
@@ -15,16 +15,24 @@
 	import ElevationChart from './ElevationChart.svelte';
 	import { figureTiles, hikeSubtitle, placeKindName } from './hike-figures.ts';
 	import HikeStatistics from './HikeStatistics.svelte';
+	import RouteColoringPicker from './RouteColoringPicker.svelte';
 	import { routeProfile } from './route-profile.ts';
+	import type { RouteColoring } from './route-shading.ts';
+	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
 
 	interface Props {
 		hike: SharedHike;
+		/** What the line is colored by. */
+		coloring: RouteColoring;
+		/** The stretches the map colors the line in, by `coloring`. */
+		shades: readonly ShadedRun[];
+		onColor: (coloring: RouteColoring) => void;
 		onDownload: () => void;
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, onDownload, onScrub }: Props = $props();
+	let { hike, coloring, shades, onColor, onDownload, onScrub }: Props = $props();
 
 	const profile = $derived(routeProfile(hike.route));
 </script>
@@ -38,8 +46,10 @@
 
 	<HikeStatistics tiles={figureTiles(hike)} />
 
+	<!-- Steepness is measured from the heights the chart draws: with none, there is nothing to color by. -->
 	{#if profile !== null}
-		<ElevationChart {profile} {onScrub} />
+		<ElevationChart {profile} {shades} {onScrub} />
+		<RouteColoringPicker {coloring} onChoose={onColor} />
 	{/if}
 
 	{#if hike.notes !== null}

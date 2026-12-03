@@ -23,3 +23,8 @@ export function highlight(page: Page): Locator {
 export function hikeLine(page: Page): Locator {
 	return map(page).locator('path.sketch-line');
 }
+
+/** The stretches of the hike's line drawn in a step of the route scale, in route order. */
+export function shadedStretches(page: Page): Locator {
+	return map(page).locator('path.sketch-stretch');
+}

@@ -3,7 +3,10 @@
 //
 // It is what the browser tests run against, so no suite reaches the tile
 // server and a pin is an element a test can find by its role and name. It
-// does not pan or zoom; the camera goes where it is framed.
+// does not pan or zoom; the camera goes where it is framed. A shaded stretch
+// is a path of its own, classed by its step of the scale, drawn in the
+// step's token and meeting the next at a hard edge: the fades are the real
+// map's.
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
@@ -98,10 +101,18 @@ class SketchMapSurface implements MapSurface {
 	#drawLines(viewport: Viewport): void {
 		this.#drawing.replaceChildren(
 			...this.#lines.flatMap((line) => {
-				const outline = pathData(line, viewport);
+				const outline = pathData(line.pieces, viewport);
+				const shaded = line.stretches.length > 0;
 				const stroke = path(outline, 'sketch-line');
 				stroke.style.stroke = line.color;
-				return [path(outline, 'sketch-casing'), stroke];
+				const stretches = line.stretches.map(({ shade, coordinates }) =>
+					path(pathData([coordinates], viewport), `sketch-stretch sketch-shade-${shade}`)
+				);
+				const casing = path(
+					outline,
+					shaded ? 'sketch-casing sketch-casing-shaded' : 'sketch-casing'
+				);
+				return [casing, stroke, ...stretches];
 			})
 		);
 	}
@@ -140,8 +151,8 @@ function path(data: string, className: string): SVGPathElement {
 	return created;
 }
 
-function pathData(line: MapLine, viewport: Viewport): string {
-	return line.pieces
+function pathData(pieces: MapLine['pieces'], viewport: Viewport): string {
+	return pieces
 		.map((piece) =>
 			piece
 				.map((coordinate, index) => {

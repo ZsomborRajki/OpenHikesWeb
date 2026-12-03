@@ -20,17 +20,30 @@ export interface RoutePoint extends Coordinate {
 	readonly startsSegment?: boolean;
 }
 
+/** Where a piece of a route lies in it: from `start` up to, and not including, `end`. */
+export interface PieceRange {
+	readonly start: number;
+	readonly end: number;
+}
+
+/**
+ * Where each of the route's pieces lies in it, in order: the iOS app's
+ * `TrailRuns.pieces`. A pause on the first point starts nothing.
+ */
+export function routePieceRanges(route: readonly RoutePoint[]): PieceRange[] {
+	const ranges: PieceRange[] = [];
+	let start = 0;
+	route.forEach((point, index) => {
+		if (point.startsSegment === true && index > start) {
+			ranges.push({ start, end: index });
+			start = index;
+		}
+	});
+	if (route.length > start) ranges.push({ start, end: route.length });
+	return ranges;
+}
+
 /** The route cut into the pieces that are drawn and measured unbroken. */
 export function routePieces(route: readonly RoutePoint[]): RoutePoint[][] {
-	const pieces: RoutePoint[][] = [];
-	let piece: RoutePoint[] = [];
-	for (const point of route) {
-		if (point.startsSegment === true && piece.length > 0) {
-			pieces.push(piece);
-			piece = [];
-		}
-		piece.push(point);
-	}
-	if (piece.length > 0) pieces.push(piece);
-	return pieces;
+	return routePieceRanges(route).map(({ start, end }) => route.slice(start, end));
 }

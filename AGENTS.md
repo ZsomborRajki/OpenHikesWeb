@@ -115,14 +115,14 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder     | What it owns                                                                 | May import                 |
-| ---------- | ---------------------------------------------------------------------------- | -------------------------- |
-| `general/` | Geodesy, formatting, and what every domain needs                             | nothing                    |
-| `design/`  | Tokens and the handful of components every screen is built of                | nothing                    |
-| `map/`     | The map port, the scene, the OpenHikes style and the two map adapters        | `general`                  |
-| `hikes/`   | What a shared hike is: the share document, its figures, GPX, and its screens | `general`, `design`, `map` |
-| `shell/`   | The window: panel, sheet, layout rule                                        | `general`, `design`, `map` |
-| `app/`     | The composition root                                                         | everything                 |
+| Folder     | What it owns                                                                                 | May import                 |
+| ---------- | -------------------------------------------------------------------------------------------- | -------------------------- |
+| `general/` | Geodesy, formatting, and what every domain needs                                             | nothing                    |
+| `design/`  | Tokens and the handful of components every screen is built of                                | nothing                    |
+| `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters | `general`                  |
+| `hikes/`   | What a shared hike is: the share document, its figures and steepness, GPX, and its screens   | `general`, `design`, `map` |
+| `shell/`   | The window: panel, sheet, layout rule                                                        | `general`, `design`, `map` |
+| `app/`     | The composition root                                                                         | everything                 |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -209,8 +209,16 @@ Screens describe the map; they never touch it.
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
   which is why a pin there is an element with a role and a name. The real
   map's pins are too.
-- The hike's own color is data, carried in the document; the colors of pins
-  and the dot are design tokens, read by both adapters.
+- The hike's own color is data, carried in the document; the colors of pins,
+  the dot and the route scale are design tokens, read by both adapters.
+- **A line can be shaded.** A `MapLine` carries `stretches`, each in one step
+  of the route scale (`route-shade.ts`, the app's `RouteShade`), drawn over the
+  line in route order and edged in dark rather than white. A domain module
+  names a step, never a color: the six colors are the `--route-shade-*`
+  tokens, in their light values in either scheme, because the map is drawn
+  light and the key in the panel is read against it. The real map fades where
+  two stretches meet, as the app does (`shade-blends.ts`); the sketch map
+  draws each stretch as a path classed by its step.
 
 ### High-frequency state stays in a leaf
 
@@ -230,8 +238,9 @@ highlight (`MapScene.highlight`).
   the app's.
 - **Numbers that must agree with the app are the app's**, each with a comment
   saying so: the Earth radius, the 3 m climb threshold, the 128-character
-  title, seven decimals in a GPX coordinate, and every limit of the share
-  document.
+  title, seven decimals in a GPX coordinate, every limit of the share
+  document, the windows, thresholds and shortest stretch steepness is
+  measured by, and the reach of a fade between two shades.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
@@ -256,7 +265,8 @@ highlight (`MapScene.highlight`).
   which is what a screen reader is told after a link, and what a tab and a
   history entry show.
 - Whatever a pointer can do to a custom control, the keyboard can too: the
-  elevation chart is a slider, and the sheet's grabber is a button.
+  elevation chart is a slider, a segmented control is a group of radio
+  buttons, and the sheet's grabber is a button.
 - Honor `prefers-reduced-motion`, `prefers-reduced-transparency` and
   `prefers-color-scheme`. The tokens do, so a component that names tokens
   does; the map frames without animating for someone who asked for less
@@ -300,6 +310,10 @@ highlight (`MapScene.highlight`).
   examples.
 - **The figures are the app's.** A document carries what the app worked out
   from the whole route, so a hike adds up the same on both.
+- **Steepness is measured here, by the app's rule.** The app stores no
+  colors either: it measures a line's steepness from its heights each time it
+  draws it. `route-steepness.ts` is a port of `RouteSteepness.swift`, so a
+  climb is the same color on both.
 - **A link is never edited in place.** A changed hike gets a new link, and
   Stop Sharing deletes the record. The Worker keeps a hike at the edge for
   five minutes (`hike-reader.ts`), so a stopped link is gone within that.

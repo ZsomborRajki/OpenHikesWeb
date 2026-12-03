@@ -49,6 +49,13 @@ export function formatDay(day: string, locale?: string): string {
 	);
 }
 
+/** A share as a whole percent, as the locale writes one: 0.15 is "15%", or "15 %". */
+export function formatPercent(fraction: number, locale?: string): string {
+	return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(
+		fraction
+	);
+}
+
 function formatUnit(
 	value: number,
 	unit: 'meter' | 'kilometer' | 'minute' | 'hour',

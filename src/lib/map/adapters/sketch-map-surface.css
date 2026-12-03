@@ -34,6 +34,39 @@
 	stroke-width: var(--route-width);
 }
 
+/* A line drawn in the route scale, edged in dark as on the real map. */
+.sketch-casing-shaded {
+	stroke: var(--route-shaded-casing-color);
+}
+
+.sketch-stretch {
+	stroke-width: var(--route-width);
+}
+
+.sketch-shade-easiest {
+	stroke: var(--route-shade-easiest);
+}
+
+.sketch-shade-easy {
+	stroke: var(--route-shade-easy);
+}
+
+.sketch-shade-moderate {
+	stroke: var(--route-shade-moderate);
+}
+
+.sketch-shade-hard {
+	stroke: var(--route-shade-hard);
+}
+
+.sketch-shade-harder {
+	stroke: var(--route-shade-harder);
+}
+
+.sketch-shade-hardest {
+	stroke: var(--route-shade-hardest);
+}
+
 .sketch-pin,
 .sketch-dot {
 	position: absolute;

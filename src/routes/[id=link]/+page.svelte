@@ -5,20 +5,24 @@
 	import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
 	import HikeScreen from '#lib/hikes/HikeScreen.svelte';
 	import HikeStatusScreen from '#lib/hikes/HikeStatusScreen.svelte';
+	import { shadedRuns } from '#lib/hikes/route-shading.ts';
 	import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
 	import type { PageProps } from './$types';
 
 	let { params }: PageProps = $props();
 
-	const { viewer, scene, files } = useApp();
+	const { viewer, scene, files, routeColoring } = useApp();
+
+	const shown = $derived(viewer.state.status === 'shown' ? viewer.state.hike : null);
+	// Measured once, for the map and the chart to draw alike.
+	const shades = $derived(shown === null ? [] : shadedRuns(shown.route, routeColoring.chosen));
 
 	$effect(() => {
 		void viewer.open(params.id);
 	});
 
 	$effect(() => {
-		const { state } = viewer;
-		scene.show(state.status === 'shown' ? hikeMapContent(state.hike) : EMPTY_MAP_CONTENT);
+		scene.show(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(shown, shades));
 	});
 </script>
 
@@ -26,6 +30,9 @@
 	{@const hike = viewer.state.hike}
 	<HikeScreen
 		{hike}
+		coloring={routeColoring.chosen}
+		{shades}
+		onColor={(coloring) => routeColoring.choose(coloring)}
 		onDownload={() => files.save(gpxFile(hike))}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
 	/>

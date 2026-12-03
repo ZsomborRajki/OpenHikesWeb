@@ -5,20 +5,31 @@
 
 	The scrub is this component's own state. A pointer moving across the
 	chart runs the chart and the map's dot, and nothing in between.
+
+	With the line colored on the map, the profile is drawn in the same colors
+	over the same stretches, as the iOS app's chart is: a little heavier, over
+	a faint casing, so the scale's yellow and black read on either scheme, and
+	in bands that meet at hard edges.
 -->
 <script lang="ts">
 	import { formatDistance, formatElevation } from '#lib/general/formatting.ts';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import { chartGeometry, chartPoint, distanceAtX } from './elevation-chart-geometry.ts';
+	import { chartBands, type ChartBand } from './elevation-chart-shade.ts';
 	import { sampleAt, type ProfileSample, type RouteProfile } from './route-profile.ts';
+	import type { ShadedRun } from './shaded-run.ts';
 
 	interface Props {
 		profile: RouteProfile;
+		/** The stretches the map colors the line in, which the chart colors too. None for its own color. */
+		shades: readonly ShadedRun[];
 		/** Where the scrub is on the ground, or `null` when it has ended. */
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { profile, onScrub }: Props = $props();
+	let { profile, shades, onScrub }: Props = $props();
+
+	const gradientId = $props.id();
 
 	const HEIGHT = 132;
 	/** How far one press of an arrow key moves, as a share of the hike. */
@@ -30,12 +41,18 @@
 	const size = $derived({ width, height: HEIGHT });
 	const length = $derived(profile.endMeters - profile.startMeters);
 	const geometry = $derived(width > 0 ? chartGeometry(profile, size) : null);
+	const bands = $derived(chartBands(shades, profile.startMeters, profile.endMeters));
 	const marker = $derived(scrubbed === null ? null : chartPoint(profile, size, scrubbed));
 	const readout = $derived(
 		scrubbed === null
 			? `${formatElevation(profile.minimumMeters)} to ${formatElevation(profile.maximumMeters)}`
 			: `${formatDistance(scrubbed.distanceMeters - profile.startMeters)} · ${formatElevation(scrubbed.elevationMeters)}`
 	);
+
+	/** A band's color: its step of the scale, or the chart's own where nothing was measured. */
+	function bandColor({ shade }: ChartBand): string {
+		return shade === null ? 'var(--accent)' : `var(--route-shade-${shade})`;
+	}
 
 	function scrubTo(distanceMeters: number): void {
 		const clamped = Math.min(Math.max(distanceMeters, profile.startMeters), profile.endMeters);
@@ -96,7 +113,27 @@
 		onblur={endScrub}
 	>
 		<svg {width} height={HEIGHT} aria-hidden="true">
-			{#if geometry}
+			{#if geometry && bands.length > 0}
+				<defs>
+					<!-- Two stops a band, so neighbors change color on a line and do not blend. -->
+					<linearGradient
+						id={gradientId}
+						gradientUnits="userSpaceOnUse"
+						x1="0"
+						y1="0"
+						x2={width}
+						y2="0"
+					>
+						{#each bands as band, index (index)}
+							<stop offset={band.start} style:stop-color={bandColor(band)} />
+							<stop offset={band.end} style:stop-color={bandColor(band)} />
+						{/each}
+					</linearGradient>
+				</defs>
+				<path class="shaded-area" d={geometry.area} fill="url(#{gradientId})" />
+				<path class="casing" d={geometry.line} />
+				<path class="shaded-line" d={geometry.line} stroke="url(#{gradientId})" />
+			{:else if geometry}
 				<path class="area" d={geometry.area} />
 				<path class="line" d={geometry.line} />
 			{/if}
@@ -158,6 +195,28 @@
 		stroke: var(--accent);
 		stroke-linejoin: round;
 		stroke-width: 2px;
+	}
+
+	/* Each stretch's own color, faint, so the line over it is what is read. */
+	.shaded-area {
+		fill-opacity: 0.3;
+	}
+
+	.casing,
+	.shaded-line {
+		fill: none;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.casing {
+		stroke: var(--label);
+		stroke-opacity: 0.3;
+		stroke-width: 4.5px;
+	}
+
+	.shaded-line {
+		stroke-width: 2.5px;
 	}
 
 	.rule {

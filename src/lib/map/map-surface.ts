@@ -11,6 +11,18 @@
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import type { RouteShade } from './route-shade.ts';
+
+/** A stretch of a line drawn in one step of the route scale, over the line's own color. */
+export interface ShadedStretch {
+	readonly shade: RouteShade;
+	/**
+	 * Unbroken, and two points at least. A stretch that starts where the one
+	 * before it ends shares that point with it, and the color fades from one
+	 * to the other there; one that does not is drawn apart from it.
+	 */
+	readonly coordinates: readonly Coordinate[];
+}
 
 export interface MapLine {
 	readonly id: string;
@@ -18,6 +30,12 @@ export interface MapLine {
 	readonly pieces: readonly (readonly Coordinate[])[];
 	/** "#RRGGBB": the hiker's own color for the line, which is data, not a design token. */
 	readonly color: string;
+	/**
+	 * Drawn over the line in route order, in the scale's token colors, and
+	 * edged in dark rather than white so the scale's yellow and green read on
+	 * the map. Empty for a line drawn in `color` alone.
+	 */
+	readonly stretches: readonly ShadedStretch[];
 }
 
 /** What a pin stands for, which decides how it is drawn. */

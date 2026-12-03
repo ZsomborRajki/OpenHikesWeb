@@ -48,6 +48,19 @@ export const WALK: SharedFixture = {
 	text: golden('thumsee-walk')
 };
 
+/**
+ * The Thumsee Loop with its heights left out, as a hike from a GPX file
+ * without them is shared: it has no elevation, and no steepness to color.
+ */
+export const WALK_WITHOUT_HEIGHTS: SharedFixture = {
+	...WALK,
+	text: JSON.stringify(withoutHeights(JSON.parse(WALK.text) as Record<string, unknown>))
+};
+
+function withoutHeights(document: Record<string, unknown>): Record<string, unknown> {
+	return { ...document, line: { ...(document.line as object), elevations: null } };
+}
+
 /** A trail drawn up to the Kühroint hut: no times, one place. */
 export const TRAIL: SharedFixture = {
 	id: 'drawnTrailFixture00001',

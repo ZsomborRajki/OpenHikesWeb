@@ -6,7 +6,7 @@ import {
 	type Coordinate
 } from '#lib/general/geodesy.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
-import type { MapMarker } from '#lib/map/map-surface.ts';
+import type { MapMarker, ShadedStretch } from '#lib/map/map-surface.ts';
 import { routePieces, type RoutePoint } from './route.ts';
 import type { SharedHike, SharedPlace } from './share-document.ts';
 
@@ -14,19 +14,21 @@ import type { SharedHike, SharedPlace } from './share-document.ts';
 const LOOP_METERS = 50;
 
 /**
- * The map behind a shared hike: its line in the hiker's color, a pin where
- * it starts and where it finishes, and one on each of its places. The frame
+ * The map behind a shared hike: its line in the hiker's color, with
+ * `stretches` drawn over it in the colors they are shaded, a pin where it
+ * starts and where it finishes, and one on each of its places. The frame
  * takes in all of them.
  *
  * Drawn with continuous longitudes, as the elevation profile is: a hike
  * across the antimeridian is framed and drawn over it, the short way, with
- * each place beside the line rather than a world away.
+ * each place beside the line rather than a world away. `shadedRuns` lays the
+ * stretches on the same longitudes.
  */
-export function hikeMapContent(hike: SharedHike): MapContent {
+export function hikeMapContent(hike: SharedHike, stretches: readonly ShadedStretch[]): MapContent {
 	const route = continuousLongitudes(hike.route);
 	const places = besideRoute(hike.places, route);
 	return {
-		lines: [{ id: 'hike', pieces: routePieces(route), color: hike.tint }],
+		lines: [{ id: 'hike', pieces: routePieces(route), color: hike.tint, stretches }],
 		markers: [...endMarkers(route), ...placeMarkers(places)],
 		frame: boundsOf([...route, ...places])
 	};

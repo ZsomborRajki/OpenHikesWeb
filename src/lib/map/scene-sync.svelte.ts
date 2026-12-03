@@ -23,7 +23,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 			const { lines, markers, frame } = scene.content;
 			surface.setLines(lines);
 			surface.setMarkers(markers);
-			if (frame !== null && frame !== framed) surface.frame(frame);
+			if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
 			framed = frame;
 		});
 
@@ -31,4 +31,14 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 			surface.setHighlight(scene.highlight);
 		});
 	});
+}
+
+function isSameBounds(bounds: Bounds, other: Bounds | null): boolean {
+	return (
+		other !== null &&
+		bounds.south === other.south &&
+		bounds.west === other.west &&
+		bounds.north === other.north &&
+		bounds.east === other.east
+	);
 }

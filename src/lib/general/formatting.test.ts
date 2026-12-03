@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatDay, formatDistance, formatDuration, formatElevation } from './formatting.ts';
+import {
+	formatDay,
+	formatDistance,
+	formatDuration,
+	formatElevation,
+	formatPercent
+} from './formatting.ts';
 
 const LOCALE = 'en-US';
 
@@ -27,6 +33,13 @@ describe('formatting', () => {
 		[29, '0 min']
 	])('writes %d seconds as %s', (seconds, expected) => {
 		expect(formatDuration(seconds, LOCALE)).toBe(expected);
+	});
+
+	it('writes a share as a whole percent, as the locale writes one', () => {
+		expect(formatPercent(0, LOCALE)).toBe('0%');
+		expect(formatPercent(0.15, LOCALE)).toBe('15%');
+		expect(formatPercent(0.874, LOCALE)).toBe('87%');
+		expect(formatPercent(0.4, 'de-DE')).toBe('40\u00a0%');
 	});
 
 	it('writes a day as the locale writes it, whatever the time zone', () => {

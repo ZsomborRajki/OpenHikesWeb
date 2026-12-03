@@ -6,8 +6,11 @@ the iOS hiking app, open: [openhikes.app](https://openhikes.app).
 A hiker shares a hike from the app and sends the link. Whoever opens it sees
 the hike without installing anything:
 
-- **The line on the OpenHikes map**, in the hiker's own color, with its start,
-  its finish and its places.
+- **The line on the OpenHikes map**, with its start, its finish and its
+  places.
+- **How steep it is**: the line colored from green on level ground to black
+  where it is steepest, on the map and along its elevation, or drawn in the
+  hiker's own color instead.
 - **Its figures**: distance, climb, the highest and lowest points, and the
   time it took or should take.
 - **Its elevation**, to scrub along, with the place under the finger marked
@@ -58,7 +61,7 @@ src/lib/
   app/          The composition root: where each port gets its adapter
   shell/        The window: map, panel, sheet
   map/          The map port, the OpenHikes style, and the two maps
-  hikes/        What a shared hike is, its figures, GPX, and its screens
+  hikes/        What a shared hike is, its figures and steepness, GPX, and its screens
   design/       Tokens and shared components
   general/      Geodesy and formatting
 src/worker/     The Worker: a shared hike's document and its link's page
