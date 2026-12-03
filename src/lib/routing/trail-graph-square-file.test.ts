@@ -153,17 +153,18 @@ describe('a trail graph square', () => {
 
 		const squares = reads.map((read) => (read.ok ? read.square : null));
 		const nodes = squares.map((read) => read?.ways.flatMap((way) => way.nodes));
-		expect(squares.map((read) => read?.ways.length)).toEqual([301, 152]);
-		expect(nodes.map((list) => list?.length)).toEqual([2970, 1532]);
+		// 12/2194/1428 and 12/2195/1430 under the golden hikes, and 12/2195/1428 between them.
+		expect(squares.map((read) => read?.ways.length)).toEqual([301, 282, 152]);
+		expect(nodes.map((list) => list?.length)).toEqual([2970, 6658, 1532]);
 		expect(nodes.map((list) => Math.max(...(list ?? []).map((node) => node.id)))).toEqual([
-			14_405_935_725, 14_244_112_003
+			14_405_935_725, 14_324_758_253, 14_244_112_003
 		]);
-		expect(squares[1]?.ways[0]).toMatchObject({
+		expect(squares[2]?.ways[0]).toMatchObject({
 			id: 4_078_659,
 			highway: 'tertiary',
 			tags: { name: 'Schornstraße', hikingRoute: 'Wanderweg 59', surface: 'asphalt' }
 		});
-		expect(squares[1]?.ways[0]?.nodes[0]).toEqual({
+		expect(squares[2]?.ways[0]?.nodes[0]).toEqual({
 			id: 21_628_059,
 			latitude: 47_593_153,
 			longitude: 12_986_754

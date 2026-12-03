@@ -2,8 +2,9 @@
 // A binary heap: the least item first, in logarithmic time.
 //
 // For a measurement that keeps taking the least of many changing items, as
-// steepness takes the shortest stretch over and over: searching them all each
-// time is quadratic, and a recording can have thousands.
+// steepness takes the shortest stretch over and over and the leg router the
+// nearest node: searching them all each time is quadratic, and a recording or
+// a region of trails can have thousands.
 //
 
 export class MinHeap<Item> {

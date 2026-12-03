@@ -8,6 +8,8 @@
 // hiker.
 //
 
+import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
+
 /** A JSON object, as far as the reader knows it. */
 export type Fields = Readonly<Record<string, unknown>>;
 
@@ -43,20 +45,11 @@ export function booleanAt(fields: Fields, key: string, path: string): boolean {
 	return value;
 }
 
-/**
- * What the app trims off a text before it measures it: Swift's
- * `.whitespacesAndNewlines`, which is Unicode's separators (`Z*`), U+0009
- * to U+000D and U+0085. Not JavaScript's `trim()`, which also takes U+FEFF:
- * a name the app sent as a lone byte-order mark would come to nothing here
- * and fail its "1 character at least".
- */
-const APP_WHITESPACE = /^[\p{Z}\t\n\v\f\r\u0085]+|[\p{Z}\t\n\v\f\r\u0085]+$/gu;
-
 /** A string, trimmed as the app trims it, within `rule`. */
 export function textAt(fields: Fields, key: string, path: string, rule: TextRule): string {
 	const value = fields[key];
 	if (typeof value !== 'string') fail(`${path}.${key}`, 'is not a string');
-	const text = value.replace(APP_WHITESPACE, '');
+	const text = trimmedAsTheAppTrims(value);
 	const length = characterCount(text, rule.maximum);
 	if (length < rule.minimum || length > rule.maximum) {
 		fail(`${path}.${key}`, `is not ${String(rule.minimum)}–${String(rule.maximum)} characters`);

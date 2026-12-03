@@ -1,0 +1,47 @@
+//
+// Text that came from somewhere other than this page, held to the bounds the
+// iOS app holds it to (BoundedText.swift): trimmed as Swift trims, and cut on
+// a character a reader sees, so a name from OpenStreetMap or a title typed
+// into a field is the name the app would keep.
+//
+
+/**
+ * What the app trims off a text before it measures it: Swift's
+ * `.whitespacesAndNewlines`, which is Unicode's separators (`Z*`), U+0009
+ * to U+000D and U+0085. Not JavaScript's `trim()`, which also takes U+FEFF:
+ * a name the app sent as a lone byte-order mark would come to nothing here
+ * and fail its "1 character at least".
+ */
+const APP_WHITESPACE = /^[\p{Z}\t\n\v\f\r\u0085]+|[\p{Z}\t\n\v\f\r\u0085]+$/gu;
+
+/** The most characters a title holds: a hike's, a stop's name (TextBound.title). */
+export const TITLE_CHARACTERS = 128;
+/** The app's byte budget for a bound: four bytes of UTF-8 a character (BoundedText.swift:47). */
+const UTF8_BYTES_PER_CHARACTER = 4;
+
+const UTF8 = new TextEncoder();
+
+/** `text` with what the app trims off either end taken off. */
+export function trimmedAsTheAppTrims(text: string): string {
+	return text.replace(APP_WHITESPACE, '');
+}
+
+/**
+ * `raw` as a title the app would keep: trimmed, cut to 128 characters, and
+ * `null` when nothing is left (BoundedText.bounded(_:to: .title)). The cut
+ * lands between two characters a reader sees, so a flag is never halved.
+ */
+export function boundedTitle(raw: string | null | undefined): string | null {
+	const trimmed = trimmedAsTheAppTrims(raw ?? '');
+	if (trimmed === '') return null;
+	const characters: string[] = [];
+	for (const { segment } of new Intl.Segmenter().segment(trimmed)) {
+		if (characters.length === TITLE_CHARACTERS) break;
+		characters.push(segment);
+	}
+	while (UTF8.encode(characters.join('')).length > TITLE_CHARACTERS * UTF8_BYTES_PER_CHARACTER) {
+		characters.pop();
+	}
+	const bounded = trimmedAsTheAppTrims(characters.join(''));
+	return bounded === '' ? null : bounded;
+}

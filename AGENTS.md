@@ -122,7 +122,7 @@ dependencies between folders point one way:
 | `design/`  | Tokens and the handful of components every screen is built of                                     | nothing                               |
 | `tiles/`   | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                             |
 | `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters      | `general`, `tiles`                    |
-| `routing/` | OpenStreetMap's trail graph, and what a line runs on                                              | `general`, `tiles`                    |
+| `routing/` | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                    |
 | `hikes/`   | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing` |
 | `shell/`   | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`            |
 | `app/`     | The composition root                                                                              | everything                            |
@@ -239,6 +239,11 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   (`HikeTrailAnalysis`). The Difficulty coloring and the Trail card both read
   that one measurement, so a stretch drawn yellow is the yellow share of the
   card's bar, and neither shows anything until it is in.
+- A drawn leg is routed over trails and roads both, the roads costed higher,
+  in the regions along the straight line between its ends
+  (`trail-leg-router.ts`). The router keeps the regions it has read, its
+  answers, and the index of the last graph it routed over, so a trail of
+  twenty stops reads each square once.
 
 ### High-frequency state stays in a leaf
 
@@ -261,7 +266,7 @@ highlight (`MapScene.highlight`).
   title, seven decimals in a GPX coordinate, every limit of the share
   document, the windows, thresholds and shortest stretch steepness is
   measured by, the reach of a fade between two shades, and every constant of
-  the trail graph and its breakdown.
+  the trail graph, its breakdown and the leg router.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
@@ -309,7 +314,8 @@ highlight (`MapScene.highlight`).
   `scripts/share-fixtures.ts` writes them.
 - **The golden squares are the server's.** `src/lib/routing/fixtures/*.bin`
   are the routing archive's squares under the golden hikes, cut to the ways
-  near them, which is all a breakdown of either reads.
+  near them, which is all a breakdown of either reads, and the square the leg
+  router is pinned on, cut to the ways its legs reach.
   `scripts/square-fixtures.ts` writes them from the live server, and the
   README beside them says which archive, and whose data it is.
 - **A suite that tests effects or the DOM starts with
@@ -367,9 +373,10 @@ highlight (`MapScene.highlight`).
 - **MapLibre GL JS draws the map, from the owner's tile server alone.** The
   map is the iOS app's own, and the browser fetches no third party's tiles,
   fonts or icons.
-- **OpenStreetMap's trails come from the same server alone.** The app falls
-  back on Overpass; the page has no fallback, and shows nothing of what the
-  server could not answer.
+- **OpenStreetMap's trails come from the same server alone**, from the
+  routing archive the app reads, by the app's rules. The app falls back on
+  Overpass or Apple Maps; the page has no fallback, shows nothing of what the
+  server could not answer, and draws a leg it could not route straight.
 - **Shared hikes come from CloudKit's public database**, where the app saves
   them, read by the Worker and never by the page. The app needs no server of
   ours to share, an Apple Account is what may write, and the token stays off
