@@ -29,7 +29,7 @@ const FOLDER_DEPENDENCIES = {
 	tiles: ['general'],
 	map: ['general', 'tiles'],
 	routing: ['general', 'tiles'],
-	hikes: ['general', 'design', 'map'],
+	hikes: ['general', 'design', 'map', 'routing'],
 	shell: ['general', 'design', 'map'],
 	app: ['general', 'design', 'tiles', 'map', 'routing', 'hikes', 'shell']
 };

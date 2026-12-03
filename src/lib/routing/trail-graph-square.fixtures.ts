@@ -6,9 +6,16 @@
 //
 
 import { readdirSync, readFileSync } from 'node:fs';
-import { squareKey } from '#lib/tiles/adapters/in-memory-square-source.ts';
+import type { Coordinate } from '#lib/general/geodesy.ts';
+import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
+import {
+	InMemorySquareSource,
+	squareKey,
+	type HeldSquare
+} from '#lib/tiles/adapters/in-memory-square-source.ts';
 import { packedFile, step, strings, varint } from '#lib/tiles/packed-bytes.fixtures.ts';
 import type { SquareTile } from '#lib/tiles/tile-manifest.ts';
+import { loadTrailGraph, type TrailGraphLoad } from './trail-graph-loader.ts';
 import {
 	TRAIL_TAGS,
 	type SquareWay,
@@ -100,4 +107,17 @@ export function goldenSquares(): Record<string, Uint8Array> {
 		squares[squareKey('routing', tile)] = new Uint8Array(readFileSync(goldenSquareFile(tile)));
 	}
 	return squares;
+}
+
+/**
+ * Reads the trail graph around a line from the golden squares, with each of
+ * `instead` held in place of the square under its key: what a suite hands
+ * whatever reads the graph.
+ */
+export function goldenGraphReader(
+	instead: Readonly<Record<string, HeldSquare>> = {}
+): (coordinates: Iterable<Coordinate>, signal?: AbortSignal) => Promise<TrailGraphLoad> {
+	const squares = new InMemorySquareSource({ ...goldenSquares(), ...instead });
+	return (coordinates, signal) =>
+		loadTrailGraph(coordinates, { squares, inflate: inflateRaw }, signal);
 }

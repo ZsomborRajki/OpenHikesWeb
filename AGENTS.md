@@ -116,16 +116,16 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder     | What it owns                                                                                 | May import                 |
-| ---------- | -------------------------------------------------------------------------------------------- | -------------------------- |
-| `general/` | Geodesy, formatting, and what every domain needs                                             | nothing                    |
-| `design/`  | Tokens and the handful of components every screen is built of                                | nothing                    |
-| `tiles/`   | The tile server: its manifest, its squares, and the format they are packed in                | `general`                  |
-| `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters | `general`, `tiles`         |
-| `routing/` | OpenStreetMap's trail graph, and what a line runs on                                         | `general`, `tiles`         |
-| `hikes/`   | What a shared hike is: the share document, its figures and steepness, GPX, and its screens   | `general`, `design`, `map` |
-| `shell/`   | The window: panel, sheet, layout rule                                                        | `general`, `design`, `map` |
-| `app/`     | The composition root                                                                         | everything                 |
+| Folder     | What it owns                                                                                 | May import                            |
+| ---------- | -------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `general/` | Geodesy, formatting, and what every domain needs                                             | nothing                               |
+| `design/`  | Tokens and the handful of components every screen is built of                                | nothing                               |
+| `tiles/`   | The tile server: its manifest, its squares, and the format they are packed in                | `general`                             |
+| `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters | `general`, `tiles`                    |
+| `routing/` | OpenStreetMap's trail graph, and what a line runs on                                         | `general`, `tiles`                    |
+| `hikes/`   | What a shared hike is: the share document, its figures and steepness, GPX, and its screens   | `general`, `design`, `map`, `routing` |
+| `shell/`   | The window: panel, sheet, layout rule                                                        | `general`, `design`, `map`            |
+| `app/`     | The composition root                                                                         | everything                            |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -231,6 +231,10 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   them, a square for each slippy-map tile of zoom 12. `routing/` reads the
   squares of the regions a line's points fall in, and merges them at the
   nodes they share (`trail-graph-loader.ts`).
+- A line is measured against the trails alone, in one walk that gives its
+  surfaces, its SAC grades and the stretches of each grade
+  (`trail-breakdown.ts`).
+- A graph with a region missing measures nothing (`hikes/hike-trail.ts`).
 
 ### High-frequency state stays in a leaf
 
@@ -253,7 +257,7 @@ highlight (`MapScene.highlight`).
   title, seven decimals in a GPX coordinate, every limit of the share
   document, the windows, thresholds and shortest stretch steepness is
   measured by, the reach of a fade between two shades, and every constant of
-  the trail graph.
+  the trail graph and its breakdown.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
