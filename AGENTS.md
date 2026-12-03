@@ -347,12 +347,12 @@ highlight (`MapScene.highlight`).
   colors, and the app stores none either: it measures a line's steepness from
   its heights each time it draws it, as `route-steepness.ts` does here.
 - **Surfaces and difficulty are measured here, by the app's rules.** A
-  document carries neither. The app measures a hike's from the routing
-  archive's squares on tiles.openhikes.app, and the page measures them from
-  the same squares in the same walk (`routing/trail-breakdown.ts`). The app
-  keeps its first measurement, and the page measures on every open, so the
-  two differ only where the archive has been rebuilt since, or where the app
-  fell back on Overpass.
+  document carries neither, so the page measures them as the app does, from
+  the same archive in the same walk (see _The trail graph_). The app measures
+  its own line and keeps what it found, so the two can differ: where the
+  archive has been rebuilt since, where the app fell back on Overpass or went
+  on without a region it could not read, and where the document's line is
+  not the app's, rounded and perhaps thinned to fit (`share-document.ts`).
 - **A link is never edited in place.** A changed hike gets a new link, and
   Stop Sharing deletes the record. The Worker keeps a hike at the edge for
   five minutes (`hike-reader.ts`), so a stopped link is gone within that.
@@ -367,9 +367,9 @@ highlight (`MapScene.highlight`).
 - **MapLibre GL JS draws the map, from the owner's tile server alone.** The
   map is the iOS app's own, and the browser fetches no third party's tiles,
   fonts or icons.
-- **OpenStreetMap's trails come from the same server alone**, from the
-  routing archive the app reads, by the app's rules. Where the app falls back
-  on Overpass, the page shows nothing it could not measure.
+- **OpenStreetMap's trails come from the same server alone.** The app falls
+  back on Overpass; the page has no fallback, and shows nothing of what the
+  server could not answer.
 - **Shared hikes come from CloudKit's public database**, where the app saves
   them, read by the Worker and never by the page. The app needs no server of
   ours to share, an Apple Account is what may write, and the token stays off
