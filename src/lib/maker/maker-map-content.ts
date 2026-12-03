@@ -12,8 +12,10 @@
 //   move.
 //
 // A click on bare map puts a stop down where `stop-placement.ts` says; a
-// click on a leg puts one into that leg; a click on a gray way takes it;
-// a stop let go somewhere moves there. The frame is the caller's, so the
+// click on a leg puts one into that leg, where the click was and not on the
+// line, as the app drops one (MapTrailDraftSelection.swift:94-105): a stop
+// stays where the hiker put it. A click on another way takes it; a stop let
+// go somewhere moves there. The frame is the caller's, so the
 // camera does not chase every stop put down.
 //
 
@@ -133,14 +135,14 @@ function interactionFor(
 		onMapPress: (at) => {
 			actions.onAddStop(at);
 		},
-		onLinePress: ({ lineId, pieceIndex, coordinate }) => {
+		onLinePress: ({ lineId, pieceIndex }, pressedAt) => {
 			const way = alternatives.find(({ line }) => line.id === lineId);
 			if (way !== undefined) {
 				actions.onChooseAlternative(way.legIndex, way.alternative);
 				return;
 			}
 			const legs = Object.hasOwn(legsOf, lineId) ? legsOf[lineId as LegLine] : [];
-			actions.onAddStop(coordinate, legs[pieceIndex]);
+			actions.onAddStop(pressedAt, legs[pieceIndex]);
 		},
 		onMarkerMove: (markerId, to) => {
 			const index = draft.stops.findIndex((stop) => stop.id === markerId);

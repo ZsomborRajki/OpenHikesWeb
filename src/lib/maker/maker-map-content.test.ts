@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Coordinate } from '#lib/general/geodesy.ts';
-import type { ShadedStretch } from '#lib/map/map-surface.ts';
+import type { LinePoint, ShadedStretch } from '#lib/map/map-surface.ts';
 import { makerMapContent, type MakerMapActions } from './maker-map-content.ts';
 import {
 	applyingRoute,
@@ -47,6 +47,13 @@ function recording(): { actions: MakerMapActions; asked: unknown[][] } {
 
 const STRETCH: ShadedStretch = { shade: 'easy', coordinates: [spot(0), spot(0.5)] };
 const AT: Coordinate = { latitude: 47.75, longitude: 12.9 };
+/** Where a press beside a line was: a few pixels off the point on it nearest the press, `AT`. */
+const BESIDE: Coordinate = { latitude: 47.7503, longitude: 12.9 };
+
+/** A press met the line `lineId`'s piece `pieceIndex` at `AT`. */
+function onLine(lineId: string, pieceIndex: number): LinePoint {
+	return { lineId, coordinate: AT, pieceIndex, segmentIndex: 0 };
+}
 
 describe('maker map content', () => {
 	it('draws the legs solid, in long dashes without a path, in short ones while they wait', () => {
@@ -100,27 +107,17 @@ describe('maker map content', () => {
 		const { interaction } = makerMapContent(drawing(), [], null, actions);
 
 		interaction.onMapPress?.(AT);
-		interaction.onLinePress?.({
-			lineId: 'degraded',
-			coordinate: AT,
-			pieceIndex: 0,
-			segmentIndex: 0
-		});
-		interaction.onLinePress?.({
-			lineId: 'routing',
-			coordinate: AT,
-			pieceIndex: 0,
-			segmentIndex: 0
-		});
-		interaction.onLinePress?.({ lineId: 'route', coordinate: AT, pieceIndex: 0, segmentIndex: 1 });
-		interaction.onLinePress?.({ lineId: 'gone', coordinate: AT, pieceIndex: 0, segmentIndex: 0 });
+		interaction.onLinePress?.(onLine('degraded', 0), BESIDE);
+		interaction.onLinePress?.(onLine('routing', 0), BESIDE);
+		interaction.onLinePress?.({ ...onLine('route', 0), segmentIndex: 1 }, BESIDE);
+		interaction.onLinePress?.(onLine('gone', 0), BESIDE);
 
 		expect(asked).toEqual([
 			['add', AT, undefined],
-			['add', AT, 1],
-			['add', AT, 2],
-			['add', AT, 0],
-			['add', AT, undefined]
+			['add', BESIDE, 1],
+			['add', BESIDE, 2],
+			['add', BESIDE, 0],
+			['add', BESIDE, undefined]
 		]);
 	});
 
@@ -128,12 +125,7 @@ describe('maker map content', () => {
 		const { actions, asked } = recording();
 		const { interaction } = makerMapContent(drawing(), [], null, actions);
 
-		interaction.onLinePress?.({
-			lineId: 'alternative-0-0',
-			coordinate: AT,
-			pieceIndex: 0,
-			segmentIndex: 0
-		});
+		interaction.onLinePress?.(onLine('alternative-0-0', 0), BESIDE);
 		interaction.onMarkerMove?.('c', AT);
 		interaction.onMarkerMove?.('gone', AT);
 

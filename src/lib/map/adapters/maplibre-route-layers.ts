@@ -1,11 +1,13 @@
 //
 // The lines on the OpenHikes map: GeoJSON over the roads and under the
 // names, as the iOS app draws a route, in the design tokens the sketch map
-// draws with. MapLibre paints, so it is handed the tokens' values rather than
-// their names, read off the map's container where the page's tokens apply.
+// draws with, the map's own where the scheme would change them: the map is
+// light in either. MapLibre paints, so it is handed the tokens' values rather
+// than their names, read off the map's container where the page's tokens
+// apply.
 //
 // In order, from the bottom: the ways a route could take instead, wide and
-// gray; every route's casing; each route in its pattern, solid or in the
+// faint; every route's casing; each route in its pattern, solid or in the
 // app's long or short dashes, a layer each, because a pattern is the layer's
 // and not a feature's; and over them the stretches a route is shaded in, in
 // pieces of one color each (`shade-blends.ts`).
@@ -67,7 +69,7 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 		}
 	});
 	return [
-		...alternativeLayers(token),
+		alternativeLayer(token),
 		{
 			type: 'line',
 			source: LINE_SOURCE,
@@ -98,32 +100,19 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 	];
 }
 
-/** The ways a route could take instead, under every route: a white casing, and gray over it. */
-function alternativeLayers(token: TokenReader): LineLayerSpecification[] {
-	return [
-		{
-			type: 'line',
-			source: LINE_SOURCE,
-			id: 'hike-alternative-casing',
-			filter: isRole('alternative'),
-			layout: LAYOUT,
-			paint: {
-				'line-color': token('--map-route-casing-color'),
-				'line-width': pixels(token('--route-alternative-casing-width'))
-			}
-		},
-		{
-			type: 'line',
-			source: LINE_SOURCE,
-			id: 'hike-alternative',
-			filter: isRole('alternative'),
-			layout: LAYOUT,
-			paint: {
-				'line-color': ['get', 'color'],
-				'line-width': pixels(token('--route-alternative-width'))
-			}
+/** The ways a route could take instead, under every route, faint and with no casing, as the app draws one. */
+function alternativeLayer(token: TokenReader): LineLayerSpecification {
+	return {
+		type: 'line',
+		source: LINE_SOURCE,
+		id: 'hike-alternative',
+		filter: isRole('alternative'),
+		layout: LAYOUT,
+		paint: {
+			'line-color': ['get', 'color'],
+			'line-width': pixels(token('--route-alternative-width'))
 		}
-	];
+	};
 }
 
 const DASH_TOKENS = {
@@ -142,8 +131,8 @@ export function drawRouteLines(
 	token: TokenReader
 ): void {
 	const roleColors = {
-		route: token('--route-color'),
-		alternative: token('--route-alternative-color')
+		route: token('--map-route-color'),
+		alternative: token('--map-route-alternative-color')
 	};
 	// Each settles once the worker has the line; nothing waits for that.
 	void map.getSource<GeoJSONSource>(LINE_SOURCE)?.setData({

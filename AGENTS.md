@@ -222,7 +222,10 @@ Screens describe the map; they never touch it.
   map's pins are too.
 - The hike's own color is data, carried in the document; the colors of pins,
   the dot, a line with no color of its own and the route scale are design
-  tokens, read by both adapters.
+  tokens, read by both adapters. The OpenHikes map is light in either scheme,
+  so what is drawn on it keeps the light colors (`--map-route-color`), as the
+  app draws a trail in the colors of the map it is on; the sketch follows the
+  scheme.
 - **A line can be shaded.** A `MapLine` can carry `stretches`, each in a
   step of the route scale (`route-shade.ts`, the app's `RouteShade`) rather
   than a color. The real map fades where two stretches meet, as the app does
@@ -230,14 +233,17 @@ Screens describe the map; they never touch it.
   own.
 - **A line has a role and a pattern.** A route is drawn solid, or in the
   app's long dashes for a leg no path joins and its short ones for a leg
-  being routed; a way a route could take instead is drawn wide and gray
-  under every route.
+  being routed; a way a route could take instead is drawn wide and faint
+  under every route, in the route's color at 40%, as the app draws one.
 - **The map reports what is done to it**, through the `MapInteraction` a
-  `MapContent` carries: a press on bare map, a press on a `pressable` line,
-  and a `draggable` marker let go or moved by an arrow key, each once. A
-  screen that only shows hands over `NO_INTERACTION`. Both maps find the line
-  pressed on the screen, within a few pixels (`line-hit.ts`), and take the
-  keyboard the same way (`map-keys.ts`).
+  `MapContent` carries: a press on bare map, a press on a `pressable` line
+  with where the press itself was, and a `draggable` marker let go or moved
+  by an arrow key, each once. A screen that only shows hands over
+  `NO_INTERACTION`. Both maps find the line pressed on the screen, within a
+  few pixels (`line-hit.ts`), and take the keyboard the same way
+  (`map-keys.ts`): Enter presses the middle of what the panel leaves
+  uncovered, which a ring marks while the map has the focus, and an arrow
+  key never moves a marker out of it.
 - **A marker is kept by its id** (`marker-diff.ts`, `adapters/map-pins.ts`):
   one shown already is moved where it stands, never drawn again, so a stop
   being dragged stays under the pointer while a leg lands, and a stop moved

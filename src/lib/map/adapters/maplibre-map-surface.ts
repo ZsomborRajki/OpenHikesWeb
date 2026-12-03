@@ -12,7 +12,8 @@
 // A screen that takes presses gets them from MapLibre's own events: a click
 // that was not a pan, on a line within a few pixels (`line-hit.ts`) or on
 // bare map, and Enter on the focused map, which presses the middle of what
-// the panel leaves uncovered. A click on a marker is the marker's.
+// the panel leaves uncovered, marked while the map has the focus. A click on
+// a marker is the marker's.
 //
 
 import {
@@ -135,6 +136,8 @@ function styleLoaded(map: MapLibreMap): Promise<void> {
 class MapLibreMapSurface implements MapSurface {
 	readonly #map: MapLibreMap;
 	readonly #dot: Marker;
+	/** Where Enter puts a stop, shown while the map has the focus and takes presses. */
+	readonly #crosshair = crosshairElement();
 	readonly #pins: MapPins<Marker>;
 	#interaction: MapInteraction = NO_INTERACTION;
 	/** Whether a frame is already asked for the pointer's cursor over the lines. */
@@ -160,7 +163,12 @@ class MapLibreMapSurface implements MapSurface {
 		this.#token = tokenReader(map);
 		this.#palette = shadePalette(this.#token);
 		this.#dot = new Marker({ element: dotElement() });
-		this.#pins = mapLibrePins(map, (id, to) => this.#interaction.onMarkerMove?.(id, to));
+		this.#pins = mapLibrePins(
+			map,
+			(id, to) => this.#interaction.onMarkerMove?.(id, to),
+			() => this.#coveredInsets()
+		);
+		map.getContainer().append(this.#crosshair);
 		map.on('error', ({ error }) => {
 			if (error instanceof AJAXError && error.status === 410) void this.#readManifestAgain();
 		});
@@ -177,6 +185,9 @@ class MapLibreMapSurface implements MapSurface {
 		map.getCanvas().addEventListener('keydown', (event) => {
 			this.#pressByKey(event);
 		});
+		map.getCanvas().addEventListener('focus', () => {
+			this.#placeCrosshair();
+		});
 	}
 
 	setLines(lines: readonly MapLine[]): void {
@@ -186,6 +197,7 @@ class MapLibreMapSurface implements MapSurface {
 
 	setInteraction(interaction: MapInteraction): void {
 		this.#interaction = interaction;
+		this.#crosshair.classList.toggle('maplibre-crosshair-active', interaction.onMapPress !== null);
 	}
 
 	#drawLines(): void {
@@ -208,6 +220,7 @@ class MapLibreMapSurface implements MapSurface {
 	 */
 	setInsets(insets: Insets): void {
 		this.#insets = insets;
+		this.#placeCrosshair();
 		if (this.#framed === null || this.#readerMoved) return;
 		// The window may have changed size with the layout, before MapLibre has looked.
 		this.#map.resize();
@@ -232,6 +245,7 @@ class MapLibreMapSurface implements MapSurface {
 	destroy(): void {
 		this.#pins.clear();
 		this.#dot.remove();
+		this.#crosshair.remove();
 		this.#map.remove();
 	}
 
@@ -239,7 +253,7 @@ class MapLibreMapSurface implements MapSurface {
 	#press({ point, lngLat, originalEvent }: MapMouseEvent): void {
 		if (isOnMarker(originalEvent.target)) return;
 		const onLine = this.#lineAt(point);
-		if (onLine !== null) this.#interaction.onLinePress?.(onLine);
+		if (onLine !== null) this.#interaction.onLinePress?.(onLine, coordinateOf(lngLat));
 		else this.#interaction.onMapPress?.(coordinateOf(lngLat));
 	}
 
@@ -248,13 +262,19 @@ class MapLibreMapSurface implements MapSurface {
 		const { onMapPress } = this.#interaction;
 		if (onMapPress === null || !pressesMap(event.key)) return;
 		event.preventDefault();
-		const container = this.#map.getContainer();
-		const middle = uncoveredMiddle(
-			container.clientWidth,
-			container.clientHeight,
-			this.#coveredInsets()
-		);
+		const middle = this.#uncoveredMiddle();
 		onMapPress(coordinateOf(this.#map.unproject([middle.x, middle.y])));
+	}
+
+	#uncoveredMiddle(): ScreenPoint {
+		const container = this.#map.getContainer();
+		return uncoveredMiddle(container.clientWidth, container.clientHeight, this.#coveredInsets());
+	}
+
+	#placeCrosshair(): void {
+		const { x, y } = this.#uncoveredMiddle();
+		this.#crosshair.style.left = `${x.toFixed(1)}px`;
+		this.#crosshair.style.top = `${y.toFixed(1)}px`;
 	}
 
 	/** The pointer over a line that can be pressed shows a hand, looked at once a frame. */
@@ -363,6 +383,13 @@ function shrunk(start: number, end: number, size: number): [number, number] {
 	const [first, second] = [start + FRAME_MARGIN, end + FRAME_MARGIN];
 	const scale = Math.min(1, (size * (1 - CLEAR_SHARE)) / (first + second));
 	return [first * scale, second * scale];
+}
+
+function crosshairElement(): HTMLElement {
+	const crosshair = document.createElement('div');
+	crosshair.className = 'maplibre-crosshair';
+	crosshair.setAttribute('aria-hidden', 'true');
+	return crosshair;
 }
 
 function dotElement(): HTMLElement {

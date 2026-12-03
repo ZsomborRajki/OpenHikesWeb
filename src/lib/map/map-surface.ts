@@ -31,7 +31,7 @@ export interface ShadedStretch {
 
 /**
  * What a line is to the map: a route, or a way a route could take instead,
- * drawn wide and gray under every route, as the iOS app draws one.
+ * drawn wide and faint under every route, as the iOS app draws one.
  */
 type LineRole = 'route' | 'alternative';
 
@@ -47,8 +47,9 @@ export interface MapLine {
 	readonly pieces: readonly (readonly Coordinate[])[];
 	/**
 	 * "#RRGGBB": the hiker's own color for the line, which is data, not a
-	 * design token. `null` for a line in the design's color for its role,
-	 * `--route-color` or `--route-alternative-color`.
+	 * design token. `null` for a line in the design's color for its role:
+	 * `--route-color` or `--route-alternative-color`, and on the OpenHikes
+	 * map, which is light in either scheme, their light values.
 	 */
 	readonly color: string | null;
 	readonly role: LineRole;
@@ -101,8 +102,11 @@ export interface LinePoint {
 export interface MapInteraction {
 	/** A click on bare map, or Enter on the map, which presses the middle of what is uncovered. */
 	readonly onMapPress: ((at: Coordinate) => void) | null;
-	/** A click on, or within a few pixels of, a pressable line. Never a press on the map too. */
-	readonly onLinePress: ((at: LinePoint) => void) | null;
+	/**
+	 * A click on, or within a few pixels of, a pressable line: where it met
+	 * the line, and where the click itself was. Never a press on the map too.
+	 */
+	readonly onLinePress: ((line: LinePoint, pressedAt: Coordinate) => void) | null;
 	/** A draggable marker let go somewhere new, or moved by an arrow key. Never a press too. */
 	readonly onMarkerMove: ((markerId: string, to: Coordinate) => void) | null;
 }

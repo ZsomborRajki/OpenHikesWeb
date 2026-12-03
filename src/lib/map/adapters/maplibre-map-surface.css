@@ -1,10 +1,14 @@
-/* The hike's pins and the scrub's dot on the map: ringed in white and lifted off it. */
+/*
+ * The hike's pins and the scrub's dot on the map: ringed in white and lifted
+ * off it, in the map's own green, which the scheme leaves light as it leaves
+ * the map.
+ */
 
 .maplibre-pin,
 .maplibre-dot {
 	border: 3px solid var(--pin-edge);
 	border-radius: 50%;
-	background: var(--route-color);
+	background: var(--map-route-color);
 	box-shadow: var(--pin-shadow);
 }
 
@@ -31,7 +35,7 @@
 	width: 24px;
 	height: 24px;
 	border-width: 2.5px;
-	color: var(--on-route-color);
+	color: var(--map-on-route-color);
 	font: 700 12px/1 var(--font);
 	font-variant-numeric: tabular-nums;
 	cursor: grab;
@@ -47,4 +51,31 @@
 
 	/* Under the finger, never in its way. */
 	pointer-events: none;
+}
+
+/* The map fills the window, so its focus ring is drawn inside it, where it can be seen. */
+.maplibregl-canvas:focus-visible {
+	outline-offset: -3px;
+}
+
+/*
+ * Where Enter puts a stop: the middle of what the panel leaves uncovered,
+ * marked while the map has the keyboard's focus and takes presses.
+ */
+.maplibre-crosshair {
+	display: none;
+	position: absolute;
+	width: 20px;
+	height: 20px;
+	transform: translate(-50%, -50%);
+	border: 3px solid var(--map-route-color);
+	border-radius: 50%;
+	box-shadow:
+		0 0 0 2px var(--pin-edge),
+		var(--pin-shadow);
+	pointer-events: none;
+}
+
+.maplibregl-map:has(.maplibregl-canvas:focus-visible) > .maplibre-crosshair-active {
+	display: block;
 }

@@ -60,18 +60,24 @@
 	--route-short-dashes: 2px 8px;
 
 	/*
-	 * A way a drawn leg could take instead: gray, wider than the leg and
-	 * under it, as the app draws one (MapTrailDraftRouteChoices.swift:110-111),
-	 * and the gray a click on it turns green.
+	 * A way a drawn leg could take instead: the leg's own color at 40%, half
+	 * as wide again, under it, as the app draws one
+	 * (MapTrailDraftRouteChoices.swift:110-111, 212-216), so it reads as a
+	 * choice and not as one of the map's roads.
 	 */
-	--route-alternative-color: #8e8e93;
+	--route-alternative-color: rgb(27 127 59 / 40%);
 	--route-alternative-width: 7px;
-	--route-alternative-casing-width: 10px;
 
 	/*
-	 * The OpenHikes map is drawn in its light colors in either scheme, so the
-	 * edge round the hike on it stays white. The sketch's follows the scheme.
+	 * The OpenHikes map is drawn in its light colors in either scheme, so
+	 * what is drawn on it keeps them too: a trail and its pins in the light
+	 * accent, white on it, and a white edge round the hike, as the app draws
+	 * a trail in the color the map's own appearance calls for
+	 * (MapTrailDraftTint.swift). The sketch's follow the scheme.
 	 */
+	--map-route-color: #1b7f3b;
+	--map-on-route-color: #fff;
+	--map-route-alternative-color: rgb(27 127 59 / 40%);
 	--map-route-casing-color: #fff;
 	--sketch-ground: #eef0ea;
 	--sketch-rule: rgb(0 0 0 / 5%);
@@ -176,6 +182,7 @@
 
 		--route-casing-color: #101210;
 		--route-shaded-casing-color: #fff;
+		--route-alternative-color: rgb(68 238 110 / 40%);
 
 		--trail-paved: #0091ff;
 		--trail-gravel: #ff9230;

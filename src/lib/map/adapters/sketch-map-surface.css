@@ -16,6 +16,11 @@
 	cursor: crosshair;
 }
 
+/* The sheet fills the window, so its focus ring is drawn inside it, where it can be seen. */
+.sketch-map:focus-visible {
+	outline-offset: -3px;
+}
+
 .sketch-map svg {
 	position: absolute;
 	inset: 0;
@@ -50,12 +55,7 @@
 	stroke-linecap: butt;
 }
 
-/* A way a route could take instead: wide and gray, under every route. */
-.sketch-alternative-casing {
-	stroke: var(--route-casing-color);
-	stroke-width: var(--route-alternative-casing-width);
-}
-
+/* A way a route could take instead: wide and faint, under every route. */
 .sketch-alternative {
 	stroke: var(--route-alternative-color);
 	stroke-width: var(--route-alternative-width);
@@ -146,6 +146,25 @@
 	width: 16px;
 	height: 16px;
 	border: 3px solid var(--pin-edge);
+}
+
+/* Where Enter puts a stop, marked while the sheet has the keyboard's focus. */
+.sketch-crosshair {
+	display: none;
+	position: absolute;
+	width: 20px;
+	height: 20px;
+	transform: translate(-50%, -50%);
+	border: 3px solid var(--route-color);
+	border-radius: 50%;
+	box-shadow:
+		0 0 0 2px var(--pin-edge),
+		var(--pin-shadow);
+	pointer-events: none;
+}
+
+.sketch-map:focus-visible > .sketch-crosshair {
+	display: block;
 }
 
 .sketch-note {

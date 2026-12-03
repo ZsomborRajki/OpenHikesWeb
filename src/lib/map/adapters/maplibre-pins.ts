@@ -4,21 +4,26 @@
 //
 // A stop is a button MapLibre drags: the map does not pan under it, and it
 // is reported once, where it is let go. An arrow key on a focused stop moves
-// it a few pixels through the map's own projection, and the map does not
-// pan for the key.
+// it a few pixels through the map's own projection, never out of what the
+// panel leaves uncovered (`map-keys.ts`), and the map does not pan for the
+// key.
 //
 
 import { Marker, type LngLat, type Map as MapLibreMap } from 'maplibre-gl';
 import type { Coordinate } from '#lib/general/geodesy.ts';
-import { movedBy } from '../map-keys.ts';
-import type { MapMarker } from '../map-surface.ts';
+import { nudged } from '../map-keys.ts';
+import type { Insets, MapMarker } from '../map-surface.ts';
 import { labelPin, MapPins, nudgeOnKeys, pinElement } from './map-pins.ts';
 import { lngLat } from './maplibre-route-layers.ts';
 
-/** The markers of `map`, each draggable one reported through `onMove` once it is let go or nudged. */
+/**
+ * The markers of `map`, each draggable one reported through `onMove` once it
+ * is let go or nudged, inside what `covered` leaves of the map.
+ */
 export function mapLibrePins(
 	map: MapLibreMap,
-	onMove: (markerId: string, to: Coordinate) => void
+	onMove: (markerId: string, to: Coordinate) => void,
+	covered: () => Insets
 ): MapPins<Marker> {
 	const pins: MapPins<Marker> = new MapPins<Marker>({
 		create: (marker) => {
@@ -35,8 +40,12 @@ export function mapLibrePins(
 					onMove(marker.id, coordinateOf(pin.getLngLat()));
 				});
 				nudgeOnKeys(element, (by) => {
-					const at = movedBy(map.project(pin.getLngLat()), by);
-					onMove(marker.id, coordinateOf(map.unproject([at.x, at.y])));
+					const { clientWidth: width, clientHeight: height } = map.getContainer();
+					const from = map.project(pin.getLngLat());
+					const to = nudged(from, by, { width, height }, covered());
+					if (to.x !== from.x || to.y !== from.y) {
+						onMove(marker.id, coordinateOf(map.unproject([to.x, to.y])));
+					}
 				});
 			}
 			return pin;

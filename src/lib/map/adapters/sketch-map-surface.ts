@@ -10,15 +10,16 @@
 // too, which is how a suite tells them apart (`e2e/support/map.ts`).
 //
 // A screen that takes presses gets them here as on the real map: a click on
-// the sheet, on a line or beside it, Enter on the focused sheet, and a stop
-// dragged by a pointer or moved by the arrow keys. A drag is this map's own
-// until the pin is let go, and is reported once.
+// the sheet, on a line or beside it, Enter on the focused sheet, where a ring
+// marks the spot, and a stop dragged by a pointer or moved by the arrow keys,
+// which keep it in sight. A drag is this map's own until the pin is let go,
+// and is reported once.
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import { withBreathingRoom } from '../framing.ts';
 import { linePointAt, type ScreenPoint } from '../line-hit.ts';
-import { movedBy, pressesMap, uncoveredMiddle } from '../map-keys.ts';
+import { movedBy, nudged, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
 	NO_INTERACTION,
@@ -64,6 +65,8 @@ class SketchMapSurface implements MapSurface {
 	readonly #drawing = document.createElementNS(SVG_NAMESPACE, 'svg');
 	readonly #pinLayer = element('div', 'sketch-pins');
 	readonly #dot = element('div', 'sketch-dot');
+	/** Where Enter puts a stop, shown while the sheet has the focus. */
+	readonly #crosshair = element('div', 'sketch-crosshair');
 	readonly #resizes = new ResizeObserver(() => {
 		this.#draw();
 	});
@@ -91,9 +94,10 @@ class SketchMapSurface implements MapSurface {
 		this.#dot.setAttribute('role', 'img');
 		this.#dot.setAttribute('aria-label', HIGHLIGHT_LABEL);
 		this.#dot.hidden = true;
+		this.#crosshair.setAttribute('aria-hidden', 'true');
 		const note = element('p', 'sketch-note');
 		note.textContent = NOTE;
-		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, note);
+		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, note);
 		this.#sheet.addEventListener('click', (event) => {
 			this.#press(event);
 		});
@@ -161,6 +165,7 @@ class SketchMapSurface implements MapSurface {
 			if (pin !== null && marker.id !== this.#drag?.id) place(pin, marker.coordinate, viewport);
 		}
 		this.#drawHighlight(viewport);
+		placeAt(this.#crosshair, this.#uncoveredMiddle());
 	}
 
 	/** Every way a route could take instead first, under every route. */
@@ -168,10 +173,7 @@ class SketchMapSurface implements MapSurface {
 		const alternatives = this.#lines.filter((line) => line.role === 'alternative');
 		const routes = this.#lines.filter((line) => line.role === 'route');
 		this.#drawing.replaceChildren(
-			...alternatives.flatMap((line) => {
-				const outline = pathData(line.pieces, viewport);
-				return [path(outline, 'sketch-alternative-casing'), path(outline, 'sketch-alternative')];
-			}),
+			...alternatives.map((line) => path(pathData(line.pieces, viewport), 'sketch-alternative')),
 			...routes.flatMap((line) => routePaths(line, viewport))
 		);
 	}
@@ -216,8 +218,9 @@ class SketchMapSurface implements MapSurface {
 			onLinePress === null
 				? null
 				: linePointAt(this.#lines, point, (coordinate) => project(coordinate, viewport));
-		if (onLine !== null) onLinePress?.(onLine);
-		else onMapPress?.(unproject(point, viewport));
+		const pressedAt = unproject(point, viewport);
+		if (onLine !== null) onLinePress?.(onLine, pressedAt);
+		else onMapPress?.(pressedAt);
 	}
 
 	/** Enter or Space on the sheet itself: a press in the middle of what is uncovered. */
@@ -225,16 +228,22 @@ class SketchMapSurface implements MapSurface {
 		const { onMapPress } = this.#interaction;
 		if (event.target !== this.#sheet || onMapPress === null || !pressesMap(event.key)) return;
 		event.preventDefault();
-		const middle = uncoveredMiddle(this.#sheet.clientWidth, this.#sheet.clientHeight, this.#insets);
-		onMapPress(unproject(middle, this.#viewport()));
+		onMapPress(unproject(this.#uncoveredMiddle(), this.#viewport()));
+	}
+
+	#uncoveredMiddle(): ScreenPoint {
+		return uncoveredMiddle(this.#sheet.clientWidth, this.#sheet.clientHeight, this.#insets);
 	}
 
 	#nudge(id: string, by: ScreenPoint): void {
 		const marker = this.#pins.markerOf(id);
 		if (marker === null) return;
 		const viewport = this.#viewport();
-		const to = unproject(movedBy(project(marker.coordinate, viewport), by), viewport);
-		this.#interaction.onMarkerMove?.(id, to);
+		const from = project(marker.coordinate, viewport);
+		const size = { width: this.#sheet.clientWidth, height: this.#sheet.clientHeight };
+		const to = nudged(from, by, size, this.#insets);
+		if (to.x === from.x && to.y === from.y) return;
+		this.#interaction.onMarkerMove?.(id, unproject(to, viewport));
 	}
 
 	#grab(id: string, pin: HTMLElement, event: PointerEvent): void {
