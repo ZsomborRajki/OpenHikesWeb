@@ -9,7 +9,8 @@
 	With the line colored on the map, the profile is drawn in the same colors
 	over the same stretches, as the iOS app's chart is: a little heavier, over
 	a faint casing, so the scale's yellow and black read on either scheme, and
-	in bands that meet at hard edges.
+	in bands that meet at hard edges. Between two stretches, where the map
+	leaves the line in the hike's own color, so does the chart.
 -->
 <script lang="ts">
 	import { formatDistance, formatElevation } from '#lib/general/formatting.ts';
@@ -23,11 +24,13 @@
 		profile: RouteProfile;
 		/** The stretches the map colors the line in, which the chart colors too. None for its own color. */
 		shades: readonly ShadedRun[];
+		/** The hike's own color, "#RRGGBB", which the line keeps between two stretches. */
+		color: string;
 		/** Where the scrub is on the ground, or `null` when it has ended. */
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { profile, shades, onScrub }: Props = $props();
+	let { profile, shades, color, onScrub }: Props = $props();
 
 	const gradientId = $props.id();
 
@@ -49,9 +52,9 @@
 			: `${formatDistance(scrubbed.distanceMeters - profile.startMeters)} · ${formatElevation(scrubbed.elevationMeters)}`
 	);
 
-	/** A band's color: its step of the scale, or the chart's own where nothing was measured. */
+	/** A band's color: its step of the scale, or the hike's own where nothing colors the line. */
 	function bandColor({ shade }: ChartBand): string {
-		return shade === null ? 'var(--accent)' : `var(--route-shade-${shade})`;
+		return shade === null ? color : `var(--route-shade-${shade})`;
 	}
 
 	function scrubTo(distanceMeters: number): void {

@@ -10,11 +10,23 @@
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
+import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
+import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
+import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
+import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
+import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
+
+/**
+ * How long the squares under a hike may take in all before the page stops
+ * waiting and shows nothing of them: the app's limit for one call of the
+ * routing archive (TrailGraphSquareLibrary.swift:105).
+ */
+const TRAIL_TIMEOUT_MS = 120_000;
 
 export interface AppConfiguration {
 	/** The OpenHikes map, or the sketch map the browser suites run on. */
@@ -26,6 +38,8 @@ export interface AppConfiguration {
 /** Everything the screens are given to work with. */
 export interface App {
 	readonly viewer: HikeViewer;
+	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
+	readonly trail: HikeTrailAnalysis;
 	/** What a hike's line is colored by, chosen once for every hike the page shows. */
 	readonly routeColoring: RouteColoringChoice;
 	readonly scene: MapScene;
@@ -36,11 +50,32 @@ export interface App {
 export function composeApp(configuration: AppConfiguration): App {
 	return {
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
+		trail: trailAnalysis(),
 		routeColoring: new RouteColoringChoice(),
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
 		createMapSurface: mapSurfaceFactory(configuration)
 	};
+}
+
+/**
+ * The trail under a hike, read from the tile server's routing archive, as the
+ * app reads it. The squares come from the same server the map does, and
+ * nothing else is asked.
+ */
+function trailAnalysis(): HikeTrailAnalysis {
+	const squares = new HttpSquareSource({
+		fetch: (url, init) => fetch(url, init),
+		server: TILE_SERVER
+	});
+	return new HikeTrailAnalysis((coordinates, signal) => {
+		const deadline = AbortSignal.timeout(TRAIL_TIMEOUT_MS);
+		return loadTrailGraph(
+			coordinates,
+			{ squares, inflate: inflateRaw },
+			signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+		);
+	});
 }
 
 /**

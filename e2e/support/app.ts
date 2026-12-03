@@ -1,11 +1,14 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { serveTileServer } from './tiles.ts';
 
 /**
  * `test`, with the network shut. A request that leaves the machine is
  * dropped, and fails the test that made it: the suites run on the sketch
- * map, and nothing in them has a reason to reach a service.
+ * map, and nothing in them has a reason to reach a service. The tile server,
+ * which the page asks for the trails under every hike, is answered by the
+ * suite (`tiles.ts`).
  */
 export const test = base.extend<{ shutNetwork: undefined }>({
 	shutNetwork: [
@@ -18,6 +21,8 @@ export const test = base.extend<{ shutNetwork: undefined }>({
 					return route.abort();
 				}
 			);
+			// Routed after, so it is asked first.
+			await serveTileServer(context);
 			await use(undefined);
 			expect(strays, 'A suite never reaches the network.').toEqual([]);
 		},

@@ -8,9 +8,10 @@ the hike without installing anything:
 
 - **The line on the OpenHikes map**, with its start, its finish and its
   places.
-- **How steep it is**: the line colored from green on level ground to black
-  on grades of 40% or more, on the map and along its elevation, or drawn in
-  the hiker's own color instead.
+- **How steep or how hard it is**: the line colored from green to black, on
+  the map and along its elevation, by its grade, black from 40%, or by the
+  OpenStreetMap difficulty grade of the trail under it, from hiking to
+  difficult alpine hiking. Or drawn in the hiker's own color instead.
 - **Its figures**: distance, climb, the highest and lowest points, and the
   time it took or should take.
 - **Its elevation**, to scrub along, with the place under the finger marked
@@ -61,7 +62,7 @@ src/lib/
   app/          The composition root: where each port gets its adapter
   shell/        The window: map, panel, sheet
   map/          The map port, the OpenHikes style, and the two maps
-  hikes/        What a shared hike is, its figures and steepness, GPX, and its screens
+  hikes/        What a shared hike is, its figures, steepness and trail, GPX, and its screens
   routing/      OpenStreetMap's trail graph, and what a line runs on
   tiles/        The tile server's manifest and squares
   design/       Tokens and shared components

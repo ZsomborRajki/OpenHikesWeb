@@ -18,9 +18,8 @@ export interface ChartBand {
 	/** Where it ends, as a share of the width, never before `start`. */
 	readonly end: number;
 	/**
-	 * The step of the scale it is drawn in, or `null` for the chart's own
-	 * color: a stretch nothing was measured along, as the map leaves the line
-	 * there in its own.
+	 * The step of the scale it is drawn in, or `null` for the hike's own
+	 * color: a stretch nothing colors, which the map leaves in its own too.
 	 */
 	readonly shade: RouteShade | null;
 }

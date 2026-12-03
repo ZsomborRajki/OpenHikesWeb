@@ -16,6 +16,7 @@ import {
 	WALK,
 	WALK_WITHOUT_HEIGHTS
 } from './support/app.ts';
+import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 
 async function violations(page: Page): Promise<string[]> {
 	const { violations: found } = await new AxeBuilder({ page }).analyze();
@@ -32,6 +33,37 @@ test.describe('accessibility', () => {
 
 	test('a shared walk', async ({ page }) => {
 		await openHike(page, WALK);
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('a shared walk colored by difficulty', async ({ page }) => {
+		await openHike(page, WALK);
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+		await expect(
+			page.getByText('Colors the line by its OpenStreetMap difficulty grade.')
+		).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('a shared walk while its difficulty grades are found', async ({ page }) => {
+		const release = await holdTrailSquares(page);
+		await openHike(page, WALK);
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+		await expect(page.getByText('Finding the difficulty grades…')).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+		release();
+	});
+
+	test('a shared walk whose trail cannot be read', async ({ page }) => {
+		await failTrailSquares(page);
+		await openHike(page, WALK);
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+		await expect(
+			page.getByText('No OpenStreetMap difficulty grades were found along this hike.')
+		).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
 	});

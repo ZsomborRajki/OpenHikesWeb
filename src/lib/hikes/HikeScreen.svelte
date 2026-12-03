@@ -14,10 +14,11 @@
 	import { APP_STORE_URL } from './app-store.ts';
 	import ElevationChart from './ElevationChart.svelte';
 	import { figureTiles, hikeSubtitle, placeKindName } from './hike-figures.ts';
+	import type { TrailMeasurement } from './hike-trail.ts';
 	import HikeStatistics from './HikeStatistics.svelte';
 	import RouteColoringPicker from './RouteColoringPicker.svelte';
 	import { routeProfile } from './route-profile.ts';
-	import type { RouteColoring } from './route-shading.ts';
+	import { coloringOutcome, type RouteColoring } from './route-shading.ts';
 	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
 
@@ -27,14 +28,17 @@
 		coloring: RouteColoring;
 		/** The stretches the map colors the line in, by `coloring`. */
 		shades: readonly ShadedRun[];
+		/** What OpenStreetMap says of the hike's trail, once it has been asked: its grades. */
+		trail: TrailMeasurement;
 		onColor: (coloring: RouteColoring) => void;
 		onDownload: () => void;
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, coloring, shades, onColor, onDownload, onScrub }: Props = $props();
+	let { hike, coloring, shades, trail, onColor, onDownload, onScrub }: Props = $props();
 
 	const profile = $derived(routeProfile(hike.route));
+	const outcome = $derived(coloringOutcome(coloring, shades, trail));
 </script>
 
 <Screen>
@@ -46,11 +50,11 @@
 
 	<HikeStatistics tiles={figureTiles(hike)} />
 
-	<!-- Steepness is measured from the heights the chart draws: with none, there is nothing to color by. -->
 	{#if profile !== null}
-		<ElevationChart {profile} {shades} {onScrub} />
-		<RouteColoringPicker {coloring} onChoose={onColor} />
+		<ElevationChart {profile} {shades} color={hike.tint} {onScrub} />
 	{/if}
+	<!-- Offered with no heights too: the difficulty needs none, and the control says what steepness lacks. -->
+	<RouteColoringPicker {coloring} {outcome} onChoose={onColor} />
 
 	{#if hike.notes !== null}
 		<section class="section" aria-labelledby="notes-heading">

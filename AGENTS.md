@@ -19,8 +19,8 @@ structure waits until the structure is ready for it.
 - **Only `src/lib/app` names an adapter, and only `src/routes` knows the
   router.** See _Architecture_. `npm run lint` enforces both.
 - **A suite never reaches the network.** Unit suites use stand-ins. Browser
-  suites run on the sketch map, answer the page's request for a hike
-  themselves, and fail on a request that leaves the machine.
+  suites run on the sketch map, answer the page's requests for a hike and to
+  the tile server themselves, and fail on a request that leaves the machine.
 - **Never commit `.dev.vars`, or a token of any kind anywhere.**
 - **No fixed sleeps.** Wait on the effect, never on a duration.
 - **The coverage floor is never lowered to land a change.**
@@ -116,16 +116,16 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder     | What it owns                                                                                 | May import                            |
-| ---------- | -------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `general/` | Geodesy, formatting, and what every domain needs                                             | nothing                               |
-| `design/`  | Tokens and the handful of components every screen is built of                                | nothing                               |
-| `tiles/`   | The tile server: its manifest, its squares, and the format they are packed in                | `general`                             |
-| `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters | `general`, `tiles`                    |
-| `routing/` | OpenStreetMap's trail graph, and what a line runs on                                         | `general`, `tiles`                    |
-| `hikes/`   | What a shared hike is: the share document, its figures and steepness, GPX, and its screens   | `general`, `design`, `map`, `routing` |
-| `shell/`   | The window: panel, sheet, layout rule                                                        | `general`, `design`, `map`            |
-| `app/`     | The composition root                                                                         | everything                            |
+| Folder     | What it owns                                                                                      | May import                            |
+| ---------- | ------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `general/` | Geodesy, formatting, and what every domain needs                                                  | nothing                               |
+| `design/`  | Tokens and the handful of components every screen is built of                                     | nothing                               |
+| `tiles/`   | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                             |
+| `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters      | `general`, `tiles`                    |
+| `routing/` | OpenStreetMap's trail graph, and what a line runs on                                              | `general`, `tiles`                    |
+| `hikes/`   | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing` |
+| `shell/`   | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`            |
+| `app/`     | The composition root                                                                              | everything                            |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -235,6 +235,9 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   surfaces, its SAC grades and the stretches of each grade
   (`trail-breakdown.ts`).
 - A graph with a region missing measures nothing (`hikes/hike-trail.ts`).
+- The page measures the trail under the hike on show once each time it opens
+  (`HikeTrailAnalysis`), and the Difficulty coloring reads that measurement.
+  Until it is in, the line is drawn in its own color.
 
 ### High-frequency state stays in a leaf
 
@@ -263,7 +266,8 @@ highlight (`MapScene.highlight`).
   typographic ’ and “ ” in copy.
 - **Figures are formatted per locale** through `general/formatting.ts`, in
   metric units. The figures a hike shows are the app's own, as the document
-  carried them; the web measures only what a document left out.
+  carried them; what a document leaves out, the web measures by the app's
+  rules (see _The iOS app_).
 - **Styles are scoped to their component and name tokens**, never values.
   `design/tokens.css` is the only place a color, a size or a timing is
   written, in light and dark. The one exception is `map/style/`, which
@@ -319,6 +323,10 @@ highlight (`MapScene.highlight`).
   that knows how the sketch map is built, and the elevation chart's colors
   through `e2e/support/chart.ts`. They answer the page's request for a hike
   with `serveHike` and `openHike` (`e2e/support/app.ts`).
+- **Every browser test answers the tile server** with the golden squares,
+  and ground with nothing on it everywhere else (`e2e/support/tiles.ts`). A
+  test that needs the squares to fail or to wait says so with
+  `failTrailSquares` or `holdTrailSquares`, and no test names the server.
 - **The coverage floor** is in `vite.config.ts`, beside the list of files it
   leaves out: ports, plain values, wiring, and the adapters only a real
   browser can run. Anything with logic in it stays off that list.
@@ -336,6 +344,13 @@ highlight (`MapScene.highlight`).
 - **Steepness is measured here, by the app's rule.** A document carries no
   colors, and the app stores none either: it measures a line's steepness from
   its heights each time it draws it, as `route-steepness.ts` does here.
+- **Surfaces and difficulty are measured here, by the app's rules.** A
+  document carries neither. The app measures a hike's from the routing
+  archive's squares on tiles.openhikes.app, and the page measures them from
+  the same squares in the same walk (`routing/trail-breakdown.ts`). The app
+  keeps its first measurement, and the page measures on every open, so the
+  two differ only where the archive has been rebuilt since, or where the app
+  fell back on Overpass.
 - **A link is never edited in place.** A changed hike gets a new link, and
   Stop Sharing deletes the record. The Worker keeps a hike at the edge for
   five minutes (`hike-reader.ts`), so a stopped link is gone within that.

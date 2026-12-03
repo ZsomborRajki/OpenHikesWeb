@@ -18,7 +18,7 @@ describe('hike map content', () => {
 
 	it('draws the stretches it is shaded in over the line', () => {
 		const hike = aHike();
-		const runs = shadedRuns(hike.route, 'elevation');
+		const runs = shadedRuns(hike.route, 'elevation', null);
 
 		const [line] = hikeMapContent(hike, runs).lines;
 

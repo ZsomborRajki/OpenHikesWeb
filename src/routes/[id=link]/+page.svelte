@@ -11,14 +11,24 @@
 
 	let { params }: PageProps = $props();
 
-	const { viewer, scene, files, routeColoring } = useApp();
+	const { viewer, trail, scene, files, routeColoring } = useApp();
 
 	const shown = $derived(viewer.state.status === 'shown' ? viewer.state.hike : null);
+	const analysis = $derived(
+		trail.measurement.status === 'measured' ? trail.measurement.analysis : null
+	);
 	// Measured once, for the map and the chart to draw alike.
-	const shades = $derived(shown === null ? [] : shadedRuns(shown.route, routeColoring.chosen));
+	const shades = $derived(
+		shown === null ? [] : shadedRuns(shown.route, routeColoring.chosen, analysis)
+	);
 
 	$effect(() => {
 		void viewer.open(params.id);
+	});
+
+	// What OpenStreetMap says of the hike, measured once each time one is shown.
+	$effect(() => {
+		if (shown !== null) void trail.measure(shown.route);
 	});
 
 	$effect(() => {
@@ -32,6 +42,7 @@
 		{hike}
 		coloring={routeColoring.chosen}
 		{shades}
+		trail={trail.measurement}
 		onColor={(coloring) => routeColoring.choose(coloring)}
 		onDownload={() => files.save(gpxFile(hike))}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}

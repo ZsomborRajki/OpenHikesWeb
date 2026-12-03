@@ -18,10 +18,22 @@ import type { TrailGraphLoad } from '#lib/routing/trail-graph-loader.ts';
 import type { RoutePoint } from './route.ts';
 
 /** Reads the trail graph around a line: `loadTrailGraph`, with the app's squares. */
-type TrailGraphReader = (
+export type TrailGraphReader = (
 	coordinates: readonly Coordinate[],
 	signal?: AbortSignal
 ) => Promise<TrailGraphLoad>;
+
+/**
+ * Where the measurement of a hike's trail stands:
+ * - `measuring`: the squares around it are on their way.
+ * - `measured`: what OpenStreetMap says of it, which may be that it has no
+ *   trail at all.
+ * - `unavailable`: no answer, and nothing to show for it.
+ */
+export type TrailMeasurement =
+	| { readonly status: 'measuring' }
+	| { readonly status: 'measured'; readonly analysis: TrailAnalysis }
+	| { readonly status: 'unavailable' };
 
 /** The trail under `route`, or `null` when the graph around it could not be read whole. */
 export async function measureTrail(

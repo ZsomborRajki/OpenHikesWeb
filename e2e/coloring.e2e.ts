@@ -1,5 +1,6 @@
 import { chartBandColors } from './support/chart.ts';
-import { expect, openHike, test, WALK, WALK_WITHOUT_HEIGHTS } from './support/app.ts';
+import { expect, openHike, test, TRAIL, WALK, WALK_WITHOUT_HEIGHTS } from './support/app.ts';
+import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 import {
 	hikeLine,
 	shadedCasing,
@@ -11,6 +12,16 @@ import {
 
 /** The steps the Thumsee Loop is drawn in, start to finish. */
 const WALK_SHADES = ['easiest', 'easy', 'easiest', 'easy', 'easiest', 'easy', 'easiest'];
+/**
+ * The steps its graded trails are drawn in: mountain hiking in yellow,
+ * hiking in green. Between them no grade is mapped, and the line keeps its
+ * own color.
+ */
+const WALK_GRADES = ['easy', 'easy', 'easiest', 'easy', 'easy', 'easy'];
+/** The steps the graded trails up to the Kühroint hut are drawn in. */
+const TRAIL_GRADES = ['easiest', 'easiest', 'easy', 'easy', 'easy'];
+/** The trail's own color, which is not the site's: the line's and the chart's where no grade is. */
+const TRAIL_COLOR = 'rgb(194, 65, 12)';
 
 test.describe('the colors of a hike’s line', () => {
 	test('colors the walk by how steep it is, with a key to the colors', async ({ page }) => {
@@ -52,7 +63,72 @@ test.describe('the colors of a hike’s line', () => {
 		await expect(hikeLine(page)).toHaveAttribute('style', /stroke: rgb\(27, 127, 59\)/);
 		await expect.poll(() => chartBandColors(page)).toEqual([]);
 		await expect(page.getByText('The line is drawn in its own color.')).toBeVisible();
-		await expect(page.getByRole('img', { name: 'Steepness colors' })).toBeVisible();
+		// As in the app, the key says what either coloring would show: easier to harder.
+		await expect(page.getByRole('img', { name: 'Difficulty colors' })).toHaveText('Easier Harder');
+	});
+
+	test('colors the walk by the difficulty grades of the trails under it', async ({ page }) => {
+		await openHike(page, WALK);
+
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+
+		await expect(page.getByRole('radio', { name: 'Difficulty' })).toBeChecked();
+		await expect(shadedStretches(page)).toHaveCount(WALK_GRADES.length);
+		expect(await stretchShades(page)).toEqual(WALK_GRADES);
+		await expect(shadedCasing(page)).toHaveCount(1);
+		const key = page.getByRole('img', { name: 'Difficulty colors' });
+		await expect(key).toHaveAccessibleDescription(
+			'From green for hiking to black for difficult alpine hiking'
+		);
+		await expect(key).toHaveText('Easier Harder');
+		await expect(
+			page.getByText('Colors the line by its OpenStreetMap difficulty grade.')
+		).toBeVisible();
+	});
+
+	test('draws the elevation in the grades’ colors, and the hike’s own between them', async ({
+		page
+	}) => {
+		await openHike(page, TRAIL);
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+		await expect(shadedStretches(page)).toHaveCount(TRAIL_GRADES.length);
+		expect(await stretchShades(page)).toEqual(TRAIL_GRADES);
+
+		const colors = await stretchColors(page);
+
+		// The trail's own color before, between and after its graded stretches, as on the map.
+		const bands = [TRAIL_COLOR, ...colors.flatMap((color) => [color, TRAIL_COLOR])];
+		await expect.poll(() => chartBandColors(page)).toEqual(bands);
+	});
+
+	test('draws the line plain until the grades are found', async ({ page }) => {
+		const release = await holdTrailSquares(page);
+		await openHike(page, WALK);
+
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+
+		await expect(page.getByText('Finding the difficulty grades…')).toBeVisible();
+		await expect(shadedStretches(page)).toHaveCount(0);
+		release();
+		await expect(shadedStretches(page)).toHaveCount(WALK_GRADES.length);
+		await expect(
+			page.getByText('Colors the line by its OpenStreetMap difficulty grade.')
+		).toBeVisible();
+	});
+
+	test('draws the line plain, and says so, when the trail under it cannot be read', async ({
+		page
+	}) => {
+		await failTrailSquares(page);
+		await openHike(page, WALK);
+
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+
+		await expect(
+			page.getByText('No OpenStreetMap difficulty grades were found along this hike.')
+		).toBeVisible();
+		await expect(shadedStretches(page)).toHaveCount(0);
+		await expect(shadedCasing(page)).toHaveCount(0);
 	});
 
 	test('edges the colored line apart from the sketch’s sheet, light or dark', async ({ page }) => {
@@ -84,13 +160,19 @@ test.describe('the colors of a hike’s line', () => {
 		await expect(shadedStretches(page)).toHaveCount(WALK_SHADES.length);
 	});
 
-	test('offers nothing to color by for a hike with no heights', async ({ page }) => {
+	test('colors a hike with no heights by difficulty alone', async ({ page }) => {
 		await openHike(page, WALK_WITHOUT_HEIGHTS);
 
-		await expect(page.getByRole('radiogroup', { name: 'Color By' })).toHaveCount(0);
-		await expect(page.getByRole('img', { name: 'Steepness colors' })).toHaveCount(0);
+		await expect(page.getByRole('radio', { name: 'Elevation' })).toBeChecked();
+		await expect(
+			page.getByText('This hike has no heights, so its steepness can’t be shown.')
+		).toBeVisible();
 		await expect(page.getByRole('slider', { name: 'Position along the hike' })).toHaveCount(0);
 		await expect(hikeLine(page)).toHaveCount(1);
 		await expect(shadedStretches(page)).toHaveCount(0);
+
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+
+		await expect(shadedStretches(page)).toHaveCount(WALK_GRADES.length);
 	});
 });
