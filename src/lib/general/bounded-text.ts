@@ -28,20 +28,29 @@ export function trimmedAsTheAppTrims(text: string): string {
 
 /**
  * `raw` as a title the app would keep: trimmed, cut to 128 characters, and
- * `null` when nothing is left (BoundedText.bounded(_:to: .title)). The cut
- * lands between two characters a reader sees, so a flag is never halved.
+ * `null` when nothing is left (BoundedText.bounded(_:to: .title)).
  */
 export function boundedTitle(raw: string | null | undefined): string | null {
+	return boundedText(raw, TITLE_CHARACTERS);
+}
+
+/**
+ * `raw` held to `characters` characters as the app holds a text
+ * (BoundedText.bounded(_:to:)): trimmed, cut, and `null` when nothing is
+ * left. The cut lands between two characters a reader sees, so a flag is
+ * never halved, and the app's byte budget of four bytes a character holds.
+ */
+export function boundedText(raw: string | null | undefined, characters: number): string | null {
 	const trimmed = trimmedAsTheAppTrims(raw ?? '');
 	if (trimmed === '') return null;
-	const characters: string[] = [];
+	const kept: string[] = [];
 	for (const { segment } of new Intl.Segmenter().segment(trimmed)) {
-		if (characters.length === TITLE_CHARACTERS) break;
-		characters.push(segment);
+		if (kept.length === characters) break;
+		kept.push(segment);
 	}
-	while (UTF8.encode(characters.join('')).length > TITLE_CHARACTERS * UTF8_BYTES_PER_CHARACTER) {
-		characters.pop();
+	while (UTF8.encode(kept.join('')).length > characters * UTF8_BYTES_PER_CHARACTER) {
+		kept.pop();
 	}
-	const bounded = trimmedAsTheAppTrims(characters.join(''));
+	const bounded = trimmedAsTheAppTrims(kept.join(''));
 	return bounded === '' ? null : bounded;
 }

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { boundedTitle, TITLE_CHARACTERS, trimmedAsTheAppTrims } from './bounded-text.ts';
+import {
+	boundedText,
+	boundedTitle,
+	TITLE_CHARACTERS,
+	trimmedAsTheAppTrims
+} from './bounded-text.ts';
 
 describe('bounded text', () => {
 	it('trims what Swift trims, and keeps a byte-order mark', () => {
@@ -29,5 +34,10 @@ describe('bounded text', () => {
 		expect(new TextEncoder().encode(bounded).length).toBeLessThanOrEqual(512);
 		expect(bounded).toBe(family.repeat(20));
 		expect(boundedTitle(`${'a'.repeat(127)} b`)).toBe('a'.repeat(127));
+	});
+
+	it('holds any text to its own bound, as a note or a description is held', () => {
+		expect(boundedText(` ${'b'.repeat(2000)} `, 1024)).toBe('b'.repeat(1024));
+		expect(boundedText('  ', 1024)).toBeNull();
 	});
 });

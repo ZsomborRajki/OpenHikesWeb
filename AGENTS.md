@@ -180,6 +180,7 @@ that picks its adapter.
 | `FileSaver`        | `general/file-saver.ts`       | `BrowserFileSaver`                                           |
 | `SquareSource`     | `tiles/square-source.ts`      | `HttpSquareSource`, `InMemorySquareSource`                   |
 | `Inflate`          | `tiles/packed-bytes.ts`       | `inflateRaw`, the browser's `DecompressionStream`            |
+| `XmlParser`        | `hikes/gpx/gpx-reader.ts`     | `domXmlParser`, the browser's `DOMParser`                    |
 
 - **Add a port when a second implementation exists**, counting a suite's
   stand-in. Not before.
@@ -331,7 +332,7 @@ adapter's own until it is let go, and the drawing hears of it once.
   document, the windows, thresholds and shortest stretch steepness is
   measured by, the reach of a fade between two shades, every constant of the
   trail graph, its breakdown and the leg router, every constant of the
-  elevation squares, and DIN 33466's paces.
+  elevation squares, DIN 33466's paces, and the GPX importer's limits.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
