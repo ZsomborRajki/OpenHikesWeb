@@ -413,8 +413,9 @@ edit hears of it as it is taken and once more where it is let go.
   the trimmer is a slider, a handle on the map is a button the arrow keys
   move along the line, named as the map's (“Start handle on the map”) so it
   is not taken for the slider, and Whole Route is a menu button with menu
-  items. The pull on the map is a pointer's alone, as in the app, with Change
-  a Stretch its keyboard's way.
+  items. Taking hold of the line for a pull is a pointer's alone, as in the
+  app, with Change a Stretch its keyboard's way; once it is held, the arrow
+  keys move the spot, and each move pulls the line.
 - A button that moves or takes away its own row hands the focus on to the
   control that does the next thing there, so the keyboard never falls back to
   the top of the page. A control that is only held for a moment, as the

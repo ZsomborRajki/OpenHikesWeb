@@ -133,6 +133,34 @@ describe('the route editor’s hold on the line', () => {
 		expect(editor.grip).toBeNull();
 	});
 
+	it('gives up a pull still being found when it lets go, and takes no hold again once it lands', async () => {
+		const { editor, router } = opened();
+		editor.takeHold(onLine(editor, LENGTH / 2));
+
+		const pulling = editor.pullTo(ASIDE);
+		editor.letGo();
+		await router.answer();
+
+		expect(router.asked[0]?.signal?.aborted).toBe(true);
+		expect(await pulling).toBe(false);
+		expect(editor.grip).toBeNull();
+		expect(editor.session?.steps).toEqual([]);
+	});
+
+	it('lets go of nothing still being found that is not a pull', async () => {
+		const { editor, router } = opened();
+		editor.moveCut('end', LENGTH / 2);
+		editor.takeHold(onLine(editor, LENGTH / 4));
+
+		const closing = editor.closeLoop();
+		editor.letGo();
+		await router.answer();
+		await closing;
+
+		expect(router.asked[0]?.signal?.aborted).toBe(false);
+		expect(editor.session?.steps.map((step) => step.kind)).toEqual(['trim', 'closeLoop']);
+	});
+
 	it('names the file it downloads as asked, or for the hike when the name is blank', () => {
 		const { editor } = opened();
 

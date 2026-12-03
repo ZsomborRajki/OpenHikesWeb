@@ -387,6 +387,28 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(page.getByRole('menuitem', { name: 'Start Loop Here' })).toBeVisible();
 	});
 
+	test('holds Start Over while a way is being found', async ({ page }) => {
+		await openEditor(page);
+		const end = slider(page, 'End of route');
+		await end.focus();
+		for (let press = 0; press < 4; press++) await page.keyboard.press('PageDown');
+		// A step made on the cut line, which is no loop any more, so it can be closed.
+		await chooseFromWholeRoute(page, 'Reverse');
+		const startOver = page.getByRole('button', { name: 'Start Over' });
+		await expect(startOver).not.toHaveAttribute('aria-disabled', 'true');
+		const release = await holdTrailSquares(page);
+
+		await chooseFromWholeRoute(page, 'Close Loop');
+
+		await expect(page.getByRole('status').filter({ hasText: 'Finding a path…' })).toBeVisible();
+		await expect(startOver).toHaveAttribute('aria-disabled', 'true');
+		await startOver.press('Enter');
+		await expect(page.getByRole('dialog', { name: 'Start Over?' })).toHaveCount(0);
+		release();
+		await expect(page.getByRole('status').filter({ hasText: 'Finding a path…' })).toHaveCount(0);
+		await expect(startOver).not.toHaveAttribute('aria-disabled', 'true');
+	});
+
 	test('starts over only once asked twice, and keeps the keyboard where it was', async ({
 		page
 	}) => {
@@ -533,5 +555,28 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.getByRole('button', { name: 'Let Go' }).click();
 		await expect(spot).toHaveCount(0);
 		await expect(hikeLine(page)).toHaveCount(1);
+	});
+
+	test('pulls the line again each time the arrow keys move the spot, which keeps the keyboard', async ({
+		page
+	}) => {
+		await openEditor(page);
+		await pressLine(page, 0.3);
+		const spot = marker(page, 'Spot the line is pulled through');
+		const finding = page.getByRole('status').filter({ hasText: 'Finding a path…' });
+		await spot.focus();
+
+		await page.keyboard.press('Shift+ArrowRight');
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(finding).toHaveCount(0);
+		await expect(spot).toBeFocused();
+		const once = fragmentOf(page);
+		await page.keyboard.press('Shift+ArrowRight');
+
+		await expect.poll(() => fragmentOf(page)).not.toBe(once);
+		await expect(finding).toHaveCount(0);
+		await expect(spot).toBeFocused();
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect.poll(() => fragmentOf(page)).toBe(once);
 	});
 });

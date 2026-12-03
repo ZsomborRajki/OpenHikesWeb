@@ -157,7 +157,7 @@
 		</section>
 
 		<EditorActions
-			canStartOver={editor.hasChanges || session.steps.length > 0}
+			canStartOver={editor.canMakeSteps && (editor.hasChanges || session.steps.length > 0)}
 			title={line.title}
 			source={isFile ? 'file' : 'link'}
 			onDownload={download}

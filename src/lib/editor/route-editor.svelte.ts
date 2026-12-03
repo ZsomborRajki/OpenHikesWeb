@@ -27,8 +27,10 @@
 // A press on the line takes hold of it: the stretch a pull there redraws,
 // from the junction before the spot to the one after, and the spot itself,
 // which the map shows as a point to drag. Let go somewhere else, the line is
-// drawn through there, and the hold stays on that spot of the new line, so
-// a second drag moves it again. Anything else that changes the edit lets go.
+// drawn through there, and the hold stays on that spot of the new line, in
+// the same change, so a second drag, or the arrow keys again, move it on.
+// Anything else that changes the edit lets go, and Let Go gives up a pull
+// still out.
 //
 // THE FIGURES
 //
@@ -168,8 +170,12 @@ export class RouteEditor {
 
 	/** The lines of the file open, for its other tracks. */
 	#fileLines: readonly GpxLine[] = [];
-	/** The question out to the router, and the edit it was asked about. */
-	#asking: { readonly controller: AbortController; readonly ground: EditSession } | null = null;
+	/** The question out to the router, the edit it was asked about, and whether it is a pull's. */
+	#asking: {
+		readonly controller: AbortController;
+		readonly ground: EditSession;
+		readonly isPull: boolean;
+	} | null = null;
 	#junctionSearch: AbortController | null = null;
 	/** Counts the files read, so a file whose text comes late does not open over a later one. */
 	#fileReads = 0;
@@ -488,7 +494,21 @@ export class RouteEditor {
 	 * finds them, straight through the spot where not. Made only on `ground`,
 	 * the edit the pull took hold of, if it is still the one on show.
 	 */
-	async pull(stretch: Stretch, via: Coordinate, ground = this.session): Promise<boolean> {
+	pull(stretch: Stretch, via: Coordinate, ground = this.session): Promise<boolean> {
+		return this.#pull(stretch, via, ground, null);
+	}
+
+	/**
+	 * `pull`, keeping hold of the line at `via` if `hold`, the hold it was
+	 * made from, is still on when it lands: in the same change as the step,
+	 * so the spot on the map never goes, and neither does the focus on it.
+	 */
+	async #pull(
+		stretch: Stretch,
+		via: Coordinate,
+		ground: EditSession | null,
+		hold: Grip | null
+	): Promise<boolean> {
 		const session = this.session;
 		if (
 			session === null ||
@@ -511,7 +531,10 @@ export class RouteEditor {
 			stretch: stretchOnKeptLine(session, stretch),
 			path: routePath(way.coordinates)
 		};
-		return this.#make(step);
+		const isHeld = hold !== null && this.#grip === hold;
+		const made = this.#make(step);
+		if (made && isHeld) this.takeHold(via);
+		return made;
 	}
 
 	/**
@@ -534,14 +557,14 @@ export class RouteEditor {
 		if (grip === null || !this.canMakeSteps) return false;
 		const moved = { ...grip, via };
 		this.#grip = moved;
-		const pulled = await this.pull(grip.stretch, via, grip.ground);
-		if (pulled) this.takeHold(via);
-		else if (this.#grip === moved) this.#grip = grip;
+		const pulled = await this.#pull(grip.stretch, via, grip.ground, moved);
+		if (!pulled && this.#grip === moved) this.#grip = grip;
 		return pulled;
 	}
 
-	/** Lets go of the line without pulling it. */
+	/** Lets go of the line without pulling it: a pull still being found is given up on. */
 	letGo(): void {
+		if (this.#asking?.isPull === true) this.#giveUpAsking();
 		this.#grip = null;
 	}
 
@@ -602,7 +625,7 @@ export class RouteEditor {
 		ends: { readonly start: Coordinate; readonly end: Coordinate; readonly via?: Coordinate }
 	): Promise<Way | null> {
 		const controller = new AbortController();
-		this.#asking = { controller, ground: session };
+		this.#asking = { controller, ground: session, isPull: ends.via !== undefined };
 		this.#isRouting = true;
 		const way = await wayBetween(this.#parts.router, ends, controller.signal);
 		// Anything that changed the edit meanwhile gave the question up.
