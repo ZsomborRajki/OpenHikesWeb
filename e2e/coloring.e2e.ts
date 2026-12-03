@@ -2,6 +2,7 @@ import { chartBandColors, plainChartColor } from './support/chart.ts';
 import { expect, openHike, test, TRAIL, WALK, WALK_WITHOUT_HEIGHTS } from './support/app.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 import {
+	highlight,
 	hikeLine,
 	shadedCasing,
 	shadedCasingContrast,
@@ -135,6 +136,26 @@ test.describe('the colors of a hike’s line', () => {
 			'Colors the line by its OpenStreetMap difficulty grade.'
 		);
 	});
+
+	for (const coloring of ['Elevation', 'Difficulty']) {
+		test(`keeps the place a scrub marks on the map when the trail arrives, colored by ${coloring}`, async ({
+			page
+		}) => {
+			const release = await holdTrailSquares(page);
+			await openHike(page, WALK);
+			await page.getByRole('radio', { name: coloring }).click();
+			const chart = page.getByRole('slider', { name: 'Position along the hike' });
+			await chart.focus();
+			await chart.press('ArrowRight');
+			await expect(highlight(page)).toBeVisible();
+
+			release();
+
+			await expect(page.getByRole('region', { name: 'Trail' })).toBeVisible();
+			await expect(chart).toBeFocused();
+			await expect(highlight(page)).toBeVisible();
+		});
+	}
 
 	test('draws the line plain, and says so, when the trail under it cannot be read', async ({
 		page

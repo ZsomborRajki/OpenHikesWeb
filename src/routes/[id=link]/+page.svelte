@@ -17,10 +17,13 @@
 	const analysis = $derived(
 		trail.measurement.status === 'measured' ? trail.measurement.analysis : null
 	);
-	// Measured once, for the map and the chart to draw alike.
-	const shades = $derived(
-		shown === null ? [] : shadedRuns(shown.route, routeColoring.chosen, analysis)
-	);
+	// Measured once, for the map and the chart to draw alike. Only Difficulty
+	// reads the trail, so its arrival redraws no other coloring.
+	const shades = $derived.by(() => {
+		if (shown === null) return [];
+		const coloring = routeColoring.chosen;
+		return shadedRuns(shown.route, coloring, coloring === 'difficulty' ? analysis : null);
+	});
 
 	$effect(() => {
 		void viewer.open(params.id);
@@ -31,8 +34,9 @@
 		if (shown !== null) void trail.measure(shown.route);
 	});
 
+	// The hike is the subject: its line recolored keeps the place a scrub marks on it.
 	$effect(() => {
-		scene.show(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(shown, shades));
+		scene.show(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(shown, shades), shown);
 	});
 </script>
 

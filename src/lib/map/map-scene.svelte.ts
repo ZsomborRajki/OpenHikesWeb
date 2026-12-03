@@ -15,6 +15,8 @@ import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
 export class MapScene {
 	#content = $state.raw<MapContent>(EMPTY_MAP_CONTENT);
 	#highlight = $state.raw<Coordinate | null>(null);
+	/** What the content shows, which no effect reads: only `show` compares it. */
+	#subject: unknown = null;
 
 	get content(): MapContent {
 		return this.#content;
@@ -24,10 +26,16 @@ export class MapScene {
 		return this.#highlight;
 	}
 
-	/** Puts `content` on the map. A highlight belonged to what was there, so it goes. */
-	show(content: MapContent): void {
+	/**
+	 * Puts `content` on the map. A highlight is a place on what was there: it
+	 * stays while the content shows the same `subject`, such as one hike whose
+	 * line changed color, and goes with it. Content handed over without a
+	 * subject is a subject of its own.
+	 */
+	show(content: MapContent, subject: unknown = content): void {
+		if (subject !== this.#subject) this.#highlight = null;
+		this.#subject = subject;
 		this.#content = content;
-		this.#highlight = null;
 	}
 
 	highlightAt(coordinate: Coordinate | null): void {

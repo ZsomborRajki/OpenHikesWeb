@@ -192,6 +192,33 @@ describe('syncScene', () => {
 		expect(surface.highlight).toBeNull();
 	});
 
+	it('keeps the highlight when the same subject is shown again, as a hike recolored is', () => {
+		const { scene, surface } = synced();
+		const hike = { name: 'Thumsee Loop' };
+		const position = { latitude: 47.7, longitude: 12.8 };
+		scene.show(contentWith({ lines: [LINE] }), hike);
+		scene.highlightAt(position);
+		flushSync();
+
+		scene.show(contentWith({ lines: [{ ...LINE, color: '#FF383C' }] }), hike);
+		flushSync();
+
+		expect(surface.lines[0]?.color).toBe('#FF383C');
+		expect(surface.highlight).toBe(position);
+	});
+
+	it('takes the highlight away when another subject is shown', () => {
+		const { scene, surface } = synced();
+		scene.show(contentWith({ lines: [LINE] }), { name: 'Thumsee Loop' });
+		scene.highlightAt({ latitude: 47.7, longitude: 12.8 });
+		flushSync();
+
+		scene.show(contentWith({ lines: [LINE] }), { name: 'Kühroint' });
+		flushSync();
+
+		expect(surface.highlight).toBeNull();
+	});
+
 	it('moves the insets without redrawing anything else', () => {
 		let insets = $state.raw(NO_INSETS);
 		const { surface } = synced(() => insets);
