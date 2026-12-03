@@ -26,9 +26,11 @@ test.describe('Edit a GPX File', () => {
 		await expect(page.getByText('this edit lives only on this page')).toBeVisible();
 		await expect(marker(page, 'End handle on the map')).toBeVisible();
 		await expect.poll(() => legPoints(page, 'solid')).toEqual([49]);
+		await expect(page.getByText('Worked out for the route in the file')).toBeVisible();
 
 		await page.getByRole('slider', { name: 'End of route' }).press('PageDown');
 
+		await expect(page.getByText('Worked out for the edited route')).toBeVisible();
 		await expect(page).toHaveURL(/\/edit$/);
 		await page.getByRole('button', { name: 'Download GPX' }).click();
 		const downloading = page.waitForEvent('download');
@@ -40,6 +42,15 @@ test.describe('Edit a GPX File', () => {
 		// A recording leaves still a recording, its first point when it was walked.
 		expect(contents.match(/<time>/g)?.length).toBe(contents.match(/<trkpt /g)?.length);
 		expect(contents).toContain('<time>2026-06-12T07:30:00.000Z</time>');
+	});
+
+	test('offers a drop only where a pointer can make one', async ({ page }, testInfo) => {
+		await page.goto('/edit');
+		const purpose = page.getByText(/^Choose a GPX file/);
+
+		await expect(purpose).toBeVisible();
+		if (testInfo.project.name === 'phone') await expect(purpose).not.toContainText('drop');
+		else await expect(purpose).toContainText('or drop one anywhere on this page');
 	});
 
 	test('edits a file dropped anywhere on the page', async ({ page }) => {

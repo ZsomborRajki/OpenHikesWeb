@@ -4,7 +4,8 @@
 	this page only, and leaves as a GPX file again.
 
 	Until a file is open, the screen says what it is for and offers a button
-	to choose one. A file that is no line says why in plain words and what to
+	to choose one, and a drop where a pointer can make one: a touch screen
+	has none. A file that is no line says why in plain words and what to
 	do next; one past the app's limit is turned away before it is read. A
 	file of several tracks offers them, one at a time. Another file can be
 	dropped or chosen at any time, and replaces the one open once it opens.
@@ -12,6 +13,7 @@
 <script lang="ts">
 	import FileUp from '@lucide/svelte/icons/file-up';
 	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Screen from '#lib/design/Screen.svelte';
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
@@ -29,6 +31,9 @@
 	let { editor, homeHref, onSave }: Props = $props();
 
 	const id = $props.id();
+
+	/** A touch screen, which drops no file on a page. */
+	const touch = new MediaQuery('pointer: coarse');
 
 	let picker = $state<HTMLInputElement>();
 	let opened = $state<HTMLElement>();
@@ -119,8 +124,13 @@
 		<div class="drop" class:dragged={isDraggedOver}>
 			<FileUp size={40} strokeWidth={1.5} aria-hidden="true" />
 			<p>
-				Choose a GPX file, or drop one anywhere on this page, to cut its ends off, change a stretch
-				or reshape it, then download it again.
+				{#if touch.current}
+					Choose a GPX file to cut its ends off, change a stretch or reshape it, then download it
+					again.
+				{:else}
+					Choose a GPX file, or drop one anywhere on this page, to cut its ends off, change a
+					stretch or reshape it, then download it again.
+				{/if}
 			</p>
 			<ActionButton variant="prominent" icon={FileUp} onclick={() => picker?.click()}>
 				Choose a GPX File

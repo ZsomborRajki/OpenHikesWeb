@@ -4,11 +4,12 @@
 	out where the app saves.
 
 	In order, as the app has them: the trimmer and what it leaves; Not on
-	Foot; the steps; how to pull the line on the map; then what the edited
-	line adds up to, what to do with it, and what is kept where. A step
-	refused says why in an alert, as the app's does, and the focus goes back
-	to where it was. Every gesture on the map has a way by the keyboard but
-	the pull, whose way is Change a Stretch, as in the app.
+	Foot; the steps; how to pull the line on the map; then what to do with
+	the edit, which the app keeps in its toolbar, always in reach, and so
+	before the figures here; what the edited line adds up to; and what is
+	kept where. A step refused says why in an alert, as the app's does, and
+	the focus goes back to where it was. Every gesture on the map has a way
+	by the keyboard but the pull, whose way is Change a Stretch, as in the app.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -54,6 +55,8 @@
 	const basis = $derived(line === null ? null : distanceBasis(line));
 	const press = $derived(touch.current ? 'tap' : 'click');
 	const isFile = $derived(editor.source?.kind === 'file');
+	/** Whether the line is as it was opened: no step made, and nothing cut off. */
+	const isAsOpened = $derived(session !== null && session.steps.length === 0 && !editor.hasChanges);
 
 	const REFUSALS: Readonly<Record<EditRefusal, { title: string; message: string }>> = {
 		noMappedWay: {
@@ -144,6 +147,16 @@
 			</div>
 		{/if}
 
+		<EditorActions
+			canStartOver={editor.canMakeSteps && (editor.hasChanges || session.steps.length > 0)}
+			title={line.title}
+			source={isFile ? 'file' : 'link'}
+			onDownload={download}
+			onStartOver={() => {
+				editor.startOver();
+			}}
+		/>
+
 		<section class="figures" aria-labelledby="{id}-figures">
 			<h2 id="{id}-figures">Figures</h2>
 			{#if editor.figures !== null}
@@ -154,21 +167,13 @@
 			<p class="footnote">
 				{#if editor.figures === line.figures}
 					The hike’s own, as the app worked them out.
+				{:else if isFile && isAsOpened}
+					Worked out for the route in the file, as the app works them out.
 				{:else}
 					Worked out for the edited route, as the app works them out.
 				{/if}
 			</p>
 		</section>
-
-		<EditorActions
-			canStartOver={editor.canMakeSteps && (editor.hasChanges || session.steps.length > 0)}
-			title={line.title}
-			source={isFile ? 'file' : 'link'}
-			onDownload={download}
-			onStartOver={() => {
-				editor.startOver();
-			}}
-		/>
 
 		<p class="footnote">
 			{#if isFile}

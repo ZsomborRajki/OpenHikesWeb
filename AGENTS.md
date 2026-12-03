@@ -12,7 +12,7 @@ CloudKit and makes a link, and anyone with the link sees the hike here, on
 the OpenHikes map. Anyone can also draw a trail here, stop by stop along
 OpenStreetMap's paths, or edit the route of a shared hike or of a GPX file
 of their own as the app's Edit Route does, and take either to the app as a
-GPX file; the site keeps nothing of it but the page's address. It is kept
+GPX file; the site keeps none of it (see _Settled decisions_). It is kept
 small on purpose. Clean structure comes before more
 features, and a feature that does not fit the structure waits until the
 structure is ready for it.
@@ -337,7 +337,7 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   (`edit-link.ts`). `/edit` opens a line of a GPX file chosen or dropped
   anywhere on the page (`hikes/gpx/gpx-reader.ts`, which reads a file as the
   app's importer does), turning one past the app's limit away before it is
-  read. Either leaves as a GPX file of the edited line.
+  read.
 - The map draws the edited line itself (`editor-map-content.ts`): what the
   cuts keep, what they cut off, the stretch picked out, a handle on each
   cut, and the spot a pull goes through. It frames the line and its places
@@ -346,8 +346,7 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
 - A pull starts with a press on the line, which takes hold of it between
   the junctions either side, or 250 m either side where none is known; the
   spot it shows is dragged to where the line should go, and stays on the new
-  line for another drag. It is a pointer's gesture, as in the app; Change a
-  Stretch is the keyboard's way to the same lines.
+  line for another drag.
 - The app's own figures stand while the line is as it opened; once a cut or
   a step changes it, the edited line is measured by the app's rules for a
   saved edit (`edited-figures.ts`).

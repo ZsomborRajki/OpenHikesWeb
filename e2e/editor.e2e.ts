@@ -320,6 +320,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.getByRole('button', { name: 'Whole Route' }).click();
 		const startHere = page.getByRole('menuitem', { name: 'Start Loop Here' });
 		await expect(startHere).toHaveAttribute('aria-disabled', 'true');
+		await expect(startHere).toHaveAccessibleName('Start Loop Here');
 		await expect(startHere).toHaveAccessibleDescription(
 			'Drag the start handle to the new start first.'
 		);
@@ -362,6 +363,19 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(button).toHaveAttribute('aria-expanded', 'false');
 		await expect(page.getByRole('menu')).toHaveCount(0);
 		expect(fragmentOf(page)).toBe('');
+	});
+
+	test('closes the Whole Route menu with a second press of its button', async ({ page }) => {
+		await openEditor(page);
+		const button = page.getByRole('button', { name: 'Whole Route' });
+
+		await button.click();
+		await expect(page.getByRole('menuitem', { name: 'Reverse' })).toBeFocused();
+		await button.click();
+
+		await expect(button).toHaveAttribute('aria-expanded', 'false');
+		await expect(page.getByRole('menu')).toHaveCount(0);
+		await expect(button).toBeFocused();
 	});
 
 	test('doubles a line back, or closes it along the trails, once its ends are apart', async ({
@@ -578,5 +592,14 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(spot).toBeFocused();
 		await page.getByRole('button', { name: 'Undo' }).click();
 		await expect.poll(() => fragmentOf(page)).toBe(once);
+	});
+
+	test('keeps Download GPX in sight as the editor opens in a wide window', async ({
+		page
+	}, testInfo) => {
+		test.skip(testInfo.project.name !== 'desktop', 'A phone’s sheet opens part way.');
+		await openEditor(page);
+
+		await expect(page.getByRole('button', { name: 'Download GPX' })).toBeInViewport({ ratio: 1 });
 	});
 });

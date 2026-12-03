@@ -18,7 +18,8 @@ import {
 	WALK,
 	WALK_WITHOUT_HEIGHTS
 } from './support/app.ts';
-import { mapSurface } from './support/map.ts';
+import { chooseFile, driveThenWalk } from './support/files.ts';
+import { mapSurface, marker, pressLine } from './support/map.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 
 /** Three stops along the golden walk, as the maker's address holds them. */
@@ -232,6 +233,31 @@ test.describe('accessibility', () => {
 		await page.getByRole('slider', { name: 'Start of route' }).press('PageUp');
 		await page.getByRole('button', { name: 'Start Over' }).click();
 		await expect(page.getByRole('dialog', { name: 'Start Over?' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route holding the line for a pull', async ({ page }) => {
+		await openEditor(page);
+		await pressLine(page, 0.3);
+		await expect(marker(page, 'Spot the line is pulled through')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Let Go' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route asking for the downloaded route’s name', async ({ page }) => {
+		await openEditor(page);
+		await page.getByRole('button', { name: 'Download GPX' }).click();
+		await expect(page.getByRole('dialog', { name: 'Name Your Route' })).toBeVisible();
+
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('Edit Route offering to take a drive off the start', async ({ page }) => {
+		await page.goto('/edit');
+		await chooseFile(page, driveThenWalk());
+		await expect(page.getByRole('region', { name: 'Not on Foot' })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
 	});

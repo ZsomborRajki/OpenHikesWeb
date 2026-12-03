@@ -6,8 +6,13 @@
 	A menu button and its menu items, as a screen reader knows them: the
 	arrow keys move through the items, Home and End go to either end, Escape
 	closes it, and the focus goes back to the button once an item is chosen
-	or the menu is closed. An item that does not apply is there, and says
-	why, but does nothing.
+	or the menu is closed. An item that does not apply is there, named by its
+	label alone, and described by why, but does nothing.
+
+	A press on the button while the menu is open closes it. The press keeps
+	the focus where it is, on the item, as Safari keeps it off a button it
+	clicks anyway: the focus leaving for nowhere would close the menu first,
+	and the click would open it again.
 -->
 <script lang="ts" module>
 	import type { LucideIcon } from '@lucide/svelte';
@@ -108,6 +113,9 @@
 		aria-expanded={open}
 		aria-controls="{id}-menu"
 		aria-disabled={unavailable ? 'true' : undefined}
+		onmousedown={(event) => {
+			if (open) event.preventDefault();
+		}}
 		onclick={() => {
 			if (open) close();
 			else void openMenu('first');
@@ -146,7 +154,8 @@
 					<span class="item-text">
 						<span>{item.label}</span>
 						{#if item.hint !== undefined}
-							<span class="hint" id="{id}-hint-{index}">{item.hint}</span>
+							<!-- Its description, and no part of its name. -->
+							<span class="hint" id="{id}-hint-{index}" aria-hidden="true">{item.hint}</span>
 						{/if}
 					</span>
 				</button>
