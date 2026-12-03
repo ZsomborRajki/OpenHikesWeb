@@ -10,6 +10,14 @@ import { RouteEditor } from './route-editor.svelte.ts';
 
 const HIKE = aHike();
 const LENGTH = routeLengthMeters(HIKE.route);
+/** A loop round a square, some 450 m a side. */
+const SQUARE = [
+	{ latitude: 47.6, longitude: 12.98 },
+	{ latitude: 47.604, longitude: 12.98 },
+	{ latitude: 47.604, longitude: 12.986 },
+	{ latitude: 47.6, longitude: 12.986 },
+	{ latitude: 47.6, longitude: 12.98 }
+];
 
 function editorWith(parseXml: (text: string) => XmlElement | null = () => null) {
 	const router = new ScriptedRouter();
@@ -275,14 +283,7 @@ describe('the route editor', () => {
 
 	it('begins a loop where its start handle stands, and cuts off a drive at an end in one tap', () => {
 		const { editor } = editorWith();
-		const square = [
-			{ latitude: 47.6, longitude: 12.98 },
-			{ latitude: 47.604, longitude: 12.98 },
-			{ latitude: 47.604, longitude: 12.986 },
-			{ latitude: 47.6, longitude: 12.986 },
-			{ latitude: 47.6, longitude: 12.98 }
-		];
-		editor.openHike('loop', { ...HIKE, route: square }, '');
+		editor.openHike('loop', { ...HIKE, route: SQUARE }, '');
 
 		editor.moveCut('start', 300);
 		editor.startLoopHere();
@@ -290,6 +291,21 @@ describe('the route editor', () => {
 		editor.takeOff('end');
 		editor.moveCutToward('end', { latitude: 47.5999, longitude: 12.983 });
 		expect(editor.session?.endMeters).toBeLessThan(editor.session?.line.totalMeters ?? 0);
+	});
+
+	it('says an edit of a hundred changes keeps no more, by Start Loop Here as by any other step', () => {
+		const { editor } = editorWith();
+		editor.openHike('loop', { ...HIKE, route: SQUARE }, '');
+		for (let change = 0; change < 100; change++) editor.reverse();
+
+		editor.reverse();
+		expect(editor.refusal).toBe('tooManySteps');
+		editor.dismissRefusal();
+		editor.moveCut('start', 300);
+		editor.startLoopHere();
+
+		expect(editor.refusal).toBe('tooManySteps');
+		expect(editor.session?.steps).toHaveLength(100);
 	});
 
 	it('moves a cut to wherever along the line its handle is let go on the map, or a key steps it', () => {

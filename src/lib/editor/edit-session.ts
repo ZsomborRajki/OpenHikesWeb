@@ -74,8 +74,11 @@ export interface Cuts {
 	readonly pauses: EndPauses;
 }
 
-/** Why a step was not made: its paths, or the steps, would be more than a line keeps. */
-type StepRefusal = 'tooMuchToKeep';
+/**
+ * Why a step was not made: its paths would be more than a line keeps (the
+ * app's), or the steps more than an edit keeps (the web's own).
+ */
+type StepRefusal = 'tooMuchToKeep' | 'tooManySteps';
 
 export type StepOutcome =
 	| { readonly status: 'made'; readonly session: EditSession }
@@ -351,7 +354,8 @@ function cutPosition(meters: number, total: number): number {
 export function makingStep(session: EditSession, step: RouteStep): StepOutcome {
 	const trim = isTrimmed(session) ? trimStep(session) : null;
 	const next = [...session.steps, ...(trim === null ? [] : [trim]), step];
-	if (pathCoordinateCount(next) > MAXIMUM_PATH_COORDINATES || next.length > MAXIMUM_STEPS) {
+	if (next.length > MAXIMUM_STEPS) return { status: 'refused', problem: 'tooManySteps' };
+	if (pathCoordinateCount(next) > MAXIMUM_PATH_COORDINATES) {
 		return { status: 'refused', problem: 'tooMuchToKeep' };
 	}
 	const made = redrawn(session, next, { isNewStep: true });
@@ -418,12 +422,17 @@ export function endingStretch(session: EditSession): EditSession | null {
 	return redrawn(session, session.steps);
 }
 
-/** The loop begun where its start handle stands. What the cut took off the start goes on after the end. */
-export function startingLoopAtCut(session: EditSession): EditSession | null {
-	if (!canStartLoopAtCut(session)) return null;
+/**
+ * The loop begun where its start handle stands. What the cut took off the
+ * start goes on after the end, so the cut is no step of its own.
+ */
+export function startingLoopAtCut(session: EditSession): StepOutcome {
+	if (!canStartLoopAtCut(session)) return { status: 'unchanged' };
 	const step: RouteStep = { kind: 'startAt', meters: wholeMillimeters(session.startMeters) };
-	if (session.steps.length + 1 > MAXIMUM_STEPS) return null;
-	return redrawn(session, [...session.steps, step]);
+	if (session.steps.length + 1 > MAXIMUM_STEPS)
+		return { status: 'refused', problem: 'tooManySteps' };
+	const made = redrawn(session, [...session.steps, step]);
+	return made === null ? { status: 'unchanged' } : { status: 'made', session: made };
 }
 
 /**

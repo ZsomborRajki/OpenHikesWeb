@@ -82,7 +82,8 @@ import {
 	takingOff,
 	undoing,
 	type EditSession,
-	type Grip
+	type Grip,
+	type StepOutcome
 } from './edit-session.ts';
 import { endSpot, metersAt, nearestMeters, startSpot } from './measured-line.ts';
 import { wayBetween, type LegAsking, type Way } from './reroute.ts';
@@ -116,9 +117,10 @@ export type EditSource =
  * - `noMappedWay`: no trail was found between the handles.
  * - `trailsUnreachable`: the trails between them could not be read, so
  *   none could be looked for; asking again may find one.
- * - `tooMuchToKeep`: the edit would keep more paths, or steps, than an edit keeps.
+ * - `tooMuchToKeep`: the edit would keep more paths than a line keeps.
+ * - `tooManySteps`: the edit has as many steps as an edit keeps.
  */
-export type EditRefusal = 'noMappedWay' | 'trailsUnreachable' | 'tooMuchToKeep';
+export type EditRefusal = 'noMappedWay' | 'trailsUnreachable' | 'tooMuchToKeep' | 'tooManySteps';
 
 export type LinkOpening =
 	{ readonly ok: true } | { readonly ok: false; readonly problem: EditLinkProblem };
@@ -319,7 +321,7 @@ export class RouteEditor {
 		if (index >= 0 && index < this.#fileLines.length) this.#openFileLine(source.name, index);
 	}
 
-	/** Puts the edit down: nothing is asked any more, and nothing is shown. */
+	/** Puts the edit down: nothing is asked any more, nothing is shown, and a file still being read is dropped. */
 	close(): void {
 		this.#open(null);
 		this.#fileLines = [];
@@ -339,6 +341,8 @@ export class RouteEditor {
 	}
 
 	#open(opened: Opened | null): void {
+		// Whatever opens now is later than a file still being read.
+		this.#fileReads += 1;
 		this.#giveUpAsking();
 		this.#refusal = null;
 		this.#grip = null;
@@ -460,7 +464,8 @@ export class RouteEditor {
 
 	/** Start Loop Here: the loop begun where its start handle stands. */
 	startLoopHere(): void {
-		if (this.canMakeSteps) this.#change((session) => startingLoopAtCut(session) ?? session);
+		const session = this.#wholeLineSession();
+		if (session !== null) this.#settle(startingLoopAtCut(session));
 	}
 
 	/** Takes the last step back; a cut made a step when it was made is a cut again. */
@@ -599,8 +604,11 @@ export class RouteEditor {
 	/** Makes `step` on the edit, or says why not. */
 	#make(step: RouteStep): boolean {
 		const session = this.session;
-		if (session === null) return false;
-		const outcome = makingStep(session, step);
+		return session !== null && this.#settle(makingStep(session, step));
+	}
+
+	/** The edit a step made, or why it was not made. */
+	#settle(outcome: StepOutcome): boolean {
 		if (outcome.status === 'refused') this.#refusal = outcome.problem;
 		if (outcome.status !== 'made') return false;
 		this.#change(() => outcome.session);

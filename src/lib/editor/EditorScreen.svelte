@@ -67,6 +67,10 @@
 		tooMuchToKeep: {
 			title: 'This stretch is too long to redraw.',
 			message: 'Pick a shorter stretch, or undo an earlier change first.'
+		},
+		tooManySteps: {
+			title: 'This route has as many changes as an edit keeps.',
+			message: 'Download it as a GPX file and edit that, or undo a change first.'
 		}
 	};
 	const refusal = $derived(editor.refusal === null ? null : REFUSALS[editor.refusal]);

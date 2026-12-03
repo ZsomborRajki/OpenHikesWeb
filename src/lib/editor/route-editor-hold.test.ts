@@ -255,6 +255,19 @@ describe('the route editor’s files', () => {
 		);
 	});
 
+	it('opens no file read after the edit was put down', async () => {
+		const { editor, graph } = editorWith();
+		const file = fileOf('late.gpx');
+
+		const opening = editor.openFileFrom(file);
+		editor.close();
+		file.give('<gpx/>');
+
+		expect(await opening).toBeNull();
+		expect(editor.source).toBeNull();
+		expect(graph.asked).toHaveLength(0);
+	});
+
 	it('drops a file that failed to read after a later one was chosen', async () => {
 		const { editor } = editorWith();
 		const failing = Promise.withResolvers<string>();

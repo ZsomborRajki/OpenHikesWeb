@@ -338,11 +338,11 @@ describe('an edit', () => {
 		const length = loop.line.totalMeters;
 		expect(loop.line.shape).toBe('loop');
 		expect(canStartLoopAtCut(loop)).toBe(false);
-		expect(startingLoopAtCut(loop)).toBeNull();
+		expect(startingLoopAtCut(loop)).toEqual({ status: 'unchanged' });
 
 		const cut = movingCut(loop, 'start', length / 4);
 		expect(canStartLoopAtCut(cut)).toBe(true);
-		const begun = some(startingLoopAtCut(cut));
+		const begun = made(startingLoopAtCut(cut));
 
 		expect(begun.steps).toEqual([{ kind: 'startAt', meters: wholeMillimeters(length / 4) }]);
 		expect(begun.line.totalMeters).toBeCloseTo(length, 0);
@@ -376,7 +376,7 @@ describe('an edit', () => {
 		});
 		expect(makingStep(crowded, { kind: 'reverse' })).toEqual({
 			status: 'refused',
-			problem: 'tooMuchToKeep'
+			problem: 'tooManySteps'
 		});
 	});
 
@@ -433,7 +433,7 @@ describe('an edit', () => {
 			steps: Array.from({ length: MAXIMUM_STEPS }, (): RouteStep => ({ kind: 'outAndBack' }))
 		};
 
-		expect(startingLoopAtCut(crowded)).toBeNull();
+		expect(startingLoopAtCut(crowded)).toEqual({ status: 'refused', problem: 'tooManySteps' });
 	});
 
 	it('lets the handles picking a stretch out come within 10 m, and pick the whole line within half a meter of its ends', () => {
