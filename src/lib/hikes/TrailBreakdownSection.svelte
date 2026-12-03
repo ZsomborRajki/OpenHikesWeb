@@ -10,8 +10,9 @@
 	Its segments meet flush, and the last takes whatever width is left, so
 	the bar always ends where its track does and no gap reads as a category
 	of its own. To a screen reader it is one image, named for the breakdown,
-	described by its shares. Each legend row is one item: what the category
-	is, then how much of the line.
+	described by its shares. Each legend row is one item with one name, read
+	as the app's VoiceOver reads it: what the category is, then how much of
+	the line. Its parts, laid out on a grid, would otherwise be four stops.
 
 	There is no placeholder and no error: whoever shows this has a breakdown
 	to show.
@@ -47,6 +48,12 @@
 
 	const id = $props.id();
 
+	/** A legend row, as one name: “Gravel, Gravel and compacted hardcore, 17%, 898 m”. */
+	function rowName(share: TrailBreakdown<Category>['shares'][number]): string {
+		const { name, summary }: Presentation = categories[share.category];
+		return `${name}, ${summary}, ${formatPercent(share.fraction)}, ${formatDistance(share.meters)}`;
+	}
+
 	const description = $derived(
 		formatList(
 			breakdown.shares.map(
@@ -75,12 +82,12 @@
 	<p id="{id}-bar" hidden>{description}</p>
 	<ul class="legend" aria-labelledby="{id}-title">
 		{#each breakdown.shares as share (share.category)}
-			<li class="share">
+			<li class="share" aria-label={rowName(share)}>
 				<span class="swatch" style:background-color={categories[share.category].color}></span>
-				<span class="name">{categories[share.category].name}</span>
-				<span class="summary">{categories[share.category].summary}</span>
-				<span class="percent">{formatPercent(share.fraction)}</span>
-				<span class="length">{formatDistance(share.meters)}</span>
+				<span class="name" aria-hidden="true">{categories[share.category].name}</span>
+				<span class="summary" aria-hidden="true">{categories[share.category].summary}</span>
+				<span class="percent" aria-hidden="true">{formatPercent(share.fraction)}</span>
+				<span class="length" aria-hidden="true">{formatDistance(share.meters)}</span>
 			</li>
 		{/each}
 	</ul>

@@ -43,12 +43,14 @@ describe('formatting', () => {
 		expect(formatPercent(0.4, 'de-DE')).toBe('40\u00a0%');
 	});
 
-	it('writes a list as the locale writes one', () => {
-		expect(formatList(['62% Gravel', '30% Ground', '8% Unknown'], LOCALE)).toBe(
+	it('joins a list in the English of the copy', () => {
+		expect(formatList(['62% Gravel', '30% Ground', '8% Unknown'])).toBe(
 			'62% Gravel, 30% Ground, and 8% Unknown'
 		);
-		expect(formatList(['100% Paved'], LOCALE)).toBe('100% Paved');
-		expect(formatList(['Kies', 'Erde'], 'de-DE')).toBe('Kies und Erde');
+		expect(formatList(['40\u00a0% Gravel', '60\u00a0% Ground'])).toBe(
+			'40\u00a0% Gravel and 60\u00a0% Ground'
+		);
+		expect(formatList(['100% Paved'])).toBe('100% Paved');
 	});
 
 	it('writes a day as the locale writes it, whatever the time zone', () => {

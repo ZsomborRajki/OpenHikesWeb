@@ -11,13 +11,21 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 		await expect(trail.getByRole('img', { name: 'Surface breakdown' })).toHaveAccessibleDescription(
 			'17% Gravel, 9% Paved, 7% Ground, 63% Not mapped, and 4% Unknown'
 		);
-		await expect(trail.getByRole('list', { name: 'Surface' }).getByRole('listitem')).toHaveText([
+		const rows = trail.getByRole('list', { name: 'Surface' }).getByRole('listitem');
+		await expect(rows).toHaveText([
 			'Gravel Gravel and compacted hardcore 17% 898 m',
 			'Paved Asphalt, concrete, paving stones 9% 498 m',
 			'Ground Dirt, grass, sand, mud 7% 365 m',
 			'Not mapped No mapped trail nearby 63% 3.3 km',
 			'Unknown Mapped trail, untagged surface 4% 210 m'
 		]);
+		// One name a row, read as the app's VoiceOver reads it.
+		await expect(rows.first()).toHaveAccessibleName(
+			'Gravel, Gravel and compacted hardcore, 17%, 898 m'
+		);
+		await expect(rows.last()).toHaveAccessibleName(
+			'Unknown, Mapped trail, untagged surface, 4%, 210 m'
+		);
 		await expect(
 			trail.getByText('Surfaces from OpenStreetMap, which describes 34% of this route.')
 		).toBeVisible();
@@ -30,12 +38,16 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 		await expect(
 			trail.getByRole('img', { name: 'Difficulty breakdown' })
 		).toHaveAccessibleDescription('6% Mountain Hiking, 1% Hiking, 63% Not mapped, and 31% Unknown');
-		await expect(trail.getByRole('list', { name: 'Difficulty' }).getByRole('listitem')).toHaveText([
+		const rows = trail.getByRole('list', { name: 'Difficulty' }).getByRole('listitem');
+		await expect(rows).toHaveText([
 			'Mountain Hiking Steeper path, surefootedness helpful 6% 323 m',
 			'Hiking Marked path, gentle terrain 1% 39 m',
 			'Not mapped No mapped trail nearby 63% 3.3 km',
 			'Unknown Mapped trail, untagged difficulty 31% 1.6 km'
 		]);
+		await expect(rows.first()).toHaveAccessibleName(
+			'Mountain Hiking, Steeper path, surefootedness helpful, 6%, 323 m'
+		);
 		await expect(
 			trail.getByText(
 				'Difficulty grades from OpenStreetMap (SAC scale), which describes 7% of this route.'
@@ -92,9 +104,26 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
 
 		// The caption says the answer is in, and that there is nothing to show of it.
-		await expect(
-			page.getByText('No OpenStreetMap difficulty grades were found along this hike.')
-		).toBeVisible();
+		await expect(page.getByRole('status')).toContainText(
+			'No OpenStreetMap difficulty grades were found along this hike.'
+		);
 		await expect(page.getByRole('region', { name: 'Trail' })).toHaveCount(0);
+	});
+
+	test.describe('in a German browser', () => {
+		test.use({ locale: 'de-DE' });
+
+		test('reads the shares out in the English of the page, with the figures as German writes them', async ({
+			page
+		}) => {
+			await openHike(page, WALK);
+
+			const trail = page.getByRole('region', { name: 'Trail' });
+			await expect(
+				trail.getByRole('img', { name: 'Difficulty breakdown' })
+			).toHaveAccessibleDescription(
+				/^6\s%\sMountain Hiking, 1\s%\sHiking, 63\s%\sNot mapped, and 31\s%\sUnknown$/
+			);
+		});
 	});
 });
