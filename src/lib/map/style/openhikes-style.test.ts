@@ -1,6 +1,7 @@
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it } from 'vitest';
-import { openHikesStyle, type TileArchives } from './openhikes-style.ts';
+import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
+import { openHikesStyle } from './openhikes-style.ts';
 import { pointIconIds } from './point-layers.ts';
 
 const ARCHIVES: TileArchives = {

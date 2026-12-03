@@ -119,7 +119,8 @@ dependencies between folders point one way:
 | ---------- | -------------------------------------------------------------------------------------------- | -------------------------- |
 | `general/` | Geodesy, formatting, and what every domain needs                                             | nothing                    |
 | `design/`  | Tokens and the handful of components every screen is built of                                | nothing                    |
-| `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters | `general`                  |
+| `tiles/`   | The tile server: its manifest, its squares, and the format they are packed in                | `general`                  |
+| `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters | `general`, `tiles`         |
 | `hikes/`   | What a shared hike is: the share document, its figures and steepness, GPX, and its screens   | `general`, `design`, `map` |
 | `shell/`   | The window: panel, sheet, layout rule                                                        | `general`, `design`, `map` |
 | `app/`     | The composition root                                                                         | everything                 |
@@ -133,15 +134,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                            |
-| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                 |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                      |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                        |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                  |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `map`, `shell`, `app`, Svelte, adapters         |
+| Kind        | Name              | What it is                                                | Must not touch                                             |
+| ----------- | ----------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state  |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                  |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                       |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                         |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                 |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                   |
+| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -203,7 +204,7 @@ Screens describe the map; they never touch it.
   - The point icons are Carto's, copied with the point table out of the iOS
     app by `scripts/carto-points.ts` into `static/map/icons/`.
   - The archives are the ones the server's manifest names, by the app's own
-    rule (`tile-manifest.ts`).
+    rule (`tiles/tile-manifest.ts`).
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,

@@ -7,19 +7,13 @@
 // the adapter loads each icon when the map first asks for it.
 //
 
+import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
 import { groundLayers } from './ground-layers.ts';
 import { labelLayers, placeLayer, waterNameLayer } from './label-layers.ts';
 import { lineLayers } from './line-layers.ts';
 import { pointLayer } from './point-layers.ts';
 import { roadLayers } from './road-layers.ts';
 import type { StyleLayer } from './style-types.ts';
-
-/** The archives to draw, by the names and zooms the tile server's manifest gives them. */
-export interface TileArchives {
-	readonly basemap: { readonly name: string; readonly maximumZoom: number };
-	/** `null` where the manifest lists none the style can read: the basemap is drawn alone. */
-	readonly extras: { readonly name: string; readonly minimumZoom: number } | null;
-}
 
 export interface StyleOptions {
 	/** The tile server, with no slash at the end: "https://tiles.openhikes.app". */

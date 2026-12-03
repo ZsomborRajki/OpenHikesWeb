@@ -49,6 +49,7 @@ export default defineConfig({
 					'default-src': ['self'],
 					'script-src': ['self'],
 					'worker-src': ['self'],
+					// The tile server, `TILE_SERVER` in src/lib/tiles/tile-manifest.ts.
 					'connect-src': ['self', 'https://tiles.openhikes.app'],
 					'img-src': ['self', 'data:', 'blob:'],
 					// Inline style attributes: the shell's, Svelte's and MapLibre's.

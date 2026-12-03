@@ -26,10 +26,11 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 const FOLDER_DEPENDENCIES = {
 	general: [],
 	design: [],
-	map: ['general'],
+	tiles: ['general'],
+	map: ['general', 'tiles'],
 	hikes: ['general', 'design', 'map'],
 	shell: ['general', 'design', 'map'],
-	app: ['general', 'design', 'map', 'hikes', 'shell']
+	app: ['general', 'design', 'tiles', 'map', 'hikes', 'shell']
 };
 
 /**
@@ -258,7 +259,7 @@ export default defineConfig(
 				{
 					patterns: [
 						{
-							regex: '^#lib/(design|map|shell|app)/',
+							regex: '^#lib/(design|tiles|map|shell|app)/',
 							message: 'The Worker reads hikes and their figures, and nothing of the page.'
 						},
 						FORBIDDEN.adapters,

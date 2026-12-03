@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { archivesIn, DEFAULT_ARCHIVES } from './tile-manifest.ts';
+import { archivesIn, DEFAULT_ARCHIVES, squareListingIn, squarePath } from './tile-manifest.ts';
 
 /** The server's manifest as it was on 2026-11-27, with a newer build of each at its head. */
 const MANIFEST = {
@@ -13,8 +13,19 @@ const MANIFEST = {
 		{ name: 'extras-20261201-00', generation: 3, minimumZoom: 4 },
 		{ name: 'extras-20261124-16', generation: 2, minimumZoom: 6 }
 	],
-	routes: [{ name: 'routes-20261124-16', generation: 1, zoom: 11 }]
+	routes: [{ name: 'routes-20261124-16', generation: 1, zoom: 11 }],
+	routing: [
+		{ name: 'routing-20261208-00', generation: 2, zoom: 12 },
+		{ name: 'routing-20261201-11', generation: 1, zoom: 12 }
+	]
 };
+
+/** The tile over the Königssee, where the trail graph's tests are read. */
+const KOENIGSSEE = { zoom: 12, x: 2195, y: 1428 };
+
+function routingArchiveIn(manifest: unknown): string | null {
+	return squareListingIn(manifest)?.archives.get('routing') ?? null;
+}
 
 describe('tile manifest', () => {
 	it('draws from the first basemap of the style’s schema and the first extras of a generation it knows', () => {
@@ -93,4 +104,66 @@ describe('tile manifest', () => {
 	])('reads %j as no manifest', (manifest) => {
 		expect(archivesIn(manifest)).toBeNull();
 	});
+
+	it('reads the squares from the first archive of the trail graph’s generation and zoom', () => {
+		expect(squareListingIn(MANIFEST)).toEqual({
+			revision: 14,
+			archives: new Map([['routing', 'routing-20261201-11']])
+		});
+	});
+
+	it('asks for a square at its zoom, column and row, under the extension the server gives it', () => {
+		const listing = squareListingIn(MANIFEST);
+
+		expect(listing && squarePath(listing, 'routing', KOENIGSSEE)).toBe(
+			'routing-20261201-11/12/2195/1428.bin'
+		);
+	});
+
+	it.each([
+		['another zoom', { zoom: 11, x: 1097, y: 714 }],
+		['a column past the last', { zoom: 12, x: 4096, y: 0 }],
+		['a row before the first', { zoom: 12, x: 0, y: -1 }],
+		['half a column', { zoom: 12, x: 2195.5, y: 1428 }]
+	])('asks for no square at %s', (_, tile) => {
+		const listing = squareListingIn(MANIFEST);
+
+		expect(listing && squarePath(listing, 'routing', tile)).toBeNull();
+	});
+
+	it.each([
+		['no list of the set', undefined],
+		['an empty list', []],
+		['only a later generation', [{ name: 'routing-20261208-00', generation: 2, zoom: 12 }]],
+		['only another zoom', [{ name: 'routing-20261201-11', generation: 1, zoom: 10 }]],
+		['only another set’s archive', [{ name: 'routes-20261201-11', generation: 1, zoom: 12 }]],
+		['only a name off the rule', [{ name: 'routing-../manifest', generation: 1, zoom: 12 }]],
+		['only a name with an empty part', [{ name: 'routing--1', generation: 1, zoom: 12 }]],
+		['only a name the set merely starts', [{ name: 'routings-1', generation: 1, zoom: 12 }]]
+	])('reads no squares from a manifest with %s', (_, routing) => {
+		const listing = squareListingIn({ ...MANIFEST, routing });
+
+		expect(listing?.archives.size).toBe(0);
+		expect(listing && squarePath(listing, 'routing', KOENIGSSEE)).toBeNull();
+	});
+
+	it('takes an archive named after the set alone', () => {
+		expect(
+			routingArchiveIn({ ...MANIFEST, routing: [{ name: 'routing', generation: 1, zoom: 12 }] })
+		).toBe('routing');
+	});
+
+	it('reads no squares from a manifest of another version, though it is a manifest', () => {
+		expect(squareListingIn({ ...MANIFEST, version: 2 })).toEqual({
+			revision: 14,
+			archives: new Map()
+		});
+	});
+
+	it.each([null, 'manifest', { version: 1 }, { ...MANIFEST, revision: '14' }])(
+		'reads %j as no list of squares',
+		(manifest) => {
+			expect(squareListingIn(manifest)).toBeNull();
+		}
+	);
 });

@@ -24,6 +24,12 @@ import {
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import {
+	archivesIn,
+	DEFAULT_ARCHIVES,
+	TILE_SERVER,
+	type TileArchives
+} from '#lib/tiles/tile-manifest.ts';
 import { withBreathingRoom } from '../framing.ts';
 import {
 	NO_INSETS,
@@ -33,12 +39,10 @@ import {
 	type MapSurface
 } from '../map-surface.ts';
 import { shadePalette, shadePieces, type ShadePalette } from '../shade-blends.ts';
-import { openHikesStyle, type TileArchives } from '../style/openhikes-style.ts';
+import { openHikesStyle } from '../style/openhikes-style.ts';
 import { pointIconIds } from '../style/point-layers.ts';
-import { archivesIn, DEFAULT_ARCHIVES } from '../tile-manifest.ts';
 import './maplibre-map-surface.css';
 
-const TILE_SERVER = 'https://tiles.openhikes.app';
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
 const MAXIMUM_PIXEL_RATIO = 2;
 /** The icons are drawn at twice their size, so they stay sharp at the highest pixel ratio. */
