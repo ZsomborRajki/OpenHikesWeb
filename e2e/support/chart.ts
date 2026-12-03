@@ -16,3 +16,9 @@ export async function chartBandColors(page: Page): Promise<string[]> {
 		found.filter((_, index) => index % 2 === 0).map((stop) => getComputedStyle(stop).stopColor)
 	);
 }
+
+/** The color the profile is drawn in where no band colors it, as the browser computes it. */
+export async function plainChartColor(page: Page): Promise<string> {
+	const line = page.getByRole('slider', { name: 'Position along the hike' }).locator('path.line');
+	return line.evaluate((path) => getComputedStyle(path).stroke);
+}

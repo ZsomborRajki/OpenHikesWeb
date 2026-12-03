@@ -6,11 +6,13 @@
 	The scrub is this component's own state. A pointer moving across the
 	chart runs the chart and the map's dot, and nothing in between.
 
-	With the line colored on the map, the profile is drawn in the same colors
-	over the same stretches, as the iOS app's chart is: a little heavier, over
-	a faint casing, so the scale's yellow and black read on either scheme, and
-	in bands that meet at hard edges. Between two stretches, where the map
-	leaves the line in the hike's own color, so does the chart.
+	The profile is drawn in the hike's own color, as its line on the map is.
+	With the line colored, it is drawn in the same colors over the same
+	stretches, as the iOS app's chart is: a little heavier, over a faint
+	casing, so the scale's yellow and black read on either scheme, and in
+	bands that meet at hard edges. Between two stretches, where the map leaves
+	the line in the hike's own color, so does the chart, so ground that no
+	coloring reaches looks the same whatever the line is colored by.
 -->
 <script lang="ts">
 	import { formatDistance, formatElevation } from '#lib/general/formatting.ts';
@@ -24,7 +26,7 @@
 		profile: RouteProfile;
 		/** The stretches the map colors the line in, which the chart colors too. None for its own color. */
 		shades: readonly ShadedRun[];
-		/** The hike's own color, "#RRGGBB", which the line keeps between two stretches. */
+		/** The hike's own color, "#RRGGBB": the profile's, wherever no stretch colors it. */
 		color: string;
 		/** Where the scrub is on the ground, or `null` when it has ended. */
 		onScrub: (coordinate: Coordinate | null) => void;
@@ -137,8 +139,8 @@
 				<path class="casing" d={geometry.line} />
 				<path class="shaded-line" d={geometry.line} stroke="url(#{gradientId})" />
 			{:else if geometry}
-				<path class="area" d={geometry.area} />
-				<path class="line" d={geometry.line} />
+				<path class="area" d={geometry.area} style:fill={color} />
+				<path class="line" d={geometry.line} style:stroke={color} />
 			{/if}
 			{#if marker}
 				<line class="rule" x1={marker.x} y1="0" x2={marker.x} y2={HEIGHT} />
@@ -189,13 +191,11 @@
 	}
 
 	.area {
-		fill: var(--accent);
 		opacity: 0.18;
 	}
 
 	.line {
 		fill: none;
-		stroke: var(--accent);
 		stroke-linejoin: round;
 		stroke-width: 2px;
 	}

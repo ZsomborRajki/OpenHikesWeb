@@ -1,4 +1,4 @@
-import { chartBandColors } from './support/chart.ts';
+import { chartBandColors, plainChartColor } from './support/chart.ts';
 import { expect, openHike, test, TRAIL, WALK, WALK_WITHOUT_HEIGHTS } from './support/app.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 import {
@@ -99,6 +99,25 @@ test.describe('the colors of a hike’s line', () => {
 		// The trail's own color before, between and after its graded stretches, as on the map.
 		const bands = [TRAIL_COLOR, ...colors.flatMap((color) => [color, TRAIL_COLOR])];
 		await expect.poll(() => chartBandColors(page)).toEqual(bands);
+	});
+
+	test('draws the elevation in the hike’s own color while the grades are found, and at None', async ({
+		page
+	}) => {
+		const release = await holdTrailSquares(page);
+		await openHike(page, TRAIL);
+		await page.getByRole('radio', { name: 'Difficulty' }).click();
+		await expect(page.getByRole('status')).toHaveText('Finding the difficulty grades…');
+
+		expect(await chartBandColors(page)).toEqual([]);
+		expect(await plainChartColor(page)).toBe(TRAIL_COLOR);
+
+		release();
+		await expect(shadedStretches(page)).toHaveCount(TRAIL_GRADES.length);
+		await page.getByRole('radio', { name: 'None' }).click();
+
+		await expect.poll(() => chartBandColors(page)).toEqual([]);
+		expect(await plainChartColor(page)).toBe(TRAIL_COLOR);
 	});
 
 	test('draws the line plain until the grades are found', async ({ page }) => {
