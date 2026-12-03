@@ -18,7 +18,7 @@ export interface Bounds {
  * The mean Earth radius the iOS app measures with, so a trail is the same
  * length on both.
  */
-const EARTH_RADIUS_METERS = 6_371_008.8;
+export const EARTH_RADIUS_METERS = 6_371_008.8;
 
 const RADIANS_PER_DEGREE = Math.PI / 180;
 
@@ -97,8 +97,26 @@ export function isCoordinate(latitude: number, longitude: number): boolean {
 	);
 }
 
+/**
+ * The point `fraction` of the way from `from` to `to`, on the straight line
+ * between them in latitude and longitude, the short way round: the iOS app's
+ * `RouteGeometry.interpolate`. A fraction outside 0…1 is held to it.
+ */
+export function interpolate(from: Coordinate, to: Coordinate, fraction: number): Coordinate {
+	const bounded = Math.min(Math.max(fraction, 0), 1);
+	const longitude = longitudeNear(
+		from.longitude + shortestLongitudeDelta(to.longitude - from.longitude) * bounded,
+		0
+	);
+	return {
+		latitude: from.latitude + (to.latitude - from.latitude) * bounded,
+		// The app's longitudes run from -180 up to 180, not to it.
+		longitude: longitude === 180 ? -180 : longitude
+	};
+}
+
 /** `delta` taken the short way round the globe, so 179° to -179° is 2° and not 358°. */
-function shortestLongitudeDelta(delta: number): number {
+export function shortestLongitudeDelta(delta: number): number {
 	const wrapped = ((delta + 540) % 360) - 180;
 	return wrapped === -180 ? 180 : wrapped;
 }

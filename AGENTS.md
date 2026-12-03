@@ -43,6 +43,7 @@ npm run test:e2e:live   # the one suite that draws the real map, from tiles.open
 npm run verify          # lint, check, analyze, test:unit and test:e2e
 
 node scripts/share-fixtures.ts   # writes the golden share documents
+node scripts/square-fixtures.ts  # writes the golden squares, read from the tile server
 node scripts/carto-points.ts     # copies the point table and icons out of the iOS app
 ```
 
@@ -121,6 +122,7 @@ dependencies between folders point one way:
 | `design/`  | Tokens and the handful of components every screen is built of                                | nothing                    |
 | `tiles/`   | The tile server: its manifest, its squares, and the format they are packed in                | `general`                  |
 | `map/`     | The map port, the scene, the route color scale, the OpenHikes style and the two map adapters | `general`, `tiles`         |
+| `routing/` | OpenStreetMap's trail graph, and what a line runs on                                         | `general`, `tiles`         |
 | `hikes/`   | What a shared hike is: the share document, its figures and steepness, GPX, and its screens   | `general`, `design`, `map` |
 | `shell/`   | The window: panel, sheet, layout rule                                                        | `general`, `design`, `map` |
 | `app/`     | The composition root                                                                         | everything                 |
@@ -134,15 +136,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                             |
-| ----------- | ----------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state  |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                  |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                       |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                         |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                 |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                   |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                | Must not touch                                                        |
+| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state             |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                             |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                  |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                    |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                            |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                              |
+| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -221,6 +223,15 @@ Screens describe the map; they never touch it.
   (`shade-blends.ts`); the sketch map draws each stretch as a path of its
   own.
 
+### The trail graph
+
+What a line runs on is OpenStreetMap's, read as the iOS app reads it.
+
+- The tile server's routing archive holds the trails and the roads that join
+  them, a square for each slippy-map tile of zoom 12. `routing/` reads the
+  squares of the regions a line's points fall in, and merges them at the
+  nodes they share (`trail-graph-loader.ts`).
+
 ### High-frequency state stays in a leaf
 
 The iOS app's render-isolation rule, which Svelte makes cheap but not
@@ -241,7 +252,8 @@ highlight (`MapScene.highlight`).
   saying so: the Earth radius, the 3 m climb threshold, the 128-character
   title, seven decimals in a GPX coordinate, every limit of the share
   document, the windows, thresholds and shortest stretch steepness is
-  measured by, and the reach of a fade between two shades.
+  measured by, the reach of a fade between two shades, and every constant of
+  the trail graph.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
@@ -286,6 +298,11 @@ highlight (`MapScene.highlight`).
   `src/lib/hikes/fixtures/*.share.json` are what the suites open, here and in
   the browser, and what the iOS app's encoder tests compare against.
   `scripts/share-fixtures.ts` writes them.
+- **The golden squares are the server's.** `src/lib/routing/fixtures/*.bin`
+  are the routing archive's squares under the golden hikes, cut to the ways
+  near them, which is all a breakdown of either reads.
+  `scripts/square-fixtures.ts` writes them from the live server, and the
+  README beside them says which archive, and whose data it is.
 - **A suite that tests effects or the DOM starts with
   `// @vitest-environment jsdom`.** The default environment is Node, where
   Svelte compiles for a server and no effect ever runs.
@@ -329,6 +346,9 @@ highlight (`MapScene.highlight`).
 - **MapLibre GL JS draws the map, from the owner's tile server alone.** The
   map is the iOS app's own, and the browser fetches no third party's tiles,
   fonts or icons.
+- **OpenStreetMap's trails come from the same server alone**, from the
+  routing archive the app reads, by the app's rules. Where the app falls back
+  on Overpass, the page shows nothing it could not measure.
 - **Shared hikes come from CloudKit's public database**, where the app saves
   them, read by the Worker and never by the page. The app needs no server of
   ours to share, an Apple Account is what may write, and the token stays off

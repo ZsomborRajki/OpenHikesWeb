@@ -62,11 +62,12 @@ src/lib/
   shell/        The window: map, panel, sheet
   map/          The map port, the OpenHikes style, and the two maps
   hikes/        What a shared hike is, its figures and steepness, GPX, and its screens
+  routing/      OpenStreetMap's trail graph, and what a line runs on
   tiles/        The tile server's manifest and squares
   design/       Tokens and shared components
   general/      Geodesy and formatting
 src/worker/     The Worker: a shared hike's document and its link's page
-scripts/        The golden hikes, and the map's points copied from the app
+scripts/        The golden hikes and squares, and the map's points copied from the app
 e2e/            Browser tests
 ```
 

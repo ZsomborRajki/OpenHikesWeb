@@ -3,6 +3,7 @@ import {
 	boundsOf,
 	continuousLongitudes,
 	distanceMeters,
+	interpolate,
 	isCoordinate,
 	longitudeNear,
 	pathLengthMeters
@@ -109,5 +110,32 @@ describe('geodesy', () => {
 		[0, Number.POSITIVE_INFINITY, false]
 	])('says whether %d, %d is a place on the globe', (latitude, longitude, expected) => {
 		expect(isCoordinate(latitude, longitude)).toBe(expected);
+	});
+
+	it('finds a point part of the way along a line, straight in latitude and longitude', () => {
+		const point = interpolate(
+			{ latitude: 47, longitude: 12 },
+			{ latitude: 48, longitude: 14 },
+			0.25
+		);
+
+		expect(point).toEqual({ latitude: 47.25, longitude: 12.5 });
+	});
+
+	it('goes the short way round across the antimeridian', () => {
+		const from = { latitude: 0, longitude: 179.5 };
+		const to = { latitude: 0, longitude: -179.5 };
+
+		expect(interpolate(from, to, 0.25).longitude).toBeCloseTo(179.75, 9);
+		expect(interpolate(from, to, 0.5).longitude).toBe(-180);
+		expect(interpolate(from, to, 0.75).longitude).toBeCloseTo(-179.75, 9);
+	});
+
+	it('holds a fraction outside the line to its ends', () => {
+		const from = { latitude: 47, longitude: 12 };
+		const to = { latitude: 48, longitude: 14 };
+
+		expect(interpolate(from, to, -1)).toEqual(from);
+		expect(interpolate(from, to, 2)).toEqual(to);
 	});
 });
