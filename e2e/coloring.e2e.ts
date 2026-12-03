@@ -1,5 +1,15 @@
+import { chartBandColors } from './support/chart.ts';
 import { expect, openHike, test, WALK, WALK_WITHOUT_HEIGHTS } from './support/app.ts';
-import { hikeLine, shadedStretches } from './support/map.ts';
+import {
+	hikeLine,
+	shadedCasing,
+	shadedStretches,
+	stretchColors,
+	stretchShades
+} from './support/map.ts';
+
+/** The steps the Thumsee Loop is drawn in, start to finish. */
+const WALK_SHADES = ['easiest', 'easy', 'easiest', 'easy', 'easiest', 'easy', 'easiest'];
 
 test.describe('the colors of a hike’s line', () => {
 	test('colors the walk by how steep it is, with a key to the colors', async ({ page }) => {
@@ -7,28 +17,39 @@ test.describe('the colors of a hike’s line', () => {
 
 		const colorBy = page.getByRole('radiogroup', { name: 'Color By' });
 		await expect(colorBy.getByRole('radio', { name: 'Elevation' })).toBeChecked();
-		await expect(shadedStretches(page)).toHaveCount(7);
-		await expect(shadedStretches(page).first()).toHaveClass(/sketch-shade-easiest/);
-		await expect(shadedStretches(page).nth(1)).toHaveClass(/sketch-shade-easy(\s|$)/);
+		await expect(shadedStretches(page)).toHaveCount(WALK_SHADES.length);
+		expect(await stretchShades(page)).toEqual(WALK_SHADES);
+		await expect(shadedCasing(page)).toHaveCount(1);
 		const key = page.getByRole('img', { name: 'Steepness colors' });
 		await expect(key).toBeVisible();
 		await expect(key).toHaveAccessibleDescription(
 			'From green for level ground to black for grades of 40 percent or more'
 		);
-		await expect(key).toHaveText('0%10%15%20%30%40%');
+		await expect(key).toHaveText('0% 10% 15% 20% 30% 40%');
 		await expect(
 			page.getByText('Colors the line by how steep it is, uphill or down.')
 		).toBeVisible();
 	});
 
-	test('draws the line in its own color at None', async ({ page }) => {
+	test('draws the elevation in the colors of the line on the map', async ({ page }) => {
+		await openHike(page, WALK);
+		await expect(shadedStretches(page)).toHaveCount(WALK_SHADES.length);
+
+		const colors = await stretchColors(page);
+
+		await expect.poll(() => chartBandColors(page)).toEqual(colors);
+	});
+
+	test('draws the line and its elevation in their own colors at None', async ({ page }) => {
 		await openHike(page, WALK);
 
 		await page.getByRole('radio', { name: 'None' }).click();
 
 		await expect(page.getByRole('radio', { name: 'None' })).toBeChecked();
 		await expect(shadedStretches(page)).toHaveCount(0);
+		await expect(shadedCasing(page)).toHaveCount(0);
 		await expect(hikeLine(page)).toHaveAttribute('style', /stroke: rgb\(27, 127, 59\)/);
+		await expect.poll(() => chartBandColors(page)).toEqual([]);
 		await expect(page.getByText('The line is drawn in its own color.')).toBeVisible();
 		await expect(page.getByRole('img', { name: 'Steepness colors' })).toBeVisible();
 	});
@@ -48,7 +69,7 @@ test.describe('the colors of a hike’s line', () => {
 		await page.keyboard.press('ArrowLeft');
 
 		await expect(elevation).toBeChecked();
-		await expect(shadedStretches(page)).toHaveCount(7);
+		await expect(shadedStretches(page)).toHaveCount(WALK_SHADES.length);
 	});
 
 	test('offers nothing to color by for a hike with no heights', async ({ page }) => {

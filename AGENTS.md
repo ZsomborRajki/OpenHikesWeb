@@ -294,8 +294,9 @@ highlight (`MapScene.highlight`).
 - **A check that cannot fail proves nothing.** Before trusting a new audit,
   guard or analyzer, watch it fail once on a deliberate fault.
 - **Browser tests read the map through `e2e/support/map.ts`**, the one place
-  that knows how the sketch map is built, and answer the page's request for a
-  hike with `serveHike` and `openHike` (`e2e/support/app.ts`).
+  that knows how the sketch map is built, and the elevation chart's colors
+  through `e2e/support/chart.ts`. They answer the page's request for a hike
+  with `serveHike` and `openHike` (`e2e/support/app.ts`).
 - **The coverage floor** is in `vite.config.ts`, beside the list of files it
   leaves out: ports, plain values, wiring, and the adapters only a real
   browser can run. Anything with logic in it stays off that list.

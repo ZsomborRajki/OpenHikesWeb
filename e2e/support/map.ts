@@ -28,3 +28,22 @@ export function hikeLine(page: Page): Locator {
 export function shadedStretches(page: Page): Locator {
 	return map(page).locator('path.sketch-stretch');
 }
+
+/** The step of the route scale each shaded stretch is drawn in, in route order. */
+export async function stretchShades(page: Page): Promise<string[]> {
+	return shadedStretches(page).evaluateAll((paths) =>
+		paths.map((path) => /\bsketch-shade-(\w+)/.exec(path.getAttribute('class') ?? '')?.[1] ?? '')
+	);
+}
+
+/** The color each shaded stretch is drawn in, in route order, as the browser computes it. */
+export async function stretchColors(page: Page): Promise<string[]> {
+	return shadedStretches(page).evaluateAll((paths) =>
+		paths.map((path) => getComputedStyle(path).stroke)
+	);
+}
+
+/** The edge round a line drawn in the route scale, which is dark where a plain line's is not. */
+export function shadedCasing(page: Page): Locator {
+	return map(page).locator('path.sketch-casing-shaded');
+}
