@@ -84,6 +84,7 @@ export default defineConfig({
 				'src/lib/hikes/app-store.ts',
 				'src/lib/hikes/shared-hike-source.ts',
 				'src/lib/map/map-surface.ts',
+				'src/lib/tiles/square-source.ts',
 				// Wiring and the adapters that need a real browser. The
 				// browser tests run these; a stale path here hides nothing,
 				// because a file left off the list is measured.

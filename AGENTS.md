@@ -171,12 +171,15 @@ that picks its adapter.
 | `MapSurface`       | `map/map-surface.ts`          | `MapLibreMapSurface` (the OpenHikes map), `SketchMapSurface` |
 | `SharedHikeSource` | `hikes/shared-hike-source.ts` | `HttpSharedHikeSource`, `InMemorySharedHikeSource`           |
 | `FileSaver`        | `general/file-saver.ts`       | `BrowserFileSaver`                                           |
+| `SquareSource`     | `tiles/square-source.ts`      | `HttpSquareSource`, `InMemorySquareSource`                   |
+| `Inflate`          | `tiles/packed-bytes.ts`       | `inflateRaw`, the browser's `DecompressionStream`            |
 
 - **Add a port when a second implementation exists**, counting a suite's
   stand-in. Not before.
 - **A port with two adapters gets a contract suite**
-  (`shared-hike-source.contract.ts`), which each adapter's own test file runs
-  against itself. A new adapter is done when the contract passes.
+  (`shared-hike-source.contract.ts`, `square-source.contract.ts`), which each
+  adapter's own test file runs against itself. A new adapter is done when the
+  contract passes.
 
 ### The map
 
