@@ -1,13 +1,19 @@
 <!--
 	A trail drawn on the map, kept in the page's address and nowhere else:
-	opened from the address's fragment once, and written back into it, in
-	place, after every change, so a reload or a link sent on draws it again.
+	opened from the address's fragment as the screen opens, and written back
+	into it, in place, after every change, so a reload or a link sent on
+	draws it again.
 
 	The address is the one the browser shows. A fragment written in place is
 	a shallow navigation, which SvelteKit keeps apart from the page's own
 	URL, and it is the page's own URL that Back and Forward bring the page
 	back with: read from there, a trail would come back as it was first
 	opened, and its first edit would write the newer stops out of the address.
+
+	Another trail's link opened in the same tab, by the address bar, a link
+	or Back, changes only the fragment, and the screen stays. The browser
+	says so with a hashchange, which a fragment written in place never fires:
+	the trail the address holds then is opened, and framed, as on arrival.
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
@@ -21,12 +27,12 @@
 
 	const { maker, scene, files, routeColoring } = useApp();
 
-	// Read once, as the screen opens: what the address shows is drawn, or nothing.
+	// Read as the screen opens: what the address shows is drawn, or nothing.
 	const shown = untrack(() => (page.shallow?.url ?? page.url).hash);
-	const opened = maker.openLink(shown);
-	const linkProblem = opened.ok ? null : opened.problem;
+	let opened = $state.raw(maker.openLink(shown));
+	const linkProblem = $derived(opened.ok ? null : opened.problem);
 	// The stops as opened, framed once: the camera does not chase every stop put down.
-	const frame = boundsOf(maker.draft.stops);
+	let frame = $state.raw(boundsOf(maker.draft.stops));
 
 	const shades = $derived(maker.shadesFor(routeColoring.chosen));
 
@@ -58,10 +64,21 @@
 		});
 	});
 
+	/** Another trail's link, opened in this tab: the address holds it now, and it is drawn. */
+	function openAddress({ newURL }: HashChangeEvent): void {
+		const { hash } = new URL(newURL);
+		if (hash.slice(1) === written) return;
+		written = hash.slice(1);
+		opened = maker.openLink(hash);
+		frame = boundsOf(maker.draft.stops);
+	}
+
 	onDestroy(() => {
 		maker.close();
 	});
 </script>
+
+<svelte:window onhashchange={openAddress} />
 
 <MakerScreen
 	{maker}

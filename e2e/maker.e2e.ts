@@ -351,6 +351,30 @@ test.describe('the trail maker', () => {
 		await expect(stops(page)).toHaveCount(3);
 	});
 
+	test('draws another trail’s link opened in the same tab, and the one before it on the way back', async ({
+		page
+	}) => {
+		await openTrail(page, WALK_START);
+		await expect(stops(page)).toHaveCount(2);
+
+		// What the address bar or a link does with a link to the same page: a new fragment, and no new page.
+		await page.evaluate((fragment) => {
+			location.hash = fragment;
+		}, WALK_STOPS);
+
+		await expect(stops(page)).toHaveCount(3);
+		await expect.poll(() => legPoints(page, 'solid')).toEqual([74, 80]);
+		await page.goBack();
+		await expect(stops(page)).toHaveCount(2);
+		await page.goForward();
+		await expect(stops(page)).toHaveCount(3);
+
+		await pressMap(page, 0.5, 0.08);
+		await expect(stops(page)).toHaveCount(4);
+		await page.reload();
+		await expect(stops(page)).toHaveCount(4);
+	});
+
 	test('asks before it starts over, then forgets the trail and its address', async ({ page }) => {
 		await openTrail(page, WALK_STOPS);
 
