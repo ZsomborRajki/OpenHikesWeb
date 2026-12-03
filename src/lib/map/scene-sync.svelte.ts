@@ -20,7 +20,8 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 		});
 
 		$effect(() => {
-			const { lines, markers, frame } = scene.content;
+			const { lines, markers, frame, interaction } = scene.content;
+			surface.setInteraction(interaction);
 			surface.setLines(lines);
 			surface.setMarkers(markers);
 			if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);

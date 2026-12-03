@@ -4,11 +4,15 @@
 // is `style/openhikes-style.ts`, the text is set in the browser's fonts, and
 // the icons are this site's own.
 //
-// The hike is a GeoJSON line over the roads and under the names, as the iOS
-// app draws a route, and the stretches it is shaded in are drawn over it, in
-// pieces of one color each (`shade-blends.ts`). Its pins and the scrub's dot
+// The lines are GeoJSON over the roads and under the names, as the iOS app
+// draws a route (`maplibre-route-layers.ts`). The pins and the scrub's dot
 // are DOM markers: each has a role and a name, as on the sketch map, and the
 // dot moves by `setLngLat`, with nothing reactive in between.
+//
+// A screen that takes presses gets them from MapLibre's own events: a click
+// that was not a pan, on a line within a few pixels (`line-hit.ts`) or on
+// bare map, and Enter on the focused map, which presses the middle of what
+// the panel leaves uncovered. A click on a marker is the marker's.
 //
 
 import {
@@ -18,7 +22,7 @@ import {
 	Map as MapLibreMap,
 	Marker,
 	setWorkerUrl,
-	type GeoJSONSource,
+	type MapMouseEvent,
 	type StyleSpecification
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -31,23 +35,36 @@ import {
 	type TileArchives
 } from '#lib/tiles/tile-manifest.ts';
 import { withBreathingRoom } from '../framing.ts';
+import { linePointAt, type ScreenPoint } from '../line-hit.ts';
+import { pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
+	NO_INTERACTION,
 	type Insets,
+	type LinePoint,
+	type MapInteraction,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
 } from '../map-surface.ts';
-import { shadePalette, shadePieces, type ShadePalette } from '../shade-blends.ts';
+import { shadePalette, type ShadePalette } from '../shade-blends.ts';
 import { openHikesStyle } from '../style/openhikes-style.ts';
 import { pointIconIds } from '../style/point-layers.ts';
+import type { MapPins } from './map-pins.ts';
+import { coordinateOf, isOnMarker, mapLibrePins } from './maplibre-pins.ts';
+import {
+	addRouteLayers,
+	drawRouteLines,
+	lngLat,
+	tokenReader,
+	type TokenReader
+} from './maplibre-route-layers.ts';
 import './maplibre-map-surface.css';
 
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
 const MAXIMUM_PIXEL_RATIO = 2;
 /** The icons are drawn at twice their size, so they stay sharp at the highest pixel ratio. */
 const ICON_PIXEL_RATIO = 2;
-const HIKE_SOURCE = 'hike';
 /** Room between a framed hike and whatever covers the map, in pixels. */
 const FRAME_MARGIN = 16;
 /** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
@@ -96,7 +113,7 @@ export async function createMapLibreSurface(
 	const surface = new MapLibreMapSurface(map, archives, language);
 	// The style, not its tiles: `load` waits for the first tiles, and the hike is not to wait for them.
 	await styleLoaded(map);
-	addHikeLayers(map);
+	addRouteLayers(map, tokenReader(map));
 	return surface;
 }
 
@@ -115,26 +132,13 @@ function styleLoaded(map: MapLibreMap): Promise<void> {
 	});
 }
 
-/** What a stroke of the hike's source is drawn with: a line's own has a casing, a piece of a stretch none. */
-interface StrokeProperties {
-	readonly color: string;
-	readonly casing?: 'plain' | 'shaded';
-}
-
-interface StrokeFeature {
-	readonly type: 'Feature';
-	/** `order`: where it is drawn, bottom first. */
-	readonly properties: StrokeProperties & { readonly order: number };
-	readonly geometry: {
-		readonly type: 'MultiLineString';
-		readonly coordinates: [number, number][][];
-	};
-}
-
 class MapLibreMapSurface implements MapSurface {
 	readonly #map: MapLibreMap;
 	readonly #dot: Marker;
-	#markers: Marker[] = [];
+	readonly #pins: MapPins<Marker>;
+	#interaction: MapInteraction = NO_INTERACTION;
+	/** Whether a frame is already asked for the pointer's cursor over the lines. */
+	#isHovering = false;
 	#insets: Insets = NO_INSETS;
 	/** What was last framed, framed again when the panel changes what it covers. */
 	#framed: Bounds | null = null;
@@ -147,19 +151,31 @@ class MapLibreMapSurface implements MapSurface {
 	#hasReadManifestAgain = false;
 	/** The scale's token colors, which a fade mixes, or `null` if the tokens cannot be read. */
 	readonly #palette: ShadePalette | null;
+	readonly #token: TokenReader;
 
 	constructor(map: MapLibreMap, archives: TileArchives, language: string) {
 		this.#map = map;
 		this.#archives = archives;
 		this.#language = language;
-		this.#palette = shadePalette(tokenReader(map));
-		this.#dot = new Marker({ element: pinElement('maplibre-dot', HIGHLIGHT_LABEL) });
+		this.#token = tokenReader(map);
+		this.#palette = shadePalette(this.#token);
+		this.#dot = new Marker({ element: dotElement() });
+		this.#pins = mapLibrePins(map, (id, to) => this.#interaction.onMarkerMove?.(id, to));
 		map.on('error', ({ error }) => {
 			if (error instanceof AJAXError && error.status === 410) void this.#readManifestAgain();
 		});
 		// A move with an input event behind it is the reader's; the camera's own carry none.
 		map.on('movestart', ({ originalEvent }) => {
 			if (originalEvent !== undefined) this.#readerMoved = true;
+		});
+		map.on('click', (event) => {
+			this.#press(event);
+		});
+		map.on('mousemove', ({ point }) => {
+			this.#hover(point);
+		});
+		map.getCanvas().addEventListener('keydown', (event) => {
+			this.#pressByKey(event);
 		});
 	}
 
@@ -168,36 +184,16 @@ class MapLibreMapSurface implements MapSurface {
 		this.#drawLines();
 	}
 
+	setInteraction(interaction: MapInteraction): void {
+		this.#interaction = interaction;
+	}
+
 	#drawLines(): void {
-		const palette = this.#palette;
-		const features: StrokeFeature[] = [];
-		const stroke = (pieces: MapLine['pieces'], properties: StrokeProperties) => {
-			features.push({
-				type: 'Feature',
-				properties: { ...properties, order: features.length },
-				geometry: { type: 'MultiLineString', coordinates: pieces.map((piece) => piece.map(lngLat)) }
-			});
-		};
-		// Each line and then its stretches, so a later line is drawn over the whole of an earlier one.
-		for (const line of this.#lines) {
-			const shades = palette === null ? [] : shadePieces(line.stretches, palette);
-			stroke(line.pieces, { color: line.color, casing: shades.length > 0 ? 'shaded' : 'plain' });
-			for (const shade of shades) stroke([shade.coordinates], { color: shade.color });
-		}
-		// It settles once the worker has the lines; nothing waits for that.
-		void this.#map.getSource<GeoJSONSource>(HIKE_SOURCE)?.setData({
-			type: 'FeatureCollection',
-			features
-		});
+		drawRouteLines(this.#map, this.#lines, this.#palette, this.#token);
 	}
 
 	setMarkers(markers: readonly MapMarker[]): void {
-		for (const marker of this.#markers) marker.remove();
-		this.#markers = markers.map((marker) =>
-			new Marker({ element: pinElement(`maplibre-pin maplibre-pin-${marker.role}`, marker.label) })
-				.setLngLat(lngLat(marker.coordinate))
-				.addTo(this.#map)
-		);
+		this.#pins.show(markers);
 	}
 
 	setHighlight(coordinate: Coordinate | null): void {
@@ -234,9 +230,46 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
-		for (const marker of this.#markers) marker.remove();
+		this.#pins.clear();
 		this.#dot.remove();
 		this.#map.remove();
+	}
+
+	/** A click that was not a pan: on a line, or on bare map. Never one on a marker. */
+	#press({ point, lngLat, originalEvent }: MapMouseEvent): void {
+		if (isOnMarker(originalEvent.target)) return;
+		const onLine = this.#lineAt(point);
+		if (onLine !== null) this.#interaction.onLinePress?.(onLine);
+		else this.#interaction.onMapPress?.(coordinateOf(lngLat));
+	}
+
+	/** Enter or Space on the map: a press in the middle of what is uncovered. */
+	#pressByKey(event: KeyboardEvent): void {
+		const { onMapPress } = this.#interaction;
+		if (onMapPress === null || !pressesMap(event.key)) return;
+		event.preventDefault();
+		const container = this.#map.getContainer();
+		const middle = uncoveredMiddle(
+			container.clientWidth,
+			container.clientHeight,
+			this.#coveredInsets()
+		);
+		onMapPress(coordinateOf(this.#map.unproject([middle.x, middle.y])));
+	}
+
+	/** The pointer over a line that can be pressed shows a hand, looked at once a frame. */
+	#hover(point: ScreenPoint): void {
+		if (this.#isHovering) return;
+		this.#isHovering = true;
+		requestAnimationFrame(() => {
+			this.#isHovering = false;
+			this.#map.getCanvas().style.cursor = this.#lineAt(point) === null ? '' : 'pointer';
+		});
+	}
+
+	#lineAt(point: ScreenPoint): LinePoint | null {
+		if (this.#interaction.onLinePress === null) return null;
+		return linePointAt(this.#lines, point, (coordinate) => this.#map.project(lngLat(coordinate)));
 	}
 
 	/**
@@ -269,74 +302,11 @@ class MapLibreMapSurface implements MapSurface {
 		if (JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
 		this.#archives = fresh;
 		this.#map.once('style.load', () => {
-			addHikeLayers(this.#map);
+			addRouteLayers(this.#map, this.#token);
 			this.#drawLines();
 		});
 		this.#map.setStyle(styleOf(fresh, this.#language), { diff: false });
 	}
-}
-
-/**
- * The hike's line and its casing, over the roads and under the first name,
- * in the design tokens the sketch map draws with: MapLibre paints, so it is
- * handed their values rather than their names. The line's color is the
- * hike's own, from its document. Over it, the pieces of the stretches it is
- * shaded in, in route order, and under a shaded line a dark casing.
- *
- * One source, drawn unsimplified: at MapLibre's default tolerance a piece of
- * a fade shorter than half a pixel is dropped from the tile, and the line's
- * own color shows through where it was.
- */
-function addHikeLayers(map: MapLibreMap): void {
-	map.addSource(HIKE_SOURCE, {
-		type: 'geojson',
-		tolerance: 0,
-		data: { type: 'FeatureCollection', features: [] }
-	});
-	const token = tokenReader(map);
-	const firstNames = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
-	const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
-	map.addLayer(
-		{
-			type: 'line',
-			source: HIKE_SOURCE,
-			id: 'hike-casing',
-			// A line's own stroke, never a piece of its stretches.
-			filter: ['has', 'casing'],
-			layout,
-			paint: {
-				'line-color': [
-					'match',
-					['get', 'casing'],
-					'shaded',
-					token('--map-route-shaded-casing-color'),
-					token('--map-route-casing-color')
-				],
-				'line-width': Number.parseFloat(token('--route-casing-width'))
-			}
-		},
-		firstNames
-	);
-	map.addLayer(
-		{
-			type: 'line',
-			source: HIKE_SOURCE,
-			id: 'hike-line',
-			// In the order handed over: a later piece over an earlier one, so a trail that doubles back draws its way back on top.
-			layout: { ...layout, 'line-sort-key': ['get', 'order'] },
-			paint: {
-				'line-color': ['get', 'color'],
-				'line-width': Number.parseFloat(token('--route-width'))
-			}
-		},
-		firstNames
-	);
-}
-
-/** Reads a design token's value off the map's container, where the page's tokens apply. */
-function tokenReader(map: MapLibreMap): (name: string) => string {
-	const tokens = getComputedStyle(map.getContainer());
-	return (name) => tokens.getPropertyValue(name).trim();
 }
 
 /** The archives the server's manifest names, or the ones the site was built with if it cannot be read. */
@@ -395,16 +365,12 @@ function shrunk(start: number, end: number, size: number): [number, number] {
 	return [first * scale, second * scale];
 }
 
-function pinElement(className: string, label: string): HTMLElement {
-	const pin = document.createElement('div');
-	pin.className = className;
-	pin.setAttribute('role', 'img');
-	pin.setAttribute('aria-label', label);
-	return pin;
-}
-
-function lngLat({ latitude, longitude }: Coordinate): [number, number] {
-	return [longitude, latitude];
+function dotElement(): HTMLElement {
+	const dot = document.createElement('div');
+	dot.className = 'maplibre-dot';
+	dot.setAttribute('role', 'img');
+	dot.setAttribute('aria-label', HIGHLIGHT_LABEL);
+	return dot;
 }
 
 function lngLatBounds({ south, west, north, east }: Bounds): LngLatBounds {

@@ -12,6 +12,20 @@ describe('hike map content', () => {
 		expect(lines[0]?.pieces.map((piece) => piece.length)).toEqual([25, 24]);
 	});
 
+	it('draws a line and pins that nothing can press or move', () => {
+		const content = hikeMapContent(aHike(), []);
+
+		expect(content.lines.map((line) => [line.role, line.pattern, line.pressable])).toEqual([
+			['route', 'solid', false]
+		]);
+		expect(content.markers.some((marker) => marker.draggable)).toBe(false);
+		expect(content.interaction).toEqual({
+			onMapPress: null,
+			onLinePress: null,
+			onMarkerMove: null
+		});
+	});
+
 	it('draws the line alone in its color when it is shaded by nothing', () => {
 		expect(hikeMapContent(aHike(), []).lines[0]?.stretches).toEqual([]);
 	});
@@ -35,7 +49,9 @@ describe('hike map content', () => {
 				coordinate: { latitude: 47.7165, longitude: 12.8661 },
 				role: 'start',
 				label: 'Start and finish',
-				symbol: null
+				symbol: null,
+				glyph: null,
+				draggable: false
 			}
 		]);
 	});

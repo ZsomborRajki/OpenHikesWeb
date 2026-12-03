@@ -92,6 +92,8 @@ export default defineConfig({
 				'src/worker/index.ts',
 				'src/lib/general/adapters/browser-file-saver.ts',
 				'src/lib/map/adapters/maplibre-map-surface.ts',
+				'src/lib/map/adapters/maplibre-pins.ts',
+				'src/lib/map/adapters/maplibre-route-layers.ts',
 				'src/lib/map/adapters/sketch-map-surface.ts'
 			],
 			// The floor. Raise it as coverage rises; never lower it to land a change.

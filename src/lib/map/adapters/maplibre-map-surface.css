@@ -24,6 +24,23 @@
 	background: var(--secondary-label);
 }
 
+/* A stop of a trail being drawn: its number on it, and a button to drag or to move by the arrow keys. */
+.maplibre-pin-stop {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-width: 2.5px;
+	color: var(--on-route-color);
+	font: 700 12px/1 var(--font);
+	font-variant-numeric: tabular-nums;
+	cursor: grab;
+}
+
+.maplibre-pin-stop:active {
+	cursor: grabbing;
+}
+
 .maplibre-dot {
 	width: 16px;
 	height: 16px;

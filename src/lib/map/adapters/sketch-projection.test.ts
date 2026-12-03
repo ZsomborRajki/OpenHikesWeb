@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_INSETS } from '../map-surface.ts';
-import { project, viewportShowing } from './sketch-projection.ts';
+import { project, unproject, viewportShowing } from './sketch-projection.ts';
 
 const SIZE = { width: 1000, height: 600 };
 /** A box on the equator, where a degree is as long east as it is north. */
@@ -61,5 +61,17 @@ describe('sketch projection', () => {
 		);
 
 		expect(Number.isFinite(viewport.degreesOfLatitudePerPixel)).toBe(true);
+	});
+
+	it('finds the coordinate drawn at a point, where the inset map puts it', () => {
+		const northern = { south: 47.6, west: 12.8, north: 47.8, east: 13.1 };
+		const viewport = viewportShowing(northern, SIZE, { ...NO_INSETS, left: 384 });
+		const coordinate = { latitude: 47.74, longitude: 12.95 };
+
+		const found = unproject(project(coordinate, viewport), viewport);
+
+		expect(found.latitude).toBeCloseTo(coordinate.latitude, 10);
+		expect(found.longitude).toBeCloseTo(coordinate.longitude, 10);
+		expect(unproject(viewport.origin, viewport)).toEqual(viewport.center);
 	});
 });

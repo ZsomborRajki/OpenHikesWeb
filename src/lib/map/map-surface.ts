@@ -9,6 +9,11 @@
 // `SketchMapSurface` implements it without any map at all, for the suites
 // and for a browser that cannot draw one.
 //
+// What comes back is as plain: a press on bare map, a press on a line, a
+// marker let go somewhere new, each reported once, through the callbacks the
+// screen on show handed over with its content. A drag is the engine's own
+// until it ends, so a stop following a pointer runs nothing but the engine.
+//
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import type { RouteShade } from './route-shade.ts';
@@ -24,32 +29,89 @@ export interface ShadedStretch {
 	readonly coordinates: readonly Coordinate[];
 }
 
+/**
+ * What a line is to the map: a route, or a way a route could take instead,
+ * drawn wide and gray under every route, as the iOS app draws one.
+ */
+type LineRole = 'route' | 'alternative';
+
+/**
+ * How a line is stroked: whole, or in the iOS app's long dashes for a leg no
+ * path could be found for, or its short ones for a leg still being routed.
+ */
+type LinePattern = 'solid' | 'longDashes' | 'shortDashes';
+
 export interface MapLine {
 	readonly id: string;
 	/** The line's unbroken pieces. Nothing is drawn from one to the next. */
 	readonly pieces: readonly (readonly Coordinate[])[];
-	/** "#RRGGBB": the hiker's own color for the line, which is data, not a design token. */
-	readonly color: string;
+	/**
+	 * "#RRGGBB": the hiker's own color for the line, which is data, not a
+	 * design token. `null` for a line in the design's color for its role,
+	 * `--route-color` or `--route-alternative-color`.
+	 */
+	readonly color: string | null;
+	readonly role: LineRole;
+	readonly pattern: LinePattern;
 	/**
 	 * Drawn over the line in route order, in the scale's token colors, and
 	 * edged in dark rather than white so the scale's yellow and green read on
 	 * the map. Empty for a line drawn in `color` alone.
 	 */
 	readonly stretches: readonly ShadedStretch[];
+	/** Whether a press on it is reported, through `MapInteraction.onLinePress`. */
+	readonly pressable: boolean;
 }
 
 /** What a pin stands for, which decides how it is drawn. */
-type MarkerRole = 'start' | 'finish' | 'place';
+type MarkerRole = 'start' | 'finish' | 'place' | 'stop';
 
 export interface MapMarker {
+	/** Unique among the markers shown: a marker is kept by it, and moved rather than drawn again. */
 	readonly id: string;
 	readonly coordinate: Coordinate;
 	readonly role: MarkerRole;
-	/** What the pin is, for someone who cannot see it: "Start", "Kühroint". */
+	/** What the pin is, for someone who cannot see it: "Start", "Kühroint", "Stop 2". */
 	readonly label: string;
 	/** The kind of place a pin marks, such as "shelter", for an adapter that draws one. */
 	readonly symbol: string | null;
+	/** A character or two written on the pin: a stop's number. */
+	readonly glyph: string | null;
+	/**
+	 * Whether it can be dragged, or moved by the arrow keys, somewhere new:
+	 * a button rather than a picture, reported through `onMarkerMove`.
+	 */
+	readonly draggable: boolean;
 }
+
+/** Where a press met a line: the point on it nearest the press, and the segment that point is on. */
+export interface LinePoint {
+	readonly lineId: string;
+	readonly coordinate: Coordinate;
+	readonly pieceIndex: number;
+	/** The index, in its piece, of the segment's first point. */
+	readonly segmentIndex: number;
+}
+
+/**
+ * What the map reports, each once, as it happens. A `null` reports nothing,
+ * and the map takes no press for it: a screen that only shows a hike hands
+ * over `NO_INTERACTION`.
+ */
+export interface MapInteraction {
+	/** A click on bare map, or Enter on the map, which presses the middle of what is uncovered. */
+	readonly onMapPress: ((at: Coordinate) => void) | null;
+	/** A click on, or within a few pixels of, a pressable line. Never a press on the map too. */
+	readonly onLinePress: ((at: LinePoint) => void) | null;
+	/** A draggable marker let go somewhere new, or moved by an arrow key. Never a press too. */
+	readonly onMarkerMove: ((markerId: string, to: Coordinate) => void) | null;
+}
+
+export const NO_INTERACTION: MapInteraction = {
+	onMapPress: null,
+	onLinePress: null,
+	onMarkerMove: null
+};
 
 /** The edges of the map that something else covers, in pixels. */
 export interface Insets {
@@ -64,7 +126,11 @@ export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 export interface MapSurface {
 	/** Replaces every line. Later lines are drawn over earlier ones. */
 	setLines(lines: readonly MapLine[]): void;
-	/** Replaces every marker. */
+	/**
+	 * Replaces every marker: one with an id shown already is moved and
+	 * relabeled where it stands, never drawn again, and one being dragged is
+	 * left under the pointer until it is let go.
+	 */
 	setMarkers(markers: readonly MapMarker[]): void;
 	/** Moves the highlight dot, or takes it away. */
 	setHighlight(coordinate: Coordinate | null): void;
@@ -75,6 +141,8 @@ export interface MapSurface {
 	setInsets(insets: Insets): void;
 	/** Moves the camera to show all of `bounds`. */
 	frame(bounds: Bounds): void;
+	/** What the map reports from now on, and to whom, in place of what it reported. */
+	setInteraction(interaction: MapInteraction): void;
 	/** Takes the map out of the page. The surface is not used again. */
 	destroy(): void;
 }

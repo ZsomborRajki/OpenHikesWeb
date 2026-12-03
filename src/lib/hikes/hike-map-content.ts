@@ -6,7 +6,7 @@ import {
 	type Coordinate
 } from '#lib/general/geodesy.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
-import type { MapMarker, ShadedStretch } from '#lib/map/map-surface.ts';
+import { NO_INTERACTION, type MapMarker, type ShadedStretch } from '#lib/map/map-surface.ts';
 import { routePieces, type RoutePoint } from './route.ts';
 import type { SharedHike, SharedPlace } from './share-document.ts';
 
@@ -23,14 +23,27 @@ const LOOP_METERS = 50;
  * across the antimeridian is framed and drawn over it, the short way, with
  * each place beside the line rather than a world away. `shadedRuns` lays the
  * stretches on the same longitudes.
+ *
+ * A shared hike is to be looked at: nothing on it can be pressed or moved.
  */
 export function hikeMapContent(hike: SharedHike, stretches: readonly ShadedStretch[]): MapContent {
 	const route = continuousLongitudes(hike.route);
 	const places = besideRoute(hike.places, route);
 	return {
-		lines: [{ id: 'hike', pieces: routePieces(route), color: hike.tint, stretches }],
+		lines: [
+			{
+				id: 'hike',
+				pieces: routePieces(route),
+				color: hike.tint,
+				role: 'route',
+				pattern: 'solid',
+				stretches,
+				pressable: false
+			}
+		],
 		markers: [...endMarkers(route), ...placeMarkers(places)],
-		frame: boundsOf([...route, ...places])
+		frame: boundsOf([...route, ...places]),
+		interaction: NO_INTERACTION
 	};
 }
 
@@ -52,7 +65,9 @@ function endMarkers(route: readonly RoutePoint[]): MapMarker[] {
 		coordinate: { latitude: at.latitude, longitude: at.longitude },
 		role,
 		label,
-		symbol: null
+		symbol: null,
+		glyph: null,
+		draggable: false
 	});
 	if (distanceMeters(start, finish) < LOOP_METERS)
 		return [marker('start', 'Start and finish', start)];
@@ -65,6 +80,8 @@ function placeMarkers(places: readonly SharedPlace[]): MapMarker[] {
 		coordinate: { latitude: place.latitude, longitude: place.longitude },
 		role: 'place',
 		label: place.name,
-		symbol: place.kind
+		symbol: place.kind,
+		glyph: null,
+		draggable: false
 	}));
 }

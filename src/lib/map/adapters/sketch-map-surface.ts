@@ -6,24 +6,54 @@
 // does not pan or zoom; the camera goes where it is framed. A shaded stretch
 // is a path of its own, classed by its step of the scale, drawn in the
 // step's token and meeting the next at a hard edge: the fades are the real
-// map's.
+// map's. A dashed line, and a way a route could take instead, are classed
+// too, which is how a suite tells them apart (`e2e/support/map.ts`).
+//
+// A screen that takes presses gets them here as on the real map: a click on
+// the sheet, on a line or beside it, Enter on the focused sheet, and a stop
+// dragged by a pointer or moved by the arrow keys. A drag is this map's own
+// until the pin is let go, and is reported once.
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import { withBreathingRoom } from '../framing.ts';
+import { linePointAt, type ScreenPoint } from '../line-hit.ts';
+import { movedBy, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
+	NO_INTERACTION,
 	type Insets,
+	type MapInteraction,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
 } from '../map-surface.ts';
-import { project, viewportShowing, type Viewport } from './sketch-projection.ts';
+import { labelPin, MapPins, nudgeOnKeys, pinElement } from './map-pins.ts';
+import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
 import './sketch-map-surface.css';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const NOTE = 'Sketch: the hike to scale, without the map.';
 const HIGHLIGHT_LABEL = 'Position on the hike';
+/** What the sheet is called once it takes presses, and so the focus. */
+const SHEET_LABEL = 'Sketch map';
+/** How far a pin has to travel under a pointer before it is dragged rather than pressed. */
+const DRAG_THRESHOLD_PIXELS = 3;
+
+const PATTERN_CLASSES: Readonly<Record<MapLine['pattern'], string>> = {
+	solid: 'sketch-line-solid',
+	longDashes: 'sketch-line-long-dashes',
+	shortDashes: 'sketch-line-short-dashes'
+};
+
+/** A pin under a pointer: where it was, and where the pointer took hold of it. */
+interface Drag {
+	readonly id: string;
+	readonly pointerId: number;
+	readonly from: ScreenPoint;
+	readonly grabbed: ScreenPoint;
+	moved: boolean;
+}
 
 export function createSketchSurface(container: HTMLElement, opening: Bounds): Promise<MapSurface> {
 	return Promise.resolve(new SketchMapSurface(container, opening));
@@ -32,15 +62,27 @@ export function createSketchSurface(container: HTMLElement, opening: Bounds): Pr
 class SketchMapSurface implements MapSurface {
 	readonly #sheet = element('div', 'sketch-map');
 	readonly #drawing = document.createElementNS(SVG_NAMESPACE, 'svg');
-	readonly #pins = element('div', 'sketch-pins');
+	readonly #pinLayer = element('div', 'sketch-pins');
 	readonly #dot = element('div', 'sketch-dot');
 	readonly #resizes = new ResizeObserver(() => {
 		this.#draw();
 	});
+	readonly #pins = new MapPins<HTMLElement>({
+		create: (marker) => this.#createPin(marker),
+		update: (pin, marker, isHeld) => {
+			labelPin(pin, marker, 'sketch');
+			if (!isHeld) place(pin, marker.coordinate, this.#viewport());
+		},
+		remove: (pin) => {
+			pin.remove();
+		},
+		elementOf: (pin) => pin
+	});
 	#lines: readonly MapLine[] = [];
-	#markers: readonly MapMarker[] = [];
 	#highlight: Coordinate | null = null;
 	#insets: Insets = NO_INSETS;
+	#interaction: MapInteraction = NO_INTERACTION;
+	#drag: Drag | null = null;
 	#shown: Bounds;
 
 	constructor(container: HTMLElement, opening: Bounds) {
@@ -51,7 +93,13 @@ class SketchMapSurface implements MapSurface {
 		this.#dot.hidden = true;
 		const note = element('p', 'sketch-note');
 		note.textContent = NOTE;
-		this.#sheet.append(this.#drawing, this.#pins, this.#dot, note);
+		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, note);
+		this.#sheet.addEventListener('click', (event) => {
+			this.#press(event);
+		});
+		this.#sheet.addEventListener('keydown', (event) => {
+			this.#pressByKey(event);
+		});
 		container.append(this.#sheet);
 		this.#resizes.observe(this.#sheet);
 	}
@@ -62,8 +110,7 @@ class SketchMapSurface implements MapSurface {
 	}
 
 	setMarkers(markers: readonly MapMarker[]): void {
-		this.#markers = markers;
-		this.#drawMarkers(this.#viewport());
+		this.#pins.show(markers);
 	}
 
 	setHighlight(coordinate: Coordinate | null): void {
@@ -81,6 +128,21 @@ class SketchMapSurface implements MapSurface {
 		this.#draw();
 	}
 
+	setInteraction(interaction: MapInteraction): void {
+		this.#interaction = interaction;
+		// Focusable, and so named, only while Enter on it does something.
+		const takesPresses = interaction.onMapPress !== null;
+		this.#sheet.classList.toggle('sketch-map-pressable', takesPresses);
+		for (const [name, value] of [
+			['tabindex', '0'],
+			['role', 'region'],
+			['aria-label', SHEET_LABEL]
+		] as const) {
+			if (takesPresses) this.#sheet.setAttribute(name, value);
+			else this.#sheet.removeAttribute(name);
+		}
+	}
+
 	destroy(): void {
 		this.#resizes.disconnect();
 		this.#sheet.remove();
@@ -94,38 +156,23 @@ class SketchMapSurface implements MapSurface {
 	#draw(): void {
 		const viewport = this.#viewport();
 		this.#drawLines(viewport);
-		this.#drawMarkers(viewport);
+		for (const marker of this.#pins.markers) {
+			const pin = this.#pins.pinOf(marker.id);
+			if (pin !== null && marker.id !== this.#drag?.id) place(pin, marker.coordinate, viewport);
+		}
 		this.#drawHighlight(viewport);
 	}
 
+	/** Every way a route could take instead first, under every route. */
 	#drawLines(viewport: Viewport): void {
+		const alternatives = this.#lines.filter((line) => line.role === 'alternative');
+		const routes = this.#lines.filter((line) => line.role === 'route');
 		this.#drawing.replaceChildren(
-			...this.#lines.flatMap((line) => {
+			...alternatives.flatMap((line) => {
 				const outline = pathData(line.pieces, viewport);
-				const shaded = line.stretches.length > 0;
-				const stroke = path(outline, 'sketch-line');
-				stroke.style.stroke = line.color;
-				const stretches = line.stretches.map(({ shade, coordinates }) =>
-					path(pathData([coordinates], viewport), `sketch-stretch sketch-shade-${shade}`)
-				);
-				const casing = path(
-					outline,
-					shaded ? 'sketch-casing sketch-casing-shaded' : 'sketch-casing'
-				);
-				return [casing, stroke, ...stretches];
-			})
-		);
-	}
-
-	#drawMarkers(viewport: Viewport): void {
-		this.#pins.replaceChildren(
-			...this.#markers.map((marker) => {
-				const pin = element('div', `sketch-pin sketch-pin-${marker.role}`);
-				pin.setAttribute('role', 'img');
-				pin.setAttribute('aria-label', marker.label);
-				place(pin, marker.coordinate, viewport);
-				return pin;
-			})
+				return [path(outline, 'sketch-alternative-casing'), path(outline, 'sketch-alternative')];
+			}),
+			...routes.flatMap((line) => routePaths(line, viewport))
 		);
 	}
 
@@ -133,6 +180,120 @@ class SketchMapSurface implements MapSurface {
 		this.#dot.hidden = this.#highlight === null;
 		if (this.#highlight !== null) place(this.#dot, this.#highlight, viewport);
 	}
+
+	#createPin(marker: MapMarker): HTMLElement {
+		const pin = pinElement(marker, 'sketch');
+		place(pin, marker.coordinate, this.#viewport());
+		if (marker.draggable) {
+			nudgeOnKeys(pin, (by) => {
+				this.#nudge(marker.id, by);
+			});
+			pin.addEventListener('pointerdown', (event) => {
+				this.#grab(marker.id, pin, event);
+			});
+			pin.addEventListener('pointermove', (event) => {
+				this.#follow(pin, event);
+			});
+			pin.addEventListener('pointerup', (event) => {
+				this.#letGo(pin, event);
+			});
+			pin.addEventListener('pointercancel', () => {
+				this.#putBack(pin);
+			});
+		}
+		this.#pinLayer.append(pin);
+		return pin;
+	}
+
+	/** A click on the sheet: on a line, or on bare ground. Never one that ends a drag on a pin. */
+	#press(event: MouseEvent): void {
+		if (event.target instanceof Element && event.target.closest('.sketch-pin') !== null) return;
+		const { onMapPress, onLinePress } = this.#interaction;
+		const viewport = this.#viewport();
+		const bounds = this.#sheet.getBoundingClientRect();
+		const point = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+		const onLine =
+			onLinePress === null
+				? null
+				: linePointAt(this.#lines, point, (coordinate) => project(coordinate, viewport));
+		if (onLine !== null) onLinePress?.(onLine);
+		else onMapPress?.(unproject(point, viewport));
+	}
+
+	/** Enter or Space on the sheet itself: a press in the middle of what is uncovered. */
+	#pressByKey(event: KeyboardEvent): void {
+		const { onMapPress } = this.#interaction;
+		if (event.target !== this.#sheet || onMapPress === null || !pressesMap(event.key)) return;
+		event.preventDefault();
+		const middle = uncoveredMiddle(this.#sheet.clientWidth, this.#sheet.clientHeight, this.#insets);
+		onMapPress(unproject(middle, this.#viewport()));
+	}
+
+	#nudge(id: string, by: ScreenPoint): void {
+		const marker = this.#pins.markerOf(id);
+		if (marker === null) return;
+		const viewport = this.#viewport();
+		const to = unproject(movedBy(project(marker.coordinate, viewport), by), viewport);
+		this.#interaction.onMarkerMove?.(id, to);
+	}
+
+	#grab(id: string, pin: HTMLElement, event: PointerEvent): void {
+		const marker = this.#pins.markerOf(id);
+		if (marker === null || event.button !== 0) return;
+		pin.setPointerCapture(event.pointerId);
+		this.#drag = {
+			id,
+			pointerId: event.pointerId,
+			from: project(marker.coordinate, this.#viewport()),
+			grabbed: { x: event.clientX, y: event.clientY },
+			moved: false
+		};
+		this.#pins.held = id;
+	}
+
+	#follow(pin: HTMLElement, event: PointerEvent): void {
+		const drag = this.#drag;
+		if (drag?.pointerId !== event.pointerId) return;
+		const by = { x: event.clientX - drag.grabbed.x, y: event.clientY - drag.grabbed.y };
+		drag.moved ||= Math.hypot(by.x, by.y) >= DRAG_THRESHOLD_PIXELS;
+		if (drag.moved) placeAt(pin, movedBy(drag.from, by));
+	}
+
+	/** A pin let go: where it was dropped, reported, and left there for the marker to follow. */
+	#letGo(pin: HTMLElement, event: PointerEvent): void {
+		const drag = this.#drag;
+		if (drag?.pointerId !== event.pointerId) return;
+		if (!drag.moved) {
+			this.#putBack(pin);
+			return;
+		}
+		this.#drag = null;
+		this.#pins.held = null;
+		const by = { x: event.clientX - drag.grabbed.x, y: event.clientY - drag.grabbed.y };
+		this.#interaction.onMarkerMove?.(drag.id, unproject(movedBy(drag.from, by), this.#viewport()));
+	}
+
+	/** The pin where its marker is, until the marker says otherwise. */
+	#putBack(pin: HTMLElement): void {
+		const id = this.#drag?.id;
+		this.#drag = null;
+		this.#pins.held = null;
+		const marker = id === undefined ? null : this.#pins.markerOf(id);
+		if (marker !== null) place(pin, marker.coordinate, this.#viewport());
+	}
+}
+
+/** A route's casing, its stroke in its pattern, and the stretches drawn over it. */
+function routePaths(line: MapLine, viewport: Viewport): SVGPathElement[] {
+	const outline = pathData(line.pieces, viewport);
+	const shaded = line.stretches.length > 0;
+	const stroke = path(outline, `sketch-line ${PATTERN_CLASSES[line.pattern]}`);
+	if (line.color !== null) stroke.style.stroke = line.color;
+	const stretches = line.stretches.map(({ shade, coordinates }) =>
+		path(pathData([coordinates], viewport), `sketch-stretch sketch-shade-${shade}`)
+	);
+	const casing = path(outline, shaded ? 'sketch-casing sketch-casing-shaded' : 'sketch-casing');
+	return [casing, stroke, ...stretches];
 }
 
 function element<Name extends keyof HTMLElementTagNameMap>(
@@ -165,7 +326,10 @@ function pathData(pieces: MapLine['pieces'], viewport: Viewport): string {
 }
 
 function place(target: HTMLElement, coordinate: Coordinate, viewport: Viewport): void {
-	const { x, y } = project(coordinate, viewport);
+	placeAt(target, project(coordinate, viewport));
+}
+
+function placeAt(target: HTMLElement, { x, y }: ScreenPoint): void {
 	target.style.left = `${x.toFixed(1)}px`;
 	target.style.top = `${y.toFixed(1)}px`;
 }

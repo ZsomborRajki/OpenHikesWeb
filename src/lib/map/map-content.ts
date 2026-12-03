@@ -1,5 +1,10 @@
 import type { Bounds } from '#lib/general/geodesy.ts';
-import type { MapLine, MapMarker } from './map-surface.ts';
+import {
+	NO_INTERACTION,
+	type MapInteraction,
+	type MapLine,
+	type MapMarker
+} from './map-surface.ts';
 
 /** Everything one screen puts on the map. */
 export interface MapContent {
@@ -12,6 +17,13 @@ export interface MapContent {
 	 * a hike whose line changes color stays where the reader moved the map.
 	 */
 	readonly frame: Bounds | null;
+	/** What a press, a press on a line and a marker moved are reported to, while this is shown. */
+	readonly interaction: MapInteraction;
 }
 
-export const EMPTY_MAP_CONTENT: MapContent = { lines: [], markers: [], frame: null };
+export const EMPTY_MAP_CONTENT: MapContent = {
+	lines: [],
+	markers: [],
+	frame: null,
+	interaction: NO_INTERACTION
+};

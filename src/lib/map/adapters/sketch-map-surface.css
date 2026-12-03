@@ -11,6 +11,11 @@
 	background-size: 48px 48px;
 }
 
+/* The sheet takes presses: a click puts a stop down. */
+.sketch-map-pressable {
+	cursor: crosshair;
+}
+
 .sketch-map svg {
 	position: absolute;
 	inset: 0;
@@ -32,6 +37,28 @@
 .sketch-line {
 	stroke: var(--route-color);
 	stroke-width: var(--route-width);
+}
+
+/* A leg drawn straight, in the app's dashes. Square ends, or a dash would be a dot. */
+.sketch-line-long-dashes {
+	stroke-dasharray: var(--route-long-dashes);
+	stroke-linecap: butt;
+}
+
+.sketch-line-short-dashes {
+	stroke-dasharray: var(--route-short-dashes);
+	stroke-linecap: butt;
+}
+
+/* A way a route could take instead: wide and gray, under every route. */
+.sketch-alternative-casing {
+	stroke: var(--route-casing-color);
+	stroke-width: var(--route-alternative-casing-width);
+}
+
+.sketch-alternative {
+	stroke: var(--route-alternative-color);
+	stroke-width: var(--route-alternative-width);
 }
 
 /* A line drawn in the route scale, edged in dark as on the real map, and in light on a dark sheet. */
@@ -92,6 +119,27 @@
 	height: 14px;
 	border-width: 2px;
 	background: var(--secondary-label);
+}
+
+/* A stop of a trail being drawn: its number on it, and a button to grab or to move by the arrow keys. */
+.sketch-pin-stop {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-width: 2.5px;
+	color: var(--on-route-color);
+	font: 700 12px/1 var(--font);
+	font-variant-numeric: tabular-nums;
+	cursor: grab;
+	pointer-events: auto;
+
+	/* A drag on a stop is the stop's, not the page's to scroll. */
+	touch-action: none;
+}
+
+.sketch-pin-stop:active {
+	cursor: grabbing;
 }
 
 .sketch-dot {

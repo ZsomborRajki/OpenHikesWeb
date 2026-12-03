@@ -6,7 +6,9 @@ import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
 import { MapScene } from './map-scene.svelte.ts';
 import {
 	NO_INSETS,
+	NO_INTERACTION,
 	type Insets,
+	type MapInteraction,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -20,6 +22,7 @@ class RecordingSurface implements MapSurface {
 	markers: readonly MapMarker[] = [];
 	highlight: Coordinate | null = null;
 	insets: Insets | null = null;
+	interaction: MapInteraction | null = null;
 	readonly framed: Bounds[] = [];
 
 	setLines(lines: readonly MapLine[]): void {
@@ -47,18 +50,38 @@ class RecordingSurface implements MapSurface {
 		this.framed.push(bounds);
 	}
 
+	setInteraction(interaction: MapInteraction): void {
+		this.calls.push('setInteraction');
+		this.interaction = interaction;
+	}
+
 	destroy(): void {
 		this.calls.push('destroy');
 	}
 }
 
-const LINE: MapLine = { id: 'line', pieces: [], color: '#1B7F3B', stretches: [] };
+const LINE: MapLine = {
+	id: 'line',
+	pieces: [],
+	color: '#1B7F3B',
+	role: 'route',
+	pattern: 'solid',
+	stretches: [],
+	pressable: false
+};
 const MARKER: MapMarker = {
 	id: 'pin',
 	coordinate: { latitude: 1, longitude: 2 },
 	role: 'place',
 	label: 'Kühroint',
-	symbol: 'shelter'
+	symbol: 'shelter',
+	glyph: null,
+	draggable: false
+};
+const PRESSES: MapInteraction = {
+	onMapPress: () => undefined,
+	onLinePress: null,
+	onMarkerMove: () => undefined
 };
 const FRAME: Bounds = { south: 0, west: 0, north: 1, east: 1 };
 
@@ -101,6 +124,27 @@ describe('syncScene', () => {
 
 		expect(surface.lines).toEqual([LINE]);
 		expect(surface.markers).toEqual([MARKER]);
+	});
+
+	it('tells the surface what to report, and to whom, before it draws what can be pressed', () => {
+		const { scene, surface } = synced();
+
+		scene.show(contentWith({ lines: [LINE], interaction: PRESSES }));
+		flushSync();
+
+		expect(surface.interaction).toBe(PRESSES);
+		expect(surface.calls.indexOf('setInteraction')).toBeLessThan(surface.calls.indexOf('setLines'));
+	});
+
+	it('has the surface report nothing once content that reports nothing is shown', () => {
+		const { scene, surface } = synced();
+		scene.show(contentWith({ interaction: PRESSES }));
+		flushSync();
+
+		scene.show(EMPTY_MAP_CONTENT);
+		flushSync();
+
+		expect(surface.interaction).toBe(NO_INTERACTION);
 	});
 
 	it('frames what the content asks it to', () => {

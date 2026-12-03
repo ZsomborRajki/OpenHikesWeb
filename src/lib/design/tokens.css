@@ -49,6 +49,23 @@
 	--route-casing-width: 8px;
 
 	/*
+	 * A leg drawn straight: in long dashes where no path joins its ends, in
+	 * short ones while a path is being found. The iOS app's [10, 6] and
+	 * [2, 8] (MapTrailDraftOverlay.swift:220-221).
+	 */
+	--route-long-dashes: 10px 6px;
+	--route-short-dashes: 2px 8px;
+
+	/*
+	 * A way a drawn leg could take instead: gray, wider than the leg and
+	 * under it, as the app draws one (MapTrailDraftRouteChoices.swift:110-111),
+	 * and the gray a click on it turns green.
+	 */
+	--route-alternative-color: #8e8e93;
+	--route-alternative-width: 7px;
+	--route-alternative-casing-width: 10px;
+
+	/*
 	 * The OpenHikes map is drawn in its light colors in either scheme, so the
 	 * edge round the hike on it stays white. The sketch's follows the scheme.
 	 */
