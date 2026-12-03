@@ -319,9 +319,14 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   editor opened, the steps made on it in order, and two cuts. The edited line
   is derived from them, never patched, so Undo leaves the last step out and
   Start Over leaves out all of them. A step is made on the line the cuts
-  leave, the cuts kept as a step of their own first.
-- An edit of a shared hike is kept in the page's address, in a fragment of
-  its own format (`edit-link.ts`).
+  leave, the cuts kept as a step of their own first. `RouteEditor` holds the
+  edit and makes one change at a time: Follow Trails, Close Loop and a pull
+  ask the router, and an answer lands only on the edit it was asked about.
+- It opens a shared hike's line, or a line of a GPX file dropped onto the
+  page (`hikes/gpx/gpx-reader.ts`, which reads a file as the app's importer
+  does). An edit of a shared hike lives in the page's address, in a fragment
+  of its own format (`edit-link.ts`); an edit of a file lives in the page.
+  Either leaves as a GPX file of the edited line.
 - The app's own figures stand until something changes; then the edited line
   is measured by the app's rules for a saved edit (`edited-figures.ts`).
 
@@ -488,8 +493,8 @@ adapter's own until it is let go, and the drawing hears of it once.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **The site keeps nothing.** There is no account, no library and no storage
   in the browser; a hike is the link's, for as long as its sender shares it,
-  and a trail being drawn lives in its page's address, a fragment the server
-  never sees, and nowhere else.
+  and a trail being drawn or a hike being edited lives in its page's address,
+  a fragment the server never sees, and nowhere else.
 
 ## Documentation
 
