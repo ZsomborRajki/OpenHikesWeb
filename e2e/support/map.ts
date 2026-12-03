@@ -47,3 +47,26 @@ export async function stretchColors(page: Page): Promise<string[]> {
 export function shadedCasing(page: Page): Locator {
 	return map(page).locator('path.sketch-casing-shaded');
 }
+
+/**
+ * How far the edge round a line drawn in the route scale stands apart from
+ * the sheet under it, as WCAG measures contrast: 1 for none, 21 for black on
+ * white.
+ */
+export async function shadedCasingContrast(page: Page): Promise<number> {
+	const edge = await shadedCasing(page).evaluate((path) => getComputedStyle(path).stroke);
+	const ground = await map(page)
+		.locator('.sketch-map')
+		.evaluate((sheet) => getComputedStyle(sheet).backgroundColor);
+	const [lighter = 0, darker = 0] = [luminance(edge), luminance(ground)].sort((a, b) => b - a);
+	return (lighter + 0.05) / (darker + 0.05);
+}
+
+/** The relative luminance of an opaque "rgb(r, g, b)", as WCAG defines it. */
+function luminance(color: string): number {
+	const [red = 0, green = 0, blue = 0] = (color.match(/\d+(?:\.\d+)?/g) ?? []).map((text) => {
+		const channel = Number(text) / 255;
+		return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}

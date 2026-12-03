@@ -34,7 +34,7 @@
 	stroke-width: var(--route-width);
 }
 
-/* A line drawn in the route scale, edged in dark as on the real map. */
+/* A line drawn in the route scale, edged in dark as on the real map, and in light on a dark sheet. */
 .sketch-casing-shaded {
 	stroke: var(--route-shaded-casing-color);
 }

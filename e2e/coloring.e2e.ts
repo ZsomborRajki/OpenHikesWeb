@@ -3,6 +3,7 @@ import { expect, openHike, test, WALK, WALK_WITHOUT_HEIGHTS } from './support/ap
 import {
 	hikeLine,
 	shadedCasing,
+	shadedCasingContrast,
 	shadedStretches,
 	stretchColors,
 	stretchShades
@@ -52,6 +53,17 @@ test.describe('the colors of a hike’s line', () => {
 		await expect.poll(() => chartBandColors(page)).toEqual([]);
 		await expect(page.getByText('The line is drawn in its own color.')).toBeVisible();
 		await expect(page.getByRole('img', { name: 'Steepness colors' })).toBeVisible();
+	});
+
+	test('edges the colored line apart from the sketch’s sheet, light or dark', async ({ page }) => {
+		await openHike(page, WALK);
+		await expect(shadedCasing(page)).toHaveCount(1);
+
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme });
+			// WCAG's least for the parts of a graphic it is read by.
+			await expect.poll(() => shadedCasingContrast(page)).toBeGreaterThanOrEqual(3);
+		}
 	});
 
 	test('moves the choice with the arrow keys, as a radio group does', async ({ page }) => {

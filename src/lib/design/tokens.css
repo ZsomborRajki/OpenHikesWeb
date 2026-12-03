@@ -71,11 +71,13 @@
 	--route-shade-hardest: #141417;
 
 	/*
-	 * The edge round a line drawn in the scale, on either map and in either
-	 * scheme: dark, as the app's default border is, which is what lets its
-	 * yellow and green read on a light map.
+	 * The edge round a line drawn in the scale: dark, as the app's default
+	 * border is, which is what lets its yellow and green read on a light map.
+	 * The OpenHikes map's stays dark; the sketch's turns light on its dark
+	 * sheet, where a dark edge would lose the scale's black in the ground.
 	 */
 	--route-shaded-casing-color: #000;
+	--map-route-shaded-casing-color: #000;
 
 	/* A pin and the scrub's dot: ringed in white and lifted off the map, on any map. */
 	--pin-edge: #fff;
@@ -125,6 +127,7 @@
 		--shadow: 0 12px 44px rgb(0 0 0 / 50%), 0 0 0 0.5px rgb(255 255 255 / 10%);
 
 		--route-casing-color: #101210;
+		--route-shaded-casing-color: #fff;
 		--sketch-ground: #1b1d1a;
 		--sketch-rule: rgb(255 255 255 / 5%);
 
