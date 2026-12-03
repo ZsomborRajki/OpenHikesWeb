@@ -68,7 +68,7 @@ describe('a drawing in a link', () => {
 	it('reads a fragment something on the way escaped', () => {
 		const fragment = draftFragment(linkOf(STOPS));
 
-		expect(readDraftFragment(fragment.replace('-', '%2D').replace('.', '%2E'))).toEqual(
+		expect(readDraftFragment(fragment.replaceAll('-', '%2D').replaceAll('.', '%2E'))).toEqual(
 			readDraftFragment(fragment)
 		);
 	});
