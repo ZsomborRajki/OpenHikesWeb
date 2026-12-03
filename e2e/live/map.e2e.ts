@@ -18,6 +18,31 @@ const TILE_SERVER = 'https://tiles.openhikes.app';
 /** What the tile server sends with everything, so the page may read it. */
 const CROSS_ORIGIN = { 'access-control-allow-origin': '*' };
 
+/**
+ * How many pixels of the page are drawn in the app's orange, #FF9500, give
+ * or take: the stretch an edit works on, which nothing on the map is drawn in.
+ */
+async function orangePixels(page: Page): Promise<number> {
+	const shot = (await page.screenshot()).toString('base64');
+	return page.evaluate(async (data) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${data}`;
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		[canvas.width, canvas.height] = [image.width, image.height];
+		const context = canvas.getContext('2d');
+		if (context === null) return 0;
+		context.drawImage(image, 0, 0);
+		const pixels = context.getImageData(0, 0, image.width, image.height).data;
+		let count = 0;
+		for (let index = 0; index < pixels.length; index += 4) {
+			const [red = 0, green = 0, blue = 0] = pixels.subarray(index, index + 3);
+			if (red > 230 && green > 125 && green < 175 && blue < 40) count += 1;
+		}
+		return count;
+	}, shot);
+}
+
 async function serveWalk(page: Page): Promise<void> {
 	await page.route(`**/api/hikes/${WALK_ID}`, (route) =>
 		route.fulfill({ status: 200, contentType: 'application/json', body: WALK })
@@ -165,4 +190,53 @@ test('routes a leg clicked onto the OpenHikes map along the paths under it', asy
 	expect(contents.match(/<trkpt /g)?.length ?? 0).toBeGreaterThan(20);
 	const hosts = new Set(requested.map((url) => new URL(url).hostname));
 	expect([...hosts].sort()).toEqual(['localhost', 'tiles.openhikes.app']);
+});
+
+test('edits a shared hike on the OpenHikes map: a handle dragged along it, a stretch along the trails', async ({
+	page
+}) => {
+	const problems: string[] = [];
+	const requested: string[] = [];
+	page.on('pageerror', (error) => problems.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') problems.push(message.text());
+	});
+	page.context().on('request', (request) => requested.push(request.url()));
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await serveWalk(page);
+
+	await page.goto(`/${WALK_ID}/edit`);
+
+	await expect(page.getByRole('heading', { name: 'Edit Route', level: 1 })).toBeVisible();
+	// The real map, with the editor's lines drawn into it: not the sketch it falls back on.
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+	const handle = page.getByRole('button', { name: 'End handle on the map' });
+	await expect(handle).toBeVisible();
+	const end = page.getByRole('slider', { name: 'End of route' });
+	await expect(end).toHaveAttribute('aria-valuetext', '5.3 km');
+	const box = await handle.boundingBox();
+	if (box === null) throw new Error('The end handle is not on the map.');
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 20, y + 30, { steps: 5 });
+	await page.mouse.move(x - 40, y + 60, { steps: 5 });
+	await page.mouse.up();
+
+	await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 km');
+
+	const orangeBefore = await orangePixels(page);
+	await page.getByRole('button', { name: 'Change a Stretch' }).click();
+	await page.getByRole('slider', { name: 'Start of stretch' }).press('Home');
+	const stretchEnd = page.getByRole('slider', { name: 'End of stretch' });
+	await stretchEnd.press('Home');
+	for (let press = 0; press < 3; press++) await stretchEnd.press('PageUp');
+	// The stretch picked out, in orange dashes on the map: a layer MapLibre would drop unseen if it were wrong.
+	await expect.poll(() => orangePixels(page)).toBeGreaterThan(orangeBefore + 400);
+	await page.getByRole('button', { name: 'Follow Trails' }).click();
+
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible({ timeout: 30_000 });
+	const hosts = new Set(requested.map((url) => new URL(url).hostname));
+	expect([...hosts].sort()).toEqual(['localhost', 'tiles.openhikes.app']);
+	expect(problems).toEqual([]);
 });
