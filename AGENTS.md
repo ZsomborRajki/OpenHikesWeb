@@ -275,6 +275,9 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   twenty stops reads each square once. A leg whose squares take longer than
   the app waits on them is refused, as one a region could not be read for is,
   and Try Again asks the server again at once.
+- A junction is a node three trails leave, and a line passes one within 15 m
+  of it (`trail-junctions.ts`): what a pull on a line in the editor is
+  bounded by.
 
 ### The heights
 
