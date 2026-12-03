@@ -7,8 +7,9 @@
 // The app goes on with the regions it could read when some could not. So
 // does this, and says so: a graph that is not `complete` lacks ground whose
 // trails a breakdown would count as no trail, and a reader that wants the
-// whole answer or none can tell. The web has nothing to fall back on where
-// the app asks Overpass.
+// whole answer or none can tell. So does a line that goes on past its first
+// 24 regions. The web has nothing to fall back on where the app asks
+// Overpass.
 //
 
 import type { Coordinate } from '#lib/general/geodesy.ts';
@@ -22,7 +23,7 @@ import { EMPTY_TRAIL_GRAPH, mergedGraph, regionGraph, type TrailGraph } from './
  * What came of reading the graph around a line:
  * - `loaded`: the graph of every region that could be read. It is
  *   `complete` when each was, either from its square or as ground with
- *   nothing on it.
+ *   nothing on it, and the line reaches no region past them.
  * - `unavailable`: no region could be read, or the reader gave up.
  */
 export type TrailGraphLoad =
@@ -45,7 +46,7 @@ export async function loadTrailGraph(
 	{ squares, inflate }: TrailGraphSquares,
 	signal?: AbortSignal
 ): Promise<TrailGraphLoad> {
-	const regions = regionsCovering(coordinates);
+	const { regions, isTruncated } = regionsCovering(coordinates);
 	const graphs = await Promise.all(
 		regions.map((region) => regionGraphOf(region, squares, inflate, signal))
 	);
@@ -55,7 +56,7 @@ export async function loadTrailGraph(
 	return {
 		status: 'loaded',
 		graph: read.length === 0 ? EMPTY_TRAIL_GRAPH : mergedGraph(read),
-		complete: read.length === regions.length
+		complete: !isTruncated && read.length === regions.length
 	};
 }
 

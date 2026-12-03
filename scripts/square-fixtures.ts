@@ -48,7 +48,7 @@ const archive = await archiveListed();
 
 const regions = new Map<string, TrailGraphRegion>();
 for (const { route } of hikes) {
-	for (const region of regionsCovering(route))
+	for (const region of regionsCovering(route).regions)
 		regions.set(`${String(region.x)}/${String(region.y)}`, region);
 }
 

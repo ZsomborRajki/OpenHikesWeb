@@ -45,20 +45,31 @@ export function regionOf(coordinate: Coordinate): TrailGraphRegion | null {
 	};
 }
 
-/**
- * The regions `coordinates` lie in, each once, in the order the line first
- * reaches them, and no more than the first 24: the start of a long line
- * rather than a sample of it (OverpassTrailGraphProvider.swift:119-133).
- */
-export function regionsCovering(coordinates: Iterable<Coordinate>): TrailGraphRegion[] {
+/** The regions a line lies in, as many as are read. */
+export interface RegionCover {
+	/**
+	 * Each once, in the order the line first reaches them, and no more than
+	 * the first 24: the start of a long line rather than a sample of it
+	 * (OverpassTrailGraphProvider.swift:119-133).
+	 */
+	readonly regions: TrailGraphRegion[];
+	/** Whether the line goes on into a region past them, whose ground is not read. */
+	readonly isTruncated: boolean;
+}
+
+/** The regions `coordinates` lie in. */
+export function regionsCovering(coordinates: Iterable<Coordinate>): RegionCover {
 	const regions = new Map<number, TrailGraphRegion>();
 	for (const coordinate of coordinates) {
 		const region = regionOf(coordinate);
 		if (region === null) continue;
-		regions.set(region.y * TILES_PER_SIDE + region.x, region);
-		if (regions.size === MAXIMUM_REGIONS) break;
+		const key = region.y * TILES_PER_SIDE + region.x;
+		if (regions.size === MAXIMUM_REGIONS && !regions.has(key)) {
+			return { regions: [...regions.values()], isTruncated: true };
+		}
+		regions.set(key, region);
 	}
-	return [...regions.values()];
+	return { regions: [...regions.values()], isTruncated: false };
 }
 
 /** The box of a region, in degrees: its edges are the tile's (TrailGraphSquareLibrary.swift:373-380). */

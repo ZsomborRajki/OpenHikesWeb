@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Bounds } from '#lib/general/geodesy.ts';
+import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import {
 	isRepresentable,
 	regionBounds,
@@ -38,6 +38,14 @@ function crosses(
 	);
 }
 
+/** A point in each of `count` regions running east, one after the next. */
+function regionsEast(count: number): Coordinate[] {
+	return Array.from({ length: count }, (_, index) => ({
+		latitude: 47.7,
+		longitude: 10 + index * 0.1
+	}));
+}
+
 describe('the trail graph’s regions', () => {
 	it('finds the slippy-map tile of zoom 12 a point lies in', () => {
 		expect(regionOf({ latitude: 47.73, longitude: 12.95 })).toEqual(KOENIGSSEE);
@@ -74,24 +82,30 @@ describe('the trail graph’s regions', () => {
 			{ latitude: 47.6, longitude: 12.95 }
 		];
 
-		expect(regionsCovering(line)).toEqual([
-			KOENIGSSEE,
-			{ zoom: 12, x: 2196, y: 1428 },
-			{ zoom: 12, x: 2195, y: 1430 }
-		]);
+		expect(regionsCovering(line)).toEqual({
+			regions: [KOENIGSSEE, { zoom: 12, x: 2196, y: 1428 }, { zoom: 12, x: 2195, y: 1430 }],
+			isTruncated: false
+		});
 	});
 
-	it('reads no more than the first 24 regions of a line', () => {
-		const line = Array.from({ length: 40 }, (_, index) => ({
-			latitude: 47.7,
-			longitude: 10 + index * 0.1
-		}));
+	it('reads no more than the first 24 regions of a line, and says it goes on past them', () => {
+		const line = regionsEast(40);
 
-		const regions = regionsCovering(line);
+		const { regions, isTruncated } = regionsCovering(line);
 
 		expect(regions).toHaveLength(24);
 		expect(regions[0]).toEqual(regionOf(line[0] ?? { latitude: 0, longitude: 0 }));
 		expect(regions.at(-1)).toEqual(regionOf(line[23] ?? { latitude: 0, longitude: 0 }));
+		expect(isTruncated).toBe(true);
+	});
+
+	it('reads the whole of a line that reaches 24 regions and comes back through them', () => {
+		const line = regionsEast(24);
+
+		const { regions, isTruncated } = regionsCovering([...line, ...line.toReversed()]);
+
+		expect(regions).toHaveLength(24);
+		expect(isTruncated).toBe(false);
 	});
 
 	it('bounds a region by its tile’s edges', () => {

@@ -105,6 +105,17 @@ describe('loading the trail graph around a line', () => {
 		expect(source.asked[0]).toBe(squareKey('routing', regionOf(line[0] ?? WEST_POINT) ?? THUMSEE));
 	});
 
+	it('says the graph is not whole when the line goes on past its first 24 regions', async () => {
+		const line = Array.from({ length: 25 }, (_, index) => ({
+			latitude: 47.72,
+			longitude: 10 + index * 0.1
+		}));
+
+		const loaded = await load(line, holding({}));
+
+		expect(loaded.status === 'loaded' && loaded.complete).toBe(false);
+	});
+
 	it('reads a region with no square as ground with nothing on it', async () => {
 		const loaded = await load([WEST_POINT], holding({}));
 
