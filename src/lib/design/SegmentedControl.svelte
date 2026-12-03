@@ -85,7 +85,14 @@
 		cursor: pointer;
 	}
 
+	/*
+	 * The outline is unseen until a forced-colors mode draws it in the
+	 * system's own color, where the thumb's fill and shadow are dropped and
+	 * would leave the choice marked by its weight alone.
+	 */
 	.segment:has(input:checked) {
+		outline: 2px solid transparent;
+		outline-offset: -2px;
 		background: var(--control-thumb);
 		box-shadow: var(--control-thumb-shadow);
 		font-weight: 600;

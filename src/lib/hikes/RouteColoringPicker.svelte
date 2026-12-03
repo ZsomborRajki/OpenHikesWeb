@@ -6,8 +6,15 @@
 
 	A key rather than a legend: each step is labeled with the grade it starts
 	at, which is short and is the whole meaning. A screen reader hears the
-	ends of the scale. At None the key stays, faded, to say what the line
-	would show.
+	ends of the scale. At None the key stays, its colors faded, to say what
+	the line would show. Its labels do not fade with them, as the app's do:
+	faded, they fall far short of WCAG AA, which `--secondary-label` is held
+	to here.
+
+	The steps stand six in a row, under each its label, until the labels no
+	longer fit: with the browser's text made large enough, three to a row.
+	The swatches keep their colors in a forced-colors mode, because the map's
+	line keeps its own.
 -->
 <script lang="ts">
 	import SegmentedControl from '#lib/design/SegmentedControl.svelte';
@@ -44,16 +51,12 @@
 		aria-label="Steepness colors"
 		aria-describedby="{id}-key"
 	>
-		<div class="swatches">
-			{#each ROUTE_SHADES as shade (shade)}
+		{#each ROUTE_SHADES as shade (shade)}
+			<span class="step">
 				<span class="swatch" style:background-color="var(--route-shade-{shade})"></span>
-			{/each}
-		</div>
-		<div class="grades">
-			{#each ROUTE_SHADES as shade (shade)}
-				<span>{formatPercent(lowerBoundPercent(shade) / 100)}</span>
-			{/each}
-		</div>
+				<span class="grade">{formatPercent(lowerBoundPercent(shade) / 100)}</span>
+			</span>
+		{/each}
 	</div>
 	<p id="{id}-key" hidden>From green for level ground to black for grades of 40 percent or more</p>
 	<p class="caption">{CAPTIONS[coloring]}</p>
@@ -66,36 +69,66 @@
 		padding: var(--space-3) var(--space-4) var(--space-4);
 		border-radius: var(--radius-group);
 		background: var(--group);
+
+		/* The key's width, which decides how many steps stand in a row. */
+		container-type: inline-size;
 	}
 
 	.key {
 		display: grid;
+		grid-template-columns: repeat(6, 1fr);
+		gap: var(--space-1) 2px;
+	}
+
+	.step {
+		display: grid;
 		gap: var(--space-1);
+	}
+
+	.swatch {
+		height: 7px;
 		transition: opacity var(--duration-quick) ease-out;
+		forced-color-adjust: none;
 	}
 
 	/* Still there to say what the line would show, and plainly not what it shows. */
-	.faded {
+	.faded .swatch {
 		opacity: 0.4;
 	}
 
-	.swatches,
-	.grades {
-		display: grid;
-		grid-template-columns: repeat(6, 1fr);
-		gap: 2px;
+	/* The two ends of a row are rounded, so each row reads as one bar. */
+	.step:first-child .swatch {
+		border-start-start-radius: 999px;
+		border-end-start-radius: 999px;
 	}
 
-	.swatches {
-		overflow: hidden;
-		height: 7px;
-		border-radius: 999px;
+	.step:last-child .swatch {
+		border-start-end-radius: 999px;
+		border-end-end-radius: 999px;
 	}
 
-	.grades {
+	.grade {
 		color: var(--secondary-label);
 		font: var(--text-caption);
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* Too narrow for six labels at this text size: three steps to a row, in two bars. */
+	@container (width < 13rem) {
+		.key {
+			grid-template-columns: repeat(3, 1fr);
+			row-gap: var(--space-2);
+		}
+
+		.step:nth-child(3n + 1) .swatch {
+			border-start-start-radius: 999px;
+			border-end-start-radius: 999px;
+		}
+
+		.step:nth-child(3n) .swatch {
+			border-start-end-radius: 999px;
+			border-end-end-radius: 999px;
+		}
 	}
 
 	.caption {
