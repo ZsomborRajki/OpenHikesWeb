@@ -5,10 +5,10 @@
 // the icons are this site's own.
 //
 // The hike is a GeoJSON line over the roads and under the names, as the iOS
-// app draws a route, and the stretches it is shaded in are a second line over
-// it, in pieces of one color each (`shade-blends.ts`). Its pins and the
-// scrub's dot are DOM markers: each has a role and a name, as on the sketch
-// map, and the dot moves by `setLngLat`, with nothing reactive in between.
+// app draws a route, and the stretches it is shaded in are drawn over it, in
+// pieces of one color each (`shade-blends.ts`). Its pins and the scrub's dot
+// are DOM markers: each has a role and a name, as on the sketch map, and the
+// dot moves by `setLngLat`, with nothing reactive in between.
 //
 
 import {
@@ -44,7 +44,6 @@ const MAXIMUM_PIXEL_RATIO = 2;
 /** The icons are drawn at twice their size, so they stay sharp at the highest pixel ratio. */
 const ICON_PIXEL_RATIO = 2;
 const HIKE_SOURCE = 'hike';
-const STRETCH_SOURCE = 'hike-stretches';
 /** Room between a framed hike and whatever covers the map, in pixels. */
 const FRAME_MARGIN = 16;
 /** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
@@ -112,6 +111,22 @@ function styleLoaded(map: MapLibreMap): Promise<void> {
 	});
 }
 
+/** What a stroke of the hike's source is drawn with: a line's own has a casing, a piece of a stretch none. */
+interface StrokeProperties {
+	readonly color: string;
+	readonly casing?: 'plain' | 'shaded';
+}
+
+interface StrokeFeature {
+	readonly type: 'Feature';
+	/** `order`: where it is drawn, bottom first. */
+	readonly properties: StrokeProperties & { readonly order: number };
+	readonly geometry: {
+		readonly type: 'MultiLineString';
+		readonly coordinates: [number, number][][];
+	};
+}
+
 class MapLibreMapSurface implements MapSurface {
 	readonly #map: MapLibreMap;
 	readonly #dot: Marker;
@@ -151,28 +166,24 @@ class MapLibreMapSurface implements MapSurface {
 
 	#drawLines(): void {
 		const palette = this.#palette;
-		const shaded = (line: MapLine) => palette !== null && line.stretches.length > 0;
-		// Each settles once the worker has the line; nothing waits for that.
+		const features: StrokeFeature[] = [];
+		const stroke = (pieces: MapLine['pieces'], properties: StrokeProperties) => {
+			features.push({
+				type: 'Feature',
+				properties: { ...properties, order: features.length },
+				geometry: { type: 'MultiLineString', coordinates: pieces.map((piece) => piece.map(lngLat)) }
+			});
+		};
+		// Each line and then its stretches, so a later line is drawn over the whole of an earlier one.
+		for (const line of this.#lines) {
+			const shades = palette === null ? [] : shadePieces(line.stretches, palette);
+			stroke(line.pieces, { color: line.color, casing: shades.length > 0 ? 'shaded' : 'plain' });
+			for (const shade of shades) stroke([shade.coordinates], { color: shade.color });
+		}
+		// It settles once the worker has the lines; nothing waits for that.
 		void this.#map.getSource<GeoJSONSource>(HIKE_SOURCE)?.setData({
 			type: 'FeatureCollection',
-			features: this.#lines.map((line) => ({
-				type: 'Feature',
-				properties: { color: line.color, shaded: shaded(line) },
-				geometry: {
-					type: 'MultiLineString',
-					coordinates: line.pieces.map((piece) => piece.map(lngLat))
-				}
-			}))
-		});
-		const pieces =
-			palette === null ? [] : this.#lines.flatMap((line) => shadePieces(line.stretches, palette));
-		void this.#map.getSource<GeoJSONSource>(STRETCH_SOURCE)?.setData({
-			type: 'FeatureCollection',
-			features: pieces.map((piece, order) => ({
-				type: 'Feature',
-				properties: { color: piece.color, order },
-				geometry: { type: 'LineString', coordinates: piece.coordinates.map(lngLat) }
-			}))
+			features
 		});
 	}
 
@@ -267,26 +278,34 @@ class MapLibreMapSurface implements MapSurface {
  * handed their values rather than their names. The line's color is the
  * hike's own, from its document. Over it, the pieces of the stretches it is
  * shaded in, in route order, and under a shaded line a dark casing.
+ *
+ * One source, drawn unsimplified: at MapLibre's default tolerance a piece of
+ * a fade shorter than half a pixel is dropped from the tile, and the line's
+ * own color shows through where it was.
  */
 function addHikeLayers(map: MapLibreMap): void {
-	for (const source of [HIKE_SOURCE, STRETCH_SOURCE]) {
-		map.addSource(source, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-	}
+	map.addSource(HIKE_SOURCE, {
+		type: 'geojson',
+		tolerance: 0,
+		data: { type: 'FeatureCollection', features: [] }
+	});
 	const token = tokenReader(map);
 	const firstNames = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
 	const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
-	const width = Number.parseFloat(token('--route-width'));
 	map.addLayer(
 		{
 			type: 'line',
 			source: HIKE_SOURCE,
 			id: 'hike-casing',
+			// A line's own stroke, never a piece of its stretches.
+			filter: ['has', 'casing'],
 			layout,
 			paint: {
 				'line-color': [
-					'case',
-					['get', 'shaded'],
-					token('--route-shaded-casing-color'),
+					'match',
+					['get', 'casing'],
+					'shaded',
+					token('--map-route-shaded-casing-color'),
 					token('--map-route-casing-color')
 				],
 				'line-width': Number.parseFloat(token('--route-casing-width'))
@@ -299,19 +318,12 @@ function addHikeLayers(map: MapLibreMap): void {
 			type: 'line',
 			source: HIKE_SOURCE,
 			id: 'hike-line',
-			layout,
-			paint: { 'line-color': ['get', 'color'], 'line-width': width }
-		},
-		firstNames
-	);
-	map.addLayer(
-		{
-			type: 'line',
-			source: STRETCH_SOURCE,
-			id: 'hike-stretches',
-			// A later piece over an earlier one, so a trail that doubles back draws its way back on top.
+			// In the order handed over: a later piece over an earlier one, so a trail that doubles back draws its way back on top.
 			layout: { ...layout, 'line-sort-key': ['get', 'order'] },
-			paint: { 'line-color': ['get', 'color'], 'line-width': width }
+			paint: {
+				'line-color': ['get', 'color'],
+				'line-width': Number.parseFloat(token('--route-width'))
+			}
 		},
 		firstNames
 	);
