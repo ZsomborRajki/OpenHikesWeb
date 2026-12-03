@@ -36,7 +36,13 @@
 //
 
 import { isCoordinate, type Coordinate } from '#lib/general/geodesy.ts';
-import { COORDINATE_FACTOR, decodeCoordinates, encodeCoordinates } from '#lib/hikes/polyline.ts';
+import {
+	COORDINATE_FACTOR,
+	decodeCoordinates,
+	encodeCoordinates,
+	fromLinkDigits,
+	toLinkDigits
+} from '#lib/hikes/polyline.ts';
 
 /** What a link says a drawing is: the stops' places and the three facts beside them. */
 export interface DraftLink {
@@ -74,9 +80,6 @@ export const MAXIMUM_STOPS = 500;
  * before it is decoded.
  */
 const MAXIMUM_DIGITS_PER_STOP = 14;
-/** The polyline's characters are 63 up; a chunk is one of 64 values. */
-const POLYLINE_OFFSET = 63;
-const DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const FLAGS = /^l?s?o?$/;
 const LOOP_STOPS = 3;
 
@@ -94,11 +97,7 @@ export function draftFragment(link: DraftLink): string {
 		(link.returnsToStart ? LOOP : '') +
 		(link.followsPaths ? '' : STRAIGHT) +
 		(link.startIsOpen ? OPEN_START : '');
-	const polyline = encodeCoordinates(link.stops, COORDINATE_FACTOR);
-	const stops = Array.from(
-		polyline,
-		(character) => DIGITS[character.charCodeAt(0) - POLYLINE_OFFSET]
-	).join('');
+	const stops = toLinkDigits(encodeCoordinates(link.stops, COORDINATE_FACTOR));
 	return `${VERSION}.${flags}.${stops}`;
 }
 
@@ -142,12 +141,8 @@ function decoded(text: string): string | null {
 function stopsIn(digits: string): Coordinate[] | 'tooManyStops' | null {
 	if (digits.length === 0) return null;
 	if (digits.length > MAXIMUM_STOPS * MAXIMUM_DIGITS_PER_STOP) return 'tooManyStops';
-	let polyline = '';
-	for (const digit of digits) {
-		const value = DIGITS.indexOf(digit);
-		if (value < 0) return null;
-		polyline += String.fromCharCode(value + POLYLINE_OFFSET);
-	}
+	const polyline = fromLinkDigits(digits);
+	if (polyline === null) return null;
 	// No limit it could reach: every stop takes two digits at least.
 	const coordinates = decodeCoordinates(polyline, digits.length, COORDINATE_FACTOR);
 	if (coordinates === null) return null;

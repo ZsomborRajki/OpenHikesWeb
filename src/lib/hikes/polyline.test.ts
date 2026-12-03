@@ -4,7 +4,9 @@ import {
 	decodeCoordinates,
 	decodeIntegers,
 	encodeCoordinates,
-	encodeIntegers
+	encodeIntegers,
+	fromLinkDigits,
+	toLinkDigits
 } from './polyline.ts';
 
 /** Google's own example, at five decimals: developers.google.com/maps/documentation/utilities/polylinealgorithm */
@@ -88,5 +90,13 @@ describe('polyline', () => {
 		const text = encodeCoordinates([point, point, point], COORDINATE_FACTOR);
 
 		expect(decodeCoordinates(text, 2, COORDINATE_FACTOR)).toBeNull();
+	});
+
+	it('writes a stream in base64url digits for an address, and reads nothing else back', () => {
+		const stream = encodeIntegers([0, 1, -1, 31, 32, 1_000_000]);
+
+		expect(toLinkDigits('?@_~')).toBe('ABg_');
+		expect(fromLinkDigits(toLinkDigits(stream))).toBe(stream);
+		expect(fromLinkDigits('AB+')).toBeNull();
 	});
 });

@@ -76,6 +76,18 @@ export class ElevationAccumulator {
 		}
 	}
 
+	/**
+	 * Closes the run in progress, as a pause does: the rise from the last
+	 * height before it to the first after it is not ground anyone walked, so
+	 * the next height starts a run of its own (ElevationAccumulator.swift:110-115).
+	 */
+	endRun(): void {
+		this.#committedGain = this.gainMeters;
+		this.#committedLoss = this.lossMeters;
+		this.#anchor = null;
+		this.#extreme = null;
+	}
+
 	#climb(anchor: number, extreme: number, height: number): void {
 		if (height > extreme) {
 			this.#extreme = height;

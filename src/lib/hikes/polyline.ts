@@ -26,6 +26,8 @@ const CHUNK_SIZE = 32;
 const CONTINUES = 0x20;
 /** Seven chunks: 35 bits, more than any difference the document holds. */
 const MAXIMUM_CHUNKS = 7;
+/** The base64url digits, in the order of the six-bit values they write. */
+const LINK_DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 /** `values` as one stream: each a whole number. */
 export function encodeIntegers(values: readonly number[]): string {
@@ -96,6 +98,30 @@ export function decodeCoordinates(
 		coordinates.push({ latitude: latitude / factor, longitude: longitude / factor });
 	}
 	return coordinates;
+}
+
+/**
+ * `polyline` with each character written as the base64url digit of its
+ * six-bit value (A–Z, a–z, 0–9, "-", "_") instead of as the character 63
+ * above it: what a page's address carries, since no address bar, messenger
+ * or mail client escapes a base64url digit or cuts a link at one, and they
+ * do the polyline's own `\`, `` ` ``, `|` and `{`.
+ */
+export function toLinkDigits(polyline: string): string {
+	return Array.from(polyline, (character) =>
+		LINK_DIGITS.charAt(character.charCodeAt(0) - CHARACTER_OFFSET)
+	).join('');
+}
+
+/** The polyline `digits` write, or `null` for a character that is no base64url digit. */
+export function fromLinkDigits(digits: string): string | null {
+	let polyline = '';
+	for (const digit of digits) {
+		const value = LINK_DIGITS.indexOf(digit);
+		if (value < 0) return null;
+		polyline += String.fromCharCode(value + CHARACTER_OFFSET);
+	}
+	return polyline;
 }
 
 function encodeDifference(difference: number): string {

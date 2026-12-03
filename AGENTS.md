@@ -129,6 +129,7 @@ dependencies between folders point one way:
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
 | `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
+| `editor/`    | Edit Route: a hike's line cut and changed step by step, its figures, its link                     | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
 | `app/`       | The composition root                                                                              | everything                                                  |
 
@@ -141,15 +142,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                                                              |
-| ----------- | ----------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                   |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                   |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                        |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                          |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                  |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                    |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `maker`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                | Must not touch                                                                                        |
+| ----------- | ----------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                             |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                             |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                                  |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                                    |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                            |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                              |
+| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -309,6 +310,18 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   read for the climb. A leg drawn straight for want of a path is colored by
   neither.
 
+### The route editor
+
+- An edit is a value (`edit-session.ts`), as the app keeps it: the line the
+  editor opened, the steps made on it in order, and two cuts. The edited line
+  is derived from them, never patched, so Undo leaves the last step out and
+  Start Over leaves out all of them. A step is made on the line the cuts
+  leave, the cuts kept as a step of their own first.
+- An edit of a shared hike is kept in the page's address, in a fragment of
+  its own format (`edit-link.ts`).
+- The app's own figures stand until something changes; then the edited line
+  is measured by the app's rules for a saved edit (`edited-figures.ts`).
+
 ### High-frequency state stays in a leaf
 
 The iOS app's render-isolation rule, which Svelte makes cheap but not
@@ -332,14 +345,15 @@ adapter's own until it is let go, and the drawing hears of it once.
   document, the windows, thresholds and shortest stretch steepness is
   measured by, the reach of a fade between two shades, every constant of the
   trail graph, its breakdown and the leg router, every constant of the
-  elevation squares, DIN 33466's paces, and the GPX importer's limits.
+  elevation squares, DIN 33466's paces, every constant of Edit Route and its
+  moving time, and the GPX importer's limits.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
 - **Figures are formatted per locale** through `general/formatting.ts`, in
   metric units. The figures a hike shows are the app's own, as the document
-  carried them; what a document leaves out, the web measures by the app's
-  rules (see _The iOS app_).
+  carried them; what a document leaves out, and a line the editor changed,
+  the web measures by the app's rules (see _The iOS app_).
 - **Styles are scoped to their component and name tokens**, never values.
   `design/tokens.css` is the only place a color, a size or a timing is
   written, in light and dark. The one exception is `map/style/`, which

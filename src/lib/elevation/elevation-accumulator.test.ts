@@ -68,6 +68,17 @@ describe('the elevation accumulator', () => {
 		expect([climb.gainMeters, climb.lossMeters]).toEqual([100, 50]);
 	});
 
+	it('leaves the step across a pause out, and counts the runs either side of it', () => {
+		const climb = new ElevationAccumulator();
+		for (const height of [500, 540]) climb.record(height);
+		climb.endRun();
+		for (const height of [900, 880, 905]) climb.record(height);
+
+		expect([climb.gainMeters, climb.lossMeters]).toEqual([65, 20]);
+		expect([climb.minimumMeters, climb.maximumMeters]).toEqual([500, 905]);
+		expect(climbOf([500, 540, 900, 880, 905]).gainMeters).toBe(425);
+	});
+
 	it('has nothing to report of no heights, and no change of one', () => {
 		const none = climbOf([Number.NaN, undefined]);
 
