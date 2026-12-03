@@ -236,8 +236,9 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   (`trail-breakdown.ts`).
 - A graph with a region missing measures nothing (`hikes/hike-trail.ts`).
 - The page measures the trail under the hike on show once each time it opens
-  (`HikeTrailAnalysis`), and the Difficulty coloring reads that measurement.
-  Until it is in, the line is drawn in its own color.
+  (`HikeTrailAnalysis`). The Difficulty coloring and the Trail card both read
+  that one measurement, so a stretch drawn yellow is the yellow share of the
+  card's bar, and neither shows anything until it is in.
 
 ### High-frequency state stays in a leaf
 
@@ -320,9 +321,10 @@ highlight (`MapScene.highlight`).
 - **A check that cannot fail proves nothing.** Before trusting a new audit,
   guard or analyzer, watch it fail once on a deliberate fault.
 - **Browser tests read the map through `e2e/support/map.ts`**, the one place
-  that knows how the sketch map is built, and the elevation chart's colors
-  through `e2e/support/chart.ts`. They answer the page's request for a hike
-  with `serveHike` and `openHike` (`e2e/support/app.ts`).
+  that knows how the sketch map is built, the elevation chart's colors
+  through `e2e/support/chart.ts`, and the Trail card's bars through
+  `e2e/support/trail.ts`. They answer the page's request for a hike with
+  `serveHike` and `openHike` (`e2e/support/app.ts`).
 - **Every browser test answers the tile server** with the golden squares,
   and ground with nothing on it everywhere else (`e2e/support/tiles.ts`). A
   test that needs the squares to fail or to wait says so with

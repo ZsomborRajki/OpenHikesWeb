@@ -31,8 +31,9 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('a shared walk', async ({ page }) => {
+	test('a shared walk, with its trail', async ({ page }) => {
 		await openHike(page, WALK);
+		await expect(page.getByRole('region', { name: 'Trail' })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
 	});
@@ -78,12 +79,14 @@ test.describe('accessibility', () => {
 
 	test('a shared walk with no heights', async ({ page }) => {
 		await openHike(page, WALK_WITHOUT_HEIGHTS);
+		await expect(page.getByRole('region', { name: 'Trail' })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
 	});
 
 	test('a shared trail', async ({ page }) => {
 		await openHike(page, TRAIL);
+		await expect(page.getByRole('region', { name: 'Trail' })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
 	});

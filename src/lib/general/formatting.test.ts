@@ -4,6 +4,7 @@ import {
 	formatDistance,
 	formatDuration,
 	formatElevation,
+	formatList,
 	formatPercent
 } from './formatting.ts';
 
@@ -40,6 +41,14 @@ describe('formatting', () => {
 		expect(formatPercent(0.15, LOCALE)).toBe('15%');
 		expect(formatPercent(0.874, LOCALE)).toBe('87%');
 		expect(formatPercent(0.4, 'de-DE')).toBe('40\u00a0%');
+	});
+
+	it('writes a list as the locale writes one', () => {
+		expect(formatList(['62% Gravel', '30% Ground', '8% Unknown'], LOCALE)).toBe(
+			'62% Gravel, 30% Ground, and 8% Unknown'
+		);
+		expect(formatList(['100% Paved'], LOCALE)).toBe('100% Paved');
+		expect(formatList(['Kies', 'Erde'], 'de-DE')).toBe('Kies und Erde');
 	});
 
 	it('writes a day as the locale writes it, whatever the time zone', () => {

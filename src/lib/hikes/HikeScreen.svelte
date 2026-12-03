@@ -1,6 +1,7 @@
 <!--
 	A shared hike: what it is, its figures and its elevation, what its line is
-	colored by, the hiker's notes and places, and what to do with it.
+	colored by, what OpenStreetMap says of its trail, the hiker's notes and
+	places, and what to do with it.
 -->
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
@@ -16,6 +17,7 @@
 	import { figureTiles, hikeSubtitle, placeKindName } from './hike-figures.ts';
 	import type { TrailMeasurement } from './hike-trail.ts';
 	import HikeStatistics from './HikeStatistics.svelte';
+	import HikeTrailSection from './HikeTrailSection.svelte';
 	import RouteColoringPicker from './RouteColoringPicker.svelte';
 	import { routeProfile } from './route-profile.ts';
 	import { coloringOutcome, type RouteColoring } from './route-shading.ts';
@@ -28,7 +30,7 @@
 		coloring: RouteColoring;
 		/** The stretches the map colors the line in, by `coloring`. */
 		shades: readonly ShadedRun[];
-		/** What OpenStreetMap says of the hike's trail, once it has been asked: its grades. */
+		/** What OpenStreetMap says of the hike's trail, once it has been asked. */
 		trail: TrailMeasurement;
 		onColor: (coloring: RouteColoring) => void;
 		onDownload: () => void;
@@ -55,6 +57,8 @@
 	{/if}
 	<!-- Offered with no heights too: the difficulty needs none, and the control says what steepness lacks. -->
 	<RouteColoringPicker {coloring} {outcome} onChoose={onColor} />
+
+	<HikeTrailSection trail={trail.status === 'measured' ? trail.analysis : null} />
 
 	{#if hike.notes !== null}
 		<section class="section" aria-labelledby="notes-heading">

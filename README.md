@@ -12,6 +12,8 @@ the hike without installing anything:
   the map and along its elevation, by its grade, black from 40%, or by the
   OpenStreetMap difficulty grade of the trail under it, from hiking to
   difficult alpine hiking. Or drawn in the hiker's own color instead.
+- **What it runs on**: how much of it is paved, gravel, ground or rock, and
+  how much is at each difficulty grade, as OpenStreetMap maps its trails.
 - **Its figures**: distance, climb, the highest and lowest points, and the
   time it took or should take.
 - **Its elevation**, to scrub along, with the place under the finger marked

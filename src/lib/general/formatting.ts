@@ -56,6 +56,11 @@ export function formatPercent(fraction: number, locale?: string): string {
 	);
 }
 
+/** A list as the locale writes one: “62% Gravel, 30% Ground, and 8% Unknown”. */
+export function formatList(items: readonly string[], locale?: string): string {
+	return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(items);
+}
+
 function formatUnit(
 	value: number,
 	unit: 'meter' | 'kilometer' | 'minute' | 'hour',
