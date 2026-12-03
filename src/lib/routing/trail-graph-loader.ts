@@ -2,7 +2,7 @@
 // The trail graph around a line, read from the routing archive's squares as
 // the iOS app assembles it (OverpassTrailGraphProvider.swift:91-133): the
 // regions the line's points fall in, the first 24 of them, each read out of
-// its square and merged at the nodes they share.
+// its square of one build of the archive and merged at the nodes they share.
 //
 // The app goes on with the regions it could read when some could not. So
 // does this, and says so: a graph that is not `complete` lacks ground whose
@@ -14,7 +14,7 @@
 
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import type { Inflate } from '#lib/tiles/packed-bytes.ts';
-import type { SquareSource } from '#lib/tiles/square-source.ts';
+import type { SquareOutcome, SquareSource } from '#lib/tiles/square-source.ts';
 import { regionBounds, regionsCovering, type TrailGraphRegion } from './trail-graph-grid.ts';
 import { readTrailGraphSquare } from './trail-graph-square-file.ts';
 import { EMPTY_TRAIL_GRAPH, mergedGraph, regionGraph, type TrailGraph } from './trail-graph.ts';
@@ -47,8 +47,9 @@ export async function loadTrailGraph(
 	signal?: AbortSignal
 ): Promise<TrailGraphLoad> {
 	const { regions, isTruncated } = regionsCovering(coordinates);
+	const outcomes = await squares.squares('routing', regions, signal);
 	const graphs = await Promise.all(
-		regions.map((region) => regionGraphOf(region, squares, inflate, signal))
+		regions.map((region, index) => regionGraphOf(region, outcomes[index], inflate))
 	);
 	if (signal?.aborted === true) return { status: 'unavailable' };
 	const read = graphs.filter((graph) => graph !== null);
@@ -63,13 +64,11 @@ export async function loadTrailGraph(
 /** The graph of one region, or `null` when its square could not be read. */
 async function regionGraphOf(
 	region: TrailGraphRegion,
-	squares: SquareSource,
-	inflate: Inflate,
-	signal: AbortSignal | undefined
+	outcome: SquareOutcome | undefined,
+	inflate: Inflate
 ): Promise<TrailGraph | null> {
-	const outcome = await squares.square('routing', region, signal);
-	if (outcome.status === 'absent') return EMPTY_TRAIL_GRAPH;
-	if (outcome.status === 'unavailable') return null;
+	if (outcome?.status === 'absent') return EMPTY_TRAIL_GRAPH;
+	if (outcome?.status !== 'found') return null;
 	const read = await readTrailGraphSquare(outcome.file, inflate);
 	return read.ok ? regionGraph(read.square, regionBounds(region)) : null;
 }

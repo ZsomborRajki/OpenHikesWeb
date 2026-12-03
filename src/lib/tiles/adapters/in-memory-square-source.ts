@@ -32,4 +32,13 @@ export class InMemorySquareSource implements SquareSource {
 				: { status: 'found', file: held }
 		);
 	}
+
+	/** One build: it holds no other. */
+	squares(
+		set: SquareSet,
+		tiles: readonly SquareTile[],
+		signal?: AbortSignal
+	): Promise<SquareOutcome[]> {
+		return Promise.all(tiles.map((tile) => this.square(set, tile, signal)));
+	}
 }

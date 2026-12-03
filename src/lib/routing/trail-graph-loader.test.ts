@@ -59,6 +59,15 @@ class RecordingSource implements SquareSource {
 		this.asked.push(squareKey(set, tile));
 		return this.#inner.square(set, tile, signal);
 	}
+
+	squares(
+		set: SquareSet,
+		tiles: readonly SquareTile[],
+		signal?: AbortSignal
+	): Promise<SquareOutcome[]> {
+		this.asked.push(...tiles.map((tile) => squareKey(set, tile)));
+		return this.#inner.squares(set, tiles, signal);
+	}
 }
 
 function load(coordinates: Iterable<Coordinate>, squares: SquareSource, signal?: AbortSignal) {
@@ -153,9 +162,10 @@ describe('loading the trail graph around a line', () => {
 	it('is unavailable when given up on, whatever had arrived', async () => {
 		const controller = new AbortController();
 		const source: SquareSource = {
-			square: (set, tile) => {
+			square: (set, tile) => holding(TWO_REGIONS).square(set, tile),
+			squares: (set, tiles) => {
 				controller.abort();
-				return holding(TWO_REGIONS).square(set, tile);
+				return holding(TWO_REGIONS).squares(set, tiles);
 			}
 		};
 

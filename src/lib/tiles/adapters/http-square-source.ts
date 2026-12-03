@@ -9,7 +9,10 @@
 //   on, as the app does.
 // - A 410 is an archive retired since the manifest was read. The manifest is
 //   read again at once, past the browser's cache and at most once a minute,
-//   and the square asked once more of the archive it names now.
+//   and every square asked for together is asked once more of the archive it
+//   names now, not only the retired one, as the app asks
+//   (SquareArchiveServer.swift:242-262): squares the browser still had from
+//   the old archive would otherwise be merged with the new one's.
 // - A manifest older than the one held, by its revision, is not taken.
 // - A read of the manifest is every reader's, and goes on when one gives up,
 //   as the app's does; the reader stops waiting at once. A read that has not
@@ -97,27 +100,40 @@ export class HttpSquareSource implements SquareSource {
 	}
 
 	async square(set: SquareSet, tile: SquareTile, signal?: AbortSignal): Promise<SquareOutcome> {
-		const interval = this.#listing === null ? RETIRED_READ_INTERVAL_MS : READ_INTERVAL_MS;
-		const asked = await this.#pathOf(set, tile, this.#currentListing(interval), signal);
-		if (asked === null) return UNAVAILABLE;
-		const answer = await this.#ask(asked, signal);
-		if (answer.status !== 'retired') return answer;
-		const reread = this.#currentListing(RETIRED_READ_INTERVAL_MS, 'no-cache');
-		const next = await this.#pathOf(set, tile, reread, signal);
-		if (next === null || next === asked) return UNAVAILABLE;
-		const again = await this.#ask(next, signal);
-		return again.status === 'retired' ? UNAVAILABLE : again;
+		const [outcome = UNAVAILABLE] = await this.squares(set, [tile], signal);
+		return outcome;
 	}
 
-	/** Where `listing` keeps the tile, or `null` when it has none or the reader gave up waiting on it. */
-	async #pathOf(
+	async squares(
 		set: SquareSet,
-		tile: SquareTile,
-		listing: Promise<SquareListing | null>,
+		tiles: readonly SquareTile[],
+		signal?: AbortSignal
+	): Promise<SquareOutcome[]> {
+		const none = () => tiles.map(() => UNAVAILABLE);
+		const interval = this.#listing === null ? RETIRED_READ_INTERVAL_MS : READ_INTERVAL_MS;
+		const asked = await untilAborted(this.#currentListing(interval), signal);
+		if (asked === null) return none();
+		const found = unretired(await this.#answers(asked, set, tiles, signal));
+		if (found !== null) return found;
+		const reread = this.#currentListing(RETIRED_READ_INTERVAL_MS, 'no-cache');
+		const next = await untilAborted(reread, signal);
+		if (next === null || next.archives.get(set) === asked.archives.get(set)) return none();
+		return unretired(await this.#answers(next, set, tiles, signal)) ?? none();
+	}
+
+	/** What the server says of each of `tiles`, in the archive `listing` names. */
+	#answers(
+		listing: SquareListing,
+		set: SquareSet,
+		tiles: readonly SquareTile[],
 		signal: AbortSignal | undefined
-	): Promise<string | null> {
-		const read = await untilAborted(listing, signal);
-		return read === null ? null : squarePath(read, set, tile);
+	): Promise<Answer[]> {
+		return Promise.all(
+			tiles.map((tile) => {
+				const path = squarePath(listing, set, tile);
+				return path === null ? Promise.resolve(UNAVAILABLE) : this.#ask(path, signal);
+			})
+		);
 	}
 
 	/** The manifest held once `#readListing` is done with it. */
@@ -217,6 +233,16 @@ export class HttpSquareSource implements SquareSource {
 		if (next === undefined) this.#running -= 1;
 		else next();
 	}
+}
+
+/** `answers` as outcomes, or `null` when the archive one was asked of is retired. */
+function unretired(answers: readonly Answer[]): SquareOutcome[] | null {
+	const outcomes: SquareOutcome[] = [];
+	for (const answer of answers) {
+		if (answer.status === 'retired') return null;
+		outcomes.push(answer);
+	}
+	return outcomes;
 }
 
 /** `promise`'s value, or `null` as soon as `signal` aborts, or at once if it has. */

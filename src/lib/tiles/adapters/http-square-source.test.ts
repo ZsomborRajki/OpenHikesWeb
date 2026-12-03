@@ -330,6 +330,45 @@ describe('HttpSquareSource', () => {
 		expect(server.inits.at(-2)).toMatchObject({ cache: 'no-cache' });
 	});
 
+	it('asks every square of a read again of the next archive when one of them is retired, so all are one build’s', async () => {
+		const east = KOENIGSSEE.x + 1;
+		const newer = Uint8Array.of(0x4f, 0x48, 0x47, 0x53, 1, 0, 1, 9);
+		let listing = manifest(14, [CURRENT]);
+		const server = new StandInServer((path) => {
+			if (path === 'manifest.json') return json(listing);
+			// The browser still has the old archive's square over the Königssee; the one east of it is gone.
+			if (path === tilePath(CURRENT)) return new Response(FILE);
+			if (path.startsWith(`${NEXT.name}/`)) return new Response(newer);
+			return new Response('', { status: 410 });
+		});
+		const clock = new Clock();
+		const source = sourceOn(server, clock);
+		await source.square('routing', KOENIGSSEE);
+		listing = manifest(15, [NEXT]);
+		clock.time += MINUTE;
+
+		const read = await source.squares('routing', [KOENIGSSEE, { ...KOENIGSSEE, x: east }]);
+
+		expect(read).toEqual([
+			{ status: 'found', file: newer },
+			{ status: 'found', file: newer }
+		]);
+		expect(server.asked).toContain(tilePath(NEXT));
+		expect(server.asked).toContain(tilePath(NEXT, east));
+	});
+
+	it('reads every square of a read as unavailable when one is retired and the manifest names no other archive', async () => {
+		const east = KOENIGSSEE.x + 1;
+		const server = new StandInServer((path) => {
+			if (path === 'manifest.json') return json(manifest(14, [CURRENT]));
+			return path === tilePath(CURRENT) ? new Response(FILE) : new Response('', { status: 410 });
+		});
+
+		expect(
+			await sourceOn(server).squares('routing', [KOENIGSSEE, { ...KOENIGSSEE, x: east }])
+		).toEqual([{ status: 'unavailable' }, { status: 'unavailable' }]);
+	});
+
 	it('reads a retired archive the manifest still names as unavailable, and does not read it again at once', async () => {
 		const server = new StandInServer((path) =>
 			path === 'manifest.json' ? json(manifest(14, [CURRENT])) : new Response('', { status: 410 })

@@ -24,4 +24,15 @@ export interface SquareSource {
 	 * and so is being given up on through `signal`, which is `unavailable`.
 	 */
 	square(set: SquareSet, tile: SquareTile, signal?: AbortSignal): Promise<SquareOutcome>;
+	/**
+	 * Each of `tiles` of set `set`, in their order, every one from the same
+	 * build of the set: a way that moved from one square to its neighbor
+	 * between two builds would otherwise be read twice, or not at all. Never
+	 * rejects, as `square` does not.
+	 */
+	squares(
+		set: SquareSet,
+		tiles: readonly SquareTile[],
+		signal?: AbortSignal
+	): Promise<SquareOutcome[]>;
 }

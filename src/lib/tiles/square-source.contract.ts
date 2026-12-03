@@ -54,6 +54,24 @@ export function describeSquareSource(name: string, make: SquareSourceMaker): voi
 			expect(await source().square('routing', FURTHER)).toEqual({ status: 'unavailable' });
 		});
 
+		it('gives several squares at once, each in the order asked', async () => {
+			expect(
+				await source().squares('routing', [BELOW, { zoom: 12, x: 0, y: 0 }, FURTHER, KOENIGSSEE])
+			).toEqual([
+				{ status: 'found', file: OTHER_FILE },
+				{ status: 'absent' },
+				{ status: 'unavailable' },
+				{ status: 'found', file: FILE }
+			]);
+		});
+
+		it('gives none of several squares to a reader that has already given up', async () => {
+			expect(await source().squares('routing', [KOENIGSSEE, BELOW], AbortSignal.abort())).toEqual([
+				{ status: 'unavailable' },
+				{ status: 'unavailable' }
+			]);
+		});
+
 		it('gives no square to a reader that has already given up', async () => {
 			expect(await source().square('routing', KOENIGSSEE, AbortSignal.abort())).toEqual({
 				status: 'unavailable'
