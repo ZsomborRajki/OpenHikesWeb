@@ -150,8 +150,9 @@
 			<p class="credit">
 				Elevation from <a
 					href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM"
-					>Copernicus DEM</a
-				>.
+				>
+					Copernicus DEM
+				</a>.
 			</p>
 		</div>
 	{/if}
