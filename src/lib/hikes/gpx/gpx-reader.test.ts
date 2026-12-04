@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { domXmlParser } from '../adapters/dom-xml-parser.ts';
 import { parseShareDocument, type SharedHike } from '../share-document.ts';
 import { parsedDocument } from './gpx-document.ts';
+import type { GpxClock } from './gpx-points.ts';
 import {
 	MAXIMUM_GPX_BYTES,
 	readGpx,
@@ -15,6 +16,14 @@ import {
 import { gpxDocument } from './gpx-writer.ts';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
+/** A device on UTC, which the suites read most files by. */
+const ON_UTC: GpxClock = { now: NOW, offsetMinutesAt: () => 0 };
+/** A device in Budapest in 2026: an hour ahead of UTC, and two from March 29 to October 25. */
+const IN_BUDAPEST: GpxClock = {
+	now: NOW,
+	offsetMinutesAt: (instant) =>
+		instant >= Date.UTC(2026, 2, 29, 1) && instant < Date.UTC(2026, 9, 25, 1) ? 120 : 60
+};
 const parseXmlWithDom = domXmlParser(DOMParser);
 
 /** A file of the repository, read from its root: a browser suite has no module address to read from. */
@@ -34,18 +43,18 @@ function gpx(body: string, namespace = GPX_1_1): string {
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" xmlns="${namespace}">${body}</gpx>`;
 }
 
-function read(text: string): GpxRead {
-	return readGpx(text, parseXmlWithDom, NOW);
+function read(text: string, clock = ON_UTC): GpxRead {
+	return readGpx(text, parseXmlWithDom, clock);
 }
 
-function lines(text: string): readonly GpxLine[] {
-	const outcome = read(text);
+function lines(text: string, clock = ON_UTC): readonly GpxLine[] {
+	const outcome = read(text, clock);
 	if (!outcome.ok) throw new Error(`The file was refused: ${outcome.problem}.`);
 	return outcome.lines;
 }
 
-function only(text: string): GpxLine {
-	const [line, ...rest] = lines(text);
+function only(text: string, clock = ON_UTC): GpxLine {
+	const [line, ...rest] = lines(text, clock);
 	if (line === undefined || rest.length > 0) throw new Error('The file should hold one line.');
 	return line;
 }
@@ -202,6 +211,22 @@ describe('a GPX file read', () => {
 			undefined,
 			300
 		]);
+	});
+
+	it('reads a time with no zone on the device’s own clock, either side of a change of it', () => {
+		const startOf = (time: string) =>
+			only(
+				gpx(track([point(47.6, 12.98, `<time>${time}</time>`), point(47.601, 12.98)])),
+				IN_BUDAPEST
+			).startsAt;
+
+		expect(startOf('2026-07-12T08:00:00')).toBe(Date.UTC(2026, 6, 12, 6));
+		expect(startOf('2026-07-12T08:00:00.250')).toBe(Date.UTC(2026, 6, 12, 6, 0, 0, 250));
+		expect(startOf('2026-01-12T08:00:00')).toBe(Date.UTC(2026, 0, 12, 7));
+		// Still summer time on the clock, though no longer in UTC.
+		expect(startOf('2026-10-25T01:30:00')).toBe(Date.UTC(2026, 9, 24, 23, 30));
+		expect(startOf('2026-07-12T08:00:00Z')).toBe(Date.UTC(2026, 6, 12, 8));
+		expect(startOf('2026-07-12T08:00:00+01:00')).toBe(Date.UTC(2026, 6, 12, 7));
 	});
 
 	it('keeps every other waypoint as a place, as many as a document holds, and no photograph', () => {

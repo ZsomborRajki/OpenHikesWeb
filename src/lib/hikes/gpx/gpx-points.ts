@@ -13,6 +13,17 @@ import { distanceMeters, pathLengthMeters, type Coordinate } from '#lib/general/
 import { isRepresentable } from '#lib/routing/trail-graph-grid.ts';
 import type { ParsedPoint } from './gpx-document.ts';
 
+/** The device's clock, which a file is read by. */
+export interface GpxClock {
+	/** Now, in milliseconds since 1970: a point's time may be no more than a day past it. */
+	readonly now: number;
+	/**
+	 * How many minutes the device's own time is ahead of UTC at `instant`,
+	 * in milliseconds since 1970: what a time with no zone is read in.
+	 */
+	offsetMinutesAt(instant: number): number;
+}
+
 /** A point of a line, judged. */
 export interface GpxPoint extends Coordinate {
 	readonly elevation: number | null;
@@ -40,7 +51,7 @@ const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-
  * point within 5° of a pole is bad data, not something to move onto the
  * map's edge (GPXImport.swift:507-529).
  */
-export function gpxPoint(parsed: ParsedPoint, now: number): GpxPoint | null {
+export function gpxPoint(parsed: ParsedPoint, clock: GpxClock): GpxPoint | null {
 	const { latitude, longitude, elevation } = parsed;
 	if (latitude === null || longitude === null || !isRepresentable({ latitude, longitude })) {
 		return null;
@@ -50,23 +61,39 @@ export function gpxPoint(parsed: ParsedPoint, now: number): GpxPoint | null {
 		latitude,
 		longitude,
 		elevation: isHeight ? elevation : null,
-		time: parsed.time === null ? null : timeIn(parsed.time, now)
+		time: parsed.time === null ? null : timeIn(parsed.time, clock)
 	};
 }
 
 /**
  * A GPX `<time>` in milliseconds since 1970, or `null` for one that is not
  * ISO 8601 or no time a hike was walked at. A time with no zone is read as
- * UTC: the app reads it as the phone's own time, and a line keeps only the
- * seconds between its points, which come out the same either way.
+ * the device's own, as the app reads it (GPXImport+Time.swift:22-28): an
+ * exporter that leaves the zone out is writing the time on the hiker's
+ * clock, and an edit of the file leaves with every time in UTC.
  */
-function timeIn(text: string, now: number): number | null {
+function timeIn(text: string, clock: GpxClock): number | null {
 	const parts = ISO_TIME.exec(text);
-	const clock = parts === null ? null : calendarTime(parts.slice(1, 7).map(Number));
-	if (parts === null || clock === null) return null;
+	const wall = parts === null ? null : calendarTime(parts.slice(1, 7).map(Number));
+	if (parts === null || wall === null) return null;
 	const fraction = parts[7] === undefined ? 0 : Number(parts[7]) * 1000;
-	const time = clock + fraction - offsetMinutes(parts[8]) * MILLISECONDS_PER_MINUTE;
-	return time >= EARLIEST_MILLISECONDS && time <= now + FUTURE_TOLERANCE_MILLISECONDS ? time : null;
+	const zone = parts[8];
+	const time =
+		zone === undefined
+			? localInstant(wall, clock) + fraction
+			: wall + fraction - offsetMinutes(zone) * MILLISECONDS_PER_MINUTE;
+	const latest = clock.now + FUTURE_TOLERANCE_MILLISECONDS;
+	return time >= EARLIEST_MILLISECONDS && time <= latest ? time : null;
+}
+
+/**
+ * The moment the device's clock shows `wall`, given as if it were UTC. The
+ * offset at `wall` itself is at most an hour off the one at that moment,
+ * across a change of the clocks, so it is asked again where it led.
+ */
+function localInstant(wall: number, clock: GpxClock): number {
+	const guess = wall - clock.offsetMinutesAt(wall) * MILLISECONDS_PER_MINUTE;
+	return wall - clock.offsetMinutesAt(guess) * MILLISECONDS_PER_MINUTE;
 }
 
 /**
@@ -95,8 +122,8 @@ function calendarTime([
 }
 
 /** How far ahead of UTC a zone designator says its time is, in minutes. */
-function offsetMinutes(zone: string | undefined): number {
-	if (zone === undefined || zone === 'Z') return 0;
+function offsetMinutes(zone: string): number {
+	if (zone === 'Z') return 0;
 	const digits = zone.replace(':', '');
 	const minutes = Number(digits.slice(1, 3)) * 60 + Number(digits.slice(3, 5));
 	return zone.startsWith('-') ? -minutes : minutes;

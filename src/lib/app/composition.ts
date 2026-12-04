@@ -132,7 +132,7 @@ function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
  * Edit Route, drawing a stretch along the trails with the maker's router,
  * finding the junctions a pull is bounded by in the trail graph read as a
  * hike's is, reading a file with the browser's own XML parser, and dating
- * its points by the browser's clock.
+ * its points by the browser's clock, in the browser's time zone.
  */
 function routeEditor(squares: SquareSource, router: TrailLegRouter): RouteEditor {
 	return new RouteEditor({
@@ -144,7 +144,8 @@ function routeEditor(squares: SquareSource, router: TrailLegRouter): RouteEditor
 				AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)])
 			),
 		parseXml: domXmlParser(DOMParser),
-		now: () => new Date()
+		now: () => new Date(),
+		offsetMinutesAt: (instant) => -new Date(instant).getTimezoneOffset()
 	});
 }
 

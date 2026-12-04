@@ -18,7 +18,8 @@ function editorWith(parseXml = () => gpxTree([0, 1, 2].map((step) => spotAt(step
 		router,
 		trailGraph: graph.read,
 		parseXml,
-		now: () => new Date(Date.UTC(2026, 11, 3, 12))
+		now: () => new Date(Date.UTC(2026, 11, 3, 12)),
+		offsetMinutesAt: () => 0
 	});
 	return { editor, router, graph };
 }

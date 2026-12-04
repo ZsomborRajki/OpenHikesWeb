@@ -28,7 +28,8 @@ function drawn() {
 		router,
 		trailGraph: new ScriptedGraph().read,
 		parseXml: () => gpxTree(),
-		now: () => new Date(Date.UTC(2026, 11, 3, 12))
+		now: () => new Date(Date.UTC(2026, 11, 3, 12)),
+		offsetMinutesAt: () => 0
 	});
 	editor.openHike('thumseeWalkFixture0001', HIKE, '');
 	const markers: string[][] = [];

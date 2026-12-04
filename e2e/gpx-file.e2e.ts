@@ -172,6 +172,33 @@ test.describe('Edit a GPX File', () => {
 		);
 	});
 
+	test.describe('on a device in Budapest', () => {
+		test.use({ timezoneId: 'Europe/Budapest' });
+
+		test('reads a time with no zone on the device’s clock, and downloads it in UTC', async ({
+			page
+		}) => {
+			const loop = await loopFile();
+			await page.goto('/edit');
+
+			// The walk's times as an exporter that leaves the zone out writes them: two hours on, in Budapest.
+			const local = loop.text.replaceAll(
+				/T(\d\d):(\d\d:\d\d)\.000Z</g,
+				(_, hour: string, rest: string) => `T${String(Number(hour) + 2).padStart(2, '0')}:${rest}<`
+			);
+			await chooseFile(page, { ...loop, text: local });
+			await expect(page.getByRole('heading', { name: 'Edit Route', level: 1 })).toBeVisible();
+			await page.getByRole('button', { name: 'Download GPX' }).click();
+			const downloading = page.waitForEvent('download');
+			await page.getByRole('dialog').getByRole('button', { name: 'Download' }).click();
+
+			const contents = await readFile(await (await downloading).path(), 'utf8');
+			expect(local).toContain('<time>2026-06-12T11:30:00</time>');
+			expect(contents).toContain('<time>2026-06-12T07:30:00.000Z</time>');
+			expect(contents).toContain('<time>2026-06-12T09:30:00.000Z</time>');
+		});
+	});
+
 	test('opens another file over the one being edited', async ({ page }) => {
 		await page.goto('/edit');
 		await chooseFile(page, await loopFile());

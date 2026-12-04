@@ -33,7 +33,7 @@ import {
 	type ParsedSegment,
 	type XmlElement
 } from './gpx-document.ts';
-import { gpxPoint, withoutPlaceholders, type GpxPoint } from './gpx-points.ts';
+import { gpxPoint, withoutPlaceholders, type GpxClock, type GpxPoint } from './gpx-points.ts';
 import { sharedOut } from './track-split.ts';
 
 /** Builds the element tree of an XML text, or answers `null` for text that is not well-formed XML. */
@@ -76,17 +76,14 @@ const PLACE_NOTE_CHARACTERS = 1024;
 /** What the app writes a photograph's waypoint as (GPXExport.swift:179-182). */
 const PHOTOGRAPH_LABEL = 'photo';
 
-/**
- * The lines in `text`, a GPX file, parsed by `parseXml`. `now` is the time
- * a point's time may be no more than a day past, in milliseconds since 1970.
- */
-export function readGpx(text: string, parseXml: XmlParser, now: number): GpxRead {
+/** The lines in `text`, a GPX file, parsed by `parseXml`, its times read by `clock`. */
+export function readGpx(text: string, parseXml: XmlParser, clock: GpxClock): GpxRead {
 	if (isTooLarge(text)) return { ok: false, problem: 'tooLarge' };
 	const root = parseXml(text);
 	if (root === null) return { ok: false, problem: 'unreadable' };
 	if (root.localName !== 'gpx') return { ok: false, problem: 'notGpx' };
 	const read = parsedDocument(root, MAXIMUM_POINTS);
-	return read.ok ? linesOf(read.document, now) : read;
+	return read.ok ? linesOf(read.document, clock) : read;
 }
 
 /** Whether `text` takes more than 32 MiB of UTF-8, counted without encoding it. */
@@ -108,7 +105,7 @@ interface Container {
 }
 
 /** The lines of a document, chosen as the app chooses them (GPXImport.swift:236-295). */
-function linesOf(document: ParsedDocument, now: number): GpxRead {
+function linesOf(document: ParsedDocument, clock: GpxClock): GpxRead {
 	const hasTrackPoints = document.trackSegments.some((segment) => segment.points.length > 0);
 	const hasRoutePoints = document.routeSegments.some((segment) => segment.points.length > 0);
 	const [source, words] = hasTrackPoints
@@ -116,7 +113,7 @@ function linesOf(document: ParsedDocument, now: number): GpxRead {
 		: hasRoutePoints
 			? [document.routeSegments, document.routeWords]
 			: [[{ container: 0, points: document.waypoints }], document.trackWords];
-	const containers = grouped(source, hasTrackPoints, now);
+	const containers = grouped(source, hasTrackPoints, clock);
 	if (containers.length === 0) return { ok: false, problem: 'noTrack' };
 	const lines = containers.filter((container) => pointCount(container) >= 2);
 	if (lines.length === 0) return { ok: false, problem: 'tooShort' };
@@ -124,7 +121,7 @@ function linesOf(document: ParsedDocument, now: number): GpxRead {
 	// A file whose waypoints are its line has just read them as the line, not as places.
 	const places =
 		hasTrackPoints || hasRoutePoints
-			? document.waypoints.flatMap((point) => placeOf(point, now) ?? [])
+			? document.waypoints.flatMap((point) => placeOf(point, clock) ?? [])
 			: [];
 	return { ok: true, lines: withPlaces(lines, words, document, places) };
 }
@@ -164,11 +161,11 @@ function withPlaces(
 function grouped(
 	source: readonly ParsedSegment[],
 	isRecordedTrack: boolean,
-	now: number
+	clock: GpxClock
 ): Container[] {
 	const containers: { container: number; segments: GpxPoint[][] }[] = [];
 	for (const segment of source) {
-		const judged = segment.points.flatMap((point) => gpxPoint(point, now) ?? []);
+		const judged = segment.points.flatMap((point) => gpxPoint(point, clock) ?? []);
 		const points = withoutPlaceholders(judged, isRecordedTrack);
 		if (points.length === 0) continue;
 		const last = containers.at(-1);
@@ -211,10 +208,10 @@ function lineOf(
 }
 
 /** A waypoint as a place, or `null` for a photograph or one the map cannot draw (GPXImport.swift:456-465). */
-function placeOf(waypoint: ParsedPoint, now: number): SharedPlace | null {
+function placeOf(waypoint: ParsedPoint, clock: GpxClock): SharedPlace | null {
 	const labels = [waypoint.symbol, waypoint.name].map((label) => label?.toLowerCase());
 	if (labels.includes(PHOTOGRAPH_LABEL)) return null;
-	const point = gpxPoint(waypoint, now);
+	const point = gpxPoint(waypoint, clock);
 	if (point === null) return null;
 	const symbol = waypoint.symbol?.toLowerCase() ?? '';
 	const kind = isKnownPlaceKind(symbol) ? symbol : 'place';

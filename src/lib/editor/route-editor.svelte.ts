@@ -102,6 +102,8 @@ export interface RouteEditorParts {
 	) => Promise<TrailGraphLoad>;
 	readonly parseXml: XmlParser;
 	readonly now: () => Date;
+	/** How many minutes the device's own time is ahead of UTC at `instant`, which a file's time with no zone is read in. */
+	readonly offsetMinutesAt: (instant: number) => number;
 }
 
 /** Where the line on show came from. */
@@ -294,7 +296,10 @@ export class RouteEditor {
 
 	/** Edits the first line of a GPX file called `name`, whose text is `text`. */
 	openFile(text: string, name: string): FileOpening {
-		const read = readGpx(text, this.#parts.parseXml, this.#parts.now().getTime());
+		const read = readGpx(text, this.#parts.parseXml, {
+			now: this.#parts.now().getTime(),
+			offsetMinutesAt: this.#parts.offsetMinutesAt
+		});
 		if (!read.ok) return read;
 		this.#fileLines = read.lines;
 		this.#fileEdits = [];
