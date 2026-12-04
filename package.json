@@ -57,6 +57,6 @@
 	},
 	"dependencies": {
 		"@lucide/svelte": "^1.84.0",
-		"maplibre-gl": "6.19.0"
+		"maplibre-gl": "6.20.0"
 	}
 }
