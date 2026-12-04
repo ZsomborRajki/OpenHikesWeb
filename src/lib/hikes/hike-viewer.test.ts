@@ -19,13 +19,14 @@ class ScriptedSource implements SharedHikeSource {
 	}
 
 	/**
-	 * Answers the request for `id`. Resolves once the viewer has taken the
+	 * Answers the request for `id`, as the documents do or with `outcome`.
+	 * Resolves once the viewer has taken the
 	 * answer in: the viewer awaited the same promise first, so it is resumed
 	 * first.
 	 */
-	async answer(id: string): Promise<void> {
+	async answer(id: string, outcome?: LoadOutcome): Promise<void> {
 		const request = this.#requests.get(id);
-		request?.resolve(await this.#documents.load(id));
+		request?.resolve(outcome ?? (await this.#documents.load(id)));
 		await request?.promise;
 	}
 }
@@ -50,7 +51,7 @@ describe('HikeViewer', () => {
 		expect(viewer.state).toEqual({ status: 'failed', problem: 'notFound' });
 	});
 
-	it('asks for a link on show, or on its way, once, and for one that failed again', async () => {
+	it('joins the ask out for a link on its way, and asks again for one that failed', async () => {
 		const source = new ScriptedSource();
 		const asked: string[] = [];
 		const viewer = new HikeViewer({
@@ -60,10 +61,10 @@ describe('HikeViewer', () => {
 			}
 		});
 
-		void viewer.open(WALK_ID);
-		void viewer.open(WALK_ID);
+		const first = viewer.open(WALK_ID);
+		const joined = viewer.open(WALK_ID);
 		await source.answer(WALK_ID);
-		await viewer.open(WALK_ID);
+		await Promise.all([first, joined]);
 		const opening = viewer.open('nobodySharedThis000000');
 		await source.answer('nobodySharedThis000000');
 		await opening;
@@ -72,6 +73,40 @@ describe('HikeViewer', () => {
 		await again;
 
 		expect(asked).toEqual([WALK_ID, 'nobodySharedThis000000', 'nobodySharedThis000000']);
+		expect(viewer.state).toEqual({ status: 'failed', problem: 'notFound' });
+	});
+
+	it('asks again for a link on show, and keeps showing the same hike while it is shared', async () => {
+		const source = new ScriptedSource();
+		const viewer = new HikeViewer(source);
+		const opening = viewer.open(WALK_ID);
+		await source.answer(WALK_ID);
+		await opening;
+		const shown = viewer.state;
+
+		const visit = viewer.open(WALK_ID);
+		expect(viewer.state).toBe(shown);
+		await source.answer(WALK_ID);
+		await visit;
+		expect(viewer.state).toBe(shown);
+		const offline = viewer.open(WALK_ID);
+		await source.answer(WALK_ID, { ok: false, problem: 'unavailable' });
+		await offline;
+
+		expect(viewer.state).toBe(shown);
+	});
+
+	it('shows a link on show as stopped once a visit finds it stopped', async () => {
+		const source = new ScriptedSource();
+		const viewer = new HikeViewer(source);
+		const opening = viewer.open(WALK_ID);
+		await source.answer(WALK_ID);
+		await opening;
+
+		const visit = viewer.open(WALK_ID);
+		await source.answer(WALK_ID, { ok: false, problem: 'notFound' });
+		await visit;
+
 		expect(viewer.state).toEqual({ status: 'failed', problem: 'notFound' });
 	});
 

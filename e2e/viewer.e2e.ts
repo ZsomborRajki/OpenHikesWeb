@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, openHike, serveHike, test, TRAIL, WALK } from './support/app.ts';
-import { highlight, hikeLine, pin } from './support/map.ts';
+import { highlight, hikeLine, marker, pin } from './support/map.ts';
 
 test.describe('a shared hike', () => {
 	test('says what the walk is, who shared it, and what it adds up to', async ({ page }) => {
@@ -128,6 +128,26 @@ test.describe('a link that shows no hike', () => {
 		await expect(page.getByRole('heading', { name: 'Hike Not Found' })).toBeVisible();
 		await expect(page.getByText(/may have stopped sharing it/)).toBeVisible();
 		await expect(hikeLine(page)).toHaveCount(0);
+	});
+
+	test('says the hike is gone once its link is stopped, on the way back from its editor or to it', async ({
+		page
+	}) => {
+		await openHike(page, WALK);
+		await page.getByRole('link', { name: 'Edit Route' }).click();
+		await expect(page.getByRole('heading', { name: 'Edit Route', level: 1 })).toBeVisible();
+
+		await serveHike(page, WALK.id, 404, '{"problem":"notFound"}');
+		await page.getByRole('link', { name: 'Thumsee Loop' }).click();
+
+		await expect(page.getByRole('heading', { name: 'Hike Not Found', level: 1 })).toBeVisible();
+		await serveHike(page, WALK.id, 200, WALK.text);
+		await page.reload();
+		await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
+		await serveHike(page, WALK.id, 404, '{"problem":"notFound"}');
+		await page.getByRole('link', { name: 'Edit Route' }).click();
+		await expect(page.getByRole('heading', { name: 'Hike Not Found', level: 1 })).toBeVisible();
+		await expect(marker(page, 'End handle on the map')).toHaveCount(0);
 	});
 
 	test('says the hike cannot be read when its document is not one', async ({ page }) => {

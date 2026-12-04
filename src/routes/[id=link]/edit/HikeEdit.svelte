@@ -6,7 +6,8 @@
 	edit, and Back leaves the editor. The address read is the one the browser
 	shows (`page.shallow`), which Back and Forward bring the page back with.
 	A fragment that cannot be read opens the hike as it was shared, says so,
-	and is written out of the address.
+	and is written out of the address. A hike that stops being shared while
+	its editor is open, as the viewer finds on a visit, is put down.
 
 	Another edit's link of the same hike opened in the same tab, by the
 	address bar, a link or Back, changes only the fragment, and the screen
@@ -43,7 +44,9 @@
 	const shown = untrack(() => (page.shallow?.url ?? page.url).hash);
 	let wanted = shown;
 	const hike = $derived(viewer.state.status === 'shown' ? viewer.state.hike : null);
-	const isOpen = $derived(editor.source?.kind === 'link' && editor.source.id === id);
+	const isOpen = $derived(
+		hike !== null && editor.source?.kind === 'link' && editor.source.id === id
+	);
 
 	let linkProblem = $state<EditLinkProblem | null>(null);
 

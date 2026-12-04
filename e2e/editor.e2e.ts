@@ -86,11 +86,9 @@ test.describe('Edit Route on a shared hike', () => {
 	test('opens from the hike’s screen with the hike’s own figures, and leads back to it', async ({
 		page
 	}) => {
-		const asked: string[] = [];
-		page.on('request', (request) => {
-			if (request.url().includes('/api/hikes/')) asked.push(request.url());
-		});
 		await openHike(page, WALK);
+		// Each visit asks for the link again, and neither screen waits on the answer: none comes.
+		await page.route(`**/api/hikes/${WALK.id}`, () => undefined);
 
 		await page.getByRole('link', { name: 'Edit Route' }).click();
 
@@ -100,12 +98,10 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(strip(page, 'Removed')).toHaveText('0 m');
 		await expect(marker(page, 'Start handle on the map')).toBeVisible();
 		await expect(marker(page, 'End handle on the map')).toBeVisible();
-		expect(asked).toHaveLength(1);
 
 		await page.getByRole('link', { name: 'Thumsee Loop' }).click();
 
 		await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
-		expect(asked).toHaveLength(1);
 	});
 
 	test('opens the hike a link to another hike’s editor names', async ({ page }) => {
