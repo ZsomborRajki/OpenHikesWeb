@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
-import { expect, openHike, serveHike, test, WALK } from './support/app.ts';
+import { expect, openHike, serveHike, test, TRAIL, WALK } from './support/app.ts';
 import {
 	dragMarker,
 	dragMarkerOnto,
@@ -106,6 +106,29 @@ test.describe('Edit Route on a shared hike', () => {
 
 		await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
 		expect(asked).toHaveLength(1);
+	});
+
+	test('opens the hike a link to another hike’s editor names', async ({ page }) => {
+		await serveHike(page, TRAIL.id, 200, TRAIL.text);
+		await openEditor(page);
+		await slider(page, 'End of route').press('PageDown');
+		await expect(page).toHaveURL(/#1\./);
+
+		// A link followed in the page, which SvelteKit answers by changing the page's parameter only.
+		await page.evaluate((href) => {
+			Object.assign(window, { sameDocument: true });
+			const link = Object.assign(document.createElement('a'), { href });
+			document.body.append(link);
+			link.click();
+		}, `/${TRAIL.id}/edit`);
+
+		await expect(page.getByRole('link', { name: TRAIL.title })).toBeVisible();
+		expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
+		await slider(page, 'End of route').press('PageDown');
+		await expect(page).toHaveURL(new RegExp(`/${TRAIL.id}/edit#1\\.`));
+		await page.goBack();
+		await expect(page.getByRole('link', { name: WALK.title })).toBeVisible();
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
 	});
 
 	test('cuts the ends off by the keys, and says what is left', async ({ page }) => {
