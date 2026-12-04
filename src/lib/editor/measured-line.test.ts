@@ -168,4 +168,28 @@ describe('the measured line', () => {
 		expect(nearestMeters(line, between, line.totalMeters)).toBeCloseTo(line.totalMeters - 50, 0);
 		expect(nearestMeters(line, between, 0)).toBeCloseTo(50, 0);
 	});
+
+	it('puts a handle let go on a leg apart from the others on that leg, however far along', () => {
+		// North 1.1 km, 11 m east, and back south: two legs a path's width apart.
+		const hairpin = [
+			[0, 0],
+			[0, 1100],
+			[11, 1100],
+			[11, 0]
+		].map(([east = 0, meters = 0]) =>
+			plainPoint(
+				{
+					latitude: LATITUDE + meters / 111_195,
+					longitude: LONGITUDE + east / (111_195 * Math.cos((LATITUDE * Math.PI) / 180))
+				},
+				undefined,
+				{ startsSegment: false, inferred: false }
+			)
+		);
+		const line = measuredLine(hairpin);
+		// On the way down, 2.12 km along the line and 11 m beside the way up.
+		const onTheWayDown = endSpot(line, 2120);
+
+		expect(nearestMeters(line, onTheWayDown, 0)).toBeCloseTo(2120, 0);
+	});
 });

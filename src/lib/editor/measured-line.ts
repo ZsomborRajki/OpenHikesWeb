@@ -30,6 +30,13 @@ export interface MeasuredLine {
 
 /** How many meters nearer the pointer a spot has to be for each meter further along the line (RouteTrimLine.swift:325). */
 const CONTINUITY_WEIGHT = 0.02;
+/**
+ * How much further from the pointer than the nearest pass another may be
+ * and still count as the same ground: the few meters a phone's fixes put a
+ * way back beside the way out, and about the width of the line as drawn at
+ * the zoom a hike is edited at.
+ */
+const SAME_GROUND_METERS = 8;
 
 /** `route`, measured. A route of fewer than two points is no line to edit. */
 export function measuredLine(route: readonly EditPoint[]): MeasuredLine {
@@ -82,28 +89,38 @@ export function timeAtCut(
 
 /**
  * How far along the line the spot nearest `coordinate` is, where a handle
- * that stood `anchor` along it was let go; a spot further along from it has
- * to be nearer the pointer to win. That keeps a handle on its own leg of an
- * out-and-back (RouteTrimLine.swift:296-325). A paused leg is no place on
- * the line.
+ * that stood `anchor` along it was let go; of passes over the same ground,
+ * one further along from it has to be nearer the pointer to win. That keeps
+ * a handle on its own leg of an out-and-back (RouteTrimLine.swift:296-325).
+ * A paused leg is no place on the line.
  *
  * The app looks only within a kilometer of the handle, because its drag
- * moves the handle with every movement of the finger. A drag here is
- * reported once, where it was let go, which may be anywhere along the line,
- * so the whole line is looked at, and the weight alone keeps the handle on
- * its own pass.
+ * moves the handle with every movement of the finger, and there the weight
+ * alone keeps the handle on its own pass. A drag here is reported once,
+ * where it was let go, which may be anywhere along the line, so the whole
+ * line is looked at, and a handle let go on a leg of its own, apart from
+ * every other, is put there however far along it is: the weight only
+ * chooses between the passes as near the pointer as the nearest
+ * (`SAME_GROUND_METERS`).
  */
 export function nearestMeters(
 	line: MeasuredLine,
 	coordinate: Coordinate,
 	anchor: number
 ): number | null {
-	let best: { readonly cost: number; readonly meters: number } | null = null;
+	const hits: { readonly along: number; readonly offRouteMeters: number }[] = [];
+	let nearest = Infinity;
 	for (let index = 0; index < line.route.length - 1; index++) {
 		const meters = metersOnLeg(line, index, coordinate);
 		if (meters === null) continue;
-		const cost = meters.offRouteMeters + CONTINUITY_WEIGHT * Math.abs(meters.along - anchor);
-		if (cost < (best?.cost ?? Infinity)) best = { cost, meters: meters.along };
+		hits.push(meters);
+		nearest = Math.min(nearest, meters.offRouteMeters);
+	}
+	let best: { readonly cost: number; readonly meters: number } | null = null;
+	for (const { along, offRouteMeters } of hits) {
+		if (offRouteMeters > nearest + SAME_GROUND_METERS) continue;
+		const cost = offRouteMeters + CONTINUITY_WEIGHT * Math.abs(along - anchor);
+		if (cost < (best?.cost ?? Infinity)) best = { cost, meters: along };
 	}
 	return best?.meters ?? null;
 }
