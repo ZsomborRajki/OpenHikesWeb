@@ -7,8 +7,9 @@
 	to choose one, and a drop where a pointer can make one: a touch screen
 	has none. A file that is no line says why in plain words and what to
 	do next; one past the app's limit is turned away before it is read. A
-	file of several tracks offers them, one at a time. Another file can be
-	dropped or chosen at any time, and replaces the one open once it opens.
+	file of several tracks offers them, one at a time, and each keeps its
+	edit while the file is open. Another file can be dropped or chosen at any
+	time, and replaces the one open, edits and all, once it opens.
 -->
 <script lang="ts">
 	import FileUp from '@lucide/svelte/icons/file-up';

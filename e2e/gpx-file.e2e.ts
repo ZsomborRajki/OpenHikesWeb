@@ -89,7 +89,9 @@ test.describe('Edit a GPX File', () => {
 		await expect(page.getByRole('alert')).toContainText('has no track or route in it to edit');
 	});
 
-	test('offers each line of a file of several, one at a time', async ({ page }) => {
+	test('offers each line of a file of several, one at a time, each keeping its edit', async ({
+		page
+	}) => {
 		const loop = await loopFile();
 		const twice = loop.text.replace(
 			'</trk>',
@@ -100,12 +102,17 @@ test.describe('Edit a GPX File', () => {
 		await chooseFile(page, { ...loop, text: twice });
 
 		const track = page.getByRole('combobox', { name: 'Track' });
+		const end = page.getByRole('slider', { name: 'End of route' });
 		await expect(track).toHaveValue('0');
 		await expect.poll(() => legPoints(page, 'solid')).toEqual([49]);
+		await end.press('PageDown');
+		await expect(end).toHaveAttribute('aria-valuetext', '4.9 km');
 		await track.selectOption({ label: 'Second Day' });
 
 		await expect(track).toHaveValue('1');
 		await expect.poll(() => legPoints(page, 'solid')).toEqual([2]);
+		await track.selectOption({ index: 0 });
+		await expect(end).toHaveAttribute('aria-valuetext', '4.9 km');
 	});
 
 	test('offers to take off a drive at the start, and keeps the keyboard on the cut it made', async ({

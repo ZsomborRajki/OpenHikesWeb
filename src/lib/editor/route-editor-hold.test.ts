@@ -185,6 +185,31 @@ describe('the route editor’s files', () => {
 		expect(editor.fileLines).toEqual(['Day 1', 'Day 2']);
 	});
 
+	it('keeps each track’s edit while its file is open, Undo and all, and none of another file', () => {
+		const east = [0, 1, 2].map((step) => ({ latitude: 47.6 + step * 0.001, longitude: 13 }));
+		const west = [0, 1, 2].map((step) => ({ latitude: 47.6 + step * 0.001, longitude: 12 }));
+		const { editor } = editorWith(() => gpxTree(east, west));
+		editor.openFile('<gpx/>', 'days.gpx');
+		editor.moveCut('start', 60);
+		editor.reverse();
+		const edit = editor.session;
+
+		editor.openFileLine(1);
+		editor.moveCut('end', 100);
+		editor.openFileLine(0);
+
+		expect(editor.session).toBe(edit);
+		expect(editor.canUndo).toBe(true);
+		editor.openFileLine(1);
+		expect(editor.session?.endMeters).toBeCloseTo(100, 6);
+		editor.openFile('<gpx/>', 'days.gpx');
+		editor.openFileLine(1);
+		expect(editor.hasChanges).toBe(false);
+		editor.close();
+		editor.openFile('<gpx/>', 'days.gpx');
+		expect(editor.hasChanges).toBe(false);
+	});
+
 	it('turns a file past the app’s limit away before reading it', async () => {
 		const { editor } = editorWith();
 		let read = false;

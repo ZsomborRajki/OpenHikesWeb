@@ -19,8 +19,10 @@
 //
 // An edit of a shared hike lives in the page's address (`fragment`,
 // `edit-link.ts`), so a reload keeps it and the address can be sent. An edit
-// of a dropped file lives here, and goes when the page does. Either leaves as
-// a GPX file of the edited line, a file's with the times it had.
+// of a dropped file lives here, and goes when the page does; each track of
+// the file keeps its own while the file is open, so going to another track
+// and back finds the edit as it was left, Undo and all. Either leaves as a
+// GPX file of the edited line, a file's with the times it had.
 //
 // A PULL
 //
@@ -172,6 +174,8 @@ export class RouteEditor {
 
 	/** The lines of the file open, for its other tracks. */
 	#fileLines: readonly GpxLine[] = [];
+	/** The edit of each track of the file open that was left for another, at its index. */
+	#fileEdits: (Opened | undefined)[] = [];
 	/** The question out to the router, the edit it was asked about, and whether it is a pull's. */
 	#asking: {
 		readonly controller: AbortController;
@@ -293,6 +297,7 @@ export class RouteEditor {
 		const read = readGpx(text, this.#parts.parseXml, this.#parts.now().getTime());
 		if (!read.ok) return read;
 		this.#fileLines = read.lines;
+		this.#fileEdits = [];
 		this.#openFileLine(name, 0);
 		return { ok: true, lineCount: read.lines.length };
 	}
@@ -314,20 +319,28 @@ export class RouteEditor {
 		return read === this.#fileReads ? this.openFile(text, file.name) : null;
 	}
 
-	/** Edits another line of the file open instead, from scratch. */
+	/** Edits another line of the file open instead: as it was left, or from scratch. */
 	openFileLine(index: number): void {
-		const source = this.source;
-		if (source?.kind !== 'file' || index === source.lineIndex) return;
-		if (index >= 0 && index < this.#fileLines.length) this.#openFileLine(source.name, index);
+		const opened = this.#opened;
+		if (opened?.source.kind !== 'file' || index === opened.source.lineIndex) return;
+		if (index < 0 || index >= this.#fileLines.length) return;
+		this.#fileEdits[opened.source.lineIndex] = opened;
+		this.#openFileLine(opened.source.name, index);
 	}
 
 	/** Puts the edit down: nothing is asked any more, nothing is shown, and a file still being read is dropped. */
 	close(): void {
 		this.#open(null);
 		this.#fileLines = [];
+		this.#fileEdits = [];
 	}
 
 	#openFileLine(name: string, index: number): void {
+		const left = this.#fileEdits[index];
+		if (left !== undefined) {
+			this.#open(left);
+			return;
+		}
 		const found = this.#fileLines[index];
 		const line = found === undefined ? null : lineOfGpx(found, name);
 		const session = line === null ? null : openedSession(line.route);
