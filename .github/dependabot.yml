@@ -8,6 +8,15 @@ updates:
       # The toolchain moves together: one pull request, one run of the gates.
       tooling:
         dependency-type: development
+    ignore:
+      # svelte-check, typescript-eslint and SvelteKit take TypeScript 6 at most.
+      # svelte2tsx and typescript-eslint already name 7.1 as the first 7 they
+      # will take, so only 7.0 is skipped.
+      - dependency-name: typescript
+        versions: ['7.0.x']
+      # The style test checks against the spec MapLibre draws by, so this pin
+      # is the one maplibre-gl depends on, and moves with it by hand.
+      - dependency-name: '@maplibre/maplibre-gl-style-spec'
   - package-ecosystem: github-actions
     directory: /
     schedule:
