@@ -137,12 +137,13 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - **`src/documents.test.ts` checks them**, run by `test:unit` and so by CI.
   It grew out of the iOS repository's `Scripts/check-legal-pages.sh`, which
   holds a translation to its language and its original's date, and takes in
-  the support page and what the pages link: every translation of a document
-  has the English page's headings and anchors, the privacy policy and the
-  terms carry one date and the same date in every language, every page
-  links every other language and lists every language's address, every link
-  reaches a page, a file or an anchor that is there, and a link to another
-  document stays in its language. So a change to a document is made in
+  the support page and what the pages link: each of the seventeen languages
+  above has all three pages and no other folder holds one, every translation
+  of a document has the English page's headings and anchors, the privacy
+  policy and the terms carry one date and the same date in every language,
+  every page links every other language and lists every language's address,
+  every link reaches a page, a file or an anchor that is there, and a link to
+  another document stays in its language. So a change to a document is made in
   English and in every translation at once, in each language's own form of
   address and quotes, and moves the date in all of them.
 

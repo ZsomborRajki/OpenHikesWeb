@@ -2,8 +2,9 @@
 // The privacy policy, the terms and the support page, held together in every
 // language. Both apps link them: /privacy/, /terms/ and /support/ in English,
 // and /<language>/privacy/ and the rest in each translation, which are the
-// plain HTML files of the same paths under `static/`. A language is a folder
-// there that holds the three.
+// plain HTML files of the same paths under `static/`. The translations are
+// the iOS app's seventeen languages, named here, so a language whose folder
+// goes missing, or a folder of a language no app links, fails.
 //
 // The cost of publishing each document eighteen times is the copy nobody
 // updates: the English page changes, and the German goes on promising what
@@ -12,8 +13,9 @@
 // states it in one `<time datetime>`, the same in every language, and every
 // page names and links every translation of itself. Ported from the iOS
 // app's `Scripts/check-legal-pages.sh`, which held its copies to their
-// language and date; a suite here, because every pull request runs every
-// suite.
+// language and date, and failed on a page the app links that is missing or
+// that states a second `<time datetime>`, whatever else its tag carries; a
+// suite here, because every pull request runs every suite.
 //
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -27,10 +29,32 @@ const DOCUMENTS = ['privacy', 'terms', 'support'];
 const DATED = new Set(['privacy', 'terms']);
 const ORIGINAL = 'en';
 
-const TRANSLATIONS = readdirSync(STATIC).filter((folder) =>
-	DOCUMENTS.every((document) => existsSync(path.join(STATIC, folder, document, 'index.html')))
-);
+/** The languages both apps link a translation in: the iOS app's seventeen. */
+const TRANSLATIONS = [
+	'cs',
+	'de',
+	'el',
+	'es',
+	'fr',
+	'hr',
+	'hu',
+	'it',
+	'nl',
+	'pl',
+	'pt-BR',
+	'pt-PT',
+	'ro',
+	'ru',
+	'sv',
+	'tr',
+	'uk'
+];
 const LANGUAGES = [ORIGINAL, ...TRANSLATIONS];
+
+/** The folders under `static/` that hold any of the documents. */
+const DOCUMENT_FOLDERS = readdirSync(STATIC).filter((folder) =>
+	DOCUMENTS.some((document) => existsSync(path.join(STATIC, folder, document, 'index.html')))
+);
 
 interface Page {
 	readonly language: string;
@@ -50,9 +74,11 @@ function fileAt(sitePath: string): string | null {
 	return existsSync(file) ? file : null;
 }
 
+/** The page, with no HTML when it is missing. */
 function read(language: string, document: string): Page {
 	const address = addressOf(language, document);
-	return { language, document, address, html: readFileSync(fileAt(address) ?? address, 'utf8') };
+	const file = fileAt(address);
+	return { language, document, address, html: file === null ? '' : readFileSync(file, 'utf8') };
 }
 
 const PAGES = LANGUAGES.flatMap((language) =>
@@ -63,15 +89,37 @@ function original(page: Page): Page {
 	return read(ORIGINAL, page.document);
 }
 
-/** Each heading's level, and its anchor where it has one: `h2#android`. */
+const ID = /\sid="([^"]*)"/;
+const DATETIME = /\sdatetime="([^"]*)"/;
+
+/** The value `pattern` finds among a tag's attributes, or `undefined` when it finds none. */
+function attribute(attributes: string, pattern: RegExp): string | undefined {
+	return pattern.exec(attributes)?.[1];
+}
+
+/** Each heading's level, and its anchor where it has one: `h2#android`, whatever else the tag carries. */
 function headings(html: string): string[] {
-	return [...html.matchAll(/<(h[1-6])(?: id="([^"]*)")?>/g)].map(([, level = '', id]) =>
-		id === undefined ? level : `${level}#${id}`
+	return [...html.matchAll(/<(h[1-6])(\s[^>]*)?>/gi)].map(([, level = '', attributes = '']) => {
+		const id = attribute(attributes, ID);
+		return id === undefined ? level.toLowerCase() : `${level.toLowerCase()}#${id}`;
+	});
+}
+
+/** The `datetime` of every `<time>` element, `''` for one with none, whatever else it carries. */
+function dates(html: string): string[] {
+	return [...html.matchAll(/<time(\s[^>]*)?>/gi)].map(
+		([, attributes = '']) => attribute(attributes, DATETIME) ?? ''
 	);
 }
 
-function dates(html: string): string[] {
-	return [...html.matchAll(/<time datetime="([^"]*)">/g)].map(([, date = '']) => date);
+/** What the folders holding a document get wrong against the languages the apps link. */
+function languageProblems(folders: readonly string[]): string[] {
+	const missing = TRANSLATIONS.filter((language) => !folders.includes(language));
+	const strays = folders.filter((folder) => !TRANSLATIONS.includes(folder));
+	return [
+		...missing.map((language) => `static/${language}/ is missing`),
+		...strays.map((folder) => `static/${folder}/ is no language the apps link`)
+	];
 }
 
 function ids(html: string): Set<string> {
@@ -104,9 +152,43 @@ function alternates(page: Page): string[] {
 	);
 }
 
+describe('the checks on the documents', () => {
+	it('finds a heading and its anchor whatever else the tag carries', () => {
+		expect(headings('<h2 class="part" id="android"><h3 lang="de"><H4>')).toEqual([
+			'h2#android',
+			'h3',
+			'h4'
+		]);
+	});
+
+	it('finds every date, whatever else its tag carries', () => {
+		expect(
+			dates('<time datetime="2026-12-18"><time title="x" datetime="2027-01-01"><time>soon</time>')
+		).toEqual(['2026-12-18', '2027-01-01', '']);
+	});
+
+	it('fails a language the apps link that has no folder, and a folder no app links', () => {
+		const withoutSwedish = TRANSLATIONS.filter((language) => language !== 'sv');
+
+		expect(languageProblems(TRANSLATIONS)).toEqual([]);
+		expect(languageProblems(withoutSwedish)).toEqual(['static/sv/ is missing']);
+		expect(languageProblems([...TRANSLATIONS, 'xx'])).toEqual([
+			'static/xx/ is no language the apps link'
+		]);
+	});
+});
+
 describe('the documents both apps link', () => {
-	it('publishes every document in every language, marked with its language', () => {
-		expect(TRANSLATIONS.length).toBeGreaterThan(0);
+	it('publishes every document in every language the apps link, and in no other', () => {
+		const missing = PAGES.filter((page) => fileAt(page.address) === null).map(
+			(page) => page.address
+		);
+
+		expect(languageProblems(DOCUMENT_FOLDERS)).toEqual([]);
+		expect(missing).toEqual([]);
+	});
+
+	it('marks every document with its language', () => {
 		const unmarked = PAGES.filter(
 			(page) => !page.html.startsWith(`<!doctype html>\n<html lang="${page.language}">`)
 		).map((page) => page.address);
