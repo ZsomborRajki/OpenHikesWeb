@@ -3,8 +3,8 @@
 // to the Worker, which reads the hike from CloudKit; the built files under
 // /_app/ and /map/ go straight to the assets, and so do the privacy policy,
 // the terms and the support page, at /privacy/, /terms/ and /support/ and
-// under each language's folder, with their stylesheet under /documents/, so
-// they are served whatever the Worker does. A link id is one segment of 22
+// under each language's folder, with their stylesheet under /documents/, and
+// the iOS app's page at /about/, so they are served whatever the Worker does. A link id is one segment of 22
 // letters and digits, so no rule here can take a link for a document. CI
 // deploys it from main once every gate has passed; see AGENTS.md.
 {
@@ -23,6 +23,7 @@
 			"!/robots.txt",
 			"!/og-image.jpg",
 			"!/documents/*",
+			"!/about/*",
 			"!/privacy/*",
 			"!/terms/*",
 			"!/support/*",

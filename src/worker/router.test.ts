@@ -200,7 +200,14 @@ describe('the Worker’s routes', () => {
 	// `wrangler.jsonc` serves the documents without the Worker; these are
 	// what still reaches it, such as an address without its last slash,
 	// which the static files send on to the page.
-	it.each([['/privacy'], ['/terms/'], ['/de/support'], ['/pt-BR/privacy/'], ['/de/terms/x']])(
+	it.each([
+		['/privacy'],
+		['/terms/'],
+		['/de/support'],
+		['/pt-BR/privacy/'],
+		['/de/terms/x'],
+		['/about']
+	])(
 		'takes %s for a document and never for a hike, and hands it to the static files',
 		async (path) => {
 			const worker = workerAnswering(FOUND);
