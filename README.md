@@ -62,7 +62,7 @@ The site also publishes the documents both OpenHikes apps, for iPhone and for
 Android, link to: the [privacy policy](https://openhikes.app/privacy/), the
 [terms](https://openhikes.app/terms/) and the
 [support page](https://openhikes.app/support/), each in English and in the
-seventeen languages the iOS app speaks, at `/<language>/privacy/` and so on
+eighteen languages the iOS app speaks, at `/<language>/privacy/` and so on
 (`/de/privacy/`, `/pt-BR/terms/`). One page serves both apps, and says which
 of its parts is about which.
 
