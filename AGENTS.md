@@ -134,10 +134,10 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   script. Its screenshots are copies of App Store frames, which the iOS
   repository's `Screenshots/README.md` (_The About page_) says how to remake.
   It shares nothing with the documents, and links them in English.
-- **The iOS repository keeps no copy.** Its `docs/` folder holds one
-  `404.html`, which sends every address GitHub Pages served
-  (`zsomborrajki.github.io/OpenHikes/…`), which earlier builds and listings
-  link, on to the same page here.
+- **The iOS repository keeps no copy.** Its `docs/` folder only forwards
+  every address GitHub Pages served (`zsomborrajki.github.io/OpenHikes/…`),
+  which earlier builds and listings link, to the same page here, so a page
+  that moves here needs no change there.
 - **A document is never taken for a hike, nor a hike for a document.**
   `run_worker_first` sends a document straight to the static files, which
   redirect an address without its last slash to the one with it, and the
