@@ -116,8 +116,9 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - **The privacy policy, the terms and the support page are plain HTML in
   `static/`**, with no script: `static/privacy/`, `static/terms/` and
   `static/support/` in English, and `static/<language>/…` in each of the
-  iOS app's seventeen translations (`cs`, `de`, `el`, `es`, `fr`, `hr`,
-  `hu`, `it`, `nl`, `pl`, `pt-BR`, `pt-PT`, `ro`, `ru`, `sv`, `tr`, `uk`).
+  iOS app's eighteen translations (`cs`, `de`, `el`, `es`, `fr`, `hr`,
+  `hu`, `it`, `ja`, `nl`, `pl`, `pt-BR`, `pt-PT`, `ro`, `ru`, `sv`, `tr`,
+  `uk`).
   They are served at `/privacy/`, `/de/privacy/` and so on, and share
   `static/documents/`: one stylesheet and the icon.
 - **They are the source of truth for both apps**, one page per document.
@@ -137,7 +138,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - **`src/documents.test.ts` checks them**, run by `test:unit` and so by CI.
   It grew out of the iOS repository's `Scripts/check-legal-pages.sh`, which
   holds a translation to its language and its original's date, and takes in
-  the support page and what the pages link: each of the seventeen languages
+  the support page and what the pages link: each of the eighteen languages
   above has all three pages and no other folder holds one, every translation
   of a document has the English page's headings and anchors and as many
   paragraphs and list items, the privacy policy and the terms carry one date

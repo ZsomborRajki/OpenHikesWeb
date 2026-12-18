@@ -3,10 +3,10 @@
 // language. Both apps link them: /privacy/, /terms/ and /support/ in English,
 // and /<language>/privacy/ and the rest in each translation, which are the
 // plain HTML files of the same paths under `static/`. The translations are
-// the iOS app's seventeen languages, named here, so a language whose folder
+// the iOS app's eighteen languages, named here, so a language whose folder
 // goes missing, or a folder of a language no app links, fails.
 //
-// The cost of publishing each document eighteen times is the copy nobody
+// The cost of publishing each document nineteen times is the copy nobody
 // updates: the English page changes, and the German goes on promising what
 // the apps no longer do. So a translation has its original's headings, in
 // order and with the same anchors, and as many paragraphs and list items, a
@@ -30,7 +30,7 @@ const DOCUMENTS = ['privacy', 'terms', 'support'];
 const DATED = new Set(['privacy', 'terms']);
 const ORIGINAL = 'en';
 
-/** The languages both apps link a translation in: the iOS app's seventeen. */
+/** The languages both apps link a translation in: the iOS app's eighteen. */
 const TRANSLATIONS = [
 	'cs',
 	'de',
@@ -40,6 +40,7 @@ const TRANSLATIONS = [
 	'hr',
 	'hu',
 	'it',
+	'ja',
 	'nl',
 	'pl',
 	'pt-BR',
