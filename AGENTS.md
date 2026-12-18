@@ -105,7 +105,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   - `/<id>` and `/<id>/edit`: the page's shell, with the hike's title and
     link-preview tags written in.
 
-  Everything else, `/_app/`, `/map/` and the documents first of all, is
+  Everything else, `/_app/`, `/map/`, the documents and the About page, is
   served as static files without it (`run_worker_first` in
   `wrangler.jsonc`). The Worker reads a hike through the same `hikes` domain
   the page does, and imports nothing else of the page; `npm run lint` holds
@@ -128,8 +128,16 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   those parts; the support page answers the Android app in a section of its
   own (`#android`). The Android parts say only what the Android repository
   itself says, in its `docs/privacy-policy.md`, `docs/terms.md` and README.
-- **The iOS repository still holds its own copy** of the three pages, in
-  its `docs/` folder, until the iOS app links here.
+- **The iOS app's page is `static/about/`**, at `/about/`: the App Store
+  listing's marketing URL, in English only, with its pictures in
+  `static/about/images/`. It loads nothing from anywhere else and runs no
+  script. Its screenshots are copies of App Store frames, which the iOS
+  repository's `Screenshots/README.md` (_The About page_) says how to remake.
+  It shares nothing with the documents, and links them in English.
+- **The iOS repository keeps no copy.** Its `docs/` folder holds one
+  `404.html`, which sends every address GitHub Pages served
+  (`zsomborrajki.github.io/OpenHikes/…`), which earlier builds and listings
+  link, on to the same page here.
 - **A document is never taken for a hike, nor a hike for a document.**
   `run_worker_first` sends a document straight to the static files, which
   redirect an address without its last slash to the one with it, and the

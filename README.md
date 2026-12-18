@@ -64,7 +64,8 @@ Android, link to: the [privacy policy](https://openhikes.app/privacy/), the
 [support page](https://openhikes.app/support/), each in English and in the
 eighteen languages the iOS app speaks, at `/<language>/privacy/` and so on
 (`/de/privacy/`, `/pt-BR/terms/`). One page serves both apps, and says which
-of its parts is about which.
+of its parts is about which. The iOS app's own page, the one its App Store
+listing links, is [`/about/`](https://openhikes.app/about/).
 
 ## Run it
 

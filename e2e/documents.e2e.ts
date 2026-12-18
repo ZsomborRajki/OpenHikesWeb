@@ -1,7 +1,7 @@
 //
 // The privacy policy, the terms and the support page, at the addresses both
-// apps link: plain pages beside the single-page app, which a shared hike's
-// link still reaches.
+// apps link, and the iOS app's page at /about/: plain pages beside the
+// single-page app, which a shared hike's link still reaches.
 //
 
 import { expect, openHike, test } from './support/app.ts';
@@ -66,6 +66,23 @@ test.describe('the documents both apps link', () => {
 		await expect(
 			page.getByRole('heading', { name: 'Partager une randonnée avec la communauté' })
 		).toBeInViewport();
+	});
+
+	test('opens the iOS app’s page at /about/, with its pictures, and leads to the documents', async ({
+		page
+	}) => {
+		await page.goto('/about/');
+
+		await expect(page.getByRole('heading', { name: 'OpenHikes', level: 1 })).toBeVisible();
+		const icon = page.locator('img.icon');
+		await expect(icon).toHaveJSProperty('complete', true);
+		expect(await icon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(512);
+
+		await page.getByRole('contentinfo').getByRole('link', { name: 'Terms & Conditions' }).click();
+
+		await expect(page).toHaveURL('/terms/');
+		await page.getByRole('link', { name: 'About OpenHikes' }).click();
+		await expect(page).toHaveURL('/about/');
 	});
 
 	test('still opens a shared hike at its link, and asks for no hike on a document', async ({
