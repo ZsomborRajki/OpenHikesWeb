@@ -300,6 +300,27 @@ describe('the documents both apps link', () => {
 		expect(deadEnds).toEqual([]);
 	});
 
+	// The licence of the heights both apps draw the relief and the elevation
+	// from, the Copernicus DEM's GLO-30, asks for its notice word for word on
+	// data adapted from it (Article 6(b)), untranslated in every language,
+	// and for its liability sentence in any licence that covers it (Article
+	// 6(c)), which a translation may carry in its own words. The iOS app's
+	// `ElevationCredit` spells both; this held its copy of the terms to them.
+	it('carries the elevation licence’s notice in every terms page, and its liability sentence', () => {
+		const notice =
+			'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH ' +
+			'2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved';
+		const liability =
+			'The organisations in charge of the Copernicus programme by law or by delegation do not incur any ' +
+			'liability for any use of the Copernicus WorldDEM-30';
+		const withoutNotice = PAGES.filter(
+			(page) => page.document === 'terms' && !page.html.replaceAll('&copy;', '©').includes(notice)
+		).map((page) => page.address);
+
+		expect(read(ORIGINAL, 'terms').html).toContain(liability);
+		expect(withoutNotice).toEqual([]);
+	});
+
 	it('links a document from another in the same language, outside the language switcher', () => {
 		const strays = PAGES.flatMap((page) =>
 			siteLinks(page.html.replace(/<nav .*?<\/nav>/s, ''))
