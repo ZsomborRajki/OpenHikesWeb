@@ -1,8 +1,12 @@
 // The site on Cloudflare: the static build, and a read-only Worker in front
 // of it for the paths that need one. A shared hike's link and its document go
 // to the Worker, which reads the hike from CloudKit; the built files under
-// /_app/ and /map/ go straight to the assets. CI deploys it from main once
-// every gate has passed; see AGENTS.md.
+// /_app/ and /map/ go straight to the assets, and so do the privacy policy,
+// the terms and the support page, at /privacy/, /terms/ and /support/ and
+// under each language's folder, with their stylesheet under /documents/, so
+// they are served whatever the Worker does. A link id is one segment of 22
+// letters and digits, so no rule here can take a link for a document. CI
+// deploys it from main once every gate has passed; see AGENTS.md.
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "openhikes",
@@ -12,7 +16,20 @@
 		"directory": "./build",
 		"binding": "ASSETS",
 		"not_found_handling": "single-page-application",
-		"run_worker_first": ["/*", "!/_app/*", "!/map/*", "!/robots.txt", "!/og-image.jpg"]
+		"run_worker_first": [
+			"/*",
+			"!/_app/*",
+			"!/map/*",
+			"!/robots.txt",
+			"!/og-image.jpg",
+			"!/documents/*",
+			"!/privacy/*",
+			"!/terms/*",
+			"!/support/*",
+			"!/*/privacy/*",
+			"!/*/terms/*",
+			"!/*/support/*"
+		]
 	},
 	"vars": {
 		"CLOUDKIT_CONTAINER": "iCloud.tappium.com.OpenHikes",

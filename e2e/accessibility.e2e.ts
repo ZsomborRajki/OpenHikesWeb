@@ -310,4 +310,13 @@ test.describe('accessibility', () => {
 
 		expect(await violations(page)).toEqual([]);
 	});
+
+	for (const address of ['/privacy/', '/terms/', '/support/', '/el/privacy/', '/uk/support/']) {
+		test(`the document at ${address}`, async ({ page }) => {
+			await page.goto(address);
+			await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+			expect(await violations(page)).toEqual([]);
+		});
+	}
 });

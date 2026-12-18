@@ -58,6 +58,14 @@ address alone: a reload keeps it, and sending the address sends it. A GPX
 file being edited never leaves the browser, and its edit goes when the page
 does.
 
+The site also publishes the documents both OpenHikes apps, for iPhone and for
+Android, link to: the [privacy policy](https://openhikes.app/privacy/), the
+[terms](https://openhikes.app/terms/) and the
+[support page](https://openhikes.app/support/), each in English and in the
+seventeen languages the iOS app speaks, at `/<language>/privacy/` and so on
+(`/de/privacy/`, `/pt-BR/terms/`). One page serves both apps, and says which
+of its parts is about which.
+
 ## Run it
 
 Node 24 or newer.
@@ -72,7 +80,9 @@ http://localhost:5173/drawnTrailFixture00001: two example hikes the dev server
 serves itself, on the real map. http://localhost:5173/make draws a trail, over
 the tile server's own trails and heights, and
 http://localhost:5173/thumseeWalkFixture0001/edit and http://localhost:5173/edit
-edit a route.
+edit a route. The dev server shows a document at its file,
+http://localhost:5173/privacy/index.html; `npm run build && npm run preview`
+serves the documents at their own addresses, as the site does.
 
 To read hikes from CloudKit instead, copy `.dev.vars.example` to `.dev.vars`,
 paste an API token for the app's container, and run:
@@ -89,7 +99,8 @@ npm run verify
 
 One command for everything CI runs: formatting and lint, types, a search for
 unused code, the unit tests with their coverage floor, and the browser tests
-with an accessibility audit of every screen. The browser tests need
+with an accessibility audit of every screen. A unit suite holds every
+translation of a document to its English page and its date. The browser tests need
 `npx playwright install chromium` once. `npm run test:e2e:live` draws the
 real map in a browser, against the tile server.
 
@@ -110,6 +121,12 @@ src/lib/
   design/       Tokens and shared components
   general/      Geodesy and formatting
 src/worker/     The Worker: a shared hike's document, and its link's pages
+static/         Files served as they are: the map's, and the documents
+  privacy/      The privacy policy, the terms and the support page, in English
+  terms/
+  support/
+  de/ …         The same three in each other language
+  documents/    The documents' stylesheet and icon
 scripts/        The golden hikes and squares, and the map's points copied from the app
 e2e/            Browser tests
 ```

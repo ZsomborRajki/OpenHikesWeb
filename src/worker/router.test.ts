@@ -197,6 +197,22 @@ describe('the Worker’s routes', () => {
 		}
 	);
 
+	// `wrangler.jsonc` serves the documents without the Worker; these are
+	// what still reaches it, such as an address without its last slash,
+	// which the static files send on to the page.
+	it.each([['/privacy'], ['/terms/'], ['/de/support'], ['/pt-BR/privacy/'], ['/de/terms/x']])(
+		'takes %s for a document and never for a hike, and hands it to the static files',
+		async (path) => {
+			const worker = workerAnswering(FOUND);
+
+			const response = await route(get(path), worker);
+
+			expect(response.headers.get('x-robots-tag')).toBeNull();
+			expect(worker.served).toEqual([path]);
+			expect(worker.lookups).toEqual([]);
+		}
+	);
+
 	it('hands anything but a read of a link to the static files', async () => {
 		const worker = workerAnswering(FOUND);
 
