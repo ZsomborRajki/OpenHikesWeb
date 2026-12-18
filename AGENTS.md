@@ -12,7 +12,9 @@ CloudKit and makes a link, and anyone with the link sees the hike here, on
 the OpenHikes map. Anyone can also draw a trail here, stop by stop along
 OpenStreetMap's paths, or edit the route of a shared hike or of a GPX file
 of their own as the app's Edit Route does, and take either to the app as a
-GPX file; the site keeps none of it (see _Settled decisions_). It is kept
+GPX file; the site keeps none of it (see _Settled decisions_). It also
+publishes the privacy policy, the terms and the support page that both the
+iOS app and the Android app link to (see _The documents_). It is kept
 small on purpose. Clean structure comes before more
 features, and a feature that does not fit the structure waits until the
 structure is ready for it.
@@ -36,7 +38,7 @@ structure is ready for it.
 ```sh
 npm install
 
-npm run dev             # the dev server, with the golden hikes at /thumseeWalkFixture0001, /make and /edit
+npm run dev             # the dev server, with the golden hikes at /thumseeWalkFixture0001, /make and /edit, and the documents at /privacy/index.html
 npm run dev:worker      # the build behind the real Worker, reading CloudKit; needs .dev.vars
 npm run lint            # Prettier, ESLint and Stylelint
 npm run format          # let Prettier and Stylelint fix what they can
@@ -103,10 +105,46 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   - `/<id>` and `/<id>/edit`: the page's shell, with the hike's title and
     link-preview tags written in.
 
-  Everything else, `/_app/` and `/map/` first of all, is served as static
-  files without it (`run_worker_first` in `wrangler.jsonc`). The Worker reads
-  a hike through the same `hikes` domain the page does, and imports nothing
-  else of the page; `npm run lint` holds it to that.
+  Everything else, `/_app/`, `/map/` and the documents first of all, is
+  served as static files without it (`run_worker_first` in
+  `wrangler.jsonc`). The Worker reads a hike through the same `hikes` domain
+  the page does, and imports nothing else of the page; `npm run lint` holds
+  it to that.
+
+### The documents
+
+- **The privacy policy, the terms and the support page are plain HTML in
+  `static/`**, with no script: `static/privacy/`, `static/terms/` and
+  `static/support/` in English, and `static/<language>/…` in each of the
+  iOS app's seventeen translations (`cs`, `de`, `el`, `es`, `fr`, `hr`,
+  `hu`, `it`, `nl`, `pl`, `pt-BR`, `pt-PT`, `ro`, `ru`, `sv`, `tr`, `uk`).
+  They are served at `/privacy/`, `/de/privacy/` and so on, and share
+  `static/documents/`: one stylesheet and the icon.
+- **They are the source of truth for both apps**, one page per document.
+  The privacy policy and the terms each say what applies to the iPhone, iPad
+  and Apple Watch app and what to the Android and Wear OS app, in a part of
+  its own with an `id` (`#ios`, `#android`), and what applies to both after
+  those parts; the support page answers the Android app in a section of its
+  own (`#android`). The Android parts say only what the Android repository
+  itself says, in its `docs/privacy-policy.md`, `docs/terms.md` and README.
+- **The iOS repository still holds its own copy** of the three pages, in
+  its `docs/` folder, until the iOS app links here.
+- **A document is never taken for a hike, nor a hike for a document.**
+  `run_worker_first` sends a document straight to the static files, which
+  redirect an address without its last slash to the one with it, and the
+  Worker hands on whatever of a document still reaches it. A link id is one
+  segment of 22 letters and digits, which no document address is.
+- **`src/documents.test.ts` checks them**, run by `test:unit` and so by CI.
+  It grew out of the iOS repository's `Scripts/check-legal-pages.sh`, which
+  holds a translation to its language and its original's date, and takes in
+  the support page and what the pages link: every translation of a document
+  has the English page's headings and anchors, the privacy policy and the
+  terms carry one date and the same date in every language, every page
+  links every other language and lists every language's address, every link
+  reaches a page, a file or an anchor that is there, and a link to another
+  document stays in its language. So a change to a document is made in
+  English and in every translation at once, in each language's own form of
+  address and quotes, and moves the date in all of them.
 
 ### One window
 
@@ -425,7 +463,8 @@ edit hears of it as it is taken and once more where it is let go.
   does; the map frames without animating for someone who asked for less
   motion.
 - `e2e/accessibility.e2e.ts` audits every screen and every state of a link
-  with axe. A new screen joins it in the same change.
+  with axe, and the documents in English and in two translations. A new
+  screen joins it in the same change.
 
 ### Tests
 
@@ -542,5 +581,6 @@ edit hears of it as it is taken and once more where it is let go.
 | `README.md`         | What the site is and how to run it. No engineering rationale. |
 | `.dev.vars.example` | The Worker's settings, and where a CloudKit token comes from  |
 | A file's header     | Why that module is designed the way it is                     |
+| The documents       | The privacy policy, terms and support of both apps            |
 
 Open work is a GitHub issue, never a checked-in list.
