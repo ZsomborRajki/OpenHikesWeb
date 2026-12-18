@@ -9,8 +9,9 @@
 // The cost of publishing each document eighteen times is the copy nobody
 // updates: the English page changes, and the German goes on promising what
 // the apps no longer do. So a translation has its original's headings, in
-// order and with the same anchors, a document that takes effect on a date
-// states it in one `<time datetime>`, the same in every language, and every
+// order and with the same anchors, and as many paragraphs and list items, a
+// document that takes effect on a date states it in one `<time datetime>`,
+// the same in every language, and shows that day in its words, and every
 // page names and links every translation of itself. Ported from the iOS
 // app's `Scripts/check-legal-pages.sh`, which held its copies to their
 // language and date, and failed on a page the app links that is missing or
@@ -112,6 +113,33 @@ function dates(html: string): string[] {
 	);
 }
 
+/** What each `<time>` shows, `datetime` and words: `2026-12-18 18. Dezember 2026`. */
+function shownDates(html: string): string[] {
+	return [...html.matchAll(/<time(\s[^>]*)?>([^<]*)<\/time>/gi)].map(
+		([, attributes = '', shown = '']) => `${attribute(attributes, DATETIME) ?? ''} ${shown.trim()}`
+	);
+}
+
+/**
+ * Whether the words a `<time>` shows are the day its `datetime` names: the
+ * same date where they are written as one, else its year and its day of the
+ * month among their numbers, whatever the language calls the month.
+ */
+function showsItsDate(shownDate: string): boolean {
+	const [datetime = '', ...words] = shownDate.split(' ');
+	const shown = words.join(' ');
+	if (/^\d{4}-\d{2}-\d{2}$/.test(shown)) return shown === datetime;
+	const [year = '', , day = ''] = datetime.split('-');
+	const numbers: string[] = shown.match(/\d+/g) ?? [];
+	return numbers.includes(year) && numbers.some((number) => Number(number) === Number(day));
+}
+
+/** How many paragraphs and list items a page's text is in: `p 66 li 42`. */
+function blocks(html: string): string {
+	const count = (tag: string): number => html.match(new RegExp(`<${tag}[\\s>]`, 'gi'))?.length ?? 0;
+	return `p ${String(count('p'))} li ${String(count('li'))}`;
+}
+
 /** What the folders holding a document get wrong against the languages the apps link. */
 function languageProblems(folders: readonly string[]): string[] {
 	const missing = TRANSLATIONS.filter((language) => !folders.includes(language));
@@ -167,6 +195,21 @@ describe('the checks on the documents', () => {
 		).toEqual(['2026-12-18', '2027-01-01', '']);
 	});
 
+	it('takes a date for the one its datetime names, in any language’s words', () => {
+		expect(showsItsDate('2026-12-18 2026-12-18')).toBe(true);
+		expect(showsItsDate('2026-12-18 18. Dezember 2026')).toBe(true);
+		expect(showsItsDate('2026-12-08 2026. december 8.')).toBe(true);
+		expect(showsItsDate('2026-12-18 2026-11-18')).toBe(false);
+		expect(showsItsDate('2027-01-05 18. Dezember 2026')).toBe(false);
+		expect(showsItsDate('2026-12-05 18 décembre 2026')).toBe(false);
+	});
+
+	it('counts paragraphs and list items, and nothing else that starts with their letter', () => {
+		expect(blocks('<p>a</p><p class="x">b</p><pre>c</pre><ul><li>d</li><li>e</li></ul>')).toBe(
+			'p 2 li 2'
+		);
+	});
+
 	it('fails a language the apps link that has no folder, and a folder no app links', () => {
 		const withoutSwedish = TRANSLATIONS.filter((language) => language !== 'sv');
 
@@ -213,6 +256,25 @@ describe('the documents both apps link', () => {
 
 		expect(dates(read(ORIGINAL, 'privacy').html)).toHaveLength(1);
 		expect(misdated).toEqual([]);
+	});
+
+	it('shows each date as the day its datetime names', () => {
+		const misshown = PAGES.flatMap((page) =>
+			shownDates(page.html)
+				.filter((shownDate) => !showsItsDate(shownDate))
+				.map((shownDate) => `${page.address} ${shownDate}`)
+		);
+
+		expect(shownDates(read(ORIGINAL, 'terms').html)).toHaveLength(1);
+		expect(misshown).toEqual([]);
+	});
+
+	it('gives each translation its original’s paragraphs and list items, so none goes missing', () => {
+		const strays = PAGES.filter((page) => blocks(page.html) !== blocks(original(page).html)).map(
+			(page) => `${page.address} ${blocks(page.html)}`
+		);
+
+		expect(strays).toEqual([]);
 	});
 
 	it('leads from each page to every other language’s, and names them all to a search engine', () => {

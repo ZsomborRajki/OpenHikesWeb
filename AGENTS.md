@@ -139,8 +139,9 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   holds a translation to its language and its original's date, and takes in
   the support page and what the pages link: each of the seventeen languages
   above has all three pages and no other folder holds one, every translation
-  of a document has the English page's headings and anchors, the privacy
-  policy and the terms carry one date and the same date in every language,
+  of a document has the English page's headings and anchors and as many
+  paragraphs and list items, the privacy policy and the terms carry one date
+  and the same date in every language, and show the day it names,
   every page links every other language and lists every language's address,
   every link reaches a page, a file or an anchor that is there, and a link to
   another document stays in its language. So a change to a document is made in
