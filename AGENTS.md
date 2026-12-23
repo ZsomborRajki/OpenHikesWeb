@@ -6,9 +6,10 @@ changing anything. [`README.md`](README.md) says what the site is and how to
 run it.
 
 This is the web side of the [OpenHikes](https://github.com/ZsomborRajki/OpenHikes)
-iOS app: where hikes shared from the app open, and where a trail can be drawn
-or a route edited for it. A hiker shares a hike, the app saves it to
-CloudKit and makes a link, and anyone with the link sees the hike here, on
+iOS app and its Android sibling: where hikes shared from either app open, and
+where a trail can be drawn or a route edited for them. A hiker shares a hike,
+the app saves it, to CloudKit from iOS and to this site's Worker from
+Android, and makes a link, and anyone with the link sees the hike here, on
 the OpenHikes map. Anyone can also draw a trail here, stop by stop along
 OpenStreetMap's paths, or edit the route of a shared hike or of a GPX file
 of their own as the app's Edit Route does, and take either to the app as a
@@ -66,6 +67,9 @@ node scripts/carto-points.ts     # copies the point table and icons out of the i
   `deploy` job builds and runs `npm run deploy`, which serves `build/` and the
   Worker at openhikes.app as `wrangler.jsonc` says. It reads two repository
   secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- **The bucket for Android's links is made once**, with
+  `npx wrangler r2 bucket create openhikes-links`, before the first deploy
+  that names it. It has no public address: only the Worker reaches it.
 - **The CloudKit token is the Worker's, not CI's.** It is set once with
   `npx wrangler secret put CLOUDKIT_API_TOKEN` and survives every deploy. On a
   laptop it lives in `.dev.vars`; `.dev.vars.example` says where one comes
@@ -101,7 +105,9 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   `src/lib`.
 - **The Worker** (`src/worker/`) sits in front of it on Cloudflare, for the
   paths that need a server:
-  - `/api/hikes/<id>`: a shared hike's document, read from CloudKit and checked.
+  - `/api/hikes/<id>`: a shared hike's document, read from the bucket Android
+    shares to or from CloudKit, and checked. The Android app saves and stops
+    its links here too, with `PUT` and `DELETE` (_Sharing from Android_).
   - `/<id>` and `/<id>/edit`: the page's shell, with the hike's title and
     link-preview tags written in.
 
@@ -521,6 +527,27 @@ edit hears of it as it is taken and once more where it is let go.
   leaves out: ports, plain values, wiring, and the adapters only a real
   browser can run. Anything with logic in it stays off that list.
 
+## Sharing from Android
+
+- **The document is the same one**, "openhikes.share" version 1, and the
+  header of `src/lib/hikes/share-document.ts` says how it is sent. The viewer
+  never learns which app a hike came from.
+- **A link's key stands in for the account Android does not have.** The phone
+  makes it, the link id is its hash, and the Worker keeps neither the key nor
+  anything about the sender (`src/worker/link-key.ts` has the argument).
+- **A stop is final** (`src/worker/link-store.ts`): it leaves an empty object
+  under the id, which no save fills again.
+- **What a network may write in a minute is bounded** by the rate limit in
+  `wrangler.jsonc`, and each write by what the viewer would show
+  (`src/worker/link-writer.ts`).
+- **The owner takes a link down** by emptying it, as a stop does, so that its
+  sender's app cannot save it again:
+  `npx wrangler r2 object put openhikes-links/<id> --remote --file /dev/null`.
+  The edge lets it go within five minutes, as it does a stopped one.
+- **No suite writes to the live bucket.** The Worker's suites use
+  `MemoryBucket`, and `npm run dev:worker` keeps a bucket of its own under
+  `.wrangler/`.
+
 ## The iOS app
 
 - **A shared hike crosses as a document**, "openhikes.share" version 1, in a
@@ -562,22 +589,28 @@ edit hears of it as it is taken and once more where it is let go.
   app's rules. The app falls back on Overpass or Apple Maps; the page has no
   fallback, shows nothing of what the server could not answer, and draws a
   leg it could not route straight.
-- **Shared hikes come from CloudKit's public database**, where the app saves
-  them, read by the Worker and never by the page. The app needs no server of
-  ours to share, an Apple Account is what may write, and the token stays off
-  the page. A link from another platform would need a store of its own.
+- **Hikes shared from iOS come from CloudKit's public database**, where the
+  app saves them, read by the Worker and never by the page. The app needs no
+  server of ours to share, an Apple Account is what may write, and the token
+  stays off the page.
+- **Hikes shared from Android are kept in a private R2 bucket**, written by
+  the Worker for whoever holds the link's key. Android has no account that
+  could write to CloudKit, and asks a hiker for none. R2 rather than KV,
+  because a stop has to hold everywhere at once, and rather than a database,
+  because a link is one document looked up by its name.
 - **No CSS framework and no component kit.** The design system is one token
   file and a handful of components, which is less to own than either
   dependency.
 - **A single-page app.** The Worker writes a link's title and preview tags
   into the page it serves, because a messenger fetching a link runs no
   script, and renders nothing else.
-- **Cloudflare serves it: static assets, and a read-only Worker in front of
-  the paths that need one.** The domain is registered there, and the tile
-  server already runs there.
+- **Cloudflare serves it: static assets, and a Worker in front of the paths
+  that need one**, which writes nothing but Android's links. The domain is
+  registered there, and the tile server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
-- **The site keeps nothing.** There is no account, no library and no storage
-  in the browser; a hike is the link's, for as long as its sender shares it,
+- **The site keeps nothing but the hikes shared by link.** There is no
+  account, no library and no storage in the browser; a hike is the link's, for
+  as long as its sender shares it,
   and a trail being drawn or a shared hike being edited lives in its page's
   address, a fragment the server never sees, and nowhere else. A GPX file
   being edited is read in the page and lives there alone, so it goes when the

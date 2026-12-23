@@ -1,6 +1,7 @@
-// The site on Cloudflare: the static build, and a read-only Worker in front
-// of it for the paths that need one. A shared hike's link and its document go
-// to the Worker, which reads the hike from CloudKit; the built files under
+// The site on Cloudflare: the static build, and a Worker in front of it for
+// the paths that need one. A shared hike's link and its document go to the
+// Worker, which reads the hike from the bucket Android shares to or from
+// CloudKit, and writes only the first; the built files under
 // /_app/ and /map/ go straight to the assets, and so do the privacy policy,
 // the terms and the support page, at /privacy/, /terms/ and /support/ and
 // under each language's folder, with their stylesheet under /documents/, and
@@ -36,9 +37,21 @@
 		"CLOUDKIT_CONTAINER": "iCloud.tappium.com.OpenHikes",
 		"CLOUDKIT_ENVIRONMENT": "production"
 	},
+	// The hikes shared from Android, an object a link (src/worker/link-store.ts).
+	// Private: only the Worker reads or writes it.
+	"r2_buckets": [{ "binding": "HIKE_LINKS", "bucket_name": "openhikes-links" }],
+	// What one network may write in a minute; what a save and a stop each take
+	// of it is in src/worker/link-writer.ts. Counted by each Cloudflare location.
+	"ratelimits": [
+		{
+			"name": "LINK_WRITES",
+			"namespace_id": "1001",
+			"simple": { "limit": 60, "period": 60 }
+		}
+	],
 	// CLOUDKIT_API_TOKEN is a secret: `npx wrangler secret put CLOUDKIT_API_TOKEN`,
 	// once, with an API token for the container's production environment.
-	// Without it every hike answers as unavailable.
+	// Without it a hike shared from iOS answers as unavailable.
 	// Cloudflare writes the DNS record and the certificate for a custom domain.
 	"routes": [{ "pattern": "openhikes.app", "custom_domain": true }],
 	// Only openhikes.app serves the site; a second address would split the
