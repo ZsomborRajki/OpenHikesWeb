@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
 import type { Lookup } from './cloudkit-lookup.ts';
 import { route, type RouterDependencies } from './router.ts';
-import { MemoryCache, SHELL } from './worker.fixtures.ts';
+import {
+	CountingLimiter,
+	LINK_ID,
+	LINK_KEY,
+	MemoryBucket,
+	MemoryCache,
+	sha256,
+	SHELL
+} from './worker.fixtures.ts';
 
 const ID = 'thumseeWalkFixture0001';
 
@@ -21,6 +29,9 @@ function workerAnswering(
 			lookups.push(id);
 			return Promise.resolve(lookup);
 		},
+		links: new MemoryBucket(),
+		limiter: new CountingLimiter(),
+		digest: sha256,
 		files: {
 			fetch: (request) => {
 				const { pathname } = new URL(request.url);
@@ -120,11 +131,49 @@ describe('the Worker’s routes', () => {
 		expect(worker.lookups).toEqual([]);
 	});
 
-	it('takes no write at the API', async () => {
+	it('takes no other method at the API', async () => {
 		const response = await route(get(`/api/hikes/${ID}`, 'POST'), workerAnswering(FOUND));
 
 		expect(response.status).toBe(405);
-		expect(response.headers.get('allow')).toBe('GET, HEAD');
+		expect(response.headers.get('allow')).toBe('GET, HEAD, PUT, DELETE');
+	});
+
+	it('saves a hike an app shares, and stops it', async () => {
+		const worker = workerAnswering(FOUND);
+		const headers = { authorization: `Bearer ${LINK_KEY}` };
+		const url = `https://openhikes.app/api/hikes/${LINK_ID}`;
+
+		const saved = await route(
+			new Request(url, {
+				method: 'PUT',
+				body: WALK_TEXT,
+				headers: { ...headers, 'content-length': String(WALK_TEXT.length) }
+			}),
+			worker
+		);
+		const stopped = await route(new Request(url, { method: 'DELETE', headers }), worker);
+
+		expect(saved.status).toBe(201);
+		expect(saved.headers.get('cache-control')).toBe('no-store');
+		expect(stopped.status).toBe(204);
+		expect(worker.lookups).toEqual([]);
+	});
+
+	it('says why it refused a write, and when to try again', async () => {
+		const refused = await route(get(`/api/hikes/${ID}`, 'DELETE'), workerAnswering(FOUND));
+		const tooMany = await route(
+			new Request(`https://openhikes.app/api/hikes/${LINK_ID}`, {
+				method: 'DELETE',
+				headers: { authorization: `Bearer ${LINK_KEY}` }
+			}),
+			{ ...workerAnswering(FOUND), limiter: new CountingLimiter(0) }
+		);
+
+		expect(refused.status).toBe(403);
+		expect(await refused.text()).toBe('{"problem":"forbidden"}');
+		expect(refused.headers.get('retry-after')).toBeNull();
+		expect(tooMany.status).toBe(429);
+		expect(tooMany.headers.get('retry-after')).toBe('60');
 	});
 
 	it('serves a link’s page named for its hike, kept out of search', async () => {

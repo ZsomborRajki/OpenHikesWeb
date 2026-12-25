@@ -1,21 +1,23 @@
 //
 // What the Worker does with each request that reaches it: a shared hike's
-// document at /api/hikes/<id>, a link's page at /<id> and its editor's at
-// /<id>/edit, and everything else handed to the site's static files, the
-// page's shell among them. `wrangler.jsonc` sends the built files under
-// /_app/ and /map/ straight to them, without the Worker.
+// document at /api/hikes/<id>, read by the page and written by the Android
+// app, a link's page at /<id> and its editor's at /<id>/edit, and everything
+// else handed to the site's static files, the page's shell among them.
+// `wrangler.jsonc` sends the built files under /_app/ and /map/ straight to
+// them, without the Worker.
 //
 
 import { isLinkId } from '#lib/hikes/share-document.ts';
 import { readHike, type HikeAnswer, type ReaderDependencies } from './hike-reader.ts';
 import { withHikePreview, withSitePreview } from './link-preview.ts';
+import { writeLink, type WriteAnswer, type WriterDependencies } from './link-writer.ts';
 
 /** The site's static files, as Cloudflare's assets binding serves them. */
 export interface StaticFiles {
 	fetch(request: Request): Promise<Response>;
 }
 
-export interface RouterDependencies extends ReaderDependencies {
+export interface RouterDependencies extends ReaderDependencies, WriterDependencies {
 	readonly files: StaticFiles;
 }
 
@@ -34,16 +36,19 @@ export async function route(request: Request, dependencies: RouterDependencies):
 	const url = new URL(request.url);
 	const isRead = request.method === 'GET' || request.method === 'HEAD';
 	if (url.pathname.startsWith(API_PREFIX)) {
-		if (!isRead) {
-			return new Response(null, {
-				status: 405,
-				headers: { allow: 'GET, HEAD', ...SECURITY_HEADERS }
-			});
-		}
 		const id = url.pathname.slice(API_PREFIX.length);
-		return documentResponse(
-			isLinkId(id) ? await readHike(id, dependencies) : { status: 'notFound' }
-		);
+		if (isRead) {
+			return documentResponse(
+				isLinkId(id) ? await readHike(id, dependencies) : { status: 'notFound' }
+			);
+		}
+		if (request.method === 'PUT' || request.method === 'DELETE') {
+			return writeResponse(await writeLink(id, request, dependencies));
+		}
+		return new Response(null, {
+			status: 405,
+			headers: { allow: 'GET, HEAD, PUT, DELETE', ...SECURITY_HEADERS }
+		});
 	}
 	// A link id holds no slash, so a path that is one is a link and nothing deeper.
 	const segment = url.pathname.slice(1);
@@ -81,16 +86,6 @@ function hikeOfPage(segment: string): string | null {
  * its sender has stopped for longer than `hike-reader.ts` promises.
  */
 function documentResponse(answer: HikeAnswer): Response {
-	const json = (status: number, body: string, headers: Record<string, string> = {}) =>
-		new Response(body, {
-			status,
-			headers: {
-				'content-type': 'application/json; charset=utf-8',
-				'cache-control': 'no-store',
-				...SECURITY_HEADERS,
-				...headers
-			}
-		});
 	switch (answer.status) {
 		case 'found':
 			return json(200, JSON.stringify(answer.document));
@@ -103,6 +98,27 @@ function documentResponse(answer: HikeAnswer): Response {
 				'retry-after': String(answer.retryAfterSeconds)
 			});
 	}
+}
+
+/** What a write came to, for the app that sent it: its status says it, and a refusal says why. */
+function writeResponse({ status, problem, retryAfterSeconds }: WriteAnswer): Response {
+	const headers: Record<string, string> =
+		retryAfterSeconds === undefined ? {} : { 'retry-after': String(retryAfterSeconds) };
+	return problem === undefined
+		? new Response(null, { status, headers: { 'cache-control': 'no-store', ...SECURITY_HEADERS } })
+		: json(status, JSON.stringify({ problem }), headers);
+}
+
+function json(status: number, body: string, headers: Record<string, string> = {}): Response {
+	return new Response(body, {
+		status,
+		headers: {
+			'content-type': 'application/json; charset=utf-8',
+			'cache-control': 'no-store',
+			...SECURITY_HEADERS,
+			...headers
+		}
+	});
 }
 
 /** The single-page app's shell, named for the hike, which the page then asks the API for. */

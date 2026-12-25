@@ -1,6 +1,9 @@
 import { WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
 import type { Fetch } from './cloudkit-lookup.ts';
 import type { EdgeCache } from './hike-reader.ts';
+import type { Digest } from './link-key.ts';
+import type { LinkBucket } from './link-store.ts';
+import type { RateLimiter } from './link-writer.ts';
 
 /** The single-page app's shell, cut down to what the Worker rewrites. */
 export const SHELL =
@@ -56,5 +59,48 @@ export class MemoryCache implements EdgeCache {
 			text: await response.text(),
 			cacheControl: response.headers.get('cache-control')
 		});
+	}
+}
+
+/** A key a phone could hold, and the id it opens. The Android app's suite pins the same pair. */
+export const LINK_KEY = '0123456789abcdef'.repeat(4);
+export const LINK_ID = 'ebNqj4YnC5iVeK4bgJgUgA';
+
+export const sha256: Digest = (bytes) => crypto.subtle.digest('SHA-256', bytes);
+
+/** An R2 bucket, in memory: what is under each name, with a save that yields to what is there. */
+export class MemoryBucket implements LinkBucket {
+	readonly objects = new Map<string, string>();
+	/** Set to have every call fail, as a bucket out of reach does. */
+	isOutOfReach = false;
+
+	get(key: string): Promise<{ size: number; text(): Promise<string> } | null> {
+		if (this.isOutOfReach) return Promise.reject(new Error('unreachable'));
+		const text = this.objects.get(key);
+		return Promise.resolve(
+			text === undefined ? null : { size: text.length, text: () => Promise.resolve(text) }
+		);
+	}
+
+	put(key: string, value: string, options?: { onlyIf: Headers }): Promise<unknown> {
+		if (this.isOutOfReach) return Promise.reject(new Error('unreachable'));
+		const yields = options?.onlyIf.get('if-none-match') === '*';
+		if (yields && this.objects.has(key)) return Promise.resolve(null);
+		this.objects.set(key, value);
+		return Promise.resolve({ key });
+	}
+}
+
+/** A limiter that counts what each network has taken, up to `allowance`. */
+export class CountingLimiter implements RateLimiter {
+	readonly taken = new Map<string, number>();
+
+	constructor(private readonly allowance = Infinity) {}
+
+	limit({ key, delta }: { key: string; delta: number }): Promise<{ success: boolean }> {
+		const taken = this.taken.get(key) ?? 0;
+		if (taken >= this.allowance) return Promise.resolve({ success: false });
+		this.taken.set(key, taken + delta);
+		return Promise.resolve({ success: true });
 	}
 }

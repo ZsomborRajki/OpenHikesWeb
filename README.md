@@ -1,8 +1,10 @@
 # OpenHikes Web
 
-Where hikes shared from [OpenHikes](https://github.com/ZsomborRajki/OpenHikes),
-the iOS hiking app, open, and where a trail can be drawn or a route edited
-for it: [openhikes.app](https://openhikes.app).
+Where hikes shared from OpenHikes, the hiking app for
+[iOS](https://github.com/ZsomborRajki/OpenHikes) and
+[Android](https://github.com/ZsomborRajki/OpenHikesAndroid), open, and where a
+trail can be drawn or a route edited for it:
+[openhikes.app](https://openhikes.app).
 
 A hiker shares a hike from the app and sends the link. Whoever opens it sees
 the hike without installing anything:
@@ -52,11 +54,11 @@ page.
   file**, an edited file still with the times it had. The shared hike itself
   is never changed.
 
-The site keeps nothing of its own. A link works for as long as the hiker
-shares it, and a trail being drawn or a hike being edited lives in the page's
-address alone: a reload keeps it, and sending the address sends it. A GPX
-file being edited never leaves the browser, and its edit goes when the page
-does.
+The site keeps nothing but the hikes shared by link. A link works for as long
+as the hiker shares it, and a trail being drawn or a hike being edited lives
+in the page's address alone: a reload keeps it, and sending the address sends
+it. A GPX file being edited never leaves the browser, and its edit goes when
+the page does.
 
 The site also publishes the documents both OpenHikes apps, for iPhone and for
 Android, link to: the [privacy policy](https://openhikes.app/privacy/), the
@@ -85,12 +87,16 @@ edit a route. The dev server shows a document at its file,
 http://localhost:5173/privacy/index.html; `npm run build && npm run preview`
 serves the documents at their own addresses, as the site does.
 
-To read hikes from CloudKit instead, copy `.dev.vars.example` to `.dev.vars`,
-paste an API token for the app's container, and run:
+To run the real Worker instead, which reads the hikes shared from iOS out of
+CloudKit, copy `.dev.vars.example` to `.dev.vars`, paste an API token for the
+app's container, and run:
 
 ```sh
 npm run dev:worker
 ```
+
+It takes and stops links as the Android app makes them too, and keeps those in
+a bucket of its own on this machine, never in the live one.
 
 ## Check it
 
