@@ -60,7 +60,8 @@
 
 	const height = $derived(drag?.height ?? detentHeight(detent, layout.height));
 
-	$effect(() => {
+	// Reset before the incoming screen restores its focused control and offset.
+	$effect.pre(() => {
 		if (contentKey === shownKey) return;
 		shownKey = contentKey;
 		content?.scrollTo({ top: 0 });

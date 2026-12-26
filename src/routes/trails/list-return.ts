@@ -14,6 +14,7 @@ interface Visit {
 	planner: string;
 	place: Place | undefined;
 	launcher: string;
+	restoreControl: () => void;
 	browser: TrailBrowser;
 	frame: Bounds | null;
 	position: MapPosition | undefined;
@@ -35,11 +36,14 @@ export function plannerLauncher(target: URL, previous?: Visit) {
 	return target.hash ? 'start-here' : 'make-trail';
 }
 
-export function rememberRow(id: number) {
+export function rememberControl(id: string) {
 	const panel = document.getElementById('screen-panel');
 	const top = panel?.scrollTop ?? 0;
 	return () => {
-		const row = document.getElementById('trail-' + String(id));
+		// A place preview can be dismissed before Forward reopens its drawing.
+		const row =
+			document.getElementById(id) ??
+			(id === 'start-here' ? document.getElementById('make-trail') : null);
 		if (!row || !panel) return;
 		row.focus({ preventScroll: true });
 		panel.scrollTop = top;

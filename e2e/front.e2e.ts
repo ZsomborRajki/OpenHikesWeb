@@ -226,6 +226,27 @@ test('starting at a place keeps its preview and launcher on return', async ({ pa
 	await expect(page.getByRole('img', { name: '47.63, 12.95' })).toBeVisible();
 	await page.getByRole('button', { name: 'Close', exact: true }).press('Enter');
 	await expect(input).toBeFocused();
+	await page.goForward();
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(page.getByRole('link', { name: 'Make a Trail' })).toBeFocused();
+	await expect(start).toHaveCount(0);
+});
+
+test('returning from Import GPX keeps the panel where its link was pressed', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	await expect(page.getByRole('listitem').first()).toBeVisible();
+	const panel = page.locator('#screen-panel');
+	const offset = () => panel.evaluate((element) => element.scrollTop);
+	await panel.evaluate((element) => element.scrollTo({ top: 24 }));
+	const top = await offset();
+	expect(top).toBeGreaterThan(0);
+	const link = page.getByRole('link', { name: 'Import GPX' });
+	await expect(link).toBeInViewport({ ratio: 0.99 });
+	await link.click();
+	await page.getByRole('button', { name: 'Trails', exact: true }).click();
+	await expect(link).toBeFocused();
+	await expect.poll(offset).toBe(top);
 });
 
 test('Forward keeps the ordinary maker launcher when a place is also previewed', async ({
