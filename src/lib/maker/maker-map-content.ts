@@ -61,7 +61,8 @@ export function makerMapContent(
 	draft: TrailDraft,
 	stretches: readonly ShadedStretch[],
 	frame: Bounds | null,
-	actions: MakerMapActions
+	actions: MakerMapActions,
+	dragOrigin: object = draft
 ): MapContent {
 	const near = besideStops(draft);
 	const legsOf: Record<LegLine, number[]> = { route: [], routing: [], degraded: [] };
@@ -85,6 +86,7 @@ export function makerMapContent(
 	return {
 		lines: [...alternatives.map(({ line }) => line), ...routes],
 		markers: stopMarkers(draft, near),
+		dragOrigin,
 		frame,
 		interaction: interactionFor(draft, legsOf, alternatives, actions)
 	};

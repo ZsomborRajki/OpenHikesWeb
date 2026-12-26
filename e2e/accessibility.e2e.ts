@@ -5,6 +5,7 @@
 // and name.
 //
 
+import { noon, snapshot } from '../src/lib/hikes/weather.fixtures.ts';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -43,6 +44,27 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('a forecast, hourly and daily, with an official warning', async ({ page }) => {
+		await page.clock.setFixedTime(noon);
+		await page.route('**/api/weather', (r) =>
+			r.fulfill({
+				json: snapshot([
+					{
+						headline: 'Flood warning',
+						issuer: 'NWS',
+						expires: noon + 120000,
+						area: 'Valley',
+						description: 'The river is rising.',
+						instruction: 'Move uphill.'
+					}
+				])
+			})
+		);
+		await openHike(page);
+		await page.getByText('Today by the hour').press('Enter');
+		await page.getByText('Seven-day forecast').press('Enter');
+		expect(await violations(page)).toEqual([]);
+	});
 	for (const [answer, copy] of [
 		['wait', 'Looking for waymarked trails'],
 		['empty', 'No waymarked trails'],
@@ -57,7 +79,33 @@ test.describe('accessibility', () => {
 			release();
 		});
 	}
-	test('waymarked trails, preview, moved map and zoom limit', async ({ page }) => {
+	for (const [answer, title] of [
+		['wait', 'Opening Trail…'],
+		['empty', 'Trail Not Found'],
+		['fail', 'Trail Unavailable']
+	] as const) {
+		test('waymarked trail link: ' + answer, async ({ page }) => {
+			const release = await answerDayHikes(page, answer);
+			await page.goto('/trails#29768@49.35,8.27');
+			await expect(page.getByRole('heading', { name: title })).toBeVisible();
+			expect(await violations(page)).toEqual([]);
+			release();
+		});
+	}
+	test('an invalid trail address', async ({ page }) => {
+		await page.goto('/trails#0@90,190');
+		await expect(page.getByRole('heading', { name: 'Invalid Trail Link' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
+	test('waymarked trail filters and invalid lengths', async ({ page }) => {
+		await page.goto('/trails');
+		await page.getByText('Filter and Sort').click();
+		await page.getByLabel('Minimum (km)').fill('-4');
+		await page.getByRole('button', { name: 'Apply' }).click();
+		await expect(page.getByRole('alert')).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
+	test('waymarked trails, detail, moved map and zoom limit', async ({ page }) => {
 		await page.goto('/trails');
 		const row = page.getByRole('listitem').first().getByRole('button');
 		await expect(row).toBeVisible();
@@ -65,7 +113,13 @@ test.describe('accessibility', () => {
 		await row.click();
 		await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
+		await page.getByRole('button', { name: 'Edit Route' }).click();
+		await expect(page.getByRole('slider', { name: 'Start of route' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
 		await page.goBack();
+		await expect(page.getByRole('heading', { name: 'On the Trail' })).toBeVisible();
+		await page.goBack();
+		await expect(row).toBeFocused();
 		const zoom = page.getByRole('button', { name: 'Zoom out' });
 		await zoom.click();
 		await expect(page.getByRole('button', { name: 'Search This Area' })).toBeVisible();
@@ -278,11 +332,11 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('Edit Route asking before it starts over', async ({ page }) => {
+	test('Edit Route ready to undo Start Over', async ({ page }) => {
 		await openEditor(page);
 		await page.getByRole('slider', { name: 'Start of route' }).press('PageUp');
 		await page.getByRole('button', { name: 'Start Over' }).click();
-		await expect(page.getByRole('dialog', { name: 'Start Over?' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 
 		expect(await violations(page)).toEqual([]);
 	});

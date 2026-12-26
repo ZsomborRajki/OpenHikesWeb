@@ -8,10 +8,12 @@
 //
 
 import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
-import { readHeights } from '#lib/elevation/elevation-loader.ts';
+import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.ts';
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { domXmlParser } from '#lib/hikes/adapters/dom-xml-parser.ts';
+import { httpWeather } from '#lib/hikes/adapters/http-weather.ts';
+import type { ReadWeather } from '#lib/hikes/weather.ts';
 import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
@@ -27,6 +29,7 @@ import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
+import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
 import { readTrails } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
@@ -49,7 +52,9 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
+	readonly readWeather: ReadWeather;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
@@ -79,10 +84,23 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		createTrailDetail: () =>
+			new TrailDetail(
+				(address, signal) =>
+					readTrails(address, squares, inflateRaw, signal, {
+						deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS)
+					}),
+				heightReader(squares),
+				trailAnalysis(squares)
+			),
 		createTrailBrowser: () =>
 			new TrailBrowser((search, signal) =>
-				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
+				readTrails(search, squares, inflateRaw, signal, {
+					deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS),
+					pause: trailTurns(signal)
+				})
 			),
+		readWeather: httpWeather((url, options) => fetch(url, options)),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
@@ -111,6 +129,17 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 	});
 }
 
+function heightReader(squares: SquareSource): HeightReader {
+	return (coordinates, signal) => {
+		const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
+		return readHeights(
+			coordinates,
+			{ squares, inflate: inflateRaw },
+			signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+		);
+	};
+}
+
 /**
  * The trail maker, routing over the routing archive's squares and measuring
  * over the elevation archive's, both from the tile server, with the
@@ -120,14 +149,7 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
-		heights: (coordinates, signal) => {
-			const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
-			return readHeights(
-				coordinates,
-				{ squares, inflate: inflateRaw },
-				signal === undefined ? deadline : AbortSignal.any([signal, deadline])
-			);
-		},
+		heights: heightReader(squares),
 		schedule: (task, delay) => {
 			const timer = setTimeout(task, delay);
 			return () => {
@@ -180,5 +202,26 @@ function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfac
 		} catch {
 			return sketch(container);
 		}
+	};
+}
+
+// Give input, painting and a replacement search a turn during a dense
+// decode. MessageChannel schedules a new task without timer clamping.
+function trailTurns(signal: AbortSignal) {
+	const budget = 8;
+	let until = 0;
+	return () => {
+		signal.throwIfAborted();
+		if (performance.now() < until) return undefined;
+		return new Promise<void>((resolve) => {
+			const { port1, port2 } = new MessageChannel();
+			port1.onmessage = () => {
+				port1.close();
+				port2.close();
+				until = performance.now() + budget;
+				resolve();
+			};
+			port2.postMessage(null);
+		}).then(() => signal.throwIfAborted());
 	};
 }

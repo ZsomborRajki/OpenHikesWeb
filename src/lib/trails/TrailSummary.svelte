@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { formatDistance } from '#lib/general/formatting.ts';
-	import { pathLengthMeters } from '#lib/general/geodesy.ts';
 	import type { CuratedTrail } from './trail-cell-library.ts';
+	import Waymark from './Waymark.svelte';
 	import { sketch } from './trail-map.ts';
 
-	let { trail, showName = true }: { trail: CuratedTrail; showName?: boolean } = $props();
+	let { trail }: { trail: CuratedTrail } = $props();
 	const mark = $derived(trail.facts.waymark);
 </script>
 
@@ -12,12 +12,11 @@
 	<polyline points={sketch(trail)} />
 </svg>
 <span class="text">
-	{#if showName}<strong>{trail.name}</strong>{/if}
+	<strong>{trail.name}</strong>
 	<span class="facts">
-		{formatDistance(pathLengthMeters(trail.route))}
+		{formatDistance(trail.lengthMeters)}
 		{#if mark}
-			· {#if mark.color}<span class="paint" style:background="var(--waymark-{mark.color})"></span>
-			{/if}{[mark.color, mark.reference].filter(Boolean).join(' ')}{/if}
+			· <Waymark {mark} />{/if}
 	</span>
 </span>
 
@@ -47,14 +46,5 @@
 	.facts {
 		color: var(--secondary-label);
 		font: var(--text-subheadline);
-	}
-
-	.paint {
-		display: inline-block;
-		width: var(--space-3);
-		height: var(--space-3);
-		margin-right: var(--space-1);
-		border: var(--map-rule) solid var(--secondary-label);
-		border-radius: 50%;
 	}
 </style>

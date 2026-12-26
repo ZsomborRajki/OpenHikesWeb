@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TrailBrowser } from './trail-browser.svelte.ts';
+import { ALL_TRAILS } from './trail-filters.ts';
 import type { Answer } from './trail-cell-library.ts';
 
 const near = {
@@ -55,6 +56,43 @@ describe('browsing trails', () => {
 		expect(browser.tooWide).toBe(true);
 		await browser.search();
 		expect(reads).toHaveLength(0);
+	});
+	it('keeps a shared rectangle through pans, filter changes and retries', async () => {
+		const reads: unknown[] = [];
+		const answer = Promise.resolve<Answer>({ status: 'partial', trails: [] });
+		const browser = new TrailBrowser((search) => {
+			reads.push(search);
+			return answer;
+		});
+		expect(browser.fragment).toBe('');
+		expect(browser.count).toBe(0);
+		await browser.retry();
+		browser.restore(near, ALL_TRAILS);
+		await answer;
+		browser.settle(closer);
+		browser.restore(near, { ...ALL_TRAILS, loops: true });
+		expect(browser.filters.loops).toBe(true);
+		expect(browser.fragment).toContain('&loops=1');
+		expect(browser.count).toBe(0);
+		expect(browser.hasTrails).toBe(false);
+		expect(browser.moved).toBe(true);
+		expect(reads).toHaveLength(1);
+		await browser.retry();
+		expect(reads).toEqual([reads[0], reads[0]]);
+	});
+	it('recovers an unfinished opening search and drops the displaced answer', () => {
+		const reads: AbortSignal[] = [];
+		const browser = new TrailBrowser((_, signal) => {
+			reads.push(signal);
+			return Promise.resolve({ status: 'whole', trails: [] });
+		});
+		browser.settle(near);
+		const back = browser.remember();
+		browser.restore(closer, { ...ALL_TRAILS, loops: true });
+		back();
+		expect(reads.map((s) => s.aborted)).toEqual([true, true, false]);
+		expect(browser.moved).toBe(false);
+		expect(browser.filters).toEqual(ALL_TRAILS);
 	});
 	it('reports failure and stops a retry when leaving', async () => {
 		const failed = Promise.reject<Answer>(new Error());

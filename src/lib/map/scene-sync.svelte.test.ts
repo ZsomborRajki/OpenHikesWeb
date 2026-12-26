@@ -129,6 +129,20 @@ function synced(insets: () => Insets = () => NO_INSETS): {
 }
 
 describe('syncScene', () => {
+	it('saves a named camera and restores it without reframing', () => {
+		const { scene, surface, stop } = synced();
+		const view = {};
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		flushSync(() => scene.show(contentWith({ frame: { ...FRAME, north: 2 } })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		expect(surface.calls.filter((call) => ['save', 'restore', 'frame'].includes(call))).toEqual([
+			'frame',
+			'save',
+			'frame',
+			'restore'
+		]);
+		stop();
+	});
 	it('tells a new surface where the insets are before anything is framed', () => {
 		const scene = new MapScene();
 		scene.show(contentWith({ frame: FRAME }));
@@ -239,6 +253,18 @@ describe('syncScene', () => {
 		expect(surface.framed).toHaveLength(2);
 	});
 
+	it('applies the underlying frame on return when the map mounted during a preview', () => {
+		const scene = new MapScene();
+		const surface = new RecordingSurface();
+		const preview = { ...FRAME, north: 0.1 };
+		scene.show(contentWith({ frame: FRAME, preview }));
+		const stop = syncScene(scene, surface, () => NO_INSETS);
+		flushSync();
+		scene.show(contentWith({ frame: FRAME }));
+		flushSync();
+		expect(surface.framed).toEqual([preview, FRAME]);
+		stop();
+	});
 	it('frames a preview once and returns to the previous camera on closing it', () => {
 		const { scene, surface } = synced();
 		for (const preview of [FRAME, { ...FRAME }, null]) {

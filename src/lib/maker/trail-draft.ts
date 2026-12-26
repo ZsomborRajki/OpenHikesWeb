@@ -17,7 +17,8 @@
 // would give again, so it is kept apart, by its leg's ends, and laid back
 // over each answer for those ends as it lands.
 //
-// There is no undo, as in the app.
+// Undo keeps the drawing and its choices together. A route found later
+// can still fill in a leg that was waiting when this draft was put aside.
 //
 
 import type { Coordinate } from '#lib/general/geodesy.ts';
@@ -390,6 +391,30 @@ export function applyingRoute(draft: TrailDraft, ends: TrailLegEnds, route: LegR
 		return taken;
 	});
 	return published({ ...draft, choices }, legs);
+}
+
+/** A saved leg can still be waiting for a route that has since arrived.
+ * Keep its own choice of way, and return unanswered legs to the queue. */
+export function restoringRoutes(
+	draft: TrailDraft,
+	answers: ReadonlyMap<string, LegRoute>,
+	current: TrailDraft
+): TrailDraft {
+	if (!draft.followsPaths) return draft;
+	const pending = new Set(
+		current.legs.filter((leg) => leg.snap.status === 'routing').map((leg) => leg.key)
+	);
+	const legs = draft.legs.map((leg) => {
+		if (leg.snap.status === 'snapped' || leg.snap.status === 'unmapped') return leg;
+		if (pending.has(leg.key)) return { ...leg, snap: ROUTING };
+		const route = answers.get(leg.key);
+		if (route === undefined)
+			return leg.snap.status === 'routing' ? { ...leg, snap: FREEHAND } : leg;
+		const drawn = answered(leg, route);
+		const choice = route.snap.status === 'snapped' ? draft.choices.get(leg.key) : undefined;
+		return choice === undefined ? drawn : taking(drawn, choice);
+	});
+	return published(draft, legs);
 }
 
 /** The leg at `ends` given back unanswered, the straight line it already was, to be asked again. */

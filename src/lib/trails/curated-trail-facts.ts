@@ -6,7 +6,7 @@ import { CLOSING_TOLERANCE_METERS, distanceMeters, type Coordinate } from '#lib/
 
 // TextBound.credit in BoundedText.swift.
 const CREDIT_CHARACTERS = 64;
-const COLORS = [
+export const COLORS = [
 	'black',
 	'blue',
 	'brown',
