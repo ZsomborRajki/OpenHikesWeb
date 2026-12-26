@@ -937,6 +937,22 @@ the edge within **15 minutes**.
   prefixes after writers finish. If a create loses its reply, retain the
   reservation until a minute after the five-minute pass deadline. Alert on delays and test the deadline
   under load and upstream failure before enabling copies.
+- Each drain runs six generation slots, alternating old retries and
+  recent removals. Claim each receipt in D1 for eleven seconds to cover a
+  ten-second slot plus clock rounding. A concurrent claim counts as pending.
+  A late success can acknowledge only its original claim on the same
+  receipt and generation, even during a successor’s quarantine write.
+  Release failures only against the original claim. At twelve unsettled jobs
+  leave the rest queued. Purge independently of file erasure and check up
+  to two object owners at a time. Record a successful purge on that receipt
+  immediately. Quarantine ownership conflicts before awaiting other replies.
+  On a transport error continue through the remaining keys. `Files.list`
+  returns keys in ascending order strictly after its optional key. Before
+  dispatching each owned pair, save its last key on the active claim. On
+  retry, start after that key so a stalled pair cannot strand later files.
+  Wrap to the beginning and require an empty unfiltered listing before
+  acknowledging. The cursor never proves deletion.
+  Bound transport lifetimes and overlapping invocations separately.
 - Cache only immutable bytes under generation keys. Check current D1
   visibility and generation for every hit and again before serving a fill.
   Purge on change. Bound even a delayed fill to the earlier of lease
@@ -976,7 +992,14 @@ blocks acceptance. Keep reports private and log only aggregate counts.
   global purge together. Prove the deadline at peak load, bound individual
   operations well below the shortest phase and verify the host supplies
   trustworthy proof. Partition the work before launch if capacity falls
-  short. Unverified leases can expire. An unavailable source can delay
+  short. With ten-minute leases and a minute for sweep scheduling, allow
+  at most four minutes for cleanup including retries. Exercise simultaneous
+  expiry of 420 one-photo hikes with three-second purges and 120 full hikes
+  with 100 ms conditional deletions. These are synthetic workloads, not
+  admission limits. Keep copies disabled until peak queue debt including
+  staging, scheduler delays and storage outages fits the deadline. Lease
+  expiry denies reads but cannot guarantee physical erasure during an
+  unbounded outage. Unverified leases can expire. An unavailable source can delay
   confirmation of orphan removal.
 - Trim creator IDs using the iOS whitespace rules before deriving blocking
   IDs. Use CloudKit creation time when older records lack a publication

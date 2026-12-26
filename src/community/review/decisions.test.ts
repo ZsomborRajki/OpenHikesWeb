@@ -63,6 +63,9 @@ describe('Review cleanup', () => {
 		} finally {
 			blocked.resolve(undefined);
 		}
+		// Wait for the original worker to record the late purge and retire
+		// its claim. A simultaneous retry would still report pending work.
+		await vi.waitFor(() => expect(api.db.prepare('SELECT * FROM removals').all()).toEqual([]));
 		await recover(env);
 		expect(api.db.prepare('SELECT * FROM removals').all()).toEqual([]);
 	});
