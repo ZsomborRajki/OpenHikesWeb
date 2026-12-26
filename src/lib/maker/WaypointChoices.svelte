@@ -1,0 +1,81 @@
+<script lang="ts">
+	import ActionButton from '#lib/design/ActionButton.svelte';
+	import ActionRow from '#lib/design/ActionRow.svelte';
+	import { formatDistance } from '#lib/general/formatting.ts';
+	import type { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+	let { browser, included, over }: { browser: PlaceBrowser; included: number; over: boolean } =
+		$props();
+	const last = $derived(browser.first + browser.rows.length - 1);
+</script>
+
+<div class="waypoints">
+	{#if included}<p>Named stops included as waypoints: {included}.</p>{/if}
+	<div role="status">
+		{#if browser.status === 'loading'}Finding places near the trail…
+		{:else if browser.status === 'tooWide'}This trail is too large to search for more places.
+		{:else if browser.status === 'unavailable'}We couldn’t read nearby places. You can still
+			download the trail.
+		{:else if browser.status === 'partial'}Some places couldn’t be read.
+		{:else if browser.status === 'ready' && !browser.count}No other places within {formatDistance(
+				browser.reach
+			)} of the trail.{/if}
+	</div>
+	{#if over}<p role="alert">Remove a waypoint to stay within the GPX limit.</p>
+	{:else if browser.full}<p>This GPX has reached the waypoint limit.</p>{/if}
+	{#if browser.count}
+		<details>
+			<summary>Nearby waypoints ({browser.added.length} selected)</summary>
+			<p>Choose places within {formatDistance(browser.reach)} of the line.</p>
+			{#each browser.rows as row (row.place.id)}
+				<label>
+					<input
+						type="checkbox"
+						checked={browser.has(row.place)}
+						disabled={browser.full && !browser.has(row.place)}
+						onchange={() => browser.toggle(row.place)}
+					/>
+					<span>{row.place.name} · {formatDistance(row.meters)} along</span>
+				</label>
+			{/each}
+			{#if browser.first > 1 || last < browser.count}
+				<ActionRow>
+					<ActionButton unavailable={browser.first === 1} onclick={() => browser.page(-1)}>
+						Previous
+					</ActionButton>
+					<ActionButton unavailable={last === browser.count} onclick={() => browser.page(1)}>
+						Next
+					</ActionButton>
+				</ActionRow>
+			{/if}
+		</details>
+	{/if}
+</div>
+
+<style>
+	.waypoints {
+		font: var(--text-footnote);
+		text-align: left;
+		overflow-wrap: anywhere;
+	}
+
+	summary,
+	label {
+		cursor: pointer;
+		min-height: var(--tap-target);
+		font: var(--text-subheadline);
+	}
+
+	summary {
+		padding-block: var(--space-3);
+	}
+
+	label {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	input {
+		accent-color: var(--accent);
+	}
+</style>

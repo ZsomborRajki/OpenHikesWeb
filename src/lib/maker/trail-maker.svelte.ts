@@ -54,6 +54,16 @@ import {
 	type Climb,
 	type LineHeights
 } from '#lib/elevation/line-elevation.ts';
+import { MAXIMUM_PLACES } from '#lib/hikes/gpx/gpx-reader.ts';
+import type { SharedPlace } from '#lib/hikes/share-document.ts';
+import { samePosition } from '#lib/places/place-search.ts';
+import {
+	namedStop,
+	stopWaypoints,
+	withPlaces,
+	type StopChoice,
+	type ReadStopPlaces
+} from './stop-places.ts';
 import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 import { routeProfile, type RouteProfile } from '#lib/hikes/route-profile.ts';
 import type { RouteColoring } from '#lib/hikes/route-shading.ts';
@@ -68,7 +78,7 @@ import {
 	type TrailLegRouting
 } from '#lib/routing/trail-leg-router.ts';
 import { draftFragment, readDraftFragment, type DraftLinkProblem } from './draft-link.ts';
-import { placementOf, placingStop } from './stop-placement.ts';
+import { placementOf, placingStop, type StopPlacement } from './stop-placement.ts';
 import { measuredTrail, trailShades } from './trail-shading.ts';
 import {
 	abandoningRouting,
@@ -106,6 +116,7 @@ export type Schedule = (task: () => void, delayMilliseconds: number) => () => vo
 /** What a maker is handed: everything it asks, and everything ambient. */
 export interface TrailMakerParts {
 	readonly router: TrailLegRouting;
+	readonly readStops?: ReadStopPlaces;
 	readonly heights: HeightReader;
 	readonly schedule: Schedule;
 	readonly now: () => Date;
@@ -128,10 +139,9 @@ export interface TrailFigures {
 export type LinkOutcome =
 	{ readonly ok: true } | { readonly ok: false; readonly problem: DraftLinkProblem };
 
-/** Why a drawing makes no file: it has no line, with fewer than two stops. */
 export type DownloadOutcome =
 	| { readonly ok: true; readonly file: TextFile }
-	| { readonly ok: false; readonly problem: 'tooFewStops' };
+	| { readonly ok: false; readonly problem: 'tooFewStops' | 'tooManyPlaces' };
 
 /** How long the drawing stands still before its climb is asked (TrailDraftElevation.swift:114). */
 const QUIET_MILLISECONDS = 2000;
@@ -148,6 +158,10 @@ export class TrailMaker {
 	/** Whether the wait before the climb is asked is running. */
 	#isWaiting = $state(false);
 
+	#lookup: AbortController | undefined;
+	#places = $state.raw<ReadonlyMap<string, StopChoice>>(new SvelteMap());
+	readonly #shown = $derived(withPlaces(this.#draft, this.#places));
+	readonly #waypoints = $derived(stopWaypoints(this.#shown.stops));
 	readonly #slots = $derived(slotsOf(this.#draft));
 	readonly #distances = $derived(distancesAlongLine(this.#draft));
 	readonly #route = $derived(routeCoordinates(this.#draft));
@@ -171,7 +185,7 @@ export class TrailMaker {
 
 	/** The whole drawing, for whatever reads it: `trail-draft.ts` and `stop-placement.ts` read it further. */
 	get draft(): TrailDraft {
-		return this.#draft;
+		return this.#shown;
 	}
 
 	/** The route list's rows. */
@@ -266,8 +280,11 @@ export class TrailMaker {
 	 * on (`onLeg`), or at the end — see `stop-placement.ts`.
 	 */
 	addStop(at: Coordinate, onLeg?: number): void {
-		const stop = stopAt(this.#parts.newId(), at);
-		this.#editLine((draft) => placingStop(draft, stop, placementOf(draft, onLeg)));
+		this.chooseStop(at, placementOf(this.#draft, onLeg));
+	}
+	chooseStop(at: StopChoice, placement: StopPlacement): void {
+		const stop = namedStop(stopAt(this.#parts.newId(), at), at);
+		this.#editLine((draft) => placingStop(draft, stop, placement));
 	}
 
 	/** Moves the stop at `index` to `to`: what a drag lets go at. Its name and height go. */
@@ -328,6 +345,8 @@ export class TrailMaker {
 	 * drawn. A fragment that cannot be read leaves an empty drawing, and says why.
 	 */
 	openLink(fragment: string): LinkOutcome {
+		this.#lookup?.abort();
+		this.#places = new SvelteMap();
 		const read = readDraftFragment(fragment);
 		this.#history = new EditHistory();
 		this.#answers.clear();
@@ -342,6 +361,8 @@ export class TrailMaker {
 			: EMPTY_DRAFT;
 		this.#resolveLegs(false);
 		this.#lineDidChange();
+		if (this.#parts.readStops && this.#draft.stops.length)
+			void this.#recover(this.#draft.stops, this.#parts.readStops);
 		return read.ok ? { ok: true } : { ok: false, problem: read.problem };
 	}
 
@@ -354,8 +375,30 @@ export class TrailMaker {
 		this.#draft = { ...EMPTY_DRAFT, followsPaths: this.#draft.followsPaths };
 	}
 
-	/** Stops asking anything, keeping the drawing: what leaving the maker does. */
+	async #recover(stops: readonly TrailStop[], read: ReadStopPlaces) {
+		const request = new AbortController();
+		this.#lookup = request;
+		try {
+			const found = await read(stops, request.signal);
+			if (request.signal.aborted) return;
+			const places = new SvelteMap<string, StopChoice>();
+			for (const stop of stops) {
+				const place = found.find((p) => samePosition(p, stop));
+				if (place)
+					places.set(stop.id, {
+						latitude: stop.latitude,
+						longitude: stop.longitude,
+						name: place.name,
+						symbol: place.kind.symbol
+					});
+			}
+			this.#places = places;
+		} catch {
+			// Names are optional. The path under a stop may still name it.
+		}
+	}
 	close(): void {
+		this.#lookup?.abort();
 		this.#history = new EditHistory();
 		this.#answers.clear();
 		this.#cancelRouting();
@@ -363,6 +406,9 @@ export class TrailMaker {
 	}
 
 	// MARK: Saving
+	get waypoints() {
+		return this.#waypoints;
+	}
 
 	/** What the file is called when the hiker names it nothing: "Trail, Dec 3, 2026, 4:05 PM". */
 	defaultTitle(): string {
@@ -375,12 +421,14 @@ export class TrailMaker {
 	 * the line as drawn, a leg still waiting as its straight line, with
 	 * heights where the line has been measured.
 	 */
-	download(title?: string): DownloadOutcome {
+	download(title?: string, additional: readonly SharedPlace[] = []): DownloadOutcome {
+		const places = [...this.#waypoints, ...additional];
+		if (places.length > MAXIMUM_PLACES) return { ok: false, problem: 'tooManyPlaces' };
 		if (this.#draft.stops.length < 2) return { ok: false, problem: 'tooFewStops' };
 		const name = boundedTitle(title) ?? this.defaultTitle();
 		return {
 			ok: true,
-			file: gpxFile({ title: name, notes: null, route: this.#heighted, places: [] })
+			file: gpxFile({ title: name, notes: null, route: this.#heighted, places })
 		};
 	}
 

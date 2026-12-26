@@ -254,21 +254,21 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder       | What it owns                                                                                      | May import                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                     |
-| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                     |
-| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                   |
-| `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                          |
-| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
-| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
-| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
-| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                |
-| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`   |
-| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
-| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
-| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
-| `app/`       | The composition root                                                                              | everything                                                  |
+| Folder       | What it owns                                                                                      | May import                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                                         |
+| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                                         |
+| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                                       |
+| `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                                              |
+| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                                              |
+| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                                              |
+| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                                           |
+| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                                    |
+| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`                       |
+| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails` |
+| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation`                     |
+| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                                      |
+| `app/`       | The composition root                                                                              | everything                                                                      |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -357,9 +357,9 @@ Screens describe the map; they never touch it.
     rule (`tiles/tile-manifest.ts`).
 - **The map controls live with the map.** Both surfaces zoom about the
   uncovered middle and report the camera for the scale and the accuracy
-  circle. Fit to Trail frames the current line and pins. My Location asks
-  for one fix per press, kept only in the page and apart from the scene,
-  so it never enters a trail, a link or a GPX file.
+  circle. Fit to Trail frames the current line and pins. My Location on the map asks
+  for one fix per press, kept apart from the trail. Only My Location in
+  the stop search adds a fix to a trail, its link and the GPX track.
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
@@ -491,6 +491,11 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   (`page.shallow`), which is what Back brings the page back to. A drawing
   holds no more stops than its link does. The drawing leaves as a GPX file:
   the one way a trail made here reaches the app.
+- Choosing a stop by name, coordinates or My Location fills the selected
+  field and frames the stops. The map’s place cards use the same screen
+  distance as a click on a leg. Only coordinates enter the fragment.
+  On reopening, look for matching names in place squares. Named places
+  become GPX waypoints, with room for optional places near the line.
 - The map frames the stops a link opened with, once; the camera does not
   chase every stop put down (`maker-map-content.ts`).
 - The line is colored as a hike's is, from what is there already

@@ -244,3 +244,40 @@ export async function corridor(
 		measure: (place) => (root ? nearest(place, steps, root, pause) : null)
 	};
 }
+
+// A link holds six decimal places. A square truncates the box center,
+// so rounding the same center into a link can differ by one unit.
+const UNIT = 0.000001;
+export function stopSearch(stops: readonly Coordinate[]): Search {
+	const tiles = new Map<number, SquareTile>();
+	const points = new Set<string>();
+	for (const { latitude, longitude } of stops) {
+		const fits = cells(
+			{
+				north: latitude + UNIT,
+				south: latitude - UNIT,
+				west: longitude - UNIT,
+				east: longitude + UNIT
+			},
+			(x, y) => addSquare(tiles, x, y)
+		);
+		if (!fits) throw new RangeError('Too many squares');
+		for (const dy of [-1, 0, 1])
+			for (const dx of [-1, 0, 1])
+				points.add(positionKey(latitude + dy * UNIT, longitude + dx * UNIT));
+	}
+	return {
+		tiles: [...tiles.values()],
+		measure: (place) =>
+			points.has(positionKey(place.latitude, place.longitude)) ? { meters: 0, off: null } : null
+	};
+}
+function positionKey(latitude: number, longitude: number) {
+	return String(Math.round(latitude / UNIT)) + ',' + String(Math.round(longitude / UNIT));
+}
+export function samePosition(a: Coordinate, b: Coordinate) {
+	return (
+		Math.abs(a.latitude - b.latitude) <= UNIT + 1e-12 &&
+		Math.abs(a.longitude - b.longitude) <= UNIT + 1e-12
+	);
+}

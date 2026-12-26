@@ -32,6 +32,8 @@ import {
 	type Bounds,
 	type Coordinate
 } from '#lib/general/geodesy.ts';
+import { linePointAt } from '#lib/map/line-hit.ts';
+import type { MapCamera } from '#lib/map/map-surface.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
 import type { MapInteraction, MapLine, MapMarker, ShadedStretch } from '#lib/map/map-surface.ts';
 import { roleOf, roleTitle, type TrailDraft } from './trail-draft.ts';
@@ -65,8 +67,7 @@ export function makerMapContent(
 	dragOrigin: object = draft
 ): MapContent {
 	const near = besideStops(draft);
-	const legsOf: Record<LegLine, number[]> = { route: [], routing: [], degraded: [] };
-	draft.legs.forEach((leg, index) => legsOf[legLine(leg)].push(index));
+	const legsOf = legGroups(draft);
 	const alternatives = alternativeLines(draft.legs, near);
 	const shaded = stretches.map((stretch) => ({
 		...stretch,
@@ -194,4 +195,29 @@ function interactionFor(
 		// A stop is no handle: its keys move it across the map.
 		onMarkerStep: null
 	};
+}
+
+function legGroups(draft: TrailDraft) {
+	const legsOf: Record<LegLine, number[]> = { route: [], routing: [], degraded: [] };
+	draft.legs.forEach((leg, index) => legsOf[legLine(leg)].push(index));
+
+	return legsOf;
+}
+
+// The place pin consumes the click. Test the ground at its center against
+// the same route pieces in the same paint order as a direct map press.
+export function legAtPlace(
+	draft: TrailDraft,
+	lines: readonly MapLine[],
+	place: Coordinate,
+	camera: MapCamera | undefined
+) {
+	if (!camera) return undefined;
+	const hit = linePointAt(
+		lines.filter((line) => line.role === 'route'),
+		camera.project(besideStops(draft)(place)),
+		(point) => camera.project(point)
+	);
+	if (!hit) return undefined;
+	return legGroups(draft)[hit.lineId as LegLine][hit.pieceIndex];
 }

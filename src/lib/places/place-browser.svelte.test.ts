@@ -22,6 +22,14 @@ const result = {
 	partial: false
 };
 describe('places on a hike', () => {
+	it('reserves named stops even if the name arrived after a choice', async () => {
+		const browser = new PlaceBrowser(() => Promise.resolve(result), 0);
+		await browser.search(search, true);
+		browser.toggle(place);
+		browser.reserve([{ latitude: 0, longitude: 0, kind: 'water', name: 'Spring', note: null }]);
+		expect(browser.count).toBe(0);
+		expect(browser.added).toEqual([]);
+	});
 	it('shows a page of pins and filters it in memory by kind and distance', async () => {
 		const browser = new PlaceBrowser(() => Promise.resolve(result), 0);
 		await browser.search(search, true);

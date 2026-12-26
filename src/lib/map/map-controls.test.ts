@@ -54,7 +54,16 @@ describe('map controls', () => {
 				...EMPTY_MAP_CONTENT,
 				frame: { south: 0, west: 0, north: 10, east: 10 },
 				lines: [line, { ...line, role: 'alternative', pieces: [[near, far]] }],
-				markers: [marker, { ...marker, role: 'via', coordinate: far }]
+				markers: [
+					marker,
+					{ ...marker, role: 'via', coordinate: far },
+					{
+						...marker,
+						role: 'place',
+						coordinate: far,
+						action: { icon: 'hut', open: () => undefined }
+					}
+				]
 			})
 		).toEqual({ south: 1, west: 2, north: 3, east: 4 });
 		expect(trailBounds(EMPTY_MAP_CONTENT)).toBeNull();

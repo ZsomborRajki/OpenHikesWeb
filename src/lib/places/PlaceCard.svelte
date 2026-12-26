@@ -7,8 +7,17 @@
 	import { phone, website } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
-	let { browser, place, findId }: { browser: PlaceBrowser; place: Place; findId: string } =
-		$props();
+	let {
+		browser,
+		place,
+		findId,
+		stop
+	}: {
+		browser: PlaceBrowser;
+		place: Place;
+		findId: string;
+		stop?: { message: string; add: (() => void) | null } | undefined;
+	} = $props();
 	let open = $state(true);
 	$effect(() => {
 		if (!open) {
@@ -60,16 +69,30 @@
 			<dd><a href="tel:{number}">{number}</a></dd>
 		{/if}
 	</dl>
-	{#if !added && browser.full}<p>This GPX has reached the waypoint limit.</p>{/if}
+	{#if stop}<p>{stop.message}</p>{:else if !added && browser.full}<p>
+			This GPX has reached the waypoint limit.
+		</p>{/if}
 	<ActionRow>
-		<ActionButton
-			variant="prominent"
-			unavailable={!added && browser.full}
-			onclick={() => browser.toggle(place)}
-		>
-			{added ? 'Remove from GPX' : 'Add to GPX'}
-		</ActionButton>
-		<ActionButton onclick={() => (open = false)}>Close</ActionButton>
+		{#if stop}
+			<ActionButton
+				variant="prominent"
+				unavailable={!stop.add}
+				onclick={() => {
+					stop.add?.();
+					open = false;
+				}}
+			>
+				Add Stop
+			</ActionButton>
+		{:else}
+			<ActionButton
+				variant="prominent"
+				unavailable={!added && browser.full}
+				onclick={() => browser.toggle(place)}
+			>
+				{added ? 'Remove from GPX' : 'Add to GPX'}
+			</ActionButton>
+		{/if}<ActionButton onclick={() => (open = false)}>Close</ActionButton>
 	</ActionRow>
 </Dialog>
 

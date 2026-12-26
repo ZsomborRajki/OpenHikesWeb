@@ -38,15 +38,19 @@
 	// Only format a label when the rounded distance changes, even during a pan.
 	const meters = $derived(scale?.meters);
 	const scaleLabel = $derived(meters === undefined ? '' : formatDistance(meters));
-	const hasTrail = $derived(scene.content.markers.length > 0 || scene.content.lines.length > 0);
+	const hasTrail = $derived(
+		scene.content.markers.some((marker) => !marker.action) || scene.content.lines.length > 0
+	);
 	let mounted = false;
 	onMount(() => {
 		mounted = true;
 		const stop = surface.observeCamera((value) => {
 			camera = value;
+			scene.setCamera(value);
 		});
 		return () => {
 			mounted = false;
+			scene.setCamera(undefined);
 			stop();
 		};
 	});

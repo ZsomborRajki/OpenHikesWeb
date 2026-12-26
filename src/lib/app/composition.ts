@@ -25,6 +25,7 @@ import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
 import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+import { stopSearch } from '#lib/places/place-search.ts';
 import { readPlaces } from '#lib/places/place-library.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
 import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
@@ -161,6 +162,17 @@ function heightReader(squares: SquareSource): HeightReader {
 function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
+		readStops: async (points, signal) => {
+			const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
+			const result = await readPlaces(
+				stopSearch(points),
+				squares,
+				inflateRaw,
+				deadline,
+				trailTurns(deadline)
+			);
+			return result.rows.map((row) => row.place);
+		},
 		heights: heightReader(squares),
 		schedule: (task, delay) => {
 			const timer = setTimeout(task, delay);

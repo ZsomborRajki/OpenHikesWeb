@@ -11,9 +11,17 @@
 
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
-import type { MapArea } from './map-surface.ts';
+import type { MapArea, MapCamera } from './map-surface.ts';
 
 export class MapScene {
+	#camera = $state.raw<MapCamera>();
+	get camera() {
+		return this.#camera;
+	}
+	setCamera(camera: MapCamera | undefined) {
+		this.#camera = camera;
+	}
+
 	#area = $state.raw<MapArea>();
 	get area(): MapArea | undefined {
 		return this.#area;
