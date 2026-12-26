@@ -738,6 +738,35 @@ indexed cell ranges by latitude band, then use the site's great-circle
 distance to filter and sort **before** paging. Join title hits by search ID.
 Both paths enforce the same visibility check as a direct read.
 
+The synthetic golden responses in `src/community/reader/fixtures/` are
+the client examples. `reader.test.ts` pairs them with their requests to
+`readCommunity`. The detail's `photos` is itself a page. An empty author
+set is omitted. For each photo, use its set's opaque `id` and its position
+in the original array, even when skipping pins or filtering locally.
+Encode the hike ID as one URL path segment. Outlines follow request order
+once per ID and skip missing or expired IDs. Errors carry the numeric HTTP
+status in `problem`.
+
+- Send at most 64 KiB of UTF-8 JSON with `Content-Type: application/json`.
+  Omit the cursor on the first request. Title search takes up to 512 UTF-16
+  code units and 32 whitespace-separated terms, all of which must match.
+  A cursor carries the last sort key and name with a signature over the
+  query and both values. The deployed signer needs its own HMAC key.
+  The suite uses a deterministic digest stand-in.
+- Count requests by the trusted edge's IPv4 address or IPv6 /64 before
+  reading the body. Disable request and query tracing before launch.
+  Read from primary D1. Both R2 and cache adapters must enforce the
+  supplied byte limit while streaming. Check each variant's digest,
+  reparse the share through the viewer and recheck all returned generations
+  and leases together after assembling a JSON answer.
+- Run `COMMUNITY_BENCH=100000 npx vitest run src/community/reader/near.test.ts --reporter=verbose --silent=false`
+  for five local runs over 100,000 synthetic starts in one cell. Each
+  measures the first two pages of 50 nearest hikes within 100 km and a
+  broad title search, including cursor and visibility work. The suite
+  reports elapsed milliseconds and statement counts. Only the selected page needs full listing rows. This is a local
+  proxy. Before opening reads, repeat at ten times the approved publication
+  count and measure D1 reads, latency and Worker limits in development.
+
 ### One-way mirror and removal
 
 No CloudKit writes. Installed iOS versions keep their queue and see no
