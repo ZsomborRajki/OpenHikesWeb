@@ -5,40 +5,97 @@
 	import { page } from '$app/state';
 	import { useApp } from '#lib/app/app-context.ts';
 	import TrailScreen from '#lib/trails/TrailScreen.svelte';
-	import { trailMap } from '#lib/trails/trail-map.ts';
+	import { placeMap, trailMap } from '#lib/trails/trail-map.ts';
 	import { withinRadius } from '#lib/trails/trail-search.ts';
 	import { nearbyFrame, readTrailAddress, trailFragment } from '#lib/trails/trail-address.ts';
+	import { readSearch } from '#lib/trails/trail-search-link.ts';
+	import { ALL_TRAILS } from '#lib/trails/trail-filters.ts';
 	import TrailPage from './TrailPage.svelte';
+	import type { Place } from '#lib/trails/name-search.ts';
+	import Find from '../Find.svelte';
 
+	let place = $state.raw<Place>();
+	async function navigate(fragment: string, id?: number): Promise<void> {
+		restore = undefined;
+		highlight = undefined;
+		if (fragment === hash) {
+			// Repeating a search deliberately replaces the panned camera.
+			if (shared) frame = { ...shared.area.bounds };
+			return;
+		}
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the checked search or relation to the resolved list
+		await goto(resolve('/trails') + fragment, {
+			shallow: true,
+			persistState: id !== undefined && Boolean(shared),
+			state: id ? { trailId: id } : {}
+		});
+	}
 	const { scene, createTrailBrowser } = useApp();
 	const browser = createTrailBrowser();
-	const hash = $derived((page.shallow?.url ?? page.url).hash);
+	let hash = $derived((page.shallow?.url ?? page.url).hash);
+	const shared = $derived(readSearch(hash));
+	const detail = $derived(Boolean(hash) && !shared);
 	const address = $derived(readTrailAddress(hash));
 	// Keep a place the reader has already zoomed to. From the broad
 	// opening map, begin with the walks around Haßloch.
-	const fromLink = untrack(() => Boolean(hash));
-	const frame = untrack(() => {
-		if (address) return nearbyFrame(address);
+	const fromLink = untrack(() => detail);
+	const initial = untrack(() => {
+		if (address) return nearbyFrame(address.coordinate);
 		return scene.area && withinRadius(scene.area)
 			? null
 			: { south: 49.22, north: 49.38, west: 8.21, east: 8.41 };
+	});
+	let frame = $state.raw(initial);
+	const bareView = {};
+	let returnToBare: (() => void) | undefined;
+	let lastList = '';
+	function write(): void {
+		const fragment = browser.fragment;
+		if (!fragment || fragment === hash) return;
+		lastList = fragment;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the search to the resolved list
+		void goto(resolve('/trails') + fragment, { shallow: true, replace: true });
+	}
+	$effect(() => {
+		place = undefined;
+		if (detail || hash === lastList) return;
+		if (!lastList && !returnToBare) returnToBare = untrack(() => browser.remember());
+		lastList = hash;
+		const link = shared;
+		untrack(() => {
+			restore = undefined;
+			highlight = undefined;
+			if (link) {
+				frame = link.area.bounds;
+				browser.restore(link.area, link.filters);
+			} else {
+				frame = initial;
+				if (returnToBare) returnToBare();
+				else browser.choose(ALL_TRAILS);
+			}
+		});
 	});
 	let highlight = $state<number>();
 	let restore = $state<number>();
 	function open(id: number): void {
 		const trail = browser.trails.find((t) => t.relationId === id);
-		if (!trail || hash) return;
+		if (!trail || detail) return;
 		restore = id;
 		highlight = undefined;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the relation's fragment to the resolved list
-		void goto(resolve('/trails') + trailFragment(trail), { shallow: true, state: { trailId: id } });
+		void goto(resolve('/trails') + trailFragment(trail), {
+			shallow: true,
+			// A reload can return to the search in the preceding history entry.
+			persistState: Boolean(shared),
+			state: { trailId: id }
+		});
 	}
 	function back(): void {
-		if (restore !== undefined && page.state.trailId === restore) history.back();
+		if (address && page.state.trailId === address.relationId) history.back();
 		else void goto(resolve('/trails'), { shallow: true, replace: true });
 	}
 	$effect(() => {
-		if (hash) return;
+		if (detail || place) return;
 		// On return the camera may still show the detail. Let syncScene
 		// restore the list before choosing the first rectangle to search.
 		const area = scene.area;
@@ -51,14 +108,24 @@
 		};
 	});
 	$effect(() => {
-		if (!hash) scene.show(trailMap(browser.trails, highlight, frame, open));
+		if (!detail) {
+			const content = trailMap(browser.trails, highlight, frame, open);
+			scene.show(place ? placeMap(place) : { ...content, view: frame ?? bareView });
+		}
 	});
 	onDestroy(() => {
 		browser.stop();
 	});
 </script>
 
-{#if hash}
+<!-- A pasted fragment can change without replacing the last shallow URL. -->
+<svelte:window
+	onhashchange={({ newURL }) => {
+		hash = new URL(newURL).hash;
+	}}
+/>
+
+{#if detail}
 	{#key hash}
 		<TrailPage
 			{address}
@@ -70,6 +137,7 @@
 {:else}
 	<TrailScreen
 		{browser}
+		{write}
 		{restore}
 		{fromLink}
 		{open}
@@ -77,5 +145,8 @@
 		point={(id) => {
 			highlight = id;
 		}}
-	/>
+		previewing={!!place}
+	>
+		{#snippet find()}<Find bind:place {navigate} />{/snippet}
+	</TrailScreen>
 {/if}

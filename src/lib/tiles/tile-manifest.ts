@@ -47,6 +47,8 @@ const MAXIMUM_NAME_LENGTH = 64;
 const SQUARE_SETS = [
 	{ set: 'routing', generation: 1, zoom: 12 },
 	{ set: 'elevation', generation: 1, zoom: 12 },
+	// PlaceSquareGrid.swift and SquareArchive.swift file whole degrees at zoom 9.
+	{ set: 'places', generation: 1, zoom: 9 },
 	{ set: 'trails', generation: 1, zoom: 11 }
 ] as const;
 

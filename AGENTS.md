@@ -105,6 +105,8 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   `src/lib`.
 - **The Worker** (`src/worker/`) sits in front of it on Cloudflare, for the
   paths that need a server:
+  - `/api/weather`: the forecast and official warnings for a route midpoint.
+  - `/api/search`: place and trail names from the OpenStreetMap index in D1.
   - `/api/hikes/<id>`: a shared hike's document, read from the bucket Android
     shares to or from CloudKit, and checked. The Android app saves and stops
     its links here too, with `PUT` and `DELETE` (_Sharing from Android_).
@@ -114,7 +116,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   Everything else, `/_app/`, `/map/`, the documents and the About page, is
   served as static files without it (`run_worker_first` in
   `wrangler.jsonc`). The Worker reads a hike through the same `hikes` domain
-  the page does, and imports nothing else of the page; `npm run lint` holds
+  the page does, and also uses its general geodesy; `npm run lint` holds
   it to that.
 
 ### Worker APIs
@@ -134,6 +136,57 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - Keep request URLs, search text and coordinates out of logs and analytics.
   Send private inputs in a POST body and use a keyed digest for private
   cache names as described in `edge-cache.ts`.
+
+### Weather
+
+Shared hike and waymarked trail detail screens alone send a same-origin
+`POST /api/weather` with a JSON body containing `latitude` and `longitude`,
+rounded to hundredths of a degree. Use the point halfway along the route
+by distance, skipping gaps. Keep the forecast optional.
+
+Use [Open-Meteo’s free API](https://open-meteo.com/en/terms) only while the
+site remains noncommercial. The Worker requires a dedicated random
+`CACHE_KEY` secret for private forecast cache names. Initialize the
+`WEATHER_BUDGET` D1 binding with `scripts/weather-budget.sql` once.
+Reserve each outbound forecast call before sending it, even if it fails.
+Only aggregate counters go to D1. Never cache the U.S. National Weather
+Service warnings with the forecast. Cache successful checks separately for
+at most 30 seconds. Only check for them within Android’s
+coverage outlines, and distinguish failed checks from empty results.
+
+### Place and trail names
+
+Use a same-origin `POST /api/search` with `Content-Type: application/json` and a body such as
+`{"q":"Grossglock","near":{"latitude":47.3,"longitude":12.9}}`. Use the map
+center only for ranking. Round both degrees to tenths **before** sending, or
+omit `near`. Keep the body within 1 KiB, the name within 96 UTF-16 units and
+eight words, with at least two letters or digits after folding. The answer
+has `places` and `trails`, up to five each. Each carries its OSM `id` (type
+letter and digits), `kind`, local `name`, `latitude` and `longitude`. A trail
+also carries its numeric `relationId`, and its coordinate is the box center
+used by the trail library. Nothing is cached or sent to a search provider.
+
+Rebuild alongside the tile archives from **the same planet and trail cells**.
+Use osmium-tool and Python with osmium 4.3.2. Work outside the checkout for
+data and SQL. Both filters retain geometry references, even on multipolygons.
+For a pilot use a country extract and the corresponding subset of cells.
+
+```sh
+python3 scripts/test-named-places.py
+sh scripts/filter-names.sh "$PLANET" "$WORK"
+python3 scripts/named-places.py "$WORK/named.osm.pbf" > "$WORK/places.jsonl"
+node scripts/search-index.ts "$WORK/places.jsonl" "$CELLS" "$WORK/sql"
+```
+
+Import the numbered files **once in order** into a new, empty, dated D1
+database. Check locally first with `npx wrangler d1 execute NAMES --local
+--file "$file"` per file. For a release, create the next database with
+`npx wrangler d1 create "openhikes-search-$DATE"` and run
+`npx wrangler d1 execute "openhikes-search-$DATE" --remote --file "$file"`
+per file. Start fresh after an uncertain import. Count distinct IDs since each alias has a row. Verify counts, multilingual
+prefixes and trail IDs against that release before switching the name and ID
+of `NAMES` in `wrangler.jsonc`. Keep the previous database through rollout for
+rollback, then remove it. Only CI deploys the binding change.
 
 ### The documents
 
@@ -210,6 +263,7 @@ dependencies between folders point one way:
 | `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
 | `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
+| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                |
 | `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`   |
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
@@ -225,15 +279,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                                                                                  |
-| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                                       |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                                       |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                                            |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                                              |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                                      |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                                        |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                             | Must not touch                                                                                                            |
+| ----------- | ----------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                                  | Svelte, models, components, adapters, the browser's state                                                                 |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class                           | Components, adapters, the browser's state                                                                                 |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks                  | Adapters, the router                                                                                                      |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API                      | Models, components                                                                                                        |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once                            | Components                                                                                                                |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks                  | Adapters                                                                                                                  |
+| Worker      | `src/worker/*.ts` | Answers links, searches and weather requests. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `places`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -346,6 +400,11 @@ Screens describe the map; they never touch it.
   no pin where nothing is. A marker that can be dragged is a button: a stop,
   a handle on a cut, or the spot a route is pulled through.
 
+### Places
+
+- A shared hike or a day hike can ask for places within 50 m, 500 m or 1 km of the walked line or in the visible area. The places archive files each OpenStreetMap element in every one-degree square its box touches. A search reads the squares together and keeps each element once. The golden squares under Thumsee and Haßloch come from the local tile build (`places/fixtures/README.md`).
+- The list and the map pins open the same card. Places added to a GPX download stay in memory while the hike is open and never change the link.
+
 ### Waymarked trails
 
 - The map reports the uncovered rectangle to `MapScene` once the camera
@@ -354,9 +413,18 @@ Screens describe the map; they never touch it.
   `trail-search.ts` splits a search at the date line and sets the app’s
   limits. `TrailBrowser` cancels a superseded request or one left behind.
 - The trails archive files a waymarked day hike under the middle of its box,
-  so the page reads past the edges, sorts the routes that touch the visible
-  map and joins only the lines it needs. A failed square leaves a partial
+  so the page reads past the edges. It joins the lines that touch the
+  search area once per search, keeping their lengths, facts and packed
+  coordinates. Decoding and joining yield between relations so input can
+  interrupt a large search. Only the displayed page expands its lines
+  back into coordinates. Filters
+  and sorting run on that set before the page limit, without reading any
+  more squares. A failed square leaves a partial
   answer, or no answer if every square failed.
+- The `#search=` fragment remembers the last requested rectangle, center,
+  filters and order. The search rounds the rectangle outward and its
+  center to thousandths of a degree. A link searches that same area on
+  another screen even when the map fits more around it.
 - A row and its line open the same detail. The fragment of
   `/trails#<relation>@<latitude>,<longitude>` carries the relation and its
   box center. A reload checks that cell first. On a miss it checks the cell
@@ -856,7 +924,7 @@ links, in a distinct namespace. Never store the bearer key on the server.
   into the page it serves, because a messenger fetching a link runs no
   script, and renders nothing else.
 - **Cloudflare serves it: static assets, and a Worker in front of the paths
-  that need one**, which writes nothing but Android's links. The domain is
+  that need one**, which writes Android’s links and aggregate weather call counts. The domain is
   registered there, and the tile server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **A shared hike stays available until its sender stops sharing it.** There

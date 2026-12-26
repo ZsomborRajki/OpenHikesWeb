@@ -1,4 +1,5 @@
 import type { Bounds } from '#lib/general/geodesy.ts';
+import type { MapContent } from './map-content.ts';
 import type { MapScene } from './map-scene.svelte.ts';
 import type { Insets, MapSurface } from './map-surface.ts';
 
@@ -11,7 +12,19 @@ import type { Insets, MapSurface } from './map-surface.ts';
  * insets and nothing else.
  */
 export function syncScene(scene: MapScene, surface: MapSurface, insets: () => Insets): () => void {
+	let drawn: MapContent['lines'] | undefined;
 	let framed: Bounds | null = null;
+	const views = new WeakMap<object, () => void>();
+	let showing: object | undefined;
+	function showFrame(frame: Bounds | null, view: object | undefined) {
+		if (showing && showing !== view) views.set(showing, surface.saveView());
+		const saved = view && view !== showing ? views.get(view) : undefined;
+		if (saved) saved();
+		else if (frame !== null && ((view && view !== showing) || !isSameBounds(frame, framed)))
+			surface.frame(frame);
+		showing = view;
+		framed = frame;
+	}
 	let restore: (() => void) | undefined;
 	let previewed: Bounds | null = null;
 
@@ -24,7 +37,10 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 		$effect(() => {
 			const { lines, markers, frame, interaction } = scene.content;
 			surface.setInteraction(interaction);
-			surface.setLines(lines);
+			if (lines !== drawn) {
+				surface.setLines(lines);
+				drawn = lines;
+			}
 			surface.setMarkers(markers, scene.content.dragOrigin);
 			const preview = scene.content.preview;
 			if (preview) {
@@ -33,10 +49,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 			} else {
 				restore?.();
 				restore = undefined;
-				if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
-				// A preview can reach a newly mounted surface before its
-				// underlying map. Remember only a frame actually applied.
-				framed = frame;
+				showFrame(frame, scene.content.view);
 			}
 			previewed = preview ?? null;
 		});

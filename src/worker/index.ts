@@ -1,8 +1,8 @@
 //
 // The Worker: wiring, and nothing else. Its bindings and variables are in
-// `wrangler.jsonc`, and its one secret, CLOUDKIT_API_TOKEN, is set with
+// `wrangler.jsonc`, and its secrets are set with
 // `wrangler secret put` (or `.dev.vars` on a laptop) and is never in the
-// repository. Without it a hike shared from iOS answers as unavailable.
+// repository. Without CLOUDKIT_API_TOKEN a hike shared from iOS answers as unavailable.
 //
 
 import { route, type StaticFiles, type WorkerRuntime } from './router.ts';
@@ -31,6 +31,7 @@ export default {
 			waitUntil: (promise: Promise<unknown>) => context.waitUntil(promise),
 			fetch: (lookup: Request) => fetch(lookup),
 			now: Date.now,
+			subtle: crypto.subtle,
 			digest: (bytes) => crypto.subtle.digest('SHA-256', bytes)
 		});
 	}
