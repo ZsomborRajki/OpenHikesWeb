@@ -34,11 +34,17 @@ async function changed(db: Catalog, id: string, sql: string, args: Value[]) {
 	check(result.length === 1 && result[0]?.id === id);
 }
 
-export function known(db: Catalog, kind: Kind) {
-	return rows<{ id: string }>(
+export interface Candidate {
+	id: string;
+	old?: Previous;
+}
+
+export async function known(db: Catalog, kind: Kind): Promise<Candidate[]> {
+	const result = await rows<{ id: string } & Previous>(
 		db,
-		`SELECT id FROM ${kind} WHERE source='cloudkit' ORDER BY verified_until,id`
+		`SELECT id,generation,publication_revision,submission_revision,submission_id,fingerprint FROM ${kind} WHERE source='cloudkit' ORDER BY verified_until,id`
 	);
+	return result.map(({ id, ...old }) => ({ id, old }));
 }
 
 export function orphans(db: Catalog) {
@@ -53,13 +59,13 @@ export function orphans(db: Catalog) {
 export interface Progress {
 	marker: string | null;
 	skipped: number;
-	orphan_offset: number;
+	lookup_offset: number;
 }
 
 export async function resume(db: Catalog, kind: Kind) {
 	const [state] = await rows<Progress>(
 		db,
-		'SELECT marker,skipped,orphan_offset FROM mirror_progress WHERE kind=?',
+		'SELECT marker,skipped,lookup_offset FROM mirror_progress WHERE kind=?',
 		kind
 	);
 	check(state !== undefined);
@@ -69,10 +75,10 @@ export async function resume(db: Catalog, kind: Kind) {
 export function save(db: Catalog, kind: Kind, started: number, state: Progress) {
 	return rows(
 		db,
-		`UPDATE mirror_progress SET marker=?,skipped=?,orphan_offset=? WHERE kind=? AND EXISTS (SELECT 1 FROM mirror_clock WHERE started=?)`,
+		`UPDATE mirror_progress SET marker=?,skipped=?,lookup_offset=? WHERE kind=? AND EXISTS (SELECT 1 FROM mirror_clock WHERE started=?)`,
 		state.marker,
 		state.skipped,
-		state.orphan_offset,
+		state.lookup_offset,
 		kind,
 		started
 	);
@@ -100,7 +106,7 @@ export async function remove(
 			...compare(id, old),
 			started
 		]);
-	// If we stopped after the first delete, known() finds these children
+	// If we stopped after the first delete, orphans() finds these children
 	// again. A restored parent always wins this race.
 	if (kind === 'hikes')
 		await rows(

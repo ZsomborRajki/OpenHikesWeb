@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { scheduled } from './schedule.ts';
 import { sweep } from './files.ts';
-import { setup } from './mirror.fixtures.ts';
+import { setup, start } from './mirror.fixtures.ts';
 
 describe('Community file lifecycle', () => {
 	it('cannot commit after takedown during a resize or renew a lost generation', async () => {
@@ -115,5 +115,35 @@ describe('Community file lifecycle', () => {
 		expect(await sweep(env)).toBe(0);
 		expect(objects.size).toBe(0);
 		expect(db.prepare('SELECT * FROM mirror_stage').all()).toEqual([]);
+	});
+
+	it('never sends a create when the D1 preflight reply arrives after the staging cutoff', async () => {
+		const { env, clock, objects } = await setup();
+		const prepare = env.db.prepare.bind(env.db);
+		env.db.prepare = (sql) => {
+			const statement = prepare(sql);
+			if (sql.startsWith('UPDATE mirror_stage SET in_flight')) {
+				const all = statement.all.bind(statement);
+				statement.all = async () => {
+					clock.time = start + 299;
+					const result = await all();
+					clock.time = start + 310;
+					return result;
+				};
+			}
+			return statement;
+		};
+		const late = new Map<string, Uint8Array>();
+		env.files.create = (key, data) => {
+			late.set(key, data);
+			return Promise.reject(new Error('timeout'));
+		};
+		await scheduled(env);
+		expect(clock.time).toBe(start + 310);
+		clock.time = start + 360;
+		await sweep(env);
+		clock.time = start + 365;
+		for (const [key, data] of late) objects.set(key, data);
+		expect(objects.size).toBe(0);
 	});
 });

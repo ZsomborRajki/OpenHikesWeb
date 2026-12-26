@@ -6,6 +6,7 @@ import {
 	resume,
 	save,
 	type Progress,
+	type Candidate,
 	previous,
 	publish,
 	remove,
@@ -14,8 +15,8 @@ import {
 	rows
 } from './catalog.ts';
 import { check } from './checks.ts';
-import { available, materialize, prefix, sweep, type Services } from './files.ts';
-import { discover, fingerprint, publication, type Kind } from './publications.ts';
+import { drainQueue, available, materialize, prefix, sweep, type Services } from './files.ts';
+import { screening, discover, fingerprint, publication, type Kind } from './publications.ts';
 
 interface Pass {
 	env: Services;
@@ -88,6 +89,7 @@ function lane(kind: Kind) {
 	return {
 		kind,
 		seen: new Set<string>(),
+		candidates: [] as Candidate[],
 		report: {
 			complete: true,
 			copy: [] as string[],
@@ -100,6 +102,7 @@ function lane(kind: Kind) {
 
 type Lane = ReturnType<typeof lane>;
 interface Work extends Pass {
+	entered: number;
 	parents: Set<string>;
 }
 
@@ -140,12 +143,12 @@ async function visit(work: Work, target: Lane, id: string, deadline: number) {
 // Each phase can use time left by earlier ones. Never spend the whole
 // pass discovering new hikes while older leases or other sets wait.
 function before(work: Work, seconds: number) {
-	return work.env.now() < work.started + (work.dry ? 300 : seconds);
+	const remaining = work.started + 300 - work.entered;
+	return work.env.now() < work.entered + remaining * (work.dry ? 1 : seconds / 300);
 }
 
 async function refresh(work: Work, target: Lane, deadline: number) {
-	const existing = await known(work.env.db, target.kind);
-	for (const { id } of existing) {
+	for (const { id } of target.candidates) {
 		if (!before(work, deadline)) {
 			target.report.complete = false;
 			break;
@@ -154,19 +157,46 @@ async function refresh(work: Work, target: Lane, deadline: number) {
 	}
 }
 
-async function retryParents(work: Work, hikes: Lane, state: Progress) {
-	const missing = await orphans(work.env.db);
-	const from = state.orphan_offset;
-	state.orphan_offset = 0;
-	for (let i = 0; i < missing.length; i++) {
-		const index = (from + i) % missing.length;
-		if (!before(work, 30)) {
-			hikes.report.complete = false;
-			state.orphan_offset = index;
+async function screenBatch(work: Work, target: Lane, batch: Candidate[]) {
+	const { env, dry, started } = work;
+	const { kind, seen, report } = target;
+	const outcomes = await screening(
+		env.source,
+		kind,
+		batch.map((row) => row.id)
+	).catch(() => null);
+	for (const { id, old } of batch) {
+		const result = outcomes?.get(id);
+		if (result === 'present') continue;
+		seen.add(id);
+		try {
+			check(result === 'missing');
+			if (!dry) await remove(env.db, started, kind, id, old);
+			report.remove.push(id);
+		} catch {
+			report.failed.push(id);
+		}
+	}
+}
+
+// Only exact public IDs go into the cheap first pass. Opening any
+// submission waits until both types have had a chance to take down.
+async function screen(work: Work, target: Lane, state: Progress, deadline: number) {
+	const { db } = work.env;
+	const missing = target.kind === 'hikes' ? await orphans(db) : [];
+	const existing = await known(db, target.kind);
+	const items = [...missing, ...existing];
+	target.candidates = [...existing, ...missing];
+	const from = items.length ? state.lookup_offset % items.length : 0;
+	const ordered = items.slice(from).concat(items.slice(0, from));
+	state.lookup_offset = 0;
+	for (let index = 0; index < ordered.length; index += 200) {
+		if (!before(work, deadline)) {
+			state.lookup_offset = (from + index) % items.length;
+			target.report.complete = false;
 			break;
 		}
-		const parent = missing[index];
-		if (parent) await visit(work, hikes, parent.id, 30);
+		await screenBatch(work, target, ordered.slice(index, index + 200));
 	}
 }
 
@@ -206,17 +236,21 @@ async function scan(work: Work, target: Lane, state: Progress, deadline: number)
 }
 
 async function compare(pass: Pass) {
-	const work = { ...pass, parents: new Set<string>() };
+	const work = { ...pass, entered: pass.env.now(), parents: new Set<string>() };
 	const hikes = lane('hikes');
 	const contributions = lane('contributions');
 	const position = (kind: Kind) =>
-		pass.dry ? { marker: null, skipped: 0, orphan_offset: 0 } : resume(pass.env.db, kind);
+		pass.dry ? { marker: null, skipped: 0, lookup_offset: 0 } : resume(pass.env.db, kind);
 	const state = await position('hikes');
-	await retryParents(work, hikes, state);
+	const sets = await position('contributions');
+	await screen(work, hikes, state, 30);
+	await screen(work, contributions, sets, 60);
+	if (!pass.dry && (hikes.report.remove.length || contributions.report.remove.length))
+		await drainQueue(pass.env);
 	await refresh(work, hikes, 120);
 	await refresh(work, contributions, 200);
 	await scan(work, hikes, state, 250);
-	await scan(work, contributions, await position('contributions'), 300);
+	await scan(work, contributions, sets, 300);
 	return { hikes: hikes.report, contributions: contributions.report };
 }
 

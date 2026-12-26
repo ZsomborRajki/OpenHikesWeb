@@ -186,25 +186,21 @@ function server(assets: Map<string, Uint8Array>, records: Map<string, RecordData
 					...(all.length > from + 1 ? { continuationMarker: String(from + 1) } : {})
 				});
 			}
-			const recordName = string(fields(list(body.records)[0]).recordName);
-			lookups.push(recordName);
-			const row = records.get(recordName);
-			if (!row)
-				return Promise.resolve({
-					records: [{ recordName, reason: 'missing', serverErrorCode: 'NOT_FOUND' }]
-				});
-			const values = Object.entries(row.values).filter(([key]) =>
-				list(body.desiredKeys).includes(key)
-			);
-			return Promise.resolve({
-				records: [
-					{
-						...row,
-						created: { timestamp: start * 1000 },
-						fields: Object.fromEntries(values.map(([key, value]) => [key, { value }]))
-					}
-				]
+			const response = list(body.records).map((request) => {
+				const recordName = string(fields(request).recordName);
+				lookups.push(recordName);
+				const row = records.get(recordName);
+				if (!row) return { recordName, reason: 'missing', serverErrorCode: 'NOT_FOUND' };
+				const values = Object.entries(row.values).filter(([key]) =>
+					list(body.desiredKeys).includes(key)
+				);
+				return {
+					...row,
+					created: { timestamp: start * 1000 },
+					fields: Object.fromEntries(values.map(([key, value]) => [key, { value }]))
+				};
 			});
+			return Promise.resolve({ records: response });
 		}
 	};
 	return { source, queries, lookups, omitted };

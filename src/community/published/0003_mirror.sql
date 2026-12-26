@@ -51,12 +51,12 @@ WHEN NOT EXISTS (SELECT 1 FROM generations WHERE generation = old.generation) BE
 END;
 
 -- Discovery can span passes. These are private CloudKit query positions,
--- never client cursors. The orphan offset rotates direct checks on parents
--- for which the publication row and its lease have already been removed.
+-- never client cursors. The lookup offset rotates exact deletion checks
+-- when a backlog takes more than one pass.
 CREATE TABLE mirror_progress (
     kind TEXT PRIMARY KEY,
     marker TEXT,
     skipped INTEGER NOT NULL DEFAULT 0,
-    orphan_offset INTEGER NOT NULL DEFAULT 0
+    lookup_offset INTEGER NOT NULL DEFAULT 0
 ) STRICT, WITHOUT ROWID;
 INSERT INTO mirror_progress(kind) VALUES ('hikes'), ('contributions');

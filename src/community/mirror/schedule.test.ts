@@ -228,16 +228,19 @@ describe('One-way community mirror', () => {
 	});
 
 	it('uses the creation time and approved assets for legacy records and normalizes blocking IDs', async () => {
-		const { env, hike, contribution, db } = await setup();
+		const { env, hike, contribution, db, objects } = await setup();
 		for (const row of [hike, contribution]) {
 			delete row.values.photoCount;
 			delete row.values.publishedAt;
 		}
 		delete hike.values.hikeDate;
-		hike.values.authorID = ' creator  ';
+		hike.values.authorID = '\u0085creator\u0085';
 		expect((await scheduled(env))?.contributions.copy).toEqual(['set']);
 		const listing = db.prepare('SELECT * FROM hikes').get();
-		expect(listing).toMatchObject({ photo_count: 1, published_at: start, hike_date: '0001-01-01' });
+		expect(listing).toMatchObject({ photo_count: 1, published_at: start, hike_date: null });
+		expect(
+			JSON.parse(new TextDecoder().decode(objects.get(String(listing?.route_key))))
+		).toMatchObject({ date: '0001-01-01' });
 		expect(db.prepare('SELECT * FROM contributions').get()).toMatchObject({
 			photo_count: 1,
 			published_at: start,

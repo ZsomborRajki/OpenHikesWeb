@@ -53,11 +53,20 @@ async function writing(db: Catalog, generation: string, pending: number) {
 	);
 }
 
-async function create(env: Services, generation: string, slot: string, bytes: Uint8Array) {
+async function create(
+	env: Services,
+	generation: string,
+	slot: string,
+	bytes: Uint8Array,
+	started: number
+) {
 	const key = checkedKey(generation, prefix(generation) + slot);
 	check(bytes.length > 0 && bytes.length <= 16 * 1024 * 1024);
 	const digest = await env.digest(bytes);
 	check(await writing(env.db, generation, 1));
+	// The database reply may have been in transit beyond the pass.
+	// Keep the entire possible write inside the drainer’s grace period.
+	check(env.now() < started + 300);
 	if (!(await env.files.create(key, bytes))) {
 		await rows(
 			env.db,
@@ -87,11 +96,17 @@ export async function materialize(
 		const bytes = await read(env.source, d.route);
 		const converted = publicRoute(
 			bytes,
-			{ title: d.title, date: d.date, sharedBy: item.credit || null, notes: d.notes },
+			{
+				title: d.title,
+				date: d.date ?? '0001-01-01',
+				sharedBy: item.credit || null,
+				notes: d.notes
+			},
 			started
 		);
 		distance = converted.distance;
-		if (generation) route = (await create(env, generation, 'route.json', converted.data)).key;
+		if (generation)
+			route = (await create(env, generation, 'route.json', converted.data, started)).key;
 	}
 	const photos = [];
 	for (const [index, photo] of item.photos.entries()) {
@@ -100,7 +115,7 @@ export async function materialize(
 			const data = await env.images.jpeg(bytes, width);
 			check(data[0] === 255 && data[1] === 216 && data.at(-2) === 255 && data.at(-1) === 217);
 			return generation
-				? create(env, generation, `${String(index)}-${String(width)}.jpg`, data)
+				? create(env, generation, `${String(index)}-${String(width)}.jpg`, data, started)
 				: null;
 		};
 		photos.push({
@@ -146,6 +161,10 @@ export async function sweep({ db, files }: Pick<Services, 'db' | 'files'>) {
 		await rows(db, `DELETE FROM ${table} WHERE verified_until<=unixepoch()`);
 	// Allow writes in flight a minute beyond the last valid pass.
 	await rows(db, 'DELETE FROM mirror_stage WHERE started+360<=unixepoch()');
+	return drainQueue({ db, files });
+}
+
+export async function drainQueue({ db, files }: Pick<Services, 'db' | 'files'>) {
 	let failed = 0;
 	const queue = await rows<{ id: number; generation: string }>(
 		db,

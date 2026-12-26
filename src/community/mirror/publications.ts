@@ -1,6 +1,6 @@
 // CommunitySchema (OpenHikes 655b33a). Only a fresh publication lookup
 // can supply a submission name. Query results are hints, never authority.
-import { boundedText, boundedTitle } from '#lib/general/bounded-text.ts';
+import { boundedText, boundedTitle, trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
 import { isRepresentable } from '#lib/general/geodesy.ts';
 import { decodeCoordinates } from '#lib/hikes/polyline.ts';
 import type { Fields } from '#lib/hikes/document-fields.ts';
@@ -68,6 +68,41 @@ export async function discover(source: Source, kind: Kind, continuationMarker: s
 	return { ids, next: next === null ? null : required(next) };
 }
 
+function missing(record: Fields, type: string) {
+	if (record.serverErrorCode === 'NOT_FOUND') {
+		check(
+			record.fields === undefined && (record.recordType === undefined || record.recordType === type)
+		);
+		return true;
+	}
+	check(!record.serverErrorCode && !record.deleted && record.recordType === type);
+	return false;
+}
+
+// Validate the entire correspondence before acting on even one deletion.
+// CloudKit can return mixed item outcomes in a different order.
+export async function screening(source: Source, kind: Kind, ids: string[]) {
+	const records = ids.map((id) => ({ recordName: name(id) }));
+	const response = fields(
+		await source.post('records/lookup', { records, desiredKeys: ['publishedAt'] })
+	);
+	check(!response.serverErrorCode);
+	const pending = new Set(ids);
+	const results = new Map<string, 'missing' | 'present' | 'uncertain'>();
+	for (const item of list(response.records)) {
+		const record = fields(item);
+		const id = required(record.recordName);
+		check(pending.delete(id));
+		try {
+			results.set(id, missing(record, schema[kind].publication) ? 'missing' : 'present');
+		} catch {
+			results.set(id, 'uncertain');
+		}
+	}
+	check(pending.size === 0);
+	return results;
+}
+
 async function lookup(source: Source, type: string, id: string, keys: string[]) {
 	const response = fields(
 		await source.post('records/lookup', { records: [{ recordName: id }], desiredKeys: keys })
@@ -77,13 +112,7 @@ async function lookup(source: Source, type: string, id: string, keys: string[]) 
 	check(rows.length === 1);
 	const record = fields(rows[0]);
 	check(record.recordName === id);
-	if (record.serverErrorCode === 'NOT_FOUND') {
-		check(
-			record.fields === undefined && (record.recordType === undefined || record.recordType === type)
-		);
-		return null;
-	}
-	check(!record.serverErrorCode && !record.deleted && record.recordType === type);
+	if (missing(record, type)) return null;
 	const raw = fields(record.fields);
 	const values: Record<string, unknown> = {};
 	for (const key of keys) if (raw[key] !== undefined) values[key] = fields(raw[key]).value;
@@ -139,7 +168,7 @@ function details(kind: Kind, p: Fields, s: Fields) {
 			kind,
 			title,
 			...start,
-			date: optionalDay(p.hikeDate) ?? '0001-01-01',
+			date: optionalDay(p.hikeDate),
 			route: asset(s.route, routeBytes),
 			notes: boundedText(string(s.trackDescription ?? ''), 4096),
 			outline:
@@ -176,7 +205,7 @@ export async function publication(source: Source, kind: Kind, id: string) {
 	if (!row) return null;
 	const p = row.values;
 	const submission = name(fields(p[type.reference]).recordName);
-	const creator = required(p.authorID).trim();
+	const creator = required(trimmedAsTheAppTrims(string(p.authorID)));
 	const author = required(await source.authorID(creator));
 	check(author !== creator);
 	const credit = boundedText(string(p.authorName ?? ''), 64) ?? '';

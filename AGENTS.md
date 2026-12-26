@@ -736,25 +736,35 @@ assets too, but never stages a file or writes a row. Its results list
 public IDs by action for each type. Any failed item or incomplete scan
 blocks acceptance. Keep reports private and log only aggregate counts.
 
-- Check orphan parents first, rotating through them across passes. Then
-  refresh known hikes and contributions, earliest expiry first in each.
-  Start no more requests for those phases after 30, 120 and 200 seconds
-  respectively. On renewal verify unchanged originals against fresh size
-  and checksum proof from the asset host. Re-read pin data in order.
-  Missing proof fails closed. Reserve the remaining time for discovery,
-  stopping hikes at 250 seconds to leave time for contributions. Each
-  query can advance 20 pages per pass. Persist its private continuation
-  marker and position in a partial page. A resumed scan counts as incomplete.
-  The read-only rehearsal always starts from the beginning.
-- Before enabling the schedule, prove that all known leases and orphan
-  checks fit their phases at peak load, every individual request and
-  image operation is bounded well below the shortest phase, and the
-  asset host supplies trustworthy proof. Otherwise reduce the batch cost
-  or partition the work before launch. Under overload leases can expire.
-- As in iOS 1.8, trim the creator ID before deriving its blocking ID.
-  For older records without a publication timestamp use CloudKit's creation
-  time. Use `0001-01-01` for a missing hike day (the iOS distant-past
-  sentinel, never a known walk date) and null for a missing photo day.
+- Check every known public ID for removal before opening submissions.
+  Use exact REST batches of at most 200, starting with parents of
+  orphaned web sets. Check all response names before applying any
+  deletion. Retry uncertain outcomes on the next pass. Rotate unfinished
+  batches across passes. Drain confirmed removals before asset work.
+- Reserve the first tenth of the remaining pass for hike deletion checks
+  and the next tenth for contributions. Refresh the earliest leases first
+  in each type, then try restoring orphan parents in the hike phase.
+  On renewal verify unchanged originals against fresh size and checksum
+  proof from the asset host. Re-read pin data in order. Missing proof
+  fails closed. Each discovery query can advance 20 pages per pass.
+  Persist its private continuation marker and position in a partial page.
+  A resumed scan counts as incomplete. The read-only rehearsal always
+  starts from the beginning.
+- A late invocation shortens every phase proportionally. Lease expiry,
+  the write cutoff and cleanup stay anchored to the scheduled tick.
+  In an approved development run measure delays, the full backlog of
+  exact checks after an outage, database mutations, file deletion and
+  global purge together. Prove the deadline at peak load, bound individual
+  operations well below the shortest phase and verify the host supplies
+  trustworthy proof. Partition the work before launch if capacity falls
+  short. Unverified leases can expire. An unavailable source can delay
+  confirmation of orphan removal.
+- Trim creator IDs using the iOS whitespace rules before deriving blocking
+  IDs. Use CloudKit creation time when older records lack a publication
+  timestamp. Keep missing hike and photo days null in D1 and in the
+  listing and photo APIs. Only share v1 requires the placeholder
+  `0001-01-01`. A community client must use the listing's nullable
+  `hikeDate` and omit the date when null. Never format the placeholder.
   Only when the count is absent take it from the approved submission.
 - `route_key` names `route.json`, UTF-8 share v1. Use the UTC day of
   CloudKit timestamps and the full measured distance. Community does
