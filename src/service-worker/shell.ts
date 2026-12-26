@@ -4,12 +4,25 @@
 const marker = '/_app/version.json';
 type ShellCache = Pick<Cache, 'match' | 'addAll' | 'put' | 'delete'>;
 
+// A preload alone can't make a relative import work under /hikes/. SvelteKit
+// preloads the payload too, but imports only the start and app entries here.
+function portable(html: string, entries: string[]) {
+	const imports = Array.from(
+		html.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/gu),
+		(match) => match[1]
+	);
+	return (
+		imports.length > 0 &&
+		imports.every((path) => path && entries.includes(path)) &&
+		entries.every((path) => html.includes(`"${path}"`) || html.includes(`'${path}'`))
+	);
+}
+
 async function checked(cache: ShellCache, version: string, files: string[]) {
 	const shell = await cache.match('/', { ignoreVary: true });
 	const html = await shell?.clone().text();
 	const entries = files.filter((path) => path.includes('/entry/'));
-	if (!html?.includes(version) || !entries.length || entries.some((path) => !html.includes(path)))
-		return;
+	if (!html?.includes(version) || !portable(html, entries)) return;
 	const valid = await Promise.all(
 		files.map(async (path) => {
 			const response = await cache.match(path, { ignoreVary: true });

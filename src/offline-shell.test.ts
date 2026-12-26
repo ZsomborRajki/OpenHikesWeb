@@ -10,6 +10,7 @@ import {
 
 const version = '123';
 const entry = '/_app/immutable/entry/start.js';
+const shell = `${version} import("${entry}")`;
 const chunk = '/_app/immutable/chunks/lazy.js';
 const files = [entry, chunk];
 const request = (path: string) => new Request('https://localhost' + path);
@@ -28,7 +29,7 @@ function setup() {
 		addAll: vi.fn((keys: readonly RequestInfo[]) => {
 			for (const key of keys) {
 				const path = address(key);
-				values.set(path, new Response(path === '/' ? version + entry : path));
+				values.set(path, new Response(path === '/' ? shell : path));
 			}
 			return Promise.resolve();
 		})
@@ -126,8 +127,30 @@ describe('The offline shell', () => {
 		expect(await published(cache, version)).toBeUndefined();
 		await install();
 		expect(cache.addAll).toHaveBeenCalledTimes(2);
-		expect(await (await published(cache, version))?.shell.text()).toBe(version + entry);
+		expect(await (await published(cache, version))?.shell.text()).toBe(shell);
 		expect(await published(cache, 'another')).toBeUndefined();
+	});
+	it('refuses a root shell whose imports break on a nested offline hike address', async () => {
+		const { values, cache, install } = setup();
+		await install();
+		const preload = `<link rel="modulepreload" href="${entry}">`;
+		values.set('/', new Response(preload + shell.replace(entry, '.' + entry)));
+		expect(await published(cache, version)).toBeUndefined();
+		await install();
+		expect(await (await published(cache, version))?.shell.text()).toBe(shell);
+	});
+	it('accepts a matching payload that the shell preloads without importing', async () => {
+		const { values, cache } = setup();
+		const payload = '/_app/immutable/entry/payload.js';
+		const html = `<link rel="modulepreload" href="${payload}">${shell}`;
+		cache.addAll.mockImplementationOnce(() => {
+			values.set('/', new Response(html));
+			values.set(entry, new Response('script'));
+			values.set(payload, new Response('script'));
+			return Promise.resolve();
+		});
+		await prepare(cache, version, [entry, payload], request);
+		expect(await (await published(cache, version))?.shell.text()).toBe(html);
 	});
 	it('repairs missing files, retries after a failed refill and reuses a complete release', async () => {
 		const { values, cache, install } = setup();
@@ -145,7 +168,7 @@ describe('The offline shell', () => {
 	it('never promotes an HTML fallback or replaces a working rollback cache', async () => {
 		const { values, cache, install } = setup();
 		cache.addAll.mockImplementationOnce(() => {
-			values.set('/', new Response(version + entry));
+			values.set('/', new Response(shell));
 			values.set(entry, new Response('script'));
 			values.set(chunk, new Response('missing', { headers: { 'content-type': 'text/html' } }));
 			return Promise.resolve();

@@ -68,6 +68,8 @@ export default defineConfig({
 			// A single-page app: every route is drawn in the browser, so one
 			// page serves them all and the host sends unknown paths to it.
 			adapter: adapter({ fallback: 'index.html' }),
+			// The worker serves the root shell at nested private hike addresses.
+			paths: { relative: false },
 			// The page's policy, as a meta tag SvelteKit writes with the hash of
 			// its one inline script. The Worker adds what a meta tag cannot say.
 			csp: {
