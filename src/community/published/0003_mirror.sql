@@ -25,6 +25,7 @@ INSERT INTO mirror_clock VALUES (1, 0);
 CREATE TABLE mirror_stage (
     generation TEXT PRIMARY KEY,
     started INTEGER NOT NULL,
+    in_flight INTEGER NOT NULL DEFAULT 0,
     conflict INTEGER NOT NULL DEFAULT 0
 ) STRICT, WITHOUT ROWID;
 
@@ -48,3 +49,14 @@ WHEN NOT EXISTS (SELECT 1 FROM generations WHERE generation = old.generation) BE
     INSERT INTO removals(generation, publication_id, photos)
         SELECT old.generation, '', '[]' WHERE old.conflict = 0;
 END;
+
+-- Discovery can span passes. These are private CloudKit query positions,
+-- never client cursors. The orphan offset rotates direct checks on parents
+-- for which the publication row and its lease have already been removed.
+CREATE TABLE mirror_progress (
+    kind TEXT PRIMARY KEY,
+    marker TEXT,
+    skipped INTEGER NOT NULL DEFAULT 0,
+    orphan_offset INTEGER NOT NULL DEFAULT 0
+) STRICT, WITHOUT ROWID;
+INSERT INTO mirror_progress(kind) VALUES ('hikes'), ('contributions');

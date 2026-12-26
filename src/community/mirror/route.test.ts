@@ -94,4 +94,21 @@ describe('Community route conversion', () => {
 		expect(hike.places).toEqual([]);
 		expect(decode([fix, fix]).kind).toBe('trail');
 	});
+
+	it('fills sparse streams on the original positions before either sample can be dropped', () => {
+		const points = Array.from({ length: 200000 }, (_, i) => ({
+			...fix,
+			longitude: 10 + i / 1e6,
+			...(i === 1 ? { timestamp: 100, elevation: 5 } : {}),
+			...(i === 4 ? { timestamp: 400, elevation: 8 } : {})
+		}));
+		const hike = decode(points);
+		expect(hike.figures.durationSeconds).toBe(300);
+		expect(hike.route[0]).toMatchObject({ seconds: 0, elevation: 5 });
+		expect(hike.route.at(-1)).toMatchObject({ seconds: 300, elevation: 8 });
+		expect(hike.route.find((p) => p.longitude === 10.000002)).toMatchObject({
+			seconds: 100,
+			elevation: 6
+		});
+	}, 30000);
 });

@@ -161,6 +161,11 @@ function server(assets: Map<string, Uint8Array>, records: Map<string, RecordData
 	const omitted = new Set<string>();
 	const source: Source = {
 		authorID: (creator) => Promise.resolve(digest(bytes(['cloudkit', creator]))),
+		probe(file) {
+			const data = assets.get(file.downloadURL);
+			check(data !== undefined);
+			return Promise.resolve({ size: data.length, fileChecksum: digest(data) });
+		},
 		verifiedBytes(file, limit) {
 			const data = assets.get(file.downloadURL);
 			check(data !== undefined && data.length <= limit && digest(data) === file.fileChecksum);
@@ -185,13 +190,19 @@ function server(assets: Map<string, Uint8Array>, records: Map<string, RecordData
 			lookups.push(recordName);
 			const row = records.get(recordName);
 			if (!row)
-				return Promise.resolve({ records: [{ recordName, serverErrorCode: 'UNKNOWN_ITEM' }] });
+				return Promise.resolve({
+					records: [{ recordName, reason: 'missing', serverErrorCode: 'NOT_FOUND' }]
+				});
 			const values = Object.entries(row.values).filter(([key]) =>
 				list(body.desiredKeys).includes(key)
 			);
 			return Promise.resolve({
 				records: [
-					{ ...row, fields: Object.fromEntries(values.map(([key, value]) => [key, { value }])) }
+					{
+						...row,
+						created: { timestamp: start * 1000 },
+						fields: Object.fromEntries(values.map(([key, value]) => [key, { value }]))
+					}
 				]
 			});
 		}

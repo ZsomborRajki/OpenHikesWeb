@@ -165,7 +165,7 @@ function fill(points: RoutePoint[], key: 'elevation' | 'seconds', distances: num
 	return values;
 }
 
-function line(points: RoutePoint[], walk: boolean) {
+function aligned(points: RoutePoint[], walk: boolean) {
 	let distance = 0;
 	const distances = points.map((p, i) => {
 		if (i > 0) distance += legMeters(at(points, i - 1), p);
@@ -176,21 +176,17 @@ function line(points: RoutePoint[], walk: boolean) {
 	const start = times[0] ?? 0;
 	const timed = walk && (times.at(-1) ?? 0) > start;
 	let seconds = 0;
-	return encodeLine(
-		points.map(({ latitude, longitude, startsSegment }, i) => {
-			seconds = Math.max(seconds, Math.round((times[i] ?? start) - start));
-			const h = heights[i];
-			return {
-				latitude,
-				longitude,
-				...(startsSegment ? { startsSegment } : {}),
-				...(h === undefined
-					? {}
-					: { elevation: (Math.sign(h) * Math.round(Math.abs(h) * 10)) / 10 }),
-				...(timed ? { seconds } : {})
-			};
-		})
-	);
+	return points.map(({ latitude, longitude, startsSegment }, i) => {
+		seconds = Math.max(seconds, Math.round((times[i] ?? start) - start));
+		const h = heights[i];
+		return {
+			latitude,
+			longitude,
+			...(startsSegment ? { startsSegment } : {}),
+			...(h === undefined ? {} : { elevation: (Math.sign(h) * Math.round(Math.abs(h) * 10)) / 10 }),
+			...(timed ? { seconds } : {})
+		};
+	});
 }
 
 interface Description {
@@ -222,11 +218,14 @@ export function publicRoute(bytes: Uint8Array, description: Description, now: nu
 		figures,
 		places: readPlaces(raw.places ?? [])
 	};
+	// Only the omitted points may have clocks or heights. Interpolate once
+	// along the complete geometry before taking any stride.
+	const full = aligned(route, kind === 'walk');
 	let budget = Math.min(route.length, MAXIMUM_POINTS);
 	for (;;) {
 		const text = JSON.stringify({
 			...header,
-			line: line(sample(route, keep, budget), kind === 'walk')
+			line: encodeLine(sample(full, keep, budget))
 		});
 		const data = encoder.encode(text);
 		if (data.length <= MAXIMUM_DOCUMENT_BYTES) {

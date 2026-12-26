@@ -36,6 +36,9 @@ export interface Source {
 	// Only authenticated CloudKit assets. The adapter enforces the byte cap
 	// while streaming and rejects a failed CloudKit checksum.
 	verifiedBytes(asset: Asset, limit: number): Promise<Uint8Array>;
+	// Fresh proof from the asset itself. Reject if unavailable or if
+	// the host cannot establish both the byte count and checksum.
+	probe(asset: Asset): Promise<{ size: number; fileChecksum: string }>;
 	authorID(creator: string): Promise<string>;
 }
 
@@ -45,30 +48,24 @@ function name(raw: unknown) {
 	return id;
 }
 
-export async function* discover(source: Source, kind: Kind) {
+export async function discover(source: Source, kind: Kind, continuationMarker: string | null) {
 	const recordType = schema[kind].publication;
-	const visited = new Set<string>();
-	let continuationMarker: string | undefined;
-	for (;;) {
-		const result = fields(
-			await source.post('records/query', {
-				query: { recordType, sortBy: [{ fieldName: 'publishedAt', ascending: false }] },
-				desiredKeys: ['publishedAt'],
-				resultsLimit: 100,
-				...(continuationMarker ? { continuationMarker } : {})
-			})
-		);
-		check(!result.serverErrorCode);
-		for (const row of list(result.records)) {
-			const record = fields(row);
-			check(record.recordType === recordType && !record.serverErrorCode);
-			yield name(record.recordName);
-		}
-		if (result.continuationMarker === undefined || result.continuationMarker === null) return;
-		continuationMarker = required(result.continuationMarker);
-		check(!visited.has(continuationMarker));
-		visited.add(continuationMarker);
-	}
+	const result = fields(
+		await source.post('records/query', {
+			query: { recordType, sortBy: [{ fieldName: 'publishedAt', ascending: false }] },
+			desiredKeys: ['publishedAt'],
+			resultsLimit: 100,
+			...(continuationMarker ? { continuationMarker } : {})
+		})
+	);
+	check(!result.serverErrorCode);
+	const ids = list(result.records).map((row) => {
+		const record = fields(row);
+		check(record.recordType === recordType && !record.serverErrorCode);
+		return name(record.recordName);
+	});
+	const next = result.continuationMarker ?? null;
+	return { ids, next: next === null ? null : required(next) };
 }
 
 async function lookup(source: Source, type: string, id: string, keys: string[]) {
@@ -80,7 +77,7 @@ async function lookup(source: Source, type: string, id: string, keys: string[]) 
 	check(rows.length === 1);
 	const record = fields(rows[0]);
 	check(record.recordName === id);
-	if (record.serverErrorCode === 'UNKNOWN_ITEM') {
+	if (record.serverErrorCode === 'NOT_FOUND') {
 		check(
 			record.fields === undefined && (record.recordType === undefined || record.recordType === type)
 		);
@@ -90,7 +87,7 @@ async function lookup(source: Source, type: string, id: string, keys: string[]) 
 	const raw = fields(record.fields);
 	const values: Record<string, unknown> = {};
 	for (const key of keys) if (raw[key] !== undefined) values[key] = fields(raw[key]).value;
-	return { revision: required(record.recordChangeTag), values };
+	return { revision: required(record.recordChangeTag), values, created: record.created };
 }
 
 function asset(raw: unknown, limit: number) {
@@ -128,6 +125,10 @@ function day(raw: unknown) {
 	return result;
 }
 
+function optionalDay(value: unknown) {
+	return value === undefined ? null : day(value);
+}
+
 function details(kind: Kind, p: Fields, s: Fields) {
 	if (kind === 'hikes') {
 		const title = boundedTitle(string(p.title));
@@ -138,7 +139,7 @@ function details(kind: Kind, p: Fields, s: Fields) {
 			kind,
 			title,
 			...start,
-			date: day(p.hikeDate),
+			date: optionalDay(p.hikeDate) ?? '0001-01-01',
 			route: asset(s.route, routeBytes),
 			notes: boundedText(string(s.trackDescription ?? ''), 4096),
 			outline:
@@ -152,11 +153,16 @@ function details(kind: Kind, p: Fields, s: Fields) {
 	const relation = /^osm:r\/([1-9]\d*)$/.exec(target);
 	const osm = relation ? Number(relation[1]) : null;
 	check(osm === null || Number.isSafeInteger(osm));
-	return { kind, osm, hike: relation ? null : name(target), date: day(s.takenOn) } as const;
+	return {
+		kind,
+		osm,
+		hike: relation ? null : name(target),
+		date: optionalDay(s.takenOn)
+	} as const;
 }
 
 // A submission can be absent or unreadable without the publication
-// being gone. Only the exact public record's UNKNOWN_ITEM returns null.
+// being gone. Only the exact public record's NOT_FOUND returns null.
 export async function publication(source: Source, kind: Kind, id: string) {
 	const type = schema[kind];
 	const row = await lookup(source, type.publication, name(id), [
@@ -170,12 +176,13 @@ export async function publication(source: Source, kind: Kind, id: string) {
 	if (!row) return null;
 	const p = row.values;
 	const submission = name(fields(p[type.reference]).recordName);
-	const count = number(p.photoCount);
-	check(Number.isInteger(count) && count < 37 && count >= (kind === 'hikes' ? 0 : 1));
-	const author = required(await source.authorID(required(p.authorID)));
-	check(author !== p.authorID);
+	const creator = required(p.authorID).trim();
+	const author = required(await source.authorID(creator));
+	check(author !== creator);
 	const credit = boundedText(string(p.authorName ?? ''), 64) ?? '';
-	const published = Math.floor(number(p.publishedAt) / 1000);
+	const published = Math.floor(
+		number(p.publishedAt === undefined ? fields(row.created).timestamp : p.publishedAt) / 1000
+	);
 	const upload = await lookup(source, type.submission, submission, [
 		'photos',
 		'photoPins',
@@ -184,7 +191,9 @@ export async function publication(source: Source, kind: Kind, id: string) {
 	check(upload !== null);
 	const s = upload.values;
 	const photos = list(s.photos ?? []);
-	check(photos.length === count);
+	const count = photos.length;
+	check(count <= 36 && (kind === 'hikes' || count > 0));
+	check(p.photoCount === undefined || p.photoCount === count);
 	const pinFile = s.photoPins === undefined ? null : asset(s.photoPins, 65536);
 	const coordinates = await pins(source, pinFile, count);
 	return {

@@ -97,4 +97,23 @@ describe('Community file lifecycle', () => {
 		expect(await sweep(env)).toBe(0);
 		expect(objects.size).toBe(0);
 	});
+
+	it('remembers a timed-out create until a late commit can no longer land', async () => {
+		const { env, clock, objects, db } = await setup();
+		const delayed = new Map<string, Uint8Array>();
+		env.files.create = (key, data) => {
+			delayed.set(key, data);
+			return Promise.reject(new Error('timeout'));
+		};
+		expect((await scheduled(env))?.hikes.failed).toEqual(['old']);
+		await sweep(env);
+		expect(objects.size).toBe(0);
+		clock.time += 59;
+		for (const [key, data] of delayed) objects.set(key, data);
+		expect(objects.size).toBe(1);
+		clock.time += 301;
+		expect(await sweep(env)).toBe(0);
+		expect(objects.size).toBe(0);
+		expect(db.prepare('SELECT * FROM mirror_stage').all()).toEqual([]);
+	});
 });

@@ -677,7 +677,7 @@ the edge within **15 minutes**.
   to its submission. Never enumerate submissions, notices or HikeLink.
   Queries can lag. Before deciding a record is gone, including after a
   complete scan, look up its exact public ID. Only an explicit CloudKit
-  unknown-item for that publication confirms removal. Then delete it and
+  REST `NOT_FOUND` on that item confirms removal. Then delete it and
   dependent sets immediately, including web sets whose parent expired earlier.
 - Renew `verified_until` to ten minutes from pass **start** only after direct
   reads confirm both record change tags (`publication_revision` and
@@ -715,7 +715,8 @@ the edge within **15 minutes**.
   swap and old generation's `removals` entry commit together.
   Delete only the queued generation, including variants. Retry until gone,
   then acknowledge by its never-reused queue ID. Sweep failed staging
-  prefixes after writers finish. Alert on delays and test the deadline
+  prefixes after writers finish. If a create loses its reply, retain the
+  reservation until a minute after the five-minute pass deadline. Alert on delays and test the deadline
   under load and upstream failure before enabling copies.
 - Cache only immutable bytes under generation keys. Check current D1
   visibility and generation for every hit and again before serving a fill.
@@ -735,6 +736,26 @@ assets too, but never stages a file or writes a row. Its results list
 public IDs by action for each type. Any failed item or incomplete scan
 blocks acceptance. Keep reports private and log only aggregate counts.
 
+- Check orphan parents first, rotating through them across passes. Then
+  refresh known hikes and contributions, earliest expiry first in each.
+  Start no more requests for those phases after 30, 120 and 200 seconds
+  respectively. On renewal verify unchanged originals against fresh size
+  and checksum proof from the asset host. Re-read pin data in order.
+  Missing proof fails closed. Reserve the remaining time for discovery,
+  stopping hikes at 250 seconds to leave time for contributions. Each
+  query can advance 20 pages per pass. Persist its private continuation
+  marker and position in a partial page. A resumed scan counts as incomplete.
+  The read-only rehearsal always starts from the beginning.
+- Before enabling the schedule, prove that all known leases and orphan
+  checks fit their phases at peak load, every individual request and
+  image operation is bounded well below the shortest phase, and the
+  asset host supplies trustworthy proof. Otherwise reduce the batch cost
+  or partition the work before launch. Under overload leases can expire.
+- As in iOS 1.8, trim the creator ID before deriving its blocking ID.
+  For older records without a publication timestamp use CloudKit's creation
+  time. Use `0001-01-01` for a missing hike day (the iOS distant-past
+  sentinel, never a known walk date) and null for a missing photo day.
+  Only when the count is absent take it from the approved submission.
 - `route_key` names `route.json`, UTF-8 share v1. Use the UTC day of
   CloudKit timestamps and the full measured distance. Community does
   not supply recording provenance or a tint. Use false and a fixed

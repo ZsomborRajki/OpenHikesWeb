@@ -205,4 +205,94 @@ describe('One-way community mirror', () => {
 		});
 		expect(objects.size).toBe(1);
 	});
+
+	it('only treats an exact REST item error as a deletion', async () => {
+		const { env, source, db, clock } = await setup();
+		await scheduled(env);
+		const missing = { recordName: 'old', serverErrorCode: 'NOT_FOUND', reason: 'gone' };
+		const post = source.post.bind(source);
+		for (const error of [
+			{ ...missing, records: [missing] },
+			{ records: [{ ...missing, recordName: 'other' }] },
+			{ records: [{ ...missing, serverErrorCode: 'UNKNOWN_ITEM' }] }
+		]) {
+			source.post = (path, body) =>
+				path === 'records/query' ? post(path, body) : Promise.resolve(error);
+			expect((await dryRun(env)).hikes.failed).toEqual(['old']);
+		}
+		source.post = (path, body) =>
+			path === 'records/query' ? post(path, body) : Promise.resolve({ records: [missing] });
+		clock.time += 300;
+		expect((await scheduled(env))?.hikes.remove).toEqual(['old']);
+		expect(db.prepare('SELECT * FROM hikes').all()).toEqual([]);
+	});
+
+	it('uses the creation time and approved assets for legacy records and normalizes blocking IDs', async () => {
+		const { env, hike, contribution, db } = await setup();
+		for (const row of [hike, contribution]) {
+			delete row.values.photoCount;
+			delete row.values.publishedAt;
+		}
+		delete hike.values.hikeDate;
+		hike.values.authorID = ' creator  ';
+		expect((await scheduled(env))?.contributions.copy).toEqual(['set']);
+		const listing = db.prepare('SELECT * FROM hikes').get();
+		expect(listing).toMatchObject({ photo_count: 1, published_at: start, hike_date: '0001-01-01' });
+		expect(db.prepare('SELECT * FROM contributions').get()).toMatchObject({
+			photo_count: 1,
+			published_at: start,
+			author_id: listing?.author_id
+		});
+	});
+
+	it('refreshes both kinds and checks orphans before slow discovery while progressing across pages', async () => {
+		const { env, source, db, clock, omitted, hike, add, records, objects, contribution } =
+			await setup();
+		add('CommunityHike', 'gone', hike.values);
+		await scheduled(env);
+		db.exec(`INSERT INTO contributions (id,source,submission_id,hike_id,author_id,author_name,published_at,photos,generation)
+ VALUES ('web-set','web','web-sub','gone','id','',1,'[{}]','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'); DELETE FROM hikes WHERE id='gone';`);
+		records.delete('gone');
+		objects.set('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/0-320.jpg', bytes(1));
+		omitted.add('old');
+		omitted.add('set');
+		for (let i = 0; i < 32; i++) add('CommunityHike', 'new' + String(i), hike.values);
+
+		add('CommunityPhotoContribution', 'next', contribution.values);
+		const post = source.post.bind(source);
+		source.post = (path, body) => {
+			if (path === 'records/query') clock.time += 25;
+			return post(path, body);
+		};
+		for (let i = 1; i <= 5; i++) {
+			clock.time = start + 300 * i;
+			const report = await scheduled(env);
+			expect(objects.has('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/0-320.jpg')).toBe(false);
+			expect(report?.hikes.renew).toContain('old');
+			expect(report?.contributions.renew).toContain('set');
+		}
+		expect(db.prepare("SELECT id FROM contributions WHERE id='next'").get()).toBeDefined();
+		expect(db.prepare("SELECT id FROM hikes WHERE id='new31'").get()).toBeDefined();
+	});
+
+	it('checks asset proofs on renewal and gives the earliest lease priority during slow processing', async () => {
+		const { env, source, db, clock, hike, add, lookups } = await setup();
+		add('CommunityHike', 'aaa', hike.values);
+		await scheduled(env);
+		db.exec("UPDATE hikes SET verified_until=verified_until-60 WHERE id='old'");
+		clock.time += 300;
+		lookups.length = 0;
+		const probe = source.probe.bind(source);
+		source.probe = (file) => {
+			if (file.downloadURL.endsWith('/line')) clock.time += 61;
+			return probe(file);
+		};
+		const report = await scheduled(env);
+		expect(lookups[0]).toBe('old');
+		expect(report?.hikes.renew).toContain('old');
+		expect(report?.contributions.renew).toContain('set');
+		source.probe = () => Promise.resolve({ size: 1, fileChecksum: 'wrong' });
+		clock.time = start + 600;
+		expect((await scheduled(env))?.hikes.failed).toContain('old');
+	});
 });

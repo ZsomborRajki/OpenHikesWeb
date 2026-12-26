@@ -38,12 +38,15 @@ export function checkedKey(generation: string, key: string) {
 	return key;
 }
 
-async function writing(db: Catalog, generation: string) {
+// Set the fence before dispatch. A rejected create may still land after
+// its caller sees a timeout. Only a definitive reply releases the fence.
+async function writing(db: Catalog, generation: string, pending: number) {
 	return (
 		(
 			await rows(
 				db,
-				'SELECT 1 FROM mirror_stage WHERE generation=? AND conflict=0 AND started+300>unixepoch()',
+				'UPDATE mirror_stage SET in_flight=? WHERE generation=? AND conflict=0 AND started+300>unixepoch() RETURNING generation',
+				pending,
 				generation
 			)
 		).length === 1
@@ -54,12 +57,16 @@ async function create(env: Services, generation: string, slot: string, bytes: Ui
 	const key = checkedKey(generation, prefix(generation) + slot);
 	check(bytes.length > 0 && bytes.length <= 16 * 1024 * 1024);
 	const digest = await env.digest(bytes);
-	check(await writing(env.db, generation));
+	check(await writing(env.db, generation, 1));
 	if (!(await env.files.create(key, bytes))) {
-		await rows(env.db, 'UPDATE mirror_stage SET conflict=1 WHERE generation=?', generation);
+		await rows(
+			env.db,
+			'UPDATE mirror_stage SET conflict=1,in_flight=0 WHERE generation=?',
+			generation
+		);
 		throw new Error('Generation conflict');
 	}
-	if (!(await writing(env.db, generation))) {
+	if (!(await writing(env.db, generation, 0))) {
 		// A write that returned after its reservation was swept cannot commit.
 		await env.files.erase([key]);
 		throw new Error('Late write');
@@ -107,8 +114,11 @@ export async function materialize(
 }
 
 export async function available(env: Services, item: Publication, generation: string) {
-	if (item.details.kind === 'hikes') await read(env.source, item.details.route);
-	for (const photo of item.photos) await read(env.source, photo);
+	const assets = item.details.kind === 'hikes' ? [item.details.route, ...item.photos] : item.photos;
+	for (const asset of assets) {
+		const proof = await env.source.probe(asset);
+		check(proof.size === asset.size && proof.fileChecksum === asset.fileChecksum);
+	}
 	const keys = new Set(await env.files.list(prefix(generation)));
 	if (item.details.kind === 'hikes' && !keys.has(prefix(generation) + 'route.json')) return false;
 	return item.photos.every((_, index) =>

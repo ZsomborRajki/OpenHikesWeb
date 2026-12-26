@@ -34,16 +34,48 @@ async function changed(db: Catalog, id: string, sql: string, args: Value[]) {
 	check(result.length === 1 && result[0]?.id === id);
 }
 
-export async function known(db: Catalog, kind: Kind) {
-	// Keep checking parents after a temporary loss of verification. No
-	// inquiry to Apple is ever made about a web publication.
-	const orphans =
-		kind === 'hikes'
-			? `UNION SELECT hike_id AS id FROM contributions
+export function known(db: Catalog, kind: Kind) {
+	return rows<{ id: string }>(
+		db,
+		`SELECT id FROM ${kind} WHERE source='cloudkit' ORDER BY verified_until,id`
+	);
+}
+
+export function orphans(db: Catalog) {
+	return rows<{ id: string }>(
+		db,
+		`SELECT DISTINCT hike_id AS id FROM contributions
  WHERE source='web' AND hike_id IS NOT NULL AND NOT EXISTS
- (SELECT 1 FROM hikes WHERE hikes.id=contributions.hike_id)`
-			: '';
-	return rows<{ id: string }>(db, `SELECT id FROM ${kind} WHERE source='cloudkit' ${orphans}`);
+ (SELECT 1 FROM hikes WHERE hikes.id=contributions.hike_id) ORDER BY hike_id`
+	);
+}
+
+export interface Progress {
+	marker: string | null;
+	skipped: number;
+	orphan_offset: number;
+}
+
+export async function resume(db: Catalog, kind: Kind) {
+	const [state] = await rows<Progress>(
+		db,
+		'SELECT marker,skipped,orphan_offset FROM mirror_progress WHERE kind=?',
+		kind
+	);
+	check(state !== undefined);
+	return state;
+}
+
+export function save(db: Catalog, kind: Kind, started: number, state: Progress) {
+	return rows(
+		db,
+		`UPDATE mirror_progress SET marker=?,skipped=?,orphan_offset=? WHERE kind=? AND EXISTS (SELECT 1 FROM mirror_clock WHERE started=?)`,
+		state.marker,
+		state.skipped,
+		state.orphan_offset,
+		kind,
+		started
+	);
 }
 
 export async function previous(db: Catalog, kind: Kind, id: string) {
@@ -150,7 +182,7 @@ export function publish(
 	};
 	const keys = Object.keys(record);
 	const values = Object.values(record);
-	let guard = `${active} AND EXISTS (SELECT 1 FROM mirror_stage WHERE generation=? AND started=? AND conflict=0)`;
+	let guard = `${active} AND EXISTS (SELECT 1 FROM mirror_stage WHERE generation=? AND started=? AND conflict=0 AND in_flight=0)`;
 	const args: Value[] = [started, manifest.generation, started];
 	if (d.kind === 'contributions' && d.hike !== null) {
 		guard +=

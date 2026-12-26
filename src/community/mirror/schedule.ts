@@ -1,6 +1,18 @@
 // An isolated schedule and a read-only rehearsal. Neither is wired to
 // Wrangler. Report only public record names, never CloudKit errors or URLs.
-import { known, previous, publish, remove, renew, reserve, rows } from './catalog.ts';
+import {
+	known,
+	orphans,
+	resume,
+	save,
+	type Progress,
+	previous,
+	publish,
+	remove,
+	renew,
+	reserve,
+	rows
+} from './catalog.ts';
 import { check } from './checks.ts';
 import { available, materialize, prefix, sweep, type Services } from './files.ts';
 import { discover, fingerprint, publication, type Kind } from './publications.ts';
@@ -58,7 +70,7 @@ async function reconcile(pass: Pass, kind: Kind, id: string, parents: Set<string
 		if (generation)
 			await rows(
 				env.db,
-				'DELETE FROM mirror_stage WHERE generation=? AND started=?',
+				'DELETE FROM mirror_stage WHERE generation=? AND started=? AND in_flight=0',
 				generation,
 				started
 			);
@@ -72,41 +84,140 @@ function checkParent(
 	if (details.kind === 'contributions' && details.hike !== null) check(parents.has(details.hike));
 }
 
-async function scan(pass: Pass, kind: Kind, parents = new Set<string>()) {
-	const { env } = pass;
-	const ids = new Set<string>();
-	let complete = true;
-	try {
-		for await (const id of discover(env.source, kind)) ids.add(id);
-	} catch {
-		complete = false;
-	}
-	for (const row of await known(env.db, kind)) ids.add(row.id);
-	const report = {
-		complete,
-		copy: [] as string[],
-		renew: [] as string[],
-		remove: [] as string[],
-		failed: [] as string[]
-	};
-	for (const id of ids) {
-		try {
-			check(env.now() < pass.started + 300);
-			const action = await reconcile(pass, kind, id, parents);
-			report[action].push(id);
-		} catch {
-			report.failed.push(id);
+function lane(kind: Kind) {
+	return {
+		kind,
+		seen: new Set<string>(),
+		report: {
+			complete: true,
+			copy: [] as string[],
+			renew: [] as string[],
+			remove: [] as string[],
+			failed: [] as string[]
 		}
+	};
+}
+
+type Lane = ReturnType<typeof lane>;
+interface Work extends Pass {
+	parents: Set<string>;
+}
+
+// Bound a slow item too. Do not start another upstream request once
+// the next phase is due. Each request also needs a transport timeout.
+function within(work: Work, deadline: number): Pass {
+	const source = work.env.source;
+	const live = () => {
+		check(before(work, deadline));
+		return source;
+	};
+	return {
+		...work,
+		env: {
+			...work.env,
+			source: {
+				post: (path, body) => live().post(path, body),
+				verifiedBytes: (file, limit) => live().verifiedBytes(file, limit),
+				probe: (file) => live().probe(file),
+				authorID: (creator) => source.authorID(creator)
+			}
+		}
+	};
+}
+
+async function visit(work: Work, target: Lane, id: string, deadline: number) {
+	if (target.seen.has(id)) return;
+	target.seen.add(id);
+	try {
+		const action = await reconcile(within(work, deadline), target.kind, id, work.parents);
+		target.report[action].push(id);
+		if (target.kind === 'hikes' && action !== 'remove') work.parents.add(id);
+	} catch {
+		target.report.failed.push(id);
 	}
-	return report;
+}
+
+// Each phase can use time left by earlier ones. Never spend the whole
+// pass discovering new hikes while older leases or other sets wait.
+function before(work: Work, seconds: number) {
+	return work.env.now() < work.started + (work.dry ? 300 : seconds);
+}
+
+async function refresh(work: Work, target: Lane, deadline: number) {
+	const existing = await known(work.env.db, target.kind);
+	for (const { id } of existing) {
+		if (!before(work, deadline)) {
+			target.report.complete = false;
+			break;
+		}
+		await visit(work, target, id, deadline);
+	}
+}
+
+async function retryParents(work: Work, hikes: Lane, state: Progress) {
+	const missing = await orphans(work.env.db);
+	const from = state.orphan_offset;
+	state.orphan_offset = 0;
+	for (let i = 0; i < missing.length; i++) {
+		const index = (from + i) % missing.length;
+		if (!before(work, 30)) {
+			hikes.report.complete = false;
+			state.orphan_offset = index;
+			break;
+		}
+		const parent = missing[index];
+		if (parent) await visit(work, hikes, parent.id, 30);
+	}
+}
+
+async function scan(work: Work, target: Lane, state: Progress, deadline: number) {
+	const { env, started, dry } = work;
+	const markers = new Set<string>();
+	const pageLimit = dry ? Infinity : 20;
+	const resumed = state.marker !== null || state.skipped !== 0;
+	let finished = false;
+	try {
+		while (before(work, deadline) && markers.size < pageLimit) {
+			const { ids, next } = await discover(env.source, target.kind, state.marker);
+			if (next !== null) {
+				check(!markers.has(next));
+				markers.add(next);
+			}
+			for (const id of ids.slice(state.skipped)) {
+				if (!before(work, deadline)) return;
+				await visit(work, target, id, deadline);
+				state.skipped++;
+			}
+			state.skipped = 0;
+			state.marker = next;
+			if (next === null) {
+				finished = true;
+				return;
+			}
+		}
+	} catch {
+		// Expired or cyclic cursors restart at the newest page next pass.
+		state.marker = null;
+		state.skipped = 0;
+	} finally {
+		target.report.complete = [target.report.complete, finished, !resumed].every(Boolean);
+		if (!dry) await save(env.db, target.kind, started, state);
+	}
 }
 
 async function compare(pass: Pass) {
-	const hikes = await scan(pass, 'hikes');
-	return {
-		hikes,
-		contributions: await scan(pass, 'contributions', new Set([...hikes.copy, ...hikes.renew]))
-	};
+	const work = { ...pass, parents: new Set<string>() };
+	const hikes = lane('hikes');
+	const contributions = lane('contributions');
+	const position = (kind: Kind) =>
+		pass.dry ? { marker: null, skipped: 0, orphan_offset: 0 } : resume(pass.env.db, kind);
+	const state = await position('hikes');
+	await retryParents(work, hikes, state);
+	await refresh(work, hikes, 120);
+	await refresh(work, contributions, 200);
+	await scan(work, hikes, state, 250);
+	await scan(work, contributions, await position('contributions'), 300);
+	return { hikes: hikes.report, contributions: contributions.report };
 }
 
 export function dryRun(env: Services) {
