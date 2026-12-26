@@ -42,6 +42,10 @@
 	let mounted = false;
 	onMount(() => {
 		mounted = true;
+		surface.routes?.listen((routes, at) => {
+			// Edits can include an unsaved file. Keep their map dedicated to editing.
+			if (!scene.content.dragOrigin) scene.showRoutes({ routes, at });
+		});
 		const stop = surface.observeCamera((value) => {
 			camera = value;
 		});
@@ -139,6 +143,23 @@
 			</button>
 		</div>
 	</div>
+	{#if surface.routes}
+		<button
+			class="modes glass"
+			type="button"
+			aria-label="Map Modes"
+			title="Map Modes"
+			aria-haspopup="dialog"
+			onclick={(event) => {
+				event.currentTarget.focus({ preventScroll: true });
+				if (surface.routes) scene.showRoutes({ layer: surface.routes });
+			}}
+		>
+			<svg aria-hidden="true" viewBox="0 0 24 24">
+				<path d="M2 7 12 2l10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5" />
+			</svg>
+		</button>
+	{/if}
 	{#if scale}
 		<div class="scale glass" role="img" aria-label="Map scale, {scaleLabel}">
 			{scaleLabel}
@@ -193,6 +214,7 @@
 		touch-action: manipulation;
 	}
 
+	.modes,
 	.buttons button {
 		display: grid;
 		place-items: center;
@@ -208,6 +230,12 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 		fill: none;
+	}
+
+	.modes {
+		position: absolute;
+		bottom: calc(var(--tap-target) + var(--space-2));
+		left: var(--space-3);
 	}
 
 	.scale,

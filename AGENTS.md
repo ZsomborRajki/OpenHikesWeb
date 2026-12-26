@@ -359,6 +359,14 @@ Screens describe the map; they never touch it.
   circle. Fit to Trail frames the current line and pins. My Location asks
   for one fix per press, kept only in the page and apart from the scene,
   so it never enters a trail, a link or a GPX file.
+- **Hiking Routes** is a local vector source under the hike. A dedicated
+  worker reads the routes archive through its own square source and tiles
+  the four degree grids on demand. MapLibre schedules those tiles. Each
+  camera settle retries the incomplete ones. Turning the layer off drops
+  the worker and its indexes. Strokes follow HikingRoutesStyle.swift and
+  Android’s light palette, including teal for local routes. A press goes
+  to a screen’s own lines and drawing first. Shift and an arrow pan in small
+  steps so Enter can reach a marked line too.
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,

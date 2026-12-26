@@ -47,6 +47,8 @@ const MAXIMUM_NAME_LENGTH = 64;
 const SQUARE_SETS = [
 	{ set: 'routing', generation: 1, zoom: 12 },
 	{ set: 'elevation', generation: 1, zoom: 12 },
+	// SquareArchive.swift advertises only the deepest of the four route levels.
+	{ set: 'routes', generation: 1, zoom: 11 },
 	{ set: 'trails', generation: 1, zoom: 11 }
 ] as const;
 
@@ -147,7 +149,7 @@ export function squarePath(
 function isTileOf(set: SquareSet, { zoom, x, y }: SquareTile): boolean {
 	const side = 2 ** zoom;
 	return (
-		SQUARE_ZOOMS.get(set) === zoom &&
+		(set === 'routes' ? [7, 9, 10, 11].includes(zoom) : SQUARE_ZOOMS.get(set) === zoom) &&
 		Number.isInteger(x) &&
 		Number.isInteger(y) &&
 		x >= 0 &&

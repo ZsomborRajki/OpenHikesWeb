@@ -42,7 +42,7 @@ import {
 } from '#lib/tiles/tile-manifest.ts';
 import { withBreathingRoom } from '../framing.ts';
 import { linePointAt, type ScreenPoint } from '../line-hit.ts';
-import { pressesMap, uncoveredMiddle } from '../map-keys.ts';
+import { nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
 	NO_INTERACTION,
@@ -57,7 +57,8 @@ import {
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
 import { openHikesStyle } from '../style/openhikes-style.ts';
-import { pointIconIds } from '../style/point-layers.ts';
+import { loadIcons, ICON_PIXEL_RATIO } from './maplibre-icons.ts';
+import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
 import type { MapPins } from './map-pins.ts';
 import { coordinateOf, isOnMarker, mapLibrePins } from './maplibre-pins.ts';
 import {
@@ -71,8 +72,6 @@ import './maplibre-map-surface.css';
 
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
 const MAXIMUM_PIXEL_RATIO = 2;
-/** The icons are drawn at twice their size, so they stay sharp at the highest pixel ratio. */
-const ICON_PIXEL_RATIO = 2;
 /** Room between a framed hike and whatever covers the map, in pixels. */
 const FRAME_MARGIN = 16;
 /** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
@@ -86,7 +85,8 @@ const HIGHLIGHT_LABEL = 'Position on the hike';
 export async function createMapLibreSurface(
 	container: HTMLElement,
 	opening: Bounds,
-	language: string
+	language: string,
+	start: () => Worker
 ): Promise<MapSurface> {
 	setWorkerUrl(workerUrl);
 	const [archives, icons] = await Promise.all([readArchives(), loadIcons()]);
@@ -120,10 +120,11 @@ export async function createMapLibreSurface(
 		}
 	});
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
-	const surface = new MapLibreMapSurface(map, archives, language);
+	const surface = new MapLibreMapSurface(map, archives, language, start);
 	// The style, not its tiles: `load` waits for the first tiles, and the hike is not to wait for them.
 	await styleLoaded(map);
 	addRouteLayers(map, tokenReader(map));
+	surface.routes.install();
 	return surface;
 }
 
@@ -166,7 +167,11 @@ class MapLibreMapSurface implements MapSurface {
 	readonly #palette: ShadePalette | null;
 	readonly #token: TokenReader;
 
-	constructor(map: MapLibreMap, archives: TileArchives, language: string) {
+	readonly routes: MapLibreHikingRoutes;
+	constructor(map: MapLibreMap, archives: TileArchives, language: string, start: () => Worker) {
+		this.routes = new MapLibreHikingRoutes(map, start, () =>
+			this.setInteraction(this.#interaction)
+		);
 		this.#map = map;
 		this.#archives = archives;
 		this.#language = language;
@@ -292,7 +297,7 @@ class MapLibreMapSurface implements MapSurface {
 		this.#interaction = interaction;
 		this.#crosshair.classList.toggle(
 			'maplibre-crosshair-active',
-			interaction.onMapPress !== null || interaction.onLinePress !== null
+			interaction.onMapPress !== null || interaction.onLinePress !== null || this.routes.enabled
 		);
 	}
 
@@ -344,6 +349,7 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
+		this.routes.destroy();
 		this.#pins.clear();
 		this.#dot.remove();
 		this.#crosshair.remove();
@@ -358,8 +364,20 @@ class MapLibreMapSurface implements MapSurface {
 
 	/** Enter or Space on the map: a press in the middle of what is uncovered. */
 	#pressByKey(event: KeyboardEvent): void {
+		// MapLibre pans a hundred pixels. A short step lets a keyboard put a
+		// thin trail under the ring without changing zoom.
+		const step = event.shiftKey && this.routes.enabled ? nudgeFor(event.key, false) : null;
+		if (step) {
+			event.preventDefault();
+			event.stopPropagation();
+			this.#readerMoved = true;
+			this.#map.panBy([step.x, step.y], { animate: false });
+			return;
+		}
 		if (
-			(this.#interaction.onMapPress === null && this.#interaction.onLinePress === null) ||
+			(!this.routes.enabled &&
+				this.#interaction.onMapPress === null &&
+				this.#interaction.onLinePress === null) ||
 			!pressesMap(event.key)
 		)
 			return;
@@ -372,7 +390,8 @@ class MapLibreMapSurface implements MapSurface {
 	#pressAt(point: ScreenPoint, at: Coordinate): void {
 		const onLine = this.#lineAt(point);
 		if (onLine !== null) this.#interaction.onLinePress?.(onLine, at);
-		else this.#interaction.onMapPress?.(at);
+		else if (this.#interaction.onMapPress) this.#interaction.onMapPress(at);
+		else this.routes.press(point, at);
 	}
 
 	#uncoveredMiddle(): ScreenPoint {
@@ -432,9 +451,11 @@ class MapLibreMapSurface implements MapSurface {
 		this.#hasReadManifestAgain = true;
 		const fresh = await readArchives();
 		if (JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
+		this.routes.changingStyle();
 		this.#archives = fresh;
 		this.#map.once('style.load', () => {
 			addRouteLayers(this.#map, this.#token);
+			this.routes.install();
 			this.#drawLines();
 		});
 		this.#map.setStyle(styleOf(fresh, this.#language), { diff: false });
@@ -449,33 +470,6 @@ async function readArchives(): Promise<TileArchives> {
 	} catch {
 		return DEFAULT_ARCHIVES;
 	}
-}
-
-/** Every point icon, drawn to pixels once. One that fails to load is left out, and its points drawn without it. */
-async function loadIcons(): Promise<ReadonlyMap<string, ImageData>> {
-	const loaded = await Promise.all(
-		pointIconIds().map(async (id) => {
-			try {
-				return [id, await iconPixels(`/map/icons/${id}.svg`)] as const;
-			} catch {
-				return null;
-			}
-		})
-	);
-	return new Map(loaded.filter((entry) => entry !== null));
-}
-
-async function iconPixels(url: string): Promise<ImageData> {
-	const image = new Image();
-	image.src = url;
-	await image.decode();
-	const canvas = document.createElement('canvas');
-	canvas.width = image.naturalWidth * ICON_PIXEL_RATIO;
-	canvas.height = image.naturalHeight * ICON_PIXEL_RATIO;
-	const context = canvas.getContext('2d');
-	if (context === null) throw new Error('No canvas to draw an icon on.');
-	context.drawImage(image, 0, 0, canvas.width, canvas.height);
-	return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
 /** Keep the entire panel clear even on a narrow map. MapLibre requires positive space inside the padding. */

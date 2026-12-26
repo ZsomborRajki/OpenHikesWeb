@@ -31,7 +31,8 @@ import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
 import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
-import { readTrails } from '#lib/trails/trail-cell-library.ts';
+import type { TrailAddress } from '#lib/trails/trail-address.ts';
+import { readTrails, type Answer } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /**
@@ -52,6 +53,7 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly inspectRoute: (address: TrailAddress, signal: AbortSignal) => Promise<Answer>;
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
 	readonly readWeather: ReadWeather;
@@ -84,6 +86,11 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		inspectRoute: (address, signal) =>
+			readTrails(address, squares, inflateRaw, signal, {
+				deadline: AbortSignal.timeout(30000),
+				pause: trailTurns(signal)
+			}),
 		createTrailDetail: () =>
 			new TrailDetail(
 				(address, signal) =>
@@ -198,7 +205,12 @@ function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfac
 	return async (container) => {
 		try {
 			const { createMapLibreSurface } = await import('#lib/map/adapters/maplibre-map-surface.ts');
-			return await createMapLibreSurface(container, OPENING_BOUNDS, primaryLanguage);
+			return await createMapLibreSurface(
+				container,
+				OPENING_BOUNDS,
+				primaryLanguage,
+				() => new Worker(new URL('./route-worker.ts', import.meta.url), { type: 'module' })
+			);
 		} catch {
 			return sketch(container);
 		}

@@ -27,6 +27,13 @@ the hike without installing anything:
 - **A GPX file** to take into another app.
 - **Edit Route**, to make the hike one's own: see below.
 
+**Map Modes** lets you hide or show **Hiking Routes**, on by default.
+International routes are red, national blue, regional orange and local
+teal. Select a marked line to see its name and network or open its day
+hike page. On the keyboard, focus the map, use Shift and the arrow keys
+for small steps and press Enter at the ring. While drawing or editing,
+presses still work on your own route.
+
 [Browse Trails](https://openhikes.app/trails) shows waymarked day hikes from
 OpenStreetMap, nearest the middle of the visible map first. Move the map
 with a drag or the arrow keys, then choose **Search This Area**. Zoom in
