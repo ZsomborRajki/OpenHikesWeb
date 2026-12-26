@@ -38,6 +38,8 @@ test('adding a link once updates both tabs and preserves the document after with
 	await open(page).focus();
 	await reopen(page);
 	await expect(page.getByText('Shared by Anna')).toBeVisible();
+	await expect(page.getByRole('term').filter({ hasText: /^Estimated Max Speed$/ })).toBeVisible();
+	await expect(page.getByRole('term').filter({ hasText: /^(Start|End)$/ })).toHaveCount(0);
 	await expect(page.getByText(/Clear water/)).toBeVisible();
 	await expect(page.getByText('Parking by the Lake', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -139,6 +141,14 @@ test('a quota failure rolls back, then the saved GPX reopens with its times', as
 	await expect(page.getByRole('alert')).toContainText('too little space');
 	await saveEdit(page).press('Enter');
 	await reopen(page);
+	const started = await page.evaluate(() =>
+		new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
+			new Date('2026-06-12T07:30:00Z')
+		)
+	);
+	await expect(page.getByRole('term').filter({ hasText: /^(Start|End)$/ })).toHaveCount(2);
+	await expect(page.getByRole('definition').filter({ hasText: started })).toBeVisible();
+	await expect(page.getByRole('term').filter({ hasText: /^Max Speed$/ })).toBeVisible();
 	const downloading = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download GPX' }).click();
 	const saved = await readFile(await (await downloading).path(), 'utf8');

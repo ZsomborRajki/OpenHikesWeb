@@ -104,6 +104,7 @@
 {:else if hike}
 	<HikeScreen
 		{hike}
+		startsAt={hike.startsAt}
 		{back}
 		coloring={routeColoring.chosen}
 		{shades}
