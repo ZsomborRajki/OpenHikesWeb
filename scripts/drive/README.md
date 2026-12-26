@@ -11,12 +11,10 @@ per app. That alone cannot establish visibility across these two OAuth clients.
 All 43 synthetic files in `fixtures/` passed an offline JVM comparison.
 The original ten have no places. The other 33 came from
 [Android 236b7fa](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/236b7fa47cbf1fd1b4ad5922b28dd80feb233432).
-For the latest comparison we used that checkout with four files from
-[`feat/google-drive-library-sync` at fb0e5ad](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/fb0e5adeff837c02d6f898e2a078423f009529c7).
-Only `DriveHike.kt` and `DriveHikeCodec.kt` of those four run in this
-harness. The separate [Room check](#offline-deletion-check) exercises
-`DriveLibrary.kt` and `DriveReconciler.kt` too. Neither check builds
-the full Android revision.
+The latest comparison and [Room check](#offline-deletion-check) use
+a full export of [Android merge 8494837](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/8494837d4d06a9c68b9ee29cc6940713397bcd4a).
+This is the tree merged by [Android #976](https://github.com/ZsomborRajki/OpenHikesAndroid/pull/976).
+Only the relevant modules and tests were built.
 
 The codec still calls the format 1 but rejects place-bearing records without
 `version.places` marks. These checks cannot establish compatibility with
@@ -66,7 +64,7 @@ and accounts.
 
 ## Release blockers
 
-**Place loss.** The passing tests reproduce a defect in the pinned draft.
+**Place loss.** The passing tests reproduce a defect in the pinned merge.
 Start with `spring`. One writer deletes the whole hike (`tombstone`).
 Another renames the hike to “Ridge” and keeps the spring (`ridge`).
 A third branch (`name`) changed the hike without ever seeing the spring.
@@ -88,9 +86,9 @@ regression requiring the spring and its mark to survive both groupings,
 including reversed inputs, retries, a codec round trip and a later merge of
 both results.
 
-**Deletion and sharing.** The Room check below reproduced a missed deletion
-callback and an unintended upload. We traced the effect on public links
-through the source at `fb0e5ad`. The test creates no public link.
+**Deletion and sharing.** The Room check reproduced a missed deletion
+callback, an unintended Drive upload and a confirmed link remaining open
+on a simulated server.
 
 - `DriveLibrary.kt` records the incoming deletion but keeps a hike with
   local photos. This skips `effects.deleted` and therefore
@@ -136,40 +134,45 @@ and deletion callback are stand-ins.
 | Neither                                               | Absent on phone three  | Back on phone three  |
 
 All six tests passed, **reproducing the bug**. The account and portable
-receipt survive in every case. The 24 Android reconciler and 18 recovery
-tests passed too. The files are synthetic. This says nothing about Google
-account access, real photo bytes or withdrawal at the link server.
+receipt survive in every case.
 
-To repeat in a disposable copy, start with Android `236b7fa` and replace
-these Kotlin sources with their `fb0e5ad` versions in the same locations.
+[RoomDriveLinkRetentionTest.kt](RoomDriveLinkRetentionTest.kt) adds four
+cases. It creates a confirmed link with Android’s own link repository and
+Room link table, a hike reader backed by the same databases and a fake
+publisher. The test fixture forwards the same deletion event as
+`PhoneDriveLibraryEffects` to `onHikeDeleted`.
 
-- In `core/common`, use `DriveHike` and `DriveHikeCodec`.
-- In `core/data`, use `DriveLibrary`, `DriveLibraryChanges`, `DriveReconciler`
-  and `HikeLinkRepository`. Include the test sources `RoomDriveFixture`,
-  `RoomDriveReconcilerTest` and `RoomDriveRecoveryTest`.
-- In `core/database`, use `HikeRevisionDao` and `HikeRevisionEntity`.
+- With a local photo, neither foregrounding the app nor creating a fresh
+  link repository attempted withdrawal. The link stayed open.
+- Without a photo, withdrawal succeeded. A simulated network failure kept
+  the key and pending state until the next foreground retry. In a separate
+  control, a fresh repository recovered a missed callback.
 
-Copy this test alongside `RoomDriveFixture.kt`. Use the Android project’s
-SDK and cached dependencies. From that copy’s root, set `ROOM_JARS` to
-the absolute path of a directory containing the cached instrumented Android
-jars. Gradle’s offline flag covers its own dependencies. The init script
-passes the separate offline settings to Robolectric in the test JVM.
+The 24 Android reconciler and 18 recovery tests passed too. None of these
+52 cases uses Google, photo bytes, a real process restart or a live server.
+The link and rename cases are separate. A fix still needs to pass the
+combined scenario and an explicit restore without reopening the link.
+
+### Repeat the full offline check
+
+Use Python 3.12+, Node 24+, the Android SDK and JDK, and trusted local
+caches of Gradle 9.9.2, its project dependencies and Robolectric’s
+instrumented Android jars. Use Git with `--no-lazy-fetch` and an Android
+clone that already contains the pinned merge, its tree and all its files.
+The export stops on missing objects without fetching them.
+Run this from the web repository root. The last argument is a directory
+with the cached `android-all-instrumented-*.jar` files directly inside it.
 
 ```sh
-test -d "${ROOM_JARS:?Set ROOM_JARS to the Android jar directory}" || exit 1
-export ROOM_JARS
-init_dir=$(mktemp -d) || exit 1
-cat > "$init_dir/room-offline.gradle" <<'GROOVY'
-allprojects {
-    tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
-        systemProperty 'robolectric.offline', 'true'
-        systemProperty 'robolectric.dependency.dir', System.getenv('ROOM_JARS')
-    }
-}
-GROOVY
-./gradlew --offline -I "$init_dir/room-offline.gradle" \
-    :core:data:testDebugUnitTest --tests '*RoomDrive*'
+python3 scripts/drive/check-room.py ../OpenHikesAndroid /path/to/instrumented-jars
 ```
+
+[check-room.py](check-room.py) exports that commit into a temporary directory.
+It adds only the two test files and a deletion callback in the test fixture,
+sets offline mode for Gradle and the Robolectric test JVM, checks the counts
+in the test reports and runs the Kotlin and TypeScript comparison above.
+It leaves the Android checkout untouched. A pass at this revision confirms
+the defects are reproducible. It cannot clear the release blockers.
 
 ## Prepare a disposable test
 

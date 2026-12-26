@@ -1015,7 +1015,7 @@ place loss, link withdrawal and explicit restore before enabling sync.
   it would contact Google directly for portable hikes, walks and places.
   Photos, drafts, journals and offline archives stay local. No OpenHikes
   library server. iCloud remains separate. Cross-device Stop Sharing needs
-  backup of private withdrawal keys. Android's draft format 1 has no such
+  backup of private withdrawal keys. Android's format 1 has no such
   field. Keep keys out of public documents and agree on a private format
   before promising recovery.
 - Deleting a hike must stop its links, whether the deletion started here
@@ -1024,7 +1024,7 @@ place loss, link withdrawal and explicit restore before enabling sync.
   a key is missing or a retry is pending. Restoring a hike never reopens a
   stopped link. Before sync ships, agree with Android on key recovery and
   how to retry withdrawals across devices after a deletion.
-- Follow the Android draft's `DriveHike` and `DriveHikeCodec`. Each finished
+- Follow Android's `DriveHike` and `DriveHikeCodec`. Each finished
   hike revision is an immutable gzip JSON file named
   `openhikes-hike-v1-<id>` in appDataFolder. Group by hike ID within one
   account. Keep per-account checkpoints. A writer increments its own
@@ -1073,7 +1073,7 @@ place loss, link withdrawal and explicit restore before enabling sync.
 - Signing out pauses sync and leaves both copies intact. Deleting hidden
   app data in Drive can remove the backup. Local copies stay on the device.
   An empty, missing or unreadable folder, invalid record, partial listing or revoked grant
-  never means deletion. Preserve local hikes. The Android draft can
+  never means deletion. Preserve local hikes. Android can
   republish a local copy after remote loss. For web, pause and confirm
   the account and a merge or reseed before writing after disconnection.
   This safeguard still needs agreement with Android.
