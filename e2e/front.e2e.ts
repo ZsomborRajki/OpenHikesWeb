@@ -2,7 +2,10 @@ import { expect, openHike, test } from './support/app.ts';
 import { mapSurface, hikeLine } from './support/map.ts';
 import { dayHikeRequests } from './support/tiles.ts';
 
-test('Trails opens without asking for location, photos, forecasts or names', async ({ page }) => {
+test('Trails opens without asking for location, photos, forecasts or names', async ({
+	page,
+	browserName
+}) => {
 	const requests: string[] = [];
 	page.on('request', (request) => {
 		if (request.url().includes('/api/')) requests.push(request.url());
@@ -23,7 +26,7 @@ test('Trails opens without asking for location, photos, forecasts or names', asy
 	await page.keyboard.press('/');
 	await expect(page.getByRole('combobox')).toBeFocused();
 	for (const name of ['Make a Trail', 'Import GPX', 'Get OpenHikes']) {
-		await page.keyboard.press('Tab');
+		await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
 		await expect(page.getByRole('link', { name })).toBeFocused();
 	}
 });
@@ -112,7 +115,7 @@ test('My Location puts only a rounded map center in the address, even on a small
 	await expect(page.getByRole('listitem').first()).toBeVisible();
 	for (const name of ['Make a Trail', 'Import GPX']) {
 		const link = page.getByRole('link', { name });
-		await link.focus();
+
 		await expect(link).toBeInViewport({ ratio: 0.95 });
 	}
 	await page.getByRole('button', { name: 'My Location', exact: true }).press('Enter');
@@ -160,4 +163,67 @@ test('two columns let a keyboard reader compare and return from the second trail
 	);
 	await page.goBack();
 	await expect(rows.nth(1).getByRole('button')).toBeFocused();
+	await page.goForward();
+	const back = page.getByRole('button', { name: 'Trails', exact: true });
+	await expect(back).toBeVisible();
+	const address = page.url();
+	await page.reload();
+	await back.press('Enter');
+	await expect(page).toHaveURL('/');
+	await page.goForward();
+	await expect(page).toHaveURL(address);
+});
+
+for (const action of ['Make a Trail', 'Import GPX']) {
+	test(action + ' keeps its list through a planner reload', async ({ page }) => {
+		await page.goto('/#search=49.22,8.21,49.38,8.41,49.3,8.31&sort=name');
+		await expect(page.getByRole('listitem').first()).toBeVisible();
+		await mapSurface(page).press('ArrowRight');
+		await expect(page).toHaveURL(/&map=/);
+		const list = page.url();
+		await page.getByRole('link', { name: action }).press('Enter');
+		if (action === 'Make a Trail') {
+			await expect(page.getByRole('heading', { name: 'New Trail' })).toBeVisible();
+			await mapSurface(page).press('Enter');
+			await expect(page).toHaveURL(/make#/);
+		}
+		const back = page.getByRole('button', { name: 'Trails', exact: true });
+		await expect(back).toBeVisible();
+		await page.reload();
+		await back.press('Enter');
+		await expect(page).toHaveURL(list);
+		await expect(page.getByText('by name', { exact: true })).toBeVisible();
+	});
+}
+test('a planner opened directly links to Trails even with a preceding page', async ({ page }) => {
+	await page.goto('/about/');
+	await page.goto('/make');
+	await page.getByRole('link', { name: 'Trails', exact: true }).press('Enter');
+	await expect(page).toHaveURL('/');
+});
+test('a bare list remains behind an opened trail through reload and Forward', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('listitem').first().getByRole('button').press('Enter');
+	const back = page.getByRole('button', { name: 'Trails', exact: true });
+	await expect(back).toBeVisible();
+	const address = page.url();
+	await page.reload();
+	await back.press('Enter');
+	await expect(page).toHaveURL('/');
+	await page.goForward();
+	await expect(page).toHaveURL(address);
+	await expect(back).toBeFocused();
+});
+test('starting at a place keeps its preview and launcher on return', async ({ page }) => {
+	await page.goto('/');
+	const input = page.getByRole('combobox', { name: 'Search trails and places' });
+	await input.fill('47.63, 12.95');
+	await input.press('Enter');
+	const start = page.getByRole('link', { name: 'Start a Trail Here' });
+	await start.press('Enter');
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(start).toBeFocused();
+	await expect(page.getByRole('img', { name: '47.63, 12.95' })).toBeVisible();
+	await page.getByRole('button', { name: 'Close', exact: true }).press('Enter');
+	await expect(input).toBeFocused();
 });

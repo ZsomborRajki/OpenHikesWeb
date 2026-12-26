@@ -1,3 +1,5 @@
+import { page } from '$app/state';
+import type { Place } from '#lib/trails/name-search.ts';
 import { resolve } from '$app/paths';
 import { createContext } from 'svelte';
 import type { Bounds } from '#lib/general/geodesy.ts';
@@ -10,6 +12,8 @@ interface Visit {
 	path: string;
 	hash: string;
 	planner: string;
+	place: Place | undefined;
+	launcher: string;
 	browser: TrailBrowser;
 	frame: Bounds | null;
 	position: MapPosition | undefined;
@@ -18,7 +22,7 @@ interface Visit {
 export const [useReturn, provideReturn] = createContext<{ visit?: Visit }>();
 
 export function plannerBack(path: string) {
-	return useReturn().visit?.planner === path
+	return page.state.fromTrails || useReturn().visit?.planner === path
 		? { label: 'Trails', onclick: () => history.back() }
 		: { label: 'Trails', href: resolve('/') };
 }

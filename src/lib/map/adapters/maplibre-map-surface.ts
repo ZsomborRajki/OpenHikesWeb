@@ -49,6 +49,7 @@ import {
 	NO_INSETS,
 	NO_INTERACTION,
 	MAXIMUM_ZOOM,
+	MAP_FOCUS_ID,
 	type Insets,
 	type LinePoint,
 	type MapInteraction,
@@ -60,7 +61,7 @@ import {
 	type MapSurface
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
-import { openHikesStyle } from '../style/openhikes-style.ts';
+import { MAP_ATTRIBUTION, openHikesStyle } from '../style/openhikes-style.ts';
 import { loadIcons, installIcons } from './maplibre-icons.ts';
 import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
 import type { MapPins } from './map-pins.ts';
@@ -113,7 +114,11 @@ export async function createMapLibreSurface(
 	map.keyboard.disableRotation();
 	map.touchZoomRotate.disableRotation();
 	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
-	map.addControl(new AttributionControl({ compact: true }), 'top-right');
+	// Reserve the full credit before any source tiles arrive. Otherwise the
+	// uncovered center shifts after opening an addressed camera.
+	const credits = new AttributionControl({ compact: true, customAttribution: MAP_ATTRIBUTION });
+	map.addControl(credits, 'top-right');
+	map.getCanvas().id = MAP_FOCUS_ID;
 	const recolor = installIcons(map, icons, dark);
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
 	const surface = new MapLibreMapSurface(map, archives, language, start, { dark, recolor });

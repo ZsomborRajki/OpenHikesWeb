@@ -69,7 +69,9 @@
 		<ActionButton {id} variant="prominent" onclick={() => nearby(chosen)}>
 			Search This Area
 		</ActionButton>
-		<ActionButton href={resolve('/make') + '#' + draft}>Start a Trail Here</ActionButton>
+		<ActionButton id="start-here" href={resolve('/make') + '#' + draft}>
+			Start a Trail Here
+		</ActionButton>
 		<ActionButton
 			onclick={() => {
 				place = undefined;

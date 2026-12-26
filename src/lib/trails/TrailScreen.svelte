@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import Route from '@lucide/svelte/icons/route';
-	import FileUp from '@lucide/svelte/icons/file-up';
-	import ActionRow from '#lib/design/ActionRow.svelte';
+
 	import { APP_STORE_URL } from '#lib/hikes/app-store.ts';
 	import Search from '@lucide/svelte/icons/search';
 	import ActionButton from '#lib/design/ActionButton.svelte';
@@ -81,10 +79,10 @@
 <Screen>
 	<ScreenHeader title="Trails" />
 	{@render find()}
-	<ActionRow>
-		<ActionButton id="make-trail" icon={Route} href={makeHref}>Make a Trail</ActionButton>
-		<ActionButton id="import-gpx" icon={FileUp} href={editHref}>Import GPX</ActionButton>
-	</ActionRow>
+	<div class="plans">
+		<ActionButton id="make-trail" href={makeHref}>Make a Trail</ActionButton>
+		<ActionButton id="import-gpx" href={editHref}>Import GPX</ActionButton>
+	</div>
 	{#if !previewing}
 		<p class="intro">
 			Explore trails or draw your own and share the full address to show the area or drawing after
@@ -168,6 +166,12 @@
 </Screen>
 
 <style>
+	.plans {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-2);
+	}
+
 	.intro {
 		color: var(--secondary-label);
 		font: var(--text-footnote);

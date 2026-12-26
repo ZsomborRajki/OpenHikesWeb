@@ -187,6 +187,7 @@ export interface MapArea {
 
 /** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
 export const MAXIMUM_ZOOM = 18;
+export const MAP_FOCUS_ID = 'map-keyboard';
 
 export interface MapPosition {
 	readonly center: Coordinate;

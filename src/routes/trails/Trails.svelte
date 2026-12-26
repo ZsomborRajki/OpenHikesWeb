@@ -3,6 +3,7 @@
 	import { beforeNavigate, goto, afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { MAP_FOCUS_ID } from '#lib/map/map-surface.ts';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { useCompanion } from '#lib/shell/companion.svelte.ts';
 	import TrailRows from '#lib/trails/TrailRows.svelte';
@@ -22,7 +23,7 @@
 	let { front = false }: { front?: boolean } = $props();
 	const path = untrack(() => (front ? resolve('/') : resolve('/trails')));
 	const memory = useReturn();
-	let place = $state.raw<Place>();
+
 	async function navigate(fragment: string, id?: number): Promise<void> {
 		fromLink = id !== undefined;
 		restore = undefined;
@@ -38,7 +39,7 @@
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the checked search or relation to the resolved list
 		await goto(path + fragment, {
 			shallow: true,
-			persistState: id !== undefined && Boolean(shared),
+			persistState: id !== undefined,
 			state: id ? { trailId: id } : {}
 		});
 	}
@@ -51,6 +52,7 @@
 	const prior = untrack(() =>
 		memory.visit?.path === path && memory.visit.hash === hash ? memory.visit : undefined
 	);
+	let place = $state.raw<Place | undefined>(prior?.place);
 	const browser = prior?.browser ?? createTrailBrowser();
 	if (prior && browser.status === 'looking') void browser.retry();
 	const list = $derived(readList(hash));
@@ -68,7 +70,7 @@
 	// opening map, begin with the walks around Haßloch.
 	let fromLink = $state(untrack(() => detail));
 	const initial = untrack(() => {
-		if (address) return nearbyFrame(address.coordinate);
+		if (address && !page.state.trailId) return nearbyFrame(address.coordinate);
 		return scene.area && withinRadius(scene.area)
 			? null
 			: { south: 49.22, north: 49.38, west: 8.21, east: 8.41 };
@@ -82,15 +84,24 @@
 		if (type !== 'link' && !(type === 'popstate' && navigation.delta === 1)) return;
 		const planner = to.url.pathname;
 		if (planner === resolve('/make') || planner === resolve('/edit')) {
-			memory.visit = { path, hash, planner, browser, frame, position, bareView };
+			const launcher =
+				planner === resolve('/edit')
+					? 'import-gpx'
+					: to.url.hash && place
+						? 'start-here'
+						: 'make-trail';
+			memory.visit = { path, hash, planner, browser, frame, position, bareView, place, launcher };
+			if (type === 'link') {
+				navigation.cancel();
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the planner link already has its resolved path and drawing
+				void goto(to.url, { state: { fromTrails: true }, persistState: true });
+			}
 		}
 	});
 	afterNavigate(() => {
 		if (!prior || memory.visit !== prior) return;
 		delete memory.visit;
-		document
-			.getElementById(prior.planner === resolve('/make') ? 'make-trail' : 'import-gpx')
-			?.focus();
+		document.getElementById(prior.launcher)?.focus();
 	});
 	let returnToBare: (() => void) | undefined;
 	let lastList = prior?.hash ?? '';
@@ -103,8 +114,9 @@
 		void goto(path + fragment, { shallow: true, replace: true });
 	}
 	$effect(() => {
+		if (!detail && hash === lastList) return;
 		place = undefined;
-		if (detail || hash === lastList) return;
+		if (detail) return;
 		if (!lastList && !returnToBare) returnToBare = untrack(() => browser.remember());
 		lastList = hash;
 		previousCamera = undefined;
@@ -123,6 +135,21 @@
 			}
 		});
 	});
+	// The route picker is gone by the time its detail closes. Return to
+	// the map once the list has made its keyboard controls available again.
+	let returnToMap = false;
+	$effect(() => {
+		if (detail) {
+			returnToMap = page.state.fromMap === true;
+			if (returnToMap) {
+				restore = undefined;
+				fromLink = false;
+			}
+		} else if (returnToMap && scene.area) {
+			returnToMap = false;
+			void tick().then(() => document.getElementById(MAP_FOCUS_ID)?.focus());
+		}
+	});
 	let highlight = $state<number>();
 	let restore = $state<number>();
 	function open(id: number): void {
@@ -135,7 +162,7 @@
 			shallow: true,
 			// A reload can return to the search in the preceding history entry.
 			replace: detail,
-			persistState: Boolean(shared) || (detail && !!lastList),
+			persistState: true,
 			state: { trailId: id }
 		});
 	}

@@ -34,6 +34,7 @@ import { movedBy, nudged, nudgeFor, pressesMap, uncoveredMiddle } from '../map-k
 import {
 	NO_INSETS,
 	NO_INTERACTION,
+	MAP_FOCUS_ID,
 	type Insets,
 	type MapInteraction,
 	type MapCamera,
@@ -142,6 +143,7 @@ class SketchMapSurface implements MapSurface {
 		this.#crosshair.setAttribute('aria-hidden', 'true');
 		const note = element('p', 'sketch-note');
 		note.textContent = NOTE;
+		this.#sheet.id = MAP_FOCUS_ID;
 		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, note);
 		this.#sheet.addEventListener('click', (event) => {
 			this.#press(event);

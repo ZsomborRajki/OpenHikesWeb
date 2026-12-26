@@ -32,13 +32,13 @@
 		const front = page.url.pathname === resolve('/');
 		const shallow = front || page.url.pathname === resolve('/trails');
 		const current = (page.shallow?.url ?? page.url).hash;
-		const search = shallow && !!readList(current) && !!current;
+		const fromList = shallow && !!readList(current);
 		app.scene.showRoutes();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the selected relation to the resolved trail page
 		void goto((front ? resolve('/') : resolve('/trails')) + fragment, {
 			shallow,
-			persistState: search,
-			state: shallow && (search || !current) ? { trailId: address.relationId } : {}
+			persistState: fromList,
+			state: fromList ? { trailId: address.relationId, fromMap: true } : {}
 		});
 	}
 </script>

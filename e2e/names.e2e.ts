@@ -183,24 +183,30 @@ test('searching the same place after panning refocuses the list and recenters th
 	expect(await find()).toBe(8.3);
 });
 
-test('a trail found by name keeps the filtered list through a detail reload', async ({ page }) => {
-	await page.route('**/api/search', (r) => r.fulfill({ json: names }));
-	await page.goto('/trails#search=49.22,8.21,49.38,8.41,49.3,8.31&sort=name');
-	const rows = page.getByRole('listitem');
-	await expect(rows.first()).toBeVisible();
-	const original = await rows.allTextContents();
-	const link = page.url();
-	await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Mühle');
-	await page
-		.getByRole('listbox')
-		.getByRole('option', { name: /Mühlenweg/ })
-		.click();
-	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
-	await page.reload();
-	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
-	await expect(page).toHaveURL(link);
-	await expect(rows).toHaveText(original);
-});
+for (const path of ['/', '/trails#search=49.22,8.21,49.38,8.41,49.3,8.31&sort=name'])
+	test(
+		'a trail found by name keeps its list through a detail reload from ' + path,
+		async ({ page }) => {
+			await page.route('**/api/search', (r) => r.fulfill({ json: names }));
+			await page.goto(path);
+			const rows = page.getByRole('listitem');
+			await expect(rows.first()).toBeVisible();
+			const original = await rows.allTextContents();
+			const link = page.url();
+			await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Mühle');
+			await page
+				.getByRole('listbox')
+				.getByRole('option', { name: /Mühlenweg/ })
+				.click();
+			await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+			await page.reload();
+			await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+			await expect(page).toHaveURL(link);
+			await expect(rows).toHaveText(original);
+			await page.goForward();
+			await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+		}
+	);
 
 test('a long selected name fits the panel and leaves the actions reachable', async ({ page }) => {
 	const name =

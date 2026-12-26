@@ -78,7 +78,9 @@
 		written = fragment;
 		void goto(fragment === '' ? resolve('/make') : resolve(`/make#${fragment}`), {
 			shallow: true,
-			replace: true
+			replace: true,
+			persistState: page.state.fromTrails === true,
+			state: page.state.fromTrails ? { fromTrails: true } : {}
 		});
 	});
 
