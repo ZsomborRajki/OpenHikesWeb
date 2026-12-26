@@ -86,7 +86,7 @@ export default defineConfig({
 		include: ['src/**/*.test.ts', 'scripts/drive/*.test.ts', 'scripts/icloud/*.test.ts'],
 		coverage: {
 			provider: 'v8',
-			include: ['src/lib/**/*.ts', 'src/worker/**/*.ts', 'src/community/mirror/**/*.ts'],
+			include: ['src/lib/**/*.ts', 'src/worker/**/*.ts', 'src/community/**/*.ts'],
 			exclude: [
 				'src/lib/**/*.test.ts',
 				'src/lib/**/*.contract.ts',

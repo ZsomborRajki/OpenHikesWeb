@@ -22,6 +22,7 @@ async function prepared() {
 	} as const;
 	const edge = {
 		db: env.db,
+		digest: env.digest.bind(env),
 		now: env.now.bind(env),
 		match: (key: string) => Promise.resolve(cache.get(key) ?? null),
 		read: (key: string) => Promise.resolve(objects.get(key) ?? new Uint8Array()),
@@ -81,8 +82,12 @@ describe('Community edge visibility', () => {
 		expect(deadlines).toEqual([start + 60, start + 600]);
 	});
 	it('returns null instead of throwing when a concurrent takedown leaves an empty read', async () => {
-		const { edge, objects, photo } = await prepared();
-		objects.clear();
+		const { edge, db, objects, photo } = await prepared();
+		edge.read = () => {
+			db.exec('DELETE FROM hikes');
+			objects.clear();
+			return Promise.resolve(new Uint8Array());
+		};
 		expect(await visibleFile(edge, photo)).toBeNull();
 	});
 });

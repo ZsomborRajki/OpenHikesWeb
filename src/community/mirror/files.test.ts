@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { scheduled } from './schedule.ts';
-import { sweep } from './files.ts';
+import { drainQueue, sweep } from './files.ts';
 import { setup, start } from './mirror.fixtures.ts';
 
 describe('Community file lifecycle', () => {
@@ -56,6 +56,82 @@ describe('Community file lifecycle', () => {
 		expect(objects.size).toBe(7);
 		expect(db.prepare('SELECT * FROM removals').all()).toEqual([]);
 	});
+
+	it('frees every stalled slot, retains timed-out jobs and retries the oldest alongside new work', async () => {
+		const { env, db, purged, clock } = await setup();
+		const keys = Array.from({ length: 8 }, (_, i) => String(i).repeat(32));
+		const queue = db.prepare(
+			"INSERT INTO removals(generation,publication_id,photos) VALUES (?,?,'[]')"
+		);
+		for (const key of keys) queue.run(key, key);
+		const purge = env.files.purge.bind(env.files);
+		const stalled = Promise.withResolvers<undefined>();
+		const full = Promise.withResolvers<undefined>();
+		const attempted: string[] = [];
+		env.files.purge = (key) => {
+			attempted.push(key);
+			if (attempted.length === 6) full.resolve(undefined);
+			return attempted.length <= 6 ? stalled.promise : purge(key);
+		};
+		const timeout = new AbortController();
+		const pending = drainQueue(env, () =>
+			attempted.length < 6 ? timeout.signal : new AbortController().signal
+		);
+		await full.promise;
+		expect(attempted).toContain(keys[0]);
+		expect(attempted).toContain(keys.at(-1));
+		timeout.abort();
+		expect(await pending).toBe(6);
+		expect(purged.sort()).toEqual(keys.slice(3, 5));
+		expect(await drainQueue(env)).toBe(6);
+		expect(attempted).toHaveLength(8);
+		clock.time += 11;
+		stalled.reject(new Error('No purge confirmation'));
+		env.files.purge = purge;
+		const remaining = db.prepare('SELECT generation FROM removals ORDER BY id');
+		expect(remaining.all()).toEqual(
+			attempted
+				.slice(0, 6)
+				.sort()
+				.map((generation) => ({ generation }))
+		);
+		expect(await drainQueue(env)).toBe(0);
+		expect(purged.sort()).toEqual(keys);
+		expect(remaining.all()).toEqual([]);
+	});
+
+	it.each(['list', 'purge'])(
+		'acknowledges a completed removal after a late %s confirmation',
+		async (operation) => {
+			const { env, db } = await setup();
+			const generation = 'b'.repeat(32);
+			db.prepare("INSERT INTO removals(generation,publication_id,photos) VALUES (?,?,'[]')").run(
+				generation,
+				generation
+			);
+			const started = Promise.withResolvers<undefined>();
+			const confirmation = Promise.withResolvers<undefined>();
+			async function slow() {
+				started.resolve(undefined);
+				await confirmation.promise;
+			}
+			if (operation === 'purge') env.files.purge = slow;
+			else
+				env.files.list = async () => {
+					await slow();
+					return [];
+				};
+			const slot = new AbortController();
+			const pending = drainQueue(env, () => slot.signal);
+			await started.promise;
+			slot.abort();
+			expect(await pending).toBe(1);
+			const remaining = db.prepare('SELECT generation FROM removals');
+			expect(remaining.all()).toEqual([{ generation }]);
+			confirmation.resolve(undefined);
+			await vi.waitFor(() => expect(remaining.all()).toEqual([]));
+		}
+	);
 
 	it('never sweeps a conflicting object or writes into a used or malicious generation', async () => {
 		const { env, records, db, clock, objects } = await setup();
@@ -158,6 +234,8 @@ describe('Community file lifecycle', () => {
 		const attempts: string[] = [];
 		env.files.eraseOwned = (key, nonce) => {
 			attempts.push(key);
+			// A concurrent transport failure must not mask a foreign object.
+			if (attempts.length === 1) return Promise.reject(new Error('offline'));
 			expect(owners.get(key)).toBe(nonce);
 			expect(key).not.toContain(nonce);
 			owners.set(key, 'd'.repeat(32));
@@ -166,8 +244,8 @@ describe('Community file lifecycle', () => {
 		db.exec('DELETE FROM hikes');
 		expect(await sweep(env)).toBe(1);
 		expect(await sweep(env)).toBe(0);
-		expect(attempts).toHaveLength(1);
-		expect(objects.has(attempts[0] ?? '')).toBe(true);
+		expect(attempts).toHaveLength(2);
+		for (const key of attempts) expect(objects.has(key)).toBe(true);
 		expect(db.prepare('SELECT quarantined FROM mirror_owners').get()).toEqual({ quarantined: 1 });
 	});
 
