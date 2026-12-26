@@ -51,7 +51,7 @@
 	const partial = $derived(maker.recovery === 'partial');
 	const limited = $derived(maker.waypoints.length > IOS_WAYPOINTS);
 	const blocked = $derived(pending || (partial && !acceptPartial) || (limited && !acceptLimit));
-	const routing = $derived(isRouting(maker.draft));
+	const routing = $derived(isRouting(maker.draft) || !!maker.tracing.pending);
 	// A routing answer can replace the temporary straight line while the
 	// dialog is open. Never offer stale places from that line.
 	$effect(() => {

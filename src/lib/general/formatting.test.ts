@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+	Measurements,
 	formatDateTime,
 	formatDay,
 	formatDistance,
 	formatDuration,
+	formatElapsed,
 	formatElevation,
 	formatList,
 	formatPercent
@@ -12,6 +14,18 @@ import {
 const LOCALE = 'en-US';
 
 describe('formatting', () => {
+	it.each([
+		['en-US', 'us', '3.1 mph'],
+		['en-GB', 'uk', '3.1 mph'],
+		['de-DE', 'metric', '5,0 km/h'],
+		['ja-JP', 'metric', '5.0 km/h']
+	] as const)(
+		'uses the road speed unit in %s, to tenths as in SpeedFormatTests.swift',
+		(locale, road, expected) => {
+			expect(new Measurements(locale, road, 'celsius').speed(1.3888888)).toBe(expected);
+		}
+	);
+
 	it.each([
 		[0, '0 m'],
 		[849.6, '850 m'],
@@ -35,6 +49,18 @@ describe('formatting', () => {
 		[29, '0 min']
 	])('writes %d seconds as %s', (seconds, expected) => {
 		expect(formatDuration(seconds, LOCALE)).toBe(expected);
+	});
+
+	it.each([
+		[0, '0 sec'],
+		[25, '25 sec'],
+		[59.9, '1 min'],
+		[750, '12 min 30 sec'],
+		[3450, '57 min 30 sec'],
+		[3599.5, '1 hr'],
+		[7800, '2 hr 10 min']
+	])('keeps elapsed time precise at %d seconds', (seconds, expected) => {
+		expect(formatElapsed(seconds, LOCALE)).toBe(expected);
 	});
 
 	it('writes a share as a whole percent, as the locale writes one', () => {

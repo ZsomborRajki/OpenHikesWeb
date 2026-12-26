@@ -40,7 +40,12 @@ export function waymarked(detail: TrailDetail, places: readonly SharedPlace[]): 
 }
 
 export function drawing(maker: TrailMaker): Candidate | null {
-	if (maker.awaitsHeights || maker.recovery === 'pending' || maker.measuredRoute.length < 2)
+	if (
+		maker.tracing.pending ||
+		maker.awaitsHeights ||
+		maker.recovery === 'pending' ||
+		maker.measuredRoute.length < 2
+	)
 		return null;
 	const { distanceMeters, climb, walkingSeconds } = maker.figures;
 	if (!(distanceMeters > 0)) return null;
