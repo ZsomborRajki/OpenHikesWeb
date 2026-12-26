@@ -1,0 +1,76 @@
+# Does one Drive folder work across clients?
+
+**Unknown.** This manual test is for [web #35](https://github.com/ZsomborRajki/OpenHikesWeb/issues/35)
+and [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104#issuecomment-7994430483).
+Google documents [application data](https://developers.google.com/workspace/drive/api/guides/appdata)
+per app. That alone cannot establish visibility across these two OAuth clients.
+`npx vitest run scripts/drive` checks the wire protocol with synthetic replies only.
+
+## Prepare a disposable test
+
+1. In a **test** Google Cloud project P, enable Drive API, configure consent
+   for test users A and B, and register **two distinct** clients. Use a Web
+   application with both JavaScript origins `http://localhost` and
+   `http://localhost:8765` and an Android
+   application with the tester's exact application ID and debug signing SHA-1.
+   Check both under the same project number in the console. Prepare a control
+   Web client in another test project Q with both origins, Drive and A.
+   Use only fresh accounts and projects with no real files or other grants.
+2. On a Google Play device or emulator with only account A, install a scratch
+   Kotlin Android app. Start with Android Studio's Empty Activity, replace
+   its activity with [MainActivity.kt](MainActivity.kt), adjust the package,
+   add the INTERNET manifest permission and
+   `implementation("com.google.android.gms:play-services-auth:21.4.0")` to
+   the app dependencies. Keep AndroidX Activity. Follow Google's
+   [authorization setup](https://developer.android.com/identity/authorization).
+   Keep the tester foregrounded, in one orientation, throughout each action.
+3. From the web repository root build into an empty temporary directory.
+   Never serve the checkout or publish these files.
+
+   ```sh
+   site=$(mktemp -d) &&
+   node_modules/.bin/tsc --ignoreConfig --strict --target es2022 --module esnext --rewriteRelativeImportExtensions --skipLibCheck --outDir "$site" scripts/drive/browser.ts &&
+   cp scripts/drive/index.html "$site/" &&
+   python3 -m http.server 8765 --bind 127.0.0.1 --directory "$site"
+   ```
+
+Open http://localhost:8765 in a fresh browser profile with A. Enter P's public
+Web client ID. This page loads [Google Identity Services](https://developers.google.com/identity/oauth2/web/guides/use-token-model).
+Each action requests only `drive.appdata`. Both clients call Drive directly.
+Never enter a secret, transfer a token, enable request logging, or save traces.
+Use only these synthetic files. Keep the nonce and both returned file IDs
+privately until cleanup. No screenshots of account or authorization screens.
+
+## Run and record
+
+1. **Web → Android.** On P/A choose Create web file once. Record the returned
+   Drive ID W and fresh 32-digit hex nonce. Read web file on the same page
+   and compare the ID to W. Transfer only the nonce and W to Android P/A.
+   Choose Read web. Require success.
+2. **Android → web.** With that nonce choose Create Android once. Record the
+   returned ID D (distinct from W). Choose Read Android and compare to D.
+   Enter D on the web page and Verify Android file. Test both directions even
+   if one read fails. Never recreate the other writer's file.
+3. Both reads require a complete exact-name list in `appDataFolder`, exactly
+   one result with the original ID and exact downloaded bytes. For writer
+   `web` or `android`, the file is `oh-probe-<nonce>-<writer>.txt` containing
+   UTF-8 `openhikes-probe-v1:<writer>:<nonce>` without newline.
+   A wrong ID or changed nonce must fail verification.
+4. **Isolation.** While D still exists, in separate clean profiles enter
+   the same nonce and D on P/B and Q/A. Choose Check Android file is
+   inaccessible. Both must return an empty complete list **and** HTTP 404
+   for the media. A denied grant or other error proves nothing. Recheck
+   Verify Android file on P/A after the controls.
+5. **Always clean up**, including after failure. On P/A use each writer's
+   delete button with its own original ID and nonce. If an upload outcome
+   was lost, recover the ID first with Read web file or Read Android on its
+   writer. Compare against any recorded ID before deletion. Each deletion
+   rechecks the list, ID and bytes, then requires HTTP 204. Stop on any
+   mismatch or duplicate and report cleanup incomplete. Never bulk delete.
+   Close the tabs, stop the server, uninstall the tester and revoke test grants.
+
+Report UTC date, builds, project and account **aliases**, registration checks,
+writer readbacks, both cross-reads (list, ID and bytes matched or failed),
+controls and cleanup on both issues. Include the failed stage and HTTP status where shown. Omit IDs and personal data. Only an
+entire successful run counts as evidence. A failed or inconclusive check
+keeps the library blocked. Repeat with a fresh nonce after resolving errors.

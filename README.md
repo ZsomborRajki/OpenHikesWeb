@@ -62,6 +62,13 @@ in the page's address alone: a reload keeps it, and sending the address sends
 it. A GPX file being edited never leaves the browser, and its edit goes when
 the page does.
 
+There is no personal library or Google sign-in on the site.
+[The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a
+library in this browser, lost if its site data is cleared, with optional backup
+to the hiker’s own Google Drive. Removing that backup would leave local hikes
+intact. Whether Android and web can read each other’s backups is still
+[untested on real clients](scripts/drive/README.md).
+
 The site also publishes the documents both OpenHikes apps, for iPhone and for
 Android, link to: the [privacy policy](https://openhikes.app/privacy/), the
 [terms](https://openhikes.app/terms/) and the

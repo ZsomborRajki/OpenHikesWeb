@@ -648,6 +648,47 @@ edit hears of it as it is taken and once more where it is let go.
   page does; a file is never sent anywhere. The shared hike is never changed:
   an edit leaves as a GPX file.
 
+## Library proposal for Android and web
+
+**Blocked on [the two-client Drive test](scripts/drive/README.md) and agreement
+with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104).**
+Keep the probe in scripts alone. Never ship it, add a Google origin to the
+page or change the current storage promise for the experiment. A real pass
+would establish visibility only. The following is proposed behavior for
+review before implementation.
+
+- A local library (IndexedDB on web) works offline without signing in.
+  Clearing site data or browser eviction loses that local copy. Sharing by
+  link also needs no sign-in. Optional Google backup starts off. Enabling
+  it would contact Google directly and sync hikes, walks, places and private
+  link withdrawal keys to that account's Drive. Never put keys in public
+  documents. Photos, drafts, journals and offline archives stay local.
+  No OpenHikes library server. iCloud remains separate.
+- Keep immutable revisions per stable item ID, with unique revision ID,
+  parent IDs, modification time and either a value or a dated deletion
+  marker (tombstone). Merge by union within one account and library ID,
+  deduplicating by revision ID. Compare ancestry, never device clocks.
+  Retain tombstones and history across sync and restore. Missing parents
+  or different data for one revision ID suspend sync until repaired.
+- Only revisions without descendants count as current. An edit B based
+  on A replaces A. Concurrent edits B and C from A remain visible as
+  alternatives in revision ID order until a choice references both.
+  A tombstone based on B hides B, even if an old backup replays A or B.
+  Two simultaneous deletes leave one hidden item. A concurrent edit C
+  survives alongside the deletion as a visible conflict. Keep or delete
+  explicitly with a revision covering all current alternatives. Restore
+  a deleted item by copying a selected version into a new revision over
+  all current heads. Deleting a hike never withdraws a link or discards
+  its key. Stop Sharing remains explicit and final, including after restore.
+- Signing out pauses sync and leaves both copies intact. Isolate accounts.
+  An empty, missing, changed or unreadable Drive library, incomplete listing
+  or revoked grant never implies deletion. Pause transfers and preserve
+  local data. After reauthorization, confirm the account and preview a
+  merge with the same library or explicitly reseed a new library from
+  local data. Keep the old library separate. A backup without revision
+  history requires explicit import as new items. Never silently replace
+  local data, erase a remote backup or reupload after disconnection.
+
 ## Documentation
 
 | File                | What it owns                                                  |
