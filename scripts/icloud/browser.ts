@@ -20,6 +20,35 @@ function load() {
 		document.head.append(script);
 	});
 }
+function bindRead(
+	container: ReturnType<typeof CloudKit.getDefaultContainer>,
+	read: HTMLButtonElement,
+	status: HTMLElement
+) {
+	read.disabled = false;
+	const controller = new AbortController();
+	const cancel = (message?: string) => {
+		read.disabled = true;
+		controller.abort();
+		if (message) status.textContent = message;
+	};
+	void container.whenUserSignsOut().then(
+		() => cancel('Signed out.'),
+		() => cancel()
+	);
+	read.onclick = async () => {
+		read.disabled = true;
+		status.textContent = 'Reading private zones and hikes…';
+		const result = await readLibrary({
+			signal: controller.signal,
+			database: container.privateCloudDatabase,
+			request: (input, init) => fetch(input, init),
+			now: () => performance.now()
+		});
+		if (!controller.signal.aborted) status.textContent = JSON.stringify(result, null, 2);
+	};
+}
+
 function setup() {
 	const token = document.querySelector<HTMLInputElement>('#token');
 	const connect = document.querySelector<HTMLButtonElement>('#connect');
@@ -53,24 +82,7 @@ function setup() {
 			status.textContent = 'Waiting for sign-in…';
 			if (!(await container.setUpAuth()) && !(await container.whenUserSignsIn())) throw Error();
 			status.textContent = 'Signed in. Read only if you confirmed the disposable account.';
-			read.disabled = false;
-			const controller = new AbortController();
-			void container.whenUserSignsOut().then(() => {
-				read.disabled = true;
-				controller.abort();
-				status.textContent = 'Signed out.';
-			});
-			read.onclick = async () => {
-				read.disabled = true;
-				status.textContent = 'Reading private zones and hikes…';
-				const result = await readLibrary({
-					signal: controller.signal,
-					database: container.privateCloudDatabase,
-					request: fetch,
-					now: () => performance.now()
-				});
-				if (!controller.signal.aborted) status.textContent = JSON.stringify(result, null, 2);
-			};
+			bindRead(container, read, status);
 		} catch {
 			status.textContent = 'Apple sign-in setup failed. Close the profile and check registration.';
 		}
