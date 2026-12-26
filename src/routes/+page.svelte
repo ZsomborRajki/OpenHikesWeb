@@ -14,6 +14,7 @@
 </script>
 
 <WelcomeScreen
+	libraryHref={resolve('/hikes')}
 	trailsHref={resolve('/trails')}
 	makeHref={resolve('/make')}
 	editHref={resolve('/edit')}

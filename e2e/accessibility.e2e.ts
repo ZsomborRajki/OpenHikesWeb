@@ -5,6 +5,8 @@
 // and name.
 //
 
+import { walk } from '#lib/library/library.fixtures.ts';
+import { savedHikes } from './support/saved-hikes.ts';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -43,6 +45,20 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('My Hikes with no saved hikes', async ({ page }) => {
+		await page.goto('/hikes');
+		await expect(page.getByRole('heading', { name: 'No Hikes Yet' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
+	test('My Hikes list, selection and saved hike', async ({ page }) => {
+		const hike = walk();
+		await savedHikes(page, [hike]);
+		await page.getByRole('checkbox').check();
+		expect(await violations(page)).toEqual([]);
+		await page.getByRole('link', { name: new RegExp(hike.title) }).click();
+		await expect(page.getByRole('button', { name: 'Rename' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	for (const [answer, copy] of [
 		['wait', 'Looking for waymarked trails'],
 		['empty', 'No waymarked trails'],

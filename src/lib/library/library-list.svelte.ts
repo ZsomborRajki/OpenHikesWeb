@@ -1,10 +1,14 @@
-import type { HikeLibrary, Result, Summary } from './hike-library.ts';
+import type { HikeLibrary, Problem, Summary } from './hike-library.ts';
 
 /** Keep the last good list on a failed refresh. Only the latest request may replace it. */
 export class LibraryList {
 	#rows = $state.raw<readonly Summary[]>([]);
-	#problem = $state<Extract<Result<never>, { ok: false }>['problem'] | null>(null);
+	#problem = $state<Problem | null>(null);
 	#request = 0;
+	#ready = $state(false);
+	get ready() {
+		return this.#ready;
+	}
 
 	constructor(private readonly library: HikeLibrary) {}
 	get rows() {
@@ -28,6 +32,7 @@ export class LibraryList {
 		const request = ++this.#request;
 		const result = await this.library.list();
 		if (request !== this.#request) return;
+		this.#ready = true;
 		if (result.ok) this.#rows = result.value;
 		this.#problem = result.ok ? null : result.problem;
 	}

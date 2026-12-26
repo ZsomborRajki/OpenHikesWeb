@@ -36,6 +36,12 @@ export function formatDuration(seconds: number, locale?: string): string {
 	return `${formatUnit(hours, 'hour', 0, locale)} ${formatUnit(minutes, 'minute', 0, locale)}`;
 }
 
+// Only cache the browser defaults. A library page repeats these thousands of times.
+const dayFormat = (locale?: string) =>
+	new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
+const defaultDay = dayFormat();
+const defaultUnits = new Map<string, Intl.NumberFormat>();
+
 /**
  * A calendar day, "2026-09-06", as the locale writes it: "September 6,
  * 2026". The document carries no time of day, so the day is read and
@@ -44,7 +50,7 @@ export function formatDuration(seconds: number, locale?: string): string {
 export function formatDay(day: string, locale?: string): string {
 	// A day the share document's reader has already checked: three numbers.
 	const [year, month, date] = day.split('-').map(Number) as [number, number, number];
-	return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
+	return (locale === undefined ? defaultDay : dayFormat(locale)).format(
 		Date.UTC(year, month - 1, date)
 	);
 }
@@ -84,10 +90,15 @@ function formatUnit(
 	fractionDigits: number,
 	locale: string | undefined
 ): string {
-	return new Intl.NumberFormat(locale, {
+	const key = unit + String(fractionDigits);
+	const cached = locale === undefined ? defaultUnits.get(key) : undefined;
+	if (cached) return cached.format(value);
+	const formatter = new Intl.NumberFormat(locale, {
 		style: 'unit',
 		unit,
 		unitDisplay: 'short',
 		maximumFractionDigits: fractionDigits
-	}).format(value);
+	});
+	if (locale === undefined) defaultUnits.set(key, formatter);
+	return formatter.format(value);
 }

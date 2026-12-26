@@ -16,6 +16,9 @@ import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-sourc
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
+import { IndexedDBHikeLibrary } from '#lib/library/adapters/indexed-db-hike-library.ts';
+import type { HikeLibrary } from '#lib/library/hike-library.ts';
+import { LibraryActions } from '#lib/library/library-actions.svelte.ts';
 import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
 import { browserLocation } from '#lib/map/adapters/browser-location.ts';
 import type { Locate } from '#lib/map/map-controls.ts';
@@ -50,6 +53,8 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly library: HikeLibrary;
+	readonly actions: LibraryActions;
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
 	readonly viewer: HikeViewer;
@@ -80,7 +85,11 @@ export function composeApp(configuration: AppConfiguration): App {
 		now: () => Date.now(),
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
+	const library = new IndexedDBHikeLibrary();
+	const files = new BrowserFileSaver();
 	return {
+		library,
+		actions: new LibraryActions(library, files, () => crypto.randomUUID()),
 		createTrailDetail: () =>
 			new TrailDetail(
 				(address, signal) =>
@@ -99,7 +108,7 @@ export function composeApp(configuration: AppConfiguration): App {
 		editor: routeEditor(squares, router),
 		locate: browserLocation,
 		scene: new MapScene(),
-		files: new BrowserFileSaver(),
+		files,
 		createMapSurface: mapSurfaceFactory(configuration)
 	};
 }

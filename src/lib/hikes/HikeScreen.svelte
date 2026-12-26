@@ -5,6 +5,7 @@
 	closing actions offer (HikeRouteTrimLink.swift), or get the app.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Download from '@lucide/svelte/icons/download';
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -31,17 +32,34 @@
 		/** What OpenStreetMap says of the hike's trail, once it has been asked. */
 		trail: TrailMeasurement;
 		/** Where its route is edited. */
-		editHref: string;
+		editHref?: string;
+		back?: { href: string; label: string };
+		children?: Snippet;
 		onColor: (coloring: RouteColoring) => void;
 		onDownload: () => void;
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, coloring, shades, trail, editHref, onColor, onDownload, onScrub }: Props = $props();
+	let {
+		hike,
+		coloring,
+		shades,
+		trail,
+		back,
+		children,
+		editHref,
+		onColor,
+		onDownload,
+		onScrub
+	}: Props = $props();
 </script>
 
 <Screen>
-	<ScreenHeader title={hike.title} subtitle={hikeSubtitle(hike)} />
+	<ScreenHeader
+		{...back && { back, focusBack: true }}
+		title={hike.title}
+		subtitle={hikeSubtitle(hike)}
+	/>
 
 	{#if hike.sharedBy !== null}
 		<p class="shared-by">Shared by {hike.sharedBy}</p>
@@ -72,12 +90,14 @@
 		</section>
 	{/if}
 
+	{@render children?.()}
 	<ActionRow>
 		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
-		<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>
-		<ActionButton variant="prominent" icon={Smartphone} href={APP_STORE_URL}>
-			Get OpenHikes
-		</ActionButton>
+		{#if editHref}<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>
+			<ActionButton variant="prominent" icon={Smartphone} href={APP_STORE_URL}>
+				Get OpenHikes
+			</ActionButton>
+		{/if}
 	</ActionRow>
 </Screen>
 

@@ -13,13 +13,17 @@ interface LibraryPoint extends RoutePoint {
 	readonly inferred?: boolean;
 }
 
-export interface LibraryHike extends SharedHike {
+interface Line extends Pick<SharedHike, 'figures' | 'recorded' | 'kind'> {
 	readonly route: readonly LibraryPoint[];
-	readonly id: string;
-	readonly source: Origin;
 	/** Epoch milliseconds as in GpxLine. A link can have relative seconds but no clock. */
 	readonly startsAt: number | null;
 	readonly analysis: TrailAnalysis | null;
+}
+
+export interface LibraryHike extends Omit<SharedHike, keyof Line>, Line {
+	readonly id: string;
+	readonly source: Origin;
+	readonly original?: Line;
 }
 
 export type Summary = Pick<
@@ -27,6 +31,10 @@ export type Summary = Pick<
 	'id' | 'source' | 'title' | 'date' | 'kind' | 'tint' | 'figures'
 > & {
 	readonly revision: string;
+	/** Random browser address, independent of the storage key or source. */
+	readonly address: string;
+	readonly notes: string | null;
+	readonly placeNames: readonly string[];
 	readonly outline: readonly RoutePoint[];
 };
 
@@ -45,7 +53,16 @@ export type Result<T> =
 				| 'invalid';
 	  };
 
+export type Version = Pick<Summary, 'id' | 'revision'>;
+export interface Removed {
+	readonly hike: LibraryHike;
+	readonly address: string;
+}
+export type Problem = Extract<Result<never>, { ok: false }>['problem'];
 export interface HikeLibrary {
+	open(address: string): Promise<Result<{ hike: LibraryHike; revision: string }>>;
+	removeMany(rows: readonly Version[]): Promise<Result<readonly Removed[]>>;
+	restore(rows: readonly Removed[]): Promise<Result<void>>;
 	list(): Promise<Result<readonly Summary[]>>;
 	load(id: string): Promise<Result<{ hike: LibraryHike; revision: string }>>;
 	/** Null creates. An edit or deletion needs the exact revision the hiker opened. */

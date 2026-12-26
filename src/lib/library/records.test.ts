@@ -25,7 +25,7 @@ function walk(): LibraryHike {
 }
 function roundTrip(hike: LibraryHike) {
 	expect(validHike(hike)).toBe(true);
-	const { summary, detail } = split(hike, '1');
+	const { summary, detail } = split(hike, '1', crypto.randomUUID());
 	const pair = checked(summary, detail);
 	expect(pair && join(pair)).toEqual(hike);
 }
@@ -38,7 +38,7 @@ describe('Library records from the hike readers', () => {
 			{ latitude: 1, longitude: 3 }
 		];
 		const hike = { ...walk(), route };
-		const { summary, detail } = split(hike, '1');
+		const { summary, detail } = split(hike, '1', crypto.randomUUID());
 		expect(summary.outline).toHaveLength(2);
 		const pair = checked({ ...summary, outline: route }, detail);
 		expect(pair && join(pair)).toEqual(hike);

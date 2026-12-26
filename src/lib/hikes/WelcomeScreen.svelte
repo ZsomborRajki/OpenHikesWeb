@@ -18,16 +18,18 @@
 		/** Where a trail is made. */
 		makeHref: string;
 		trailsHref: string;
+		libraryHref: string;
 		/** Where a GPX file is edited. */
 		editHref: string;
 	}
 
-	let { trailsHref, makeHref, editHref }: Props = $props();
+	let { libraryHref, trailsHref, makeHref, editHref }: Props = $props();
 </script>
 
 <Screen>
 	<ScreenHeader title="Shared Hikes" />
 	<ActionButton variant="prominent" icon={Route} href={trailsHref}>Browse Trails</ActionButton>
+	<ActionButton href={libraryHref}>My Hikes</ActionButton>
 	<EmptyState icon={Mountain} title="Hikes From OpenHikes Open Here">
 		Share a hike from the OpenHikes app, and its link shows the line on the map, the figures and the
 		elevation to anyone you send it to.

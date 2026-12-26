@@ -58,7 +58,7 @@
 		if (!editing) return;
 		returning = true;
 		untrack(() => {
-			if (line) editor.openTrail(line);
+			if (line) editor.openLine(line, 'trail');
 		});
 		return () => editor.close();
 	});

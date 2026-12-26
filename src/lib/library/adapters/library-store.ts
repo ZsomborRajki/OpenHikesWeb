@@ -1,9 +1,18 @@
-import type { HikeLibrary, LibraryHike, Result, Summary } from '../hike-library.ts';
-import { join, split, validHike, type Records } from '../records.ts';
+import type {
+	HikeLibrary,
+	LibraryHike,
+	Result,
+	Summary,
+	Removed,
+	Problem,
+	Version
+} from '../hike-library.ts';
+import { join, split, validSummary, validHike, type Records } from '../records.ts';
 
-function problem(error: unknown): Extract<Result<never>, { ok: false }>['problem'] {
+function problem(error: unknown): Problem {
 	if (error instanceof Error) {
 		if (error.name === 'QuotaExceededError') return 'full';
+		if (error.name === 'ConstraintError') return 'conflict';
 		if (error.name === 'VersionError') return 'newer';
 		switch (error.message) {
 			case 'unreadable':
@@ -24,15 +33,23 @@ async function outcome<T>(operation: () => Promise<T>): Promise<Result<T>> {
 	}
 }
 
+export interface Change {
+	id: string;
+	revision: string | null;
+	next: Records | null;
+}
+
+export function compare(current: Records | null, change: Change) {
+	if ((current?.summary.revision ?? null) !== change.revision) throw new Error('conflict');
+	if (current && change.next)
+		change.next.summary = { ...change.next.summary, address: current.summary.address };
+}
+
 export abstract class LibraryStore implements HikeLibrary {
 	protected readonly listeners = new Set<() => void>();
 	protected abstract summaries(): Promise<Summary[]>;
-	protected abstract read(id: string): Promise<Records | null>;
-	protected abstract write(
-		id: string,
-		revision: string | null,
-		next: Records | null
-	): Promise<void>;
+	protected abstract read(id: string, byAddress: boolean): Promise<Records | null>;
+	protected abstract write(changes: Change[]): Promise<Records[]>;
 	protected abstract revision(): string;
 
 	subscribe(changed: () => void): () => void {
@@ -54,9 +71,15 @@ export abstract class LibraryStore implements HikeLibrary {
 	list() {
 		return outcome(() => this.summaries());
 	}
+	open(address: string) {
+		return this.#get(address, true);
+	}
 	load(id: string) {
+		return this.#get(id, false);
+	}
+	#get(id: string, byAddress: boolean) {
 		return outcome(async () => {
-			const records = await this.read(id);
+			const records = await this.read(id, byAddress);
 			if (!records) throw new Error('missing');
 			return { hike: join(records), revision: records.summary.revision };
 		});
@@ -64,15 +87,34 @@ export abstract class LibraryStore implements HikeLibrary {
 	save(hike: LibraryHike, revision: string | null) {
 		return outcome(async () => {
 			if (!validHike(hike)) throw new Error('invalid');
-			const next = split(structuredClone(hike), this.revision());
-			await this.write(hike.id, revision, next);
+			const next = split(structuredClone(hike), this.revision(), crypto.randomUUID());
+			await this.write([{ id: hike.id, revision, next }]);
 			this.changed();
 			return next.summary;
 		});
 	}
-	remove(id: string, revision: string) {
+	async remove(id: string, revision: string): Promise<Result<void>> {
+		const result = await this.removeMany([{ id, revision }]);
+		return result.ok ? { ok: true, value: undefined } : result;
+	}
+	removeMany(rows: readonly Version[]) {
 		return outcome(async () => {
-			await this.write(id, revision, null);
+			const removed = await this.write(
+				rows.map(({ id, revision }) => ({ id, revision, next: null }))
+			);
+			this.changed();
+			return removed.map((pair) => ({ hike: join(pair), address: pair.summary.address }));
+		});
+	}
+	restore(rows: readonly Removed[]) {
+		return outcome(async () => {
+			const changes = rows.map(({ hike, address }) => {
+				if (!validHike(hike)) throw new Error('invalid');
+				const next = split(structuredClone(hike), this.revision(), address);
+				if (!validSummary(next.summary)) throw new Error('invalid');
+				return { id: hike.id, revision: null, next };
+			});
+			await this.write(changes);
 			this.changed();
 		});
 	}

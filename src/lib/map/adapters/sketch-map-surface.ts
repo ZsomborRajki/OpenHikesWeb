@@ -97,6 +97,8 @@ class SketchMapSurface implements MapSurface {
 		elementOf: (pin) => pin
 	});
 	#lines: readonly MapLine[] = [];
+	#lineFrame = 0;
+	#painted = 0;
 	#highlight: Coordinate | null = null;
 	#insets: Insets = NO_INSETS;
 	#interaction: MapInteraction = NO_INTERACTION;
@@ -276,6 +278,7 @@ class SketchMapSurface implements MapSurface {
 
 	destroy(): void {
 		this.#resizes.disconnect();
+		cancelAnimationFrame(this.#lineFrame);
 		this.#sheet.remove();
 	}
 
@@ -307,6 +310,25 @@ class SketchMapSurface implements MapSurface {
 	 * under every route; the stretch an edit works on over them all.
 	 */
 	#drawLines(viewport: Viewport): void {
+		cancelAnimationFrame(this.#lineFrame);
+		// Large libraries carry thousands of SVG paths. Paint them in groups,
+		// dropping any groups still queued for an obsolete viewport.
+		if (this.#lines.length > 100 && this.#lines.every((line) => line.role === 'route')) {
+			this.#drawing.replaceChildren();
+			this.#painted = 0;
+			const routes = this.#lines;
+			let start = 0;
+			const paint = () => {
+				const group = routes.slice(start, start + 40);
+				this.#drawing.append(...group.flatMap((line) => routePaths(line, viewport)));
+				start += group.length;
+				this.#painted = start;
+				if (start < routes.length) this.#lineFrame = requestAnimationFrame(paint);
+			};
+			this.#lineFrame = requestAnimationFrame(paint);
+			return;
+		}
+		this.#painted = this.#lines.length;
 		const plain = (role: 'alternative' | 'removed' | 'picked') =>
 			this.#lines
 				.filter((line) => line.role === role)
@@ -385,7 +407,9 @@ class SketchMapSurface implements MapSurface {
 		const onLine =
 			onLinePress === null
 				? null
-				: linePointAt(this.#lines, point, (coordinate) => project(coordinate, viewport));
+				: linePointAt(this.#lines.slice(0, this.#painted), point, (coordinate) =>
+						project(coordinate, viewport)
+					);
 		const pressedAt = unproject(point, viewport);
 		if (onLine !== null) onLinePress?.(onLine, pressedAt);
 		else onMapPress?.(pressedAt);

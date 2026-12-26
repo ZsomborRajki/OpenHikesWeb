@@ -79,15 +79,28 @@ const body = {
 		z.strictObject({ ...coordinates, name: text, kind: text, note: z.nullable(z.string()) })
 	)
 };
-const hikeSchema = z.strictObject({ ...header, ...body });
+const original = z.optional(
+	z.strictObject({
+		route: body.route,
+		startsAt: body.startsAt,
+		analysis: body.analysis,
+		recorded: body.recorded,
+		figures,
+		kind: header.kind
+	})
+);
+const hikeSchema = z.strictObject({ ...header, ...body, original });
 const limit = 96;
 const summarySchema = z.strictObject({
 	...header,
+	address: z.uuidv4(),
+	notes: body.notes,
+	placeNames: z.array(text),
 	revision: text,
 	outline: z.array(z.strictObject(position)).check(z.minLength(2), z.maxLength(limit))
 });
-const detailSchema = z.strictObject({ id: text, revision: text, ...body });
-type Detail = Omit<LibraryHike, keyof Summary> & Pick<Summary, 'id' | 'revision'>;
+const detailSchema = z.strictObject({ id: text, revision: text, ...body, original });
+type Detail = Omit<LibraryHike, Exclude<keyof Summary, 'notes'>> & Pick<Summary, 'id' | 'revision'>;
 export interface Records {
 	summary: Summary;
 	detail: Detail;
@@ -132,10 +145,13 @@ function outlineOf(route: LibraryHike['route']): Summary['outline'] {
 	return outline;
 }
 
-export function split(hike: LibraryHike, revision: string): Records {
+export function split(hike: LibraryHike, revision: string, address: string): Records {
 	const { id, source, title, date, kind, tint, figures, ...rest } = hike;
 	return {
 		summary: {
+			address,
+			notes: hike.notes,
+			placeNames: hike.places.map((place) => place.name),
 			id,
 			revision,
 			source,
@@ -177,6 +193,7 @@ export function checked(summary: unknown, detail: unknown): Records | null {
 		throw new Error('unreadable');
 	const line = detail as Detail;
 	if (summary.id !== line.id || summary.revision !== line.revision) throw new Error('unreadable');
+	checkNames(summary, line);
 	const outline = outlineOf(line.route);
 	const differs =
 		summary.outline.length !== outline.length ||
@@ -209,6 +226,37 @@ export function join({ summary, detail }: Records): LibraryHike {
 		recorded,
 		sharedBy,
 		notes,
-		places
+		places,
+		...(detail.original && { original: detail.original })
 	};
+}
+
+// v2 kept notes and places only in the detail. Check both records before
+// projecting the searchable fields. Never mask a field from a later writer.
+export function upgradedSummary(summary: unknown, detail: unknown, address: string) {
+	if (
+		!detailSchema.safeParse(detail).success ||
+		!summary ||
+		typeof summary !== 'object' ||
+		'address' in summary ||
+		'placeNames' in summary ||
+		'notes' in summary
+	)
+		throw new Error('unreadable');
+	const { notes, places } = detail as Detail;
+	const records = checked(
+		{ ...summary, address, notes, placeNames: places.map((place) => place.name) },
+		detail
+	);
+	if (!records) throw new Error('unreadable');
+	return records.summary;
+}
+
+function checkNames(summary: Summary, line: Detail) {
+	if (
+		summary.notes !== line.notes ||
+		summary.placeNames.length !== line.places.length ||
+		line.places.some((place, i) => place.name !== summary.placeNames[i])
+	)
+		throw new Error('unreadable');
 }

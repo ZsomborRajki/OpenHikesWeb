@@ -42,13 +42,13 @@ describe('the route editor', () => {
 	it('edits a waymarked trail in memory and leaves the original alone', () => {
 		const { editor } = editorWith();
 		const line = { ...HIKE, tint: null, startsAt: null };
-		editor.openTrail(line);
+		editor.openLine(line, 'trail');
 		expect(editor.source).toEqual({ kind: 'trail' });
 		editor.moveCut('start', 100);
 		expect(editor.hasChanges).toBe(true);
 		expect(editor.fragment).toBeNull();
 		expect(editor.download('Walk')).toMatchObject({ ok: true, file: { name: 'Walk.gpx' } });
-		editor.openTrail({ ...line, route: [] });
+		editor.openLine({ ...line, route: [] }, 'trail');
 		expect(editor.source).toBeNull();
 	});
 	it('opens a shared hike as it is, with the app’s own figures and no fragment', () => {
