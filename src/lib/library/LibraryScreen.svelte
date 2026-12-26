@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { words, matchesWords } from '#lib/general/name-words.ts';
 	import type { Snippet } from 'svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
@@ -11,6 +12,10 @@
 	import LibraryRows from './LibraryRows.svelte';
 	import LibraryProblem from './LibraryProblem.svelte';
 	import LibraryFeedback from './LibraryFeedback.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	interface Props {
 		list: LibraryList;
 		actions: LibraryActions;
@@ -27,7 +32,7 @@
 					matchesWords(parts, [row.title, row.notes ?? '', ...row.placeNames])
 				)
 			: list.rows;
-		return ordered(visible, list.order);
+		return ordered(visible, list.order, language.locale);
 	});
 	const selected = $derived(list.selected);
 	const picks = $derived(rows.filter((row) => selected.get(row.address) === row.revision));
@@ -40,10 +45,10 @@
 {#snippet search()}
 	<input
 		type="search"
-		aria-label="Filter My Hikes"
+		aria-label={t.filterHikes}
 		autocomplete="off"
 		spellcheck="false"
-		placeholder="Filter names, notes and places"
+		placeholder={t.filterHint}
 		value={query}
 		oninput={(event) => list.filter(event.currentTarget.value)}
 	/>
@@ -52,56 +57,56 @@
 	{@render header(search)}
 	<LibraryFeedback {actions} />
 	<p class="hint">
-		Saved only in this browser. The browser may remove hikes, even with persistent storage. Download
-		a copy to keep.
+		{t.libraryStorage}
 	</p>
 	{#if list.problem}
 		<LibraryProblem problem={list.problem} />
-		<ActionButton onclick={() => void list.refresh()}>Try Again</ActionButton>
+		<ActionButton onclick={() => void list.refresh()}>{t.tryAgain}</ActionButton>
 	{/if}
 	{#if !list.ready}
-		<p role="status">Opening My Hikes…</p>
+		<p role="status">{t.openingLibrary}</p>
 	{:else if list.rows.length}
 		<p class="hint" role="status">
-			{rows.length ? rows.length.toLocaleString() + ' shown.' : 'No matches. Try another word.'} This
-			filter stays in your browser.
+			{rows.length ? language.count(t.shownCount, rows.length) : t.noHikeMatches}
+			{t.filterLocal}
 		</p>
 		<div class="tools">
 			<label>
-				Sort by <select
+				{t.sortBy}
+				<select
 					value={list.order}
 					onchange={(event) => list.sort(event.currentTarget.value as Order)}
 				>
-					<option value="newest">Newest</option>
-					<option value="name">Name</option>
-					<option value="longest">Longest</option>
-					<option value="hilliest">Hilliest</option>
+					<option value="newest">{t.newest}</option>
+					<option value="name">{t.name}</option>
+					<option value="longest">{t.longest}</option>
+					<option value="hilliest">{t.hilliest}</option>
 				</select>
 			</label>
-			<span role="status">{picks.length} selected</span>
+			<span role="status">{language.count(t.selectedCount, picks.length)}</span>
 		</div>
 		{#if stale}<p role="alert">
-				Your selection changed in another tab. Clear it and select the hikes again.
+				{t.staleSelection}
 			</p>{/if}
 		<ActionRow>
 			<ActionButton
 				unavailable={actions.busy || !selected.size}
 				onclick={() => list.clearSelection()}
 			>
-				Clear Selection
+				{t.clearSelection}
 			</ActionButton>
 			<ActionButton
 				unavailable={stale || !picks.length || actions.busy}
-				onclick={() => void actions.download(picks)}
+				onclick={() => void actions.download(picks, t.myHikes)}
 			>
-				Download GPX
+				{t.downloadGpx}
 			</ActionButton>
 			<ActionButton
 				variant="destructive"
 				unavailable={stale || !picks.length || !actions.canDelete}
 				onclick={() => void remove()}
 			>
-				Delete
+				{t.delete}
 			</ActionButton>
 		</ActionRow>
 		<LibraryRows
@@ -112,10 +117,9 @@
 			onToggle={(address, revision) => list.toggle(address, revision)}
 		/>
 	{:else if !list.problem}
-		<h2>No Hikes Yet</h2>
+		<h2>{t.noHikes}</h2>
 		<p>
-			Your saved walks and trails appear here. Start with a GPX file, a waymarked trail or a trail
-			you draw.
+			{t.noHikesHint}
 		</p>
 	{/if}
 </Screen>
@@ -125,6 +129,11 @@
 		display: block;
 		width: 100%;
 		min-width: 0;
+	}
+
+	label,
+	select {
+		max-width: 100%;
 	}
 
 	.tools {

@@ -10,10 +10,14 @@
 	runs nothing but this component's own style.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack, type Snippet } from 'svelte';
 	import PanelEdge from './PanelEdge.svelte';
 	import { PANEL_WIDTH, type Layout } from './panel-layout.ts';
 	import { detentHeight, nearestDetent, nextDetent, type Detent } from './sheet-detents.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		layout: Layout;
@@ -60,7 +64,7 @@
 
 	const height = $derived(drag?.height ?? detentHeight(detent, layout.height));
 
-	// Reset before the incoming screen restores its focused row.
+	// Reset before the incoming screen restores its focused control and offset.
 	$effect.pre(() => {
 		if (contentKey === shownKey) return;
 		shownKey = contentKey;
@@ -102,10 +106,21 @@
 		}
 		detent = nextDetent(detent);
 	}
+
+	function revealDescription({ target }: FocusEvent) {
+		// A keyboard shortcut can focus a field while only its label fits on screen.
+		if (
+			detent === 'compact' &&
+			layout.kind === 'bottomSheet' &&
+			target instanceof HTMLInputElement &&
+			target.hasAttribute('aria-describedby')
+		)
+			detent = 'medium';
+	}
 </script>
 
 {#if column}
-	<aside bind:this={results} class="glass" aria-label="Trail results">
+	<aside bind:this={results} class="glass" aria-label={t.trailResults}>
 		{@render column()}
 	</aside>
 {/if}
@@ -119,7 +134,7 @@
 		<button
 			type="button"
 			class="grabber"
-			aria-label="Resize panel"
+			aria-label={t.resizePanel}
 			onpointerdown={beginDrag}
 			onpointermove={continueDrag}
 			onpointerup={endDrag}
@@ -135,7 +150,7 @@
 			}}
 		/>
 	{/if}
-	<div id="screen-panel" class="content" bind:this={content}>
+	<div id="screen-panel" class="content" bind:this={content} onfocusin={revealDescription}>
 		{@render children()}
 	</div>
 </main>

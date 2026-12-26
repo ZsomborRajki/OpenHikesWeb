@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { placeName } from './place-square.ts';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import SegmentedControl from '#lib/design/SegmentedControl.svelte';
@@ -12,6 +15,9 @@
 	import PlaceCard from './PlaceCard.svelte';
 	import type { Media } from './photos/media.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	const units = useUnits();
 
 	interface Props {
@@ -39,11 +45,11 @@
 	const last = $derived(browser.first + browser.rows.length - 1);
 </script>
 
-<section aria-label="Find Places">
-	<h2>Find Places</h2>
+<section aria-label={t.findPlaces}>
+	<h2>{t.findPlaces}</h2>
 	<ActionRow>
 		{#if !stop}<ActionButton id={findId} onclick={() => void browser.search(route, true)}>
-				Places Around Trail
+				{t.placesAroundTrail}
 			</ActionButton>{/if}
 		<ActionButton
 			id={stop ? findId : findId + '-area'}
@@ -52,12 +58,12 @@
 				if (area) void browser.search(areaSearch(area), false);
 			}}
 		>
-			Search This Area
+			{t.searchArea}
 		</ActionButton>
 	</ActionRow>
 	{#if browser.status !== 'idle'}
 		<details>
-			<summary>Filter by kind</summary>
+			<summary>{t.filterKind}</summary>
 			<div class="filters">
 				{#each KINDS as kind (kind.label)}
 					<label>
@@ -65,33 +71,33 @@
 							type="checkbox"
 							checked={browser.kinds.includes(kind.label)}
 							onchange={() => toggle(kind.label)}
-						/>{kind.label}
+						/>{t[kind.message]}
 					</label>
 				{/each}
 			</div>
 		</details>
 		{#if browser.around}
 			<SegmentedControl
-				label="Within"
+				label={t.within}
 				{options}
 				chosen={String(browser.reach)}
 				onChoose={(value) => browser.choose(browser.kinds, Number(value))}
 			/>
 		{/if}
 		<div role="status">
-			{#if browser.status === 'loading'}Finding places…
-			{:else if browser.status === 'tooWide'}{browser.around
-					? 'This trail is too large to search. Zoom in and choose Search This Area.'
-					: 'Zoom in, then search this area again.'}
-			{:else if browser.status === 'unavailable'}We couldn’t read places. Check your connection and
-				search again.
+			{#if browser.status === 'loading'}{t.findingPlaces}
+			{:else if browser.status === 'tooWide'}{browser.around ? t.tooLarge : t.zoomForPlaces}
+			{:else if browser.status === 'unavailable'}{t.placesFailed}
 			{:else}
-				{#if browser.status === 'partial'}Some places couldn’t be read. Search again to retry.
+				{#if browser.status === 'partial'}{t.placesPartial}
 				{/if}
-				{#if !browser.kinds.length}Choose a kind of place.
-				{:else if !browser.count}No matching places. Try another area or change the filters.
-				{:else}Showing {browser.first}–{last} of {browser.count}
-					{browser.around ? 'in walking order' : 'by distance from the search center'}.
+				{#if !browser.kinds.length}{t.chooseKind}
+				{:else if !browser.count}{t.noPlaces}
+				{:else}{fill(browser.around ? t.walkingOrder : t.centerOrder, {
+						first: browser.first,
+						last,
+						total: browser.count
+					})}
 				{/if}
 			{/if}
 		</div>
@@ -110,14 +116,13 @@
 						>
 							<img alt="" src="/map/icons/carto-{place.kind.icon}.svg" />
 							<span>
-								{place.name}{browser.has(place) ? ' · In GPX' : ''}
+								{placeName(t, place)}{browser.has(place) ? ' · ' + t.inGpx : ''}
 								<small>
-									{place.name === place.kind.label
-										? ''
-										: place.kind.label + ' · '}{units.format.distance(row.meters)}
-									{row.off === null ? 'from center' : 'along'}{row.off === null
-										? ''
-										: ' · ' + units.format.distance(row.off) + ' off trail'}
+									{#if placeName(t, place) !== t[place.kind.message]}{t[place.kind.message]} ·
+									{/if}{fill(row.off === null ? t.fromCenter : t.along, {
+										distance: units.format.distance(row.meters)
+									})}{#if row.off !== null}
+										· {fill(t.offTrail, { distance: units.format.distance(row.off) })}{/if}
 								</small>
 							</span>
 						</button>
@@ -127,24 +132,24 @@
 			{#if browser.first > 1 || last < browser.count}
 				<ActionRow>
 					<ActionButton unavailable={browser.first === 1} onclick={() => browser.page(-1)}>
-						Previous
+						{t.previous}
 					</ActionButton>
 					<ActionButton unavailable={last === browser.count} onclick={() => browser.page(1)}>
-						Next
+						{t.next}
 					</ActionButton>
 				</ActionRow>
 			{/if}
 		{/if}
 		<p>
 			© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-				OpenStreetMap contributors
+				{t.osmContributors}
 			</a>
 		</p>
 	{/if}
 	{#if browser.added.length}
 		<details>
-			<summary>Added to GPX ({browser.added.length})</summary>
-			<p>Download the GPX before leaving this hike to keep these waypoints.</p>
+			<summary>{fill(t.addedGpx, { count: browser.added.length })}</summary>
+			<p>{t.downloadBeforeLeaving}</p>
 			{#each browser.added as place (place.id)}
 				<button
 					type="button"
@@ -154,7 +159,7 @@
 						browser.open(place);
 					}}
 				>
-					{place.name}
+					{placeName(t, place)}
 				</button>
 			{/each}
 		</details>

@@ -1,8 +1,16 @@
 <script lang="ts">
-	import { formatDay, formatDistance, formatElevation } from '#lib/general/formatting.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	import { fill } from '#lib/general/catalog.ts';
+	import { formatDay } from '#lib/general/formatting.ts';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import { sketch } from './library-map.ts';
 	import type { Summary } from './hike-library.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+	const units = useUnits();
+
 	let {
 		restoreRow,
 		rows,
@@ -62,18 +70,18 @@
 					</svg>
 					<span class="text">
 						<strong>{row.title}</strong>
-						<span>{formatDay(row.date)}</span>
+						<span>{formatDay(row.date, language.locale)}</span>
 						<span>
-							{d === null ? 'Distance unknown' : formatDistance(d)} · {c === null
-								? 'Climb unknown'
-								: formatElevation(c) + ' climb'}
+							{d === null ? t.distanceUnknown : units.format.distance(d)} · {c === null
+								? t.climbUnknown
+								: fill(t.climbValue, { distance: units.format.elevation(c) })}
 						</span>
 					</span>
 				</a>
 				<label>
 					<input
 						type="checkbox"
-						aria-label={'Select ' + row.title}
+						aria-label={fill(t.selectHike, { name: row.title })}
 						checked={selected.get(row.address) === row.revision}
 						onchange={() => onToggle(row.address, row.revision)}
 					/>

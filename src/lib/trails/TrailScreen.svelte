@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { tick } from 'svelte';
 
 	import { APP_STORE_URL } from '#lib/hikes/app-store.ts';
@@ -10,6 +12,9 @@
 	import type { TrailBrowser } from './trail-browser.svelte.ts';
 	import TrailFilters from './TrailFilters.svelte';
 	import { formatList } from '#lib/general/formatting.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		photos: import('svelte').Snippet;
@@ -42,12 +47,12 @@
 	function suggestions() {
 		const { minimum, maximum, loops, network, color } = browser.filters;
 		const options = [];
-		if (minimum !== null) options.push('lower the minimum length');
-		if (maximum !== null) options.push('raise the maximum length');
-		if (loops) options.push('turn off “Loops only”');
-		if (network) options.push('choose all networks');
-		if (color) options.push('choose all waymark colors');
-		return formatList(options);
+		if (minimum !== null) options.push(t.lowerMinimum);
+		if (maximum !== null) options.push(t.raiseMaximum);
+		if (loops) options.push(t.allShapes);
+		if (network) options.push(t.allNetworks);
+		if (color) options.push(t.allColors);
+		return formatList(options, language.language);
 	}
 
 	async function search(retry = false): Promise<void> {
@@ -67,14 +72,12 @@
 	{@render header()}
 	{#if !previewing}
 		<p class="intro">
-			Explore trails or draw your own. The full address shares the area or drawing after #. My Hikes
-			keeps only the copies you save in this browser. Save or download GPX edits before leaving or
-			reloading.
-			<a href={APP_STORE_URL}>Get OpenHikes</a>
+			{t.exploreHint}
+			<a href={APP_STORE_URL}>{t.getOpenHikes}</a>
 		</p>
 		<div class="search">
 			{#if browser.tooWide}
-				<p role="status">Zoom in to search a smaller area.</p>
+				<p role="status">{t.smallerArea}</p>
 			{:else if browser.moved}
 				<ActionButton
 					variant="prominent"
@@ -82,7 +85,7 @@
 					unavailable={browser.moving}
 					onclick={() => void search()}
 				>
-					Search This Area
+					{t.searchArea}
 				</ActionButton>
 			{/if}
 		</div>
@@ -97,7 +100,7 @@
 			/>
 		{/if}
 		{#if browser.status === 'partial' || browser.status === 'unavailable'}
-			<ActionButton onclick={() => void search(true)}>Try Again</ActionButton>
+			<ActionButton onclick={() => void search(true)}>{t.tryAgain}</ActionButton>
 		{/if}
 		<div
 			id="trail-results"
@@ -112,30 +115,35 @@
 			}}
 		>
 			{#if browser.status === 'looking'}
-				{#if !browser.tooWide}Looking for waymarked trails…{/if}
+				{#if !browser.tooWide}{t.lookingTrails}{/if}
 			{:else if browser.status === 'unavailable'}
-				We couldn’t search for trails. Check your connection and try again.
+				{t.searchTrailsFailed}
 			{:else}
 				{#if browser.status === 'partial'}<p>
-						Some trails may be missing. We couldn’t read the whole area.
+						{t.partialTrails}
 					</p>{/if}
 				{#if browser.trails.length}
 					<p>
-						{browser.count.toLocaleString()}
-						{browser.count === 1 ? 'trail matches' : 'trails match'}. Showing {browser.trails
-							.length}
-						{#if browser.filters.sort === 'distance'}nearest the center of {browser.moved
-								? 'the last search'
-								: 'the map'}{:else if browser.filters.sort === 'length'}by length, shortest first{:else}by
-							name{/if}.
+						{language.count(t.matchingTrails, browser.count)}
+						{fill(t.showing, {
+							count: browser.trails.length,
+							order:
+								browser.filters.sort === 'distance'
+									? browser.moved
+										? t.nearSearch
+										: t.nearMap
+									: browser.filters.sort === 'length'
+										? t.shortestFirst
+										: t.byName
+						})}
 					</p>
 				{:else if browser.hasTrails}
-					No trails match. Try changing the filters. You can {suggestions()}.
+					{fill(t.noFiltered, { suggestions: suggestions() })}
 				{:else if browser.status === 'whole'}
 					{#if browser.moved}
-						No waymarked trails in the last search.
+						{t.noLastResults}
 					{:else}
-						No waymarked trails here. Move the map or zoom out to search another area.
+						{t.noTrails}
 					{/if}
 				{/if}
 			{/if}
@@ -145,7 +153,7 @@
 			<TrailRows {browser} {open} {point} />
 		{/if}
 	{/if}
-	<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+	<a href="https://www.openstreetmap.org/copyright">© {t.osmContributors}</a>
 </Screen>
 
 <style>

@@ -97,7 +97,7 @@ export class LibraryActions {
 		} else this.#problem = result.problem;
 	}
 
-	async download(rows: readonly Version[]) {
+	async download(rows: readonly Version[], archiveName?: string) {
 		if (this.busy || !rows.length) return;
 		this.#dismiss();
 		this.#busy = true;
@@ -111,20 +111,25 @@ export class LibraryActions {
 				}
 				hikes.push(result.value.hike);
 			}
-			this.#save(hikes);
+			this.#save(hikes, archiveName);
 		} finally {
 			this.#busy = false;
 		}
 	}
 
-	downloadRemoved() {
-		this.#save(this.#removed.map((row) => row.hike));
+	downloadRemoved(archiveName?: string) {
+		this.#save(
+			this.#removed.map((row) => row.hike),
+			archiveName
+		);
 	}
 
-	#save(hikes: readonly LibraryHike[]) {
+	#save(hikes: readonly LibraryHike[], archiveName?: string) {
 		try {
 			const first = hikes[0];
-			this.files.save(first && hikes.length === 1 ? gpxFile(first) : gpxArchive(hikes));
+			this.files.save(
+				first && hikes.length === 1 ? gpxFile(first) : gpxArchive(hikes, archiveName)
+			);
 			this.#notice = 'download';
 		} catch {
 			this.#problem = 'unavailable';

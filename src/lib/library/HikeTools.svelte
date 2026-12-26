@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { tick } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
@@ -9,6 +10,10 @@
 	import type { LibraryActions } from './library-actions.svelte.ts';
 	import LibraryProblem from './LibraryProblem.svelte';
 	import { revertedHike } from './route-change.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	let {
 		model,
 		hike,
@@ -23,30 +28,30 @@
 		onDeleted: () => void;
 	} = $props();
 	let open = $state(false);
-	let mode = $state<'Rename' | 'Color' | 'Notes' | 'Revert to Original'>('Rename');
+	let mode = $state<'rename' | 'color' | 'notes' | 'revertOriginal'>('rename');
 	let raw = $state('');
 	let notice = $state<HTMLParagraphElement>();
-	let saved = $state('');
+	let saved = $state(false);
 	let attempted = $state(false);
 	const busy = $derived(model.busy || actions.busy);
 	const title = $derived(boundedTitle(raw));
-	const invalid = $derived(mode === 'Rename' && (!title || title !== trimmedAsTheAppTrims(raw)));
+	const invalid = $derived(mode === 'rename' && (!title || title !== trimmedAsTheAppTrims(raw)));
 	function begin(field: typeof mode) {
 		mode = field;
-		raw = field === 'Rename' ? hike.title : field === 'Color' ? hike.tint : (hike.notes ?? '');
-		saved = '';
+		raw = field === 'rename' ? hike.title : field === 'color' ? hike.tint : (hike.notes ?? '');
+		saved = false;
 		attempted = false;
 		open = true;
 	}
 	function changed() {
 		switch (mode) {
-			case 'Rename':
+			case 'rename':
 				return { ...hike, title: title ?? hike.title };
-			case 'Notes':
+			case 'notes':
 				return { ...hike, notes: raw || null };
-			case 'Color':
+			case 'color':
 				return { ...hike, tint: raw };
-			case 'Revert to Original':
+			case 'revertOriginal':
 				return revertedHike(hike);
 		}
 	}
@@ -54,9 +59,9 @@
 		if (busy || invalid) return;
 		attempted = true;
 		if (await model.save(changed())) {
-			saved = 'Changes saved.';
+			saved = true;
 			open = false;
-			if (mode === 'Revert to Original') {
+			if (mode === 'revertOriginal') {
 				await tick();
 				notice?.focus();
 			}
@@ -69,31 +74,29 @@
 </script>
 
 <ActionRow>
-	{#each ['Rename', 'Color', 'Notes'] as const as field (field)}
-		<ActionButton unavailable={busy} onclick={() => begin(field)}>{field}</ActionButton>
+	{#each ['rename', 'color', 'notes'] as const as field (field)}
+		<ActionButton unavailable={busy} onclick={() => begin(field)}>{t[field]}</ActionButton>
 	{/each}
-	<ActionButton unavailable={busy} onclick={onEdit}>Edit Route</ActionButton>
-	{#if hike.original}<ActionButton unavailable={busy} onclick={() => begin('Revert to Original')}>
-			Revert to Original
+	<ActionButton unavailable={busy} onclick={onEdit}>{t.editRoute}</ActionButton>
+	{#if hike.original}<ActionButton unavailable={busy} onclick={() => begin('revertOriginal')}>
+			{t.revertOriginal}
 		</ActionButton>{/if}
 	<ActionButton
 		variant="destructive"
 		unavailable={model.busy || !actions.canDelete}
 		onclick={() => void remove()}
 	>
-		Delete
+		{t.delete}
 	</ActionButton>
 </ActionRow>
-{#if saved}<p role="status" bind:this={notice} tabindex="-1">{saved}</p>{/if}
-{#if actions.removed}<p>Return to My Hikes to undo the previous deletion.</p>{/if}
+{#if saved}<p role="status" bind:this={notice} tabindex="-1">{t.changesSaved}</p>{/if}
+{#if actions.removed}<p>{t.returnUndo}</p>{/if}
 <LibraryProblem problem={actions.problem} />
 {#if attempted && !open}<LibraryProblem problem={model.problem} />{/if}
 <Dialog
 	bind:open
-	title={mode}
-	message={mode === 'Revert to Original'
-		? 'Replace all saved route edits with the original line? The name, color and notes stay the same.'
-		: 'This change applies to your copy in this browser.'}
+	title={t[mode]}
+	message={mode === 'revertOriginal' ? t.confirmRevert : t.changeLocal}
 >
 	<form
 		onsubmit={(event) => {
@@ -101,19 +104,19 @@
 			void save();
 		}}
 	>
-		{#if mode === 'Rename'}
-			<label>Name<input bind:value={raw} readonly={busy} /></label>
-			{#if invalid}<p role="alert">Enter a name of 1 to 128 characters.</p>{/if}
-		{:else if mode === 'Color'}
-			<label>Route color<input type="color" bind:value={raw} disabled={busy} /></label>
-		{:else if mode === 'Notes'}
-			<label>Notes<textarea rows="5" bind:value={raw} readonly={busy}></textarea></label>
+		{#if mode === 'rename'}
+			<label>{t.name}<input bind:value={raw} readonly={busy} /></label>
+			{#if invalid}<p role="alert">{t.invalidName}</p>{/if}
+		{:else if mode === 'color'}
+			<label>{t.routeColor}<input type="color" bind:value={raw} disabled={busy} /></label>
+		{:else if mode === 'notes'}
+			<label>{t.notes}<textarea rows="5" bind:value={raw} readonly={busy}></textarea></label>
 		{/if}
 		{#if attempted}<LibraryProblem problem={model.problem} />{/if}
 		<ActionRow>
-			<ActionButton unavailable={busy} onclick={() => (open = false)}>Cancel</ActionButton>
+			<ActionButton unavailable={busy} onclick={() => (open = false)}>{t.cancel}</ActionButton>
 			<ActionButton variant="prominent" unavailable={busy || invalid} submit>
-				{mode === 'Revert to Original' ? 'Revert' : 'Save'}
+				{mode === 'revertOriginal' ? t.revert : t.save}
 			</ActionButton>
 		</ActionRow>
 	</form>
