@@ -34,7 +34,8 @@ describe('Commons photographs', () => {
 					{ thumburl: provider }
 				)
 			),
-			image()
+			image(),
+			pages(file(attributes, { thumburl: provider }))
 		);
 		const response = await route(query(), runtime);
 		expect(response.headers.get('cache-control')).toBe('no-store');
@@ -60,9 +61,9 @@ describe('Commons photographs', () => {
 		expect(asked[0]?.url).toContain('gscoord=47.725%7C12.875');
 		expect(asked[1]?.url).toContain('pageids=1');
 		expect([...stored.keys()][0]).toMatch(
-			/^https:\/\/photos-v1-cache\.openhikes\.app\/[a-f0-9]{64}$/
+			/^https:\/\/photos-v2-cache\.openhikes\.app\/[a-f0-9]{64}$/
 		);
-		await route(read(result.photos[0]?.thumbnail ?? ''), runtime);
+		expect((await route(read(result.photos[0]?.thumbnail ?? ''), runtime)).status).toBe(200);
 		expect(asked[2]?.url).toBe(thumb.replace('upload.', 'thumb.').replace('960px', '250px'));
 		for (const request of asked) {
 			expect(request.redirect).toBe('manual');
@@ -146,13 +147,16 @@ describe('Commons photographs', () => {
 
 	it('keeps a width-like prefix in the original name while choosing a smaller preview', async () => {
 		const original = 'https://upload.wikimedia.org/wikipedia/commons/a/a1/960px-Lake.jpg';
-		const { small, large } = await paths({
+		const page = {
 			...file(attributes, { thumburl: original, width: 800 }),
 			title: 'File:960px-Lake.jpg'
-		});
-		const { runtime, asked } = worker(image(), image());
+		};
+		const { small, large } = await paths(page);
+		const { runtime, asked } = worker(image(), pages(page), image(), pages(page));
 		for (const path of [small, large]) expect((await route(read(path), runtime)).status).toBe(200);
-		expect(asked.map((request) => request.url)).toEqual([
+		expect(
+			asked.filter((r) => r.headers.get('accept') === 'image/jpeg').map((request) => request.url)
+		).toEqual([
 			'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/960px-Lake.jpg/250px-960px-Lake.jpg',
 			original
 		]);
@@ -173,14 +177,21 @@ describe('Commons photographs', () => {
 
 	it('checks a ticket even on hits, across locations and after expiry', async () => {
 		const { small, large } = await paths();
-		const { runtime, asked, clock, stored } = worker(image(), image());
+		const { runtime, asked, clock, stored } = worker(
+			image(),
+			pages(file()),
+			image(),
+			pages(file())
+		);
 		for (let i = 0; i < 16; i++) {
 			const response = await route(read(small), runtime);
 			expect(response.headers.get('content-type')).toBe('image/jpeg');
 			expect(new Uint8Array(await response.arrayBuffer())).toEqual(jpeg);
 		}
 		expect((await route(read(large, 'HEAD'), runtime)).body).toBeNull();
-		expect(asked.map((r) => r.url)).toEqual([thumb.replace('960px', '250px'), thumb]);
+		expect(asked.filter((r) => r.headers.get('accept') === 'image/jpeg').map((r) => r.url)).toEqual(
+			[thumb.replace('960px', '250px'), thumb]
+		);
 		expect(stored.size).toBe(2);
 		for (const bad of [
 			small.replace('/250', '/400'),
@@ -191,7 +202,7 @@ describe('Commons photographs', () => {
 			expect((await route(read(bad), runtime)).status).toBe(404);
 		clock.time = start + 86400000;
 		expect((await route(read(small), runtime)).status).toBe(404);
-		expect(asked).toHaveLength(2);
+		expect(asked).toHaveLength(4);
 	});
 
 	it('does not follow redirects or cache active content, truncation or huge files', async () => {
@@ -280,4 +291,124 @@ describe('Commons photographs', () => {
 			expect((await route(query(), runtime)).status).toBe(200);
 		}
 	);
+
+	it('binds cached bytes and tickets to the source version and attribution independently of the address', async () => {
+		const initial = await paths();
+		for (const replacement of [
+			file(attributes, { sha1: 'b'.repeat(40) }),
+			file(attributes, { timestamp: '2026-12-02T00:00:00Z' }),
+			file({ ...attributes, Artist: 'Jane' }),
+			file({
+				...attributes,
+				LicenseShortName: 'CC BY 2.0',
+				License: 'cc-by-2.0',
+				LicenseUrl: 'https://creativecommons.org/licenses/by/2.0/'
+			})
+		]) {
+			const updated = await paths(replacement);
+			expect(updated.small).not.toEqual(initial.small);
+			const { runtime, stored, asked, clock } = worker(
+				image(),
+				pages(file()),
+				image(),
+				pages(replacement),
+				image(),
+				pages(replacement)
+			);
+			expect((await route(read(initial.small), runtime)).status).toBe(200);
+			clock.time += 21600000;
+			expect((await route(read(updated.small), runtime)).status).toBe(200);
+			expect((await route(read(initial.small), runtime)).status).toBe(200);
+			expect((await route(read(initial.large), runtime)).status).toBe(409);
+			expect(asked).toHaveLength(6);
+			expect(asked[1]?.url).toContain('sha1');
+			expect(stored.size).toBe(2);
+		}
+	});
+	it('rejects stale bytes, missing files, unlicensed revisions and failed rechecks', async () => {
+		const { small } = await paths();
+		const stale = image();
+		stale.headers.set('last-modified', 'Thu, 01 Jan 1970 00:00:00 GMT');
+		const { runtime, stored } = worker(
+			stale,
+			pages(file()),
+			image(),
+			pages({ ...file(), missing: true }),
+			image(),
+			pages(file({ ...attributes, Restrictions: 'consent' })),
+			image(),
+			new Response(null, { status: 429 })
+		);
+		for (const status of [503, 409, 409, 429])
+			expect((await route(read(small), runtime)).status).toBe(status);
+		expect(stored.size).toBe(0);
+	});
+
+	it('finishes the edge write before a second opening of the square or JPEG', async () => {
+		const { small } = await paths();
+		for (const [request, answers] of [
+			[query, [found, pages(file())]],
+			[() => read(small), [image(), pages(file())]]
+		] as const) {
+			const { runtime, asked } = worker(...answers);
+			const entered = Promise.withResolvers<undefined>();
+			const release = Promise.withResolvers<undefined>();
+			const put = runtime.cache.put.bind(runtime.cache);
+			runtime.cache.put = async (key, value) => {
+				entered.resolve(undefined);
+				await release.promise;
+				await put(key, value);
+			};
+			const first = route(request(), runtime);
+			await entered.promise;
+			const completed = first.then(() => true);
+			// Race the pending response against the same validation on a separate request.
+			const marker = route(post('photos', {}), runtime).then(() => false);
+			const early = await Promise.race([completed, marker]);
+			release.resolve(undefined);
+			expect(early).toBe(false);
+			expect((await first).status).toBe(200);
+			expect((await route(request(), runtime)).status).toBe(200);
+			expect(asked).toHaveLength(2);
+		}
+	});
+	it('still returns a good answer if caching fails', async () => {
+		const { runtime } = worker(found, pages(file()));
+		runtime.cache.put = () => Promise.reject(new Error('cache offline'));
+		expect((await route(query(), runtime)).status).toBe(200);
+	});
+	it('credits the CC0 deed only at its canonical domain and path', async () => {
+		const cc0 = {
+			Artist: 'Anne',
+			LicenseShortName: 'CC0',
+			License: 'cc0',
+			Copyrighted: 'True',
+			LicenseUrl: 'http://creativecommons.org/publicdomain/zero/1.0/deed.en'
+		};
+		const { runtime } = worker(found, pages(file(cc0)));
+		expect(await (await route(query(), runtime)).json()).toMatchObject({
+			photos: [{ license: 'CC0', licenseURL: 'https://creativecommons.org/publicdomain/zero/1.0/' }]
+		});
+		for (const change of [
+			{ Restrictions: 'consent' },
+			{ LicenseUrl: cc0.LicenseUrl + '.wrong' },
+			{ LicenseUrl: cc0.LicenseUrl.replace('.org', '.org.example.com') },
+			{ License: 'cc-by-sa-4.0' }
+		]) {
+			const other = worker(found, pages(file({ ...cc0, ...change })));
+			expect(await (await route(query(), other.runtime)).json()).toEqual({ photos: [] });
+		}
+	});
+	it('preserves the provider pause when canceling a refusal fails', async () => {
+		const body = new ReadableStream({ cancel: () => Promise.reject(new Error('closed')) });
+		const { runtime, asked } = worker(
+			new Response(body, { status: 429, headers: { 'retry-after': '120' } })
+		);
+		for (let i = 0; i < 2; i++) {
+			const response = await route(query(), runtime);
+			expect(response.status).toBe(429);
+			expect(response.headers.get('retry-after')).toBe('120');
+		}
+		expect(asked).toHaveLength(1);
+	});
 });

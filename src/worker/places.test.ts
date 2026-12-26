@@ -60,13 +60,13 @@ describe('a place from Wikidata', () => {
 		expect(asked[1]?.url).toContain('explaintext=1');
 		expect(asked[2]?.url).toContain('titles=File%3ABlue+lake.jpg');
 		expect([...stored.keys()][0]).toMatch(
-			/^https:\/\/places-v1-cache\.openhikes\.app\/[a-f0-9]{64}$/
+			/^https:\/\/places-v2-cache\.openhikes\.app\/[a-f0-9]{64}$/
 		);
 	});
 
 	it('uses the first available article, encodes syntax and excludes photographs with unaccepted licenses', async () => {
 		const { runtime, asked } = worker(
-			entity(links, { P18: [statement('normal', 'Blue_lake.jpg')] }),
+			entity(links, { P18: [statement('normal', 'Blue lake.jpg')] }),
 			pages({ ...article, title: 'Blue + lake', extract: 'a'.repeat(1000) }),
 			pages(file({ ...attributes, LicenseShortName: 'CC BY-SA 4.0' }))
 		);
@@ -138,5 +138,55 @@ describe('a place from Wikidata', () => {
 		])
 			expect((await route(request, runtime)).status).toBe(400);
 		expect(asked).toHaveLength(0);
+	});
+
+	it('accepts a changed filename only through a matching normalization pair', async () => {
+		const item = entity([], { P18: [statement('preferred', 'blue_lake.jpg')] });
+		const normalized = { from: 'File:blue_lake.jpg', to: 'File:Blue lake.jpg' };
+		const answer = (pair: typeof normalized) => ({
+			query: { pages: [file()], normalized: [pair] }
+		});
+		const { runtime } = worker(item, answer(normalized));
+		expect(await (await route(query(), runtime)).json()).toMatchObject({
+			photo: { title: 'Blue lake.jpg' }
+		});
+		for (const pair of [
+			{ ...normalized, from: 'File:Other.jpg' },
+			{ ...normalized, to: 'File:Other.jpg' }
+		]) {
+			const other = worker(item, answer(pair));
+			expect((await route(query(), other.runtime)).status).toBe(503);
+		}
+	});
+	it('keeps the credited article but does not cache it when Commons is unavailable', async () => {
+		const item = entity(links, { P18: [statement('normal', 'Blue lake.jpg')] });
+		for (const [status, seconds] of [
+			[429, 120],
+			[502, 30]
+		] as const) {
+			const refusal = new Response(null, {
+				status,
+				headers: status === 429 ? { 'retry-after': '120' } : {}
+			});
+			const { runtime, stored } = worker(item, pages(article), refusal);
+			const response = await route(query(), runtime);
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({
+				article: {
+					credit: 'Wikipedia contributors',
+					extract: article.extract,
+					license: 'CC BY-SA 4.0'
+				},
+				photo: null,
+				photoIncomplete: true,
+				retryAfterSeconds: seconds
+			});
+			expect(stored.size).toBe(0);
+		}
+		const { runtime } = worker(
+			entity([], { P18: [statement('normal', 'Blue lake.jpg')] }),
+			new Response(null, { status: 503 })
+		);
+		expect((await route(query(), runtime)).status).toBe(503);
 	});
 });

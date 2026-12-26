@@ -4,7 +4,7 @@ import { type WikimediaBudget } from './wikimedia-budget.ts';
 import { type WorkerRuntime } from './router.ts';
 import { CountingLimiter, MemoryBucket, sha256 } from './worker.fixtures.ts';
 
-export function quota() {
+export function quota(onPause?: () => Promise<undefined>) {
 	const db = new DatabaseSync(':memory:');
 	db.exec(readFileSync(new URL('../../scripts/wikimedia-budget.sql', import.meta.url), 'utf8'));
 	const database: WikimediaBudget = {
@@ -13,7 +13,12 @@ export function quota() {
 			return {
 				bind(...values) {
 					const params = Object.fromEntries(values.map((value, i) => [String(i + 1), value]));
-					return { first: () => Promise.resolve(statement.get(params) ?? null) };
+					return {
+						first: async () => {
+							if (values[2]) await onPause?.();
+							return statement.get(params) ?? null;
+						}
+					};
 				}
 			};
 		}
@@ -94,7 +99,17 @@ export function file(
 	return {
 		pageid: 1,
 		title: 'File:Blue lake.jpg',
-		imageinfo: [{ mime: 'image/jpeg', width: 2000, thumburl: thumb, extmetadata, ...extra }]
+		imageinfo: [
+			{
+				mime: 'image/jpeg',
+				sha1: 'a'.repeat(40),
+				timestamp: '2026-12-01T10:00:00Z',
+				width: 2000,
+				thumburl: thumb,
+				extmetadata,
+				...extra
+			}
+		]
 	};
 }
 

@@ -33,9 +33,11 @@ const reserve = `
  )
  RETURNING slot,generation`;
 
+// A late release still carries a provider embargo, even after losing its slot.
 const release = `
- UPDATE wikimedia_calls SET leased_until=0, pause_until=max(pause_until,?3)
- WHERE slot=?1 AND generation=?2 RETURNING slot`;
+ UPDATE wikimedia_calls SET leased_until=CASE WHEN generation=?2 THEN 0 ELSE leased_until END,
+ pause_until=max(pause_until,?3)
+ WHERE slot=?1 RETURNING slot`;
 
 export async function admitted<T>(db: WikimediaBudget, now: () => number, ask: () => Promise<T>) {
 	const started = now();

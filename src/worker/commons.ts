@@ -5,8 +5,11 @@ import {
 	type Coordinate
 } from '#lib/general/geodesy.ts';
 import { arrayAt, numberAt, objectAt } from '#lib/hikes/document-fields.ts';
-import { photograph } from './commons-credit.ts';
-import { action, metadata, type Wikimedia } from './wikimedia.ts';
+import { verified } from './photo-ticket.ts';
+import { edgeCache } from './edge-cache.ts';
+import { cacheName } from './private-lookup.ts';
+import { revision, photograph } from './commons-credit.ts';
+import { action, jpeg, metadata, type Wikimedia } from './wikimedia.ts';
 
 const host = 'commons.wikimedia.org';
 
@@ -16,21 +19,58 @@ async function images(service: Wikimedia, selection: Record<string, string>) {
 	const url = action(host, {
 		...selection,
 		prop: 'imageinfo',
-		iiprop: 'url|mime|size|timestamp|extmetadata',
+		iiprop: 'url|mime|size|sha1|timestamp|extmetadata',
 		iiurlwidth: '960',
 		iiextmetadatafilter:
 			'Artist|DateTimeOriginal|LicenseShortName|LicenseUrl|Restrictions|Copyrighted|License|Attribution'
 	});
 	const data = await metadata(service, url);
-	return arrayAt(objectAt(data.query, 'images'), 'pages', 'images').map((item) =>
-		objectAt(item, 'page')
-	);
+	const query = objectAt(data.query, 'images');
+	const pages = arrayAt(query, 'pages', 'images').map((item) => objectAt(item, 'page'));
+	return { query, pages };
+}
+
+async function namedPage(service: Wikimedia, name: string) {
+	const titles = 'File:' + name;
+	const { pages, query } = await images(service, { titles });
+	const [page] = pages;
+	if (!page || pages.length !== 1) throw new Error('Incomplete file response');
+	if (page.title === titles) return page;
+	const pairs = arrayAt(query, 'normalized', 'images');
+	const pair = objectAt(pairs[0], 'normalization');
+	if (pairs.length !== 1 || pair.from !== titles || pair.to !== page.title)
+		throw new Error('Unmatched file');
+	return page;
 }
 
 export async function namedPhoto(service: Wikimedia, name: string) {
-	const [page] = await images(service, { titles: 'File:' + name });
-	if (page?.title !== 'File:' + name.replaceAll('_', ' ')) throw new Error('Unmatched file');
-	return photograph(service, page);
+	return photograph(service, await namedPage(service, name));
+}
+
+// A Commons URL can change hands. Verify after the download, since a
+// replacement between a check and the download could carry another license.
+export async function picture(service: Wikimedia, path: string) {
+	const claim = await verified(service, path);
+	if (!claim) return { status: 404, problem: 'notFound' };
+	const { url, fingerprint, file, expires } = claim;
+	const scope = 'jpeg-v2';
+	const cache = edgeCache(
+		service,
+		scope,
+		await cacheName(service.subtle, service.secret, [url.href, fingerprint], scope)
+	);
+	const entry = await cache.read();
+	if (service.now() >= expires) return { status: 404, problem: 'notFound' };
+	if (entry && 'picture' in entry && entry.picture.mime === 'image/jpeg') return entry;
+	const download = await jpeg(service, url);
+	const current = await revision(service, await namedPage(service, file.replaceAll('_', ' ')));
+	if (current?.fingerprint !== fingerprint) return { status: 409, problem: 'photoChanged' };
+	if (download.modified !== null && !(Date.parse(download.modified) >= current.uploaded))
+		throw new Error('Stale thumbnail');
+	if (service.now() >= expires) return { status: 404, problem: 'notFound' };
+	const result = { status: 200, picture: download.picture } as const;
+	await cache.save(result, 86400);
+	return result;
 }
 
 interface Candidate extends Coordinate {
@@ -73,7 +113,7 @@ function spread(hits: readonly unknown[], center: Coordinate) {
 
 async function resolvePhotos(service: Wikimedia, hits: Map<number, Candidate>) {
 	if (!hits.size) return [];
-	const pages = await images(service, { pageids: [...hits.keys()].join('|') });
+	const { pages } = await images(service, { pageids: [...hits.keys()].join('|') });
 	const photos = [];
 	for (const page of pages) {
 		const id = numberAt(page, 'pageid', 'image', 1);

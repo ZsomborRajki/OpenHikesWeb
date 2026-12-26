@@ -151,10 +151,15 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   The first two supported preferences and English select one article.
   The `article` and the Wikidata P18 `photo` can each be null. Show
   Wikipedia’s credit, article and license links alongside the extract.
-  Show every photo with its author, license and Commons page.
+  Show every photo with its author, license and Commons page. When the
+  optional image lookup fails, a credited extract still returns with
+  `photo: null`, `photoIncomplete: true` and `retryAfterSeconds`.
+  Do not cache that partial result. An ineligible image is simply null.
 - Fetch the returned `thumbnail` and `image` paths as given. Only
   `GET /api/photos/<ticket>/250` and `/960` (or HEAD) can read a picture.
-  Tickets are signed with `CACHE_KEY` for a day. The edge keeps successful
+  Tickets bind the source revision and credit with `CACHE_KEY` for a day.
+  After each uncached JPEG download, one more Commons query verifies
+  both. On 409 (`photoChanged`), omit the picture. The edge keeps successful
   lookups for six hours and JPEGs for a day. Keep no local copies.
 - Initialize the separate three-row table in `WEATHER_BUDGET` once with
   `scripts/wikimedia-budget.sql`. All Wikimedia hosts share these anonymous

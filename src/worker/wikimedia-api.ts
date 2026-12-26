@@ -1,9 +1,8 @@
 import { photoCenter } from '#lib/general/photo-square.ts';
 import type { Endpoint, Runtime } from './api.ts';
 import type { RateLimiter } from './budget.ts';
-import { photos } from './commons.ts';
+import { photos, picture } from './commons.ts';
 import { edgeCache } from './edge-cache.ts';
-import { picture } from './photo-ticket.ts';
 import { checkRequest, readBody } from './private-json.ts';
 import { cacheName } from './private-lookup.ts';
 import { languages, place } from './wikidata.ts';
@@ -43,7 +42,7 @@ async function cached(
 	service: Wikimedia,
 	scope: string,
 	key: unknown,
-	read: () => Promise<unknown>
+	read: () => Promise<object>
 ) {
 	const cache = edgeCache(
 		service,
@@ -54,7 +53,8 @@ async function cached(
 	if (entry?.status === 200 && 'text' in entry)
 		return { status: 200, body: JSON.parse(entry.text) as unknown };
 	const body = await read();
-	cache.keep({ status: 200, text: JSON.stringify(body) }, 21600);
+	if (!('photoIncomplete' in body))
+		await cache.save({ status: 200, text: JSON.stringify(body) }, 21600);
 	return { status: 200, body };
 }
 
@@ -76,7 +76,7 @@ export function openPhotos(runtime: Runtime<Bindings>): Endpoint {
 				const center =
 					body && typeof body === 'object' && 'square' in body ? photoCenter(body.square) : null;
 				if (path || !center) return { status: 400, problem: 'invalidSquare' };
-				return cached(service, 'photos-v1', center, () => photos(service, center));
+				return cached(service, 'photos-v2', center, () => photos(service, center));
 			})
 	};
 }
@@ -94,7 +94,7 @@ export function openPlaces(runtime: Runtime<Bindings>): Endpoint {
 						? languages(body.languages)
 						: null;
 				if (!/^Q[1-9]\d{0,9}$/.test(id) || !codes) return { status: 400, problem: 'invalidPlace' };
-				return cached(service, 'places-v1', [id, codes], () => place(service, id, codes));
+				return cached(service, 'places-v2', [id, codes], () => place(service, id, codes));
 			})
 	};
 }

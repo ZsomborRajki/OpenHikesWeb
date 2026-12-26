@@ -6,6 +6,7 @@ import {
 	rawStringAt,
 	type Fields
 } from '#lib/hikes/document-fields.ts';
+import { Retry } from './wikimedia-budget.ts';
 import { namedPhoto } from './commons.ts';
 import { action, metadata, type Wikimedia } from './wikimedia.ts';
 
@@ -139,8 +140,16 @@ export async function place(service: Wikimedia, id: string, codes: string[]) {
 	if (entity.id !== id) throw new Error('Entity mismatch');
 	const link = articleTitle(dictionary(entity.sitelinks), codes);
 	const name = imageName(dictionary(entity.claims));
-	return {
-		article: link ? await article(service, id, link) : null,
-		photo: name ? await namedPhoto(service, name) : null
-	};
+	const text = link ? await article(service, id, link) : null;
+	try {
+		return { article: text, photo: name ? await namedPhoto(service, name) : null };
+	} catch (error) {
+		if (!text) throw error;
+		return {
+			article: text,
+			photo: null,
+			photoIncomplete: true,
+			retryAfterSeconds: error instanceof Retry ? error.seconds : 30
+		};
+	}
 }

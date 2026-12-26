@@ -30,7 +30,7 @@ function delay(response: Response, now: number, minimum: number) {
 async function lookup(service: Wikimedia, url: URL, accept: string) {
 	const response = await service.fetch(providerRequest(url, accept, 15000));
 	if (response.status !== 200) {
-		await response.body?.cancel();
+		await response.body?.cancel().catch(() => undefined);
 		if (response.status === 429 || response.status === 503 || response.headers.has('retry-after'))
 			throw new Retry(delay(response, service.now(), 5), response.status === 429 ? 429 : 503);
 		throw new Error('Provider unavailable');
@@ -61,7 +61,7 @@ export function jpeg(service: Wikimedia, url: URL) {
 	return admitted(service.db, service.now, async () => {
 		const response = await lookup(service, url, 'image/jpeg');
 		if (response.headers.get('content-type') !== 'image/jpeg') {
-			await response.body?.cancel();
+			await response.body?.cancel().catch(() => undefined);
 			throw new Error('Unexpected image type');
 		}
 		const bytes = await readBytes(response, 4 * 1024 * 1024);
@@ -73,6 +73,9 @@ export function jpeg(service: Wikimedia, url: URL) {
 			bytes.at(-1) !== 217
 		)
 			throw new Error('Incomplete JPEG');
-		return { mime: 'image/jpeg' as const, bytes: bytes.buffer };
+		return {
+			picture: { mime: 'image/jpeg' as const, bytes: bytes.buffer },
+			modified: response.headers.get('last-modified')
+		};
 	});
 }

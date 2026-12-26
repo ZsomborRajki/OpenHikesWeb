@@ -71,4 +71,32 @@ describe('the shared Wikimedia budget', () => {
 			n: 0
 		});
 	});
+
+	it('honors a delayed provider pause without clearing the new lease', async () => {
+		const entered = Promise.withResolvers<undefined>();
+		const release = Promise.withResolvers<undefined>();
+		const hold = Promise.withResolvers<undefined>();
+		const { db, database } = quota(() => {
+			entered.resolve(undefined);
+			return release.promise;
+		});
+		let time = 1;
+		const now = () => time;
+		const original = admitted(database, now, () => Promise.reject(new Retry(120)));
+		await entered.promise;
+		time += 31000;
+		const active = Array.from({ length: 3 }, () => admitted(database, now, () => hold.promise));
+		release.resolve(undefined);
+		await expect(original).rejects.toMatchObject({ seconds: 120 });
+		expect(
+			db.prepare('SELECT count(*) AS occupied FROM wikimedia_calls WHERE leased_until > 0').get()
+		).toMatchObject({ occupied: 3 });
+		hold.resolve(undefined);
+		await Promise.all(active);
+		await expect(admitted(database, now, () => Promise.resolve())).rejects.toMatchObject({
+			seconds: 89
+		});
+		time += 89000;
+		await expect(admitted(database, now, () => Promise.resolve())).resolves.toBeUndefined();
+	});
 });

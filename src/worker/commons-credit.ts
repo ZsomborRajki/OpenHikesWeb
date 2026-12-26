@@ -1,4 +1,5 @@
-import { objectAt, type Fields } from '#lib/hikes/document-fields.ts';
+import { cacheName } from './private-lookup.ts';
+import { numberAt, rawStringAt, objectAt, type Fields } from '#lib/hikes/document-fields.ts';
 import { photoFile, ticket } from './photo-ticket.ts';
 import type { Wikimedia } from './wikimedia.ts';
 
@@ -20,10 +21,10 @@ function license(fields: Fields) {
 		return { license: name, licenseURL: 'https://creativecommons.org/publicdomain/mark/1.0/' };
 	if (
 		name === 'CC0' &&
-		(!code || code === 'cc-zero') &&
-		url === 'https://creativecommons.org/publicdomain/zero/1.0'
+		['', 'cc-zero', 'cc0'].includes(code) &&
+		url.replace(/\/deed\.en$/, '') === 'https://creativecommons.org/publicdomain/zero/1.0'
 	)
-		return { license: name, licenseURL: url + '/' };
+		return { license: name, licenseURL: 'https://creativecommons.org/publicdomain/zero/1.0/' };
 	return attribution(name, code, url);
 }
 
@@ -75,7 +76,7 @@ function location(info: Fields, page: Fields) {
 	return { address, file };
 }
 
-export async function photograph(service: Wikimedia, page: Fields) {
+export async function revision(service: Wikimedia, page: Fields) {
 	if (page.missing === true || page.invalid === true) return null;
 	if (!Array.isArray(page.imageinfo)) throw new Error('Missing image information');
 	const info = objectAt(page.imageinfo[0], 'image');
@@ -85,7 +86,26 @@ export async function photograph(service: Wikimedia, page: Fields) {
 	const { address, file } = source;
 	const by = credit(info);
 	if (!by) return null;
-	const base = await ticket(service, address);
+	const sha1 = rawStringAt(info, 'sha1', 'image');
+	const timestamp = rawStringAt(info, 'timestamp', 'image');
+	const id = numberAt(page, 'pageid', 'file', 1);
+	const uploaded = Date.parse(timestamp);
+	if (!/^[a-f0-9]{40}$/.test(sha1) || !Number.isFinite(uploaded))
+		throw new Error('Invalid image revision');
+	const fingerprint = await cacheName(
+		service.subtle,
+		service.secret,
+		[id, address, sha1, timestamp, by],
+		'revision-v2'
+	);
+	return { address, file, by, fingerprint, uploaded };
+}
+
+export async function photograph(service: Wikimedia, page: Fields) {
+	const current = await revision(service, page);
+	if (!current) return null;
+	const { address, file, by, fingerprint } = current;
+	const base = await ticket(service, address, fingerprint);
 	return {
 		...by,
 		title: file.replaceAll('_', ' '),
