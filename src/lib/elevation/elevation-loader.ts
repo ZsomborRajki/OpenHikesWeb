@@ -111,7 +111,9 @@ export async function decodeSquare(
 ): Promise<ReadSquare | undefined> {
 	if (outcome.status === 'absent') return null;
 	if (outcome.status === 'unavailable') return undefined;
-	const read = await readElevationSquare(outcome.file, inflate);
+	// Two Int16 byte planes and space for the two dimension varints.
+	const limit = 2 * ROWS_PER_SQUARE * columnsPerSquare(row) + 10;
+	const read = await readElevationSquare(outcome.file, inflate, limit);
 	// A file of another size would put its heights on the wrong posts.
 	if (
 		!read.ok ||

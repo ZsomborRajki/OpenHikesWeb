@@ -27,8 +27,8 @@ class RecordingSurface implements MapSurface {
 	interaction: MapInteraction | null = null;
 	readonly framed: Bounds[] = [];
 
-	setStyle(style: MapStyle) {
-		this.calls.push('style-' + style);
+	setStyle(style: MapStyle, raised: boolean) {
+		this.calls.push('style-' + style + (raised ? '-3D' : ''));
 	}
 
 	saveView(): () => void {
@@ -170,6 +170,24 @@ describe('syncScene', () => {
 		expect(surface.highlight).toEqual(MARKER.coordinate);
 		expect(surface.markers).toEqual([MARKER]);
 		expect(surface.lines).toEqual([LINE]);
+		stop();
+	});
+	it('keeps 3D through a device change but leaves it behind on plain maps and Carto', () => {
+		const { scene, surface, stop } = synced();
+		flushSync(() => scene.raise(true));
+		expect(scene.raised).toBe(false);
+		flushSync(() => scene.chooseStyle('terrain'));
+		flushSync(() => scene.raise(true));
+		flushSync(() => scene.setDeviceDark(true));
+		flushSync(() => scene.chooseStyle('carto'));
+		flushSync(() => scene.chooseStyle('terrain'));
+		expect(surface.calls).toEqual([
+			'style-terrain',
+			'style-terrain-3D',
+			'style-terrainDark-3D',
+			'style-carto',
+			'style-terrain'
+		]);
 		stop();
 	});
 	it('can hold a paired appearance, follow the device again or stay on Carto', () => {

@@ -15,7 +15,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 	let drawn: MapContent['lines'] | undefined;
 	const positionCamera = cameraFor(scene, surface);
 	return $effect.root(() => {
-		$effect(() => surface.setStyle?.(scene.style));
+		$effect(() => surface.setStyle?.(scene.style, scene.raised));
 
 		// Apply insets before taking the first frame.
 		$effect(() => {

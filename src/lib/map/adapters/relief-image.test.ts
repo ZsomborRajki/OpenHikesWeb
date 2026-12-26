@@ -27,7 +27,7 @@ class RecordingCanvas {
 	}
 }
 const bitmap = vi.fn((canvas: RecordingCanvas) => Promise.resolve(canvas));
-async function draw(zoom: number) {
+async function draw(zoom: number, feet = false) {
 	vi.stubGlobal('createImageBitmap', bitmap);
 	vi.stubGlobal('OffscreenCanvas', RecordingCanvas);
 	vi.stubGlobal(
@@ -40,7 +40,7 @@ async function draw(zoom: number) {
 		}
 	);
 	const grid = surface((x, y) => Math.max(1, 151 - 6 * Math.hypot(x - 16, y - 16)), zoom);
-	return (await reliefImage(grid, true, false)) as unknown as RecordingCanvas;
+	return (await reliefImage(grid, true, feet)) as unknown as RecordingCanvas;
 }
 afterEach(() => vi.unstubAllGlobals());
 
@@ -55,7 +55,9 @@ describe('the terrain worker’s image', () => {
 		expect(context.lineTo).toHaveBeenCalled();
 		expect(context.stroke).toHaveBeenCalledTimes(2);
 		expect(context.strokeText).toHaveBeenCalledWith('100', 0, 0);
-		expect(context.fillText).toHaveBeenCalledOnce();
+		expect(context.fillText).toHaveBeenCalledWith('100', 0, 0);
+		const imperial = await draw(15, true);
+		expect(imperial.context.fillText).toHaveBeenCalledWith('400', 0, 0);
 	});
 	it('draws just the shading at the widest zoom', async () => {
 		const { context } = await draw(11);

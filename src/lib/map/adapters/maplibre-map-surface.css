@@ -109,3 +109,10 @@
 .maplibregl-map:has(.maplibregl-canvas:focus-visible) > .maplibre-crosshair-active {
 	display: block;
 }
+
+/* A ridge hides a marker from the keyboard and pointer alike. MapLibre
+   keeps measuring its position and removes this class when it reappears. */
+.maplibregl-marker.maplibregl-marker-covered {
+	visibility: hidden;
+	pointer-events: none;
+}

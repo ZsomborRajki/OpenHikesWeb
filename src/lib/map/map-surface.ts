@@ -207,7 +207,7 @@ export interface MapSurface {
 	setElevationFeet?(feet: boolean): void;
 	readonly routes?: RouteLayer;
 	/** Repaint the base map in place. A sketch has no tiles to change. */
-	setStyle?(style: MapStyle): void;
+	setStyle?(style: MapStyle, raised: boolean): void;
 	/** Report the uncovered map now and when settled, and undefined as movement begins. */
 	observeArea(report: (area: MapArea | undefined) => void): () => void;
 	/** Zoom about the middle of the visible map. */

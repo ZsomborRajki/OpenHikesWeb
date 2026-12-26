@@ -13,7 +13,7 @@ import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
 import type { MarkedRoute } from './routes/route-square.ts';
 import type { MapArea, MapCamera, RouteLayer } from './map-surface.ts';
-import { forAppearance, type MapStyle } from './map-style.ts';
+import { MAP_STYLES, forAppearance, type MapStyle } from './map-style.ts';
 
 export interface RouteSelection {
 	routes: MarkedRoute[];
@@ -41,6 +41,13 @@ export class MapScene {
 	#dark = $state(false);
 	#choice = $state<MapStyle>('openhikes');
 	#automatic = $state(true);
+	#raised = $state(false);
+	get raised() {
+		return this.#raised;
+	}
+	raise(on: boolean) {
+		this.#raised = on && MAP_STYLES[this.style].relief;
+	}
 
 	#style = $derived(this.#automatic ? forAppearance(this.#choice, this.#dark) : this.#choice);
 
@@ -55,6 +62,7 @@ export class MapScene {
 	}
 	chooseStyle(style: MapStyle): void {
 		this.#choice = style;
+		if (!MAP_STYLES[style].relief) this.#raised = false;
 		this.#automatic = style !== 'carto' && style === forAppearance(style, this.#dark);
 	}
 	followDevice(on: boolean): void {

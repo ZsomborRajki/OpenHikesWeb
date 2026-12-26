@@ -56,6 +56,10 @@ appearance to keep it, or turn **Match device appearance** back on.
 Zoom in on a terrain map for shaded slopes and contour lines. The heights
 follow your **Units** setting. Your choice of map lasts until reload.
 
+On either terrain map, turn on **3D Terrain** in **Map Modes** to raise the
+ground. Right-drag, use two fingers, or focus the map and hold Shift while
+pressing an arrow key to tilt and rotate. Turn 3D off to return north up.
+
 Only selecting **OSM Carto** loads tiles directly from OpenStreetMap.
 Opening the picker uses local previews.
 
@@ -63,7 +67,7 @@ You can show or hide **Hiking Routes** on any map. They are on by default.
 International routes are red, national blue, regional orange and local
 teal. Select a marked line to see its name and network or open its day
 hike page. On the keyboard, focus the map, use Shift and the arrow keys
-for small steps and press Enter at the ring. While drawing or editing,
+for small steps (Alt or Option in 3D) and press Enter at the ring. While drawing or editing,
 presses still work on your own route.
 
 In Trails, press **/** to search by name. Use the

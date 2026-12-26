@@ -10,22 +10,8 @@
 // the map does not pan for the key.
 //
 
-import {
-	AttributionControl,
-	LngLatBounds,
-	Marker,
-	type LngLat,
-	type Map as MapLibreMap
-} from 'maplibre-gl';
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
-import {
-	archivesIn,
-	DEFAULT_ARCHIVES,
-	TILE_SERVER,
-	type TileArchives
-} from '#lib/tiles/tile-manifest.ts';
-import type { MapStyle } from '../map-style.ts';
-import { mapCredits } from '../style/openhikes-style.ts';
+import { Marker, type LngLat, type Map as MapLibreMap } from 'maplibre-gl';
+import type { Coordinate } from '#lib/general/geodesy.ts';
 import { nudged } from '../map-keys.ts';
 import type { Insets, MapInteraction, MapMarker } from '../map-surface.ts';
 import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
@@ -106,46 +92,4 @@ export function isOnMarker(target: EventTarget | null): boolean {
 export function coordinateOf(lngLat: LngLat): Coordinate {
 	const { lat, lng } = lngLat.wrap();
 	return { latitude: lat, longitude: lng };
-}
-
-export function crosshairElement(): HTMLElement {
-	const crosshair = document.createElement('div');
-	crosshair.className = 'maplibre-crosshair';
-	crosshair.setAttribute('aria-hidden', 'true');
-	return crosshair;
-}
-
-export function dotElement(label: string): HTMLElement {
-	const dot = document.createElement('div');
-	dot.className = 'maplibre-dot';
-	dot.setAttribute('role', 'img');
-	dot.setAttribute('aria-label', label);
-	return dot;
-}
-
-export function installCredits(map: MapLibreMap, mode: MapStyle): AttributionControl {
-	const control = new AttributionControl({ compact: false, customAttribution: mapCredits(mode) });
-	map.addControl(control, 'top-right');
-	return control;
-}
-
-export function styleLoaded(map: MapLibreMap): Promise<void> {
-	return new Promise((resolve) => {
-		if (map.isStyleLoaded() === true) resolve();
-		else map.once('style.load', () => resolve());
-	});
-}
-
-export function lngLatBounds({ south, west, north, east }: Bounds): LngLatBounds {
-	return new LngLatBounds([west, south], [east, north]);
-}
-
-/** The archives the server's manifest names, or the ones the site was built with if it cannot be read. */
-export async function readArchives(): Promise<TileArchives> {
-	try {
-		const response = await fetch(`${TILE_SERVER}/manifest.json`);
-		return (response.ok ? archivesIn(await response.json()) : null) ?? DEFAULT_ARCHIVES;
-	} catch {
-		return DEFAULT_ARCHIVES;
-	}
 }

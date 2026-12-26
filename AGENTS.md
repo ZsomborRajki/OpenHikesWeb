@@ -405,6 +405,9 @@ Screens describe the map; they never touch it.
     `elevation/relief/` samples and smooths across tile boundaries.
     `map/relief/` traces contours in the chosen units. They and the slope
     shading form one transparent raster below water, roads and labels.
+    In 3D the same worker returns the same grids as Terrarium DEM tiles.
+    Only those two styles can raise the map. Leaving them detaches the
+    terrain source and resets the camera to north up.
   - The two local tile workers share the request and cancellation rules
     in `app/tile-worker.ts` and `map/adapters/maplibre-local-tiles.ts`.
 - **The map controls live with the map.** Both surfaces zoom about the
@@ -419,7 +422,8 @@ Screens describe the map; they never touch it.
   the worker and its indexes. Strokes follow HikingRoutesStyle.swift and
   Android’s palettes, with pale edges for dark ink on dark maps. A press goes
   to a screen’s own lines and drawing first. Shift and an arrow pan in small
-  steps so Enter can reach a marked line too.
+  steps so Enter can reach a marked line too. In 3D, Shift tilts and
+  rotates instead, and Alt or Option provides the short step.
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
