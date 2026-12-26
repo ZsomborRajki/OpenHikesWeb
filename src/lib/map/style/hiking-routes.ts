@@ -63,23 +63,46 @@ const bands: [number, number, Stroke[]][] = [
 ];
 
 export const ROUTES = 'hiking-routes';
-export const routeLayers = bands.flatMap(([from, to, strokes]) =>
-	strokes.map(([masks, color, width, dash], i) => ({
-		id: ROUTES + '-' + String(from) + '-' + String(i),
-		source: ROUTES,
-		'source-layer': 'routes',
-		type: 'line',
-		minzoom: mapZoom(from),
-		maxzoom: mapZoom(to),
-		filter: ['in', ['get', 'mask'], ['literal', masks]],
-		layout: { 'line-cap': dash ? 'butt' : 'round', 'line-join': 'round' },
-		paint: {
-			'line-color': color,
-			'line-width': width,
-			...(dash ? { 'line-dasharray': dash.map((length) => length / width) } : {})
+// HikingRoutesStyle.kt, overDarkMap. Dark, exposed ink gets a pale
+// edge. A lighter stroke on top of it at the same width needs no edge.
+const edged = new Set(['#B20303', '#E10404', '#AE2929', '#152EEC', '#2B43F8', '#006666']);
+function overDarkMap(strokes: Stroke[]): Stroke[] {
+	const opaque = strokes.filter(([, color]) => color.startsWith('#'));
+	const edges = new Map<number, number[]>();
+	for (let mask = 1; mask <= 15; mask++) {
+		let outer: Stroke | undefined;
+		for (const stroke of opaque) {
+			if (stroke[0].includes(mask) && stroke[2] >= (outer?.[2] ?? 0)) outer = stroke;
 		}
-	}))
-);
+		if (!outer || !edged.has(outer[1])) continue;
+		const width = outer[2] + 2;
+		const masks = edges.get(width) ?? [];
+		masks.push(mask);
+		edges.set(width, masks);
+	}
+	const casings = [...edges].map(([width, masks]): Stroke => [masks, '#D9D6D1', width]);
+	return [...casings, ...opaque];
+}
+
+export function routeLayers(dark: boolean) {
+	return bands.flatMap(([from, to, strokes]) =>
+		(dark ? overDarkMap(strokes) : strokes).map(([masks, color, width, dash], i) => ({
+			id: ROUTES + '-' + String(from) + '-' + String(i),
+			source: ROUTES,
+			'source-layer': 'routes',
+			type: 'line',
+			minzoom: mapZoom(from),
+			maxzoom: mapZoom(to),
+			filter: ['in', ['get', 'mask'], ['literal', masks]],
+			layout: { 'line-cap': dash ? 'butt' : 'round', 'line-join': 'round' },
+			paint: {
+				'line-color': color,
+				'line-width': width,
+				...(dash ? { 'line-dasharray': dash.map((length) => length / width) } : {})
+			}
+		}))
+	);
+}
 
 export const signLayer = {
 	id: 'hiking-signs',

@@ -262,17 +262,17 @@ function mapSurfaceFactory(
 		);
 	};
 	if (mapEngine === 'sketch') return sketch;
-	return async (container) => {
+	return async (container, mode) => {
 		try {
 			const { createMapLibreSurface } = await import('#lib/map/adapters/maplibre-map-surface.ts');
-			return await createMapLibreSurface(
-				container,
-				OPENING_BOUNDS,
+			return await createMapLibreSurface(container, OPENING_BOUNDS, {
 				language,
-				() => new Worker(new URL('./route-worker.ts', import.meta.url), { type: 'module' })
-			);
+				mode,
+				routes: () => new Worker(new URL('./route-worker.ts', import.meta.url), { type: 'module' }),
+				relief: () => new Worker(new URL('./relief-worker.ts', import.meta.url), { type: 'module' })
+			});
 		} catch {
-			return sketch(container);
+			return sketch(container, mode);
 		}
 	};
 }

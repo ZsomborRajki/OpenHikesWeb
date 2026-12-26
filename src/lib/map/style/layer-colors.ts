@@ -1,4 +1,4 @@
-import { darkColor } from './dark-palette.ts';
+import { colorFor, type Palette } from './palettes.ts';
 import type { StyleLayer, StyleValue } from './style-types.ts';
 
 function roleOf(id: string, property: string) {
@@ -12,18 +12,19 @@ function roleOf(id: string, property: string) {
 
 // Carto paint holds a literal or nested matches and steps. Keep the zoom
 // stops, class names and transparent fallbacks in those expressions intact.
-function recolor(value: unknown, role: ReturnType<typeof roleOf>): unknown {
-	if (Array.isArray(value)) return value.map((child: unknown) => recolor(child, role));
+function recolor(value: unknown, palette: Palette, role: ReturnType<typeof roleOf>): unknown {
+	if (Array.isArray(value)) return value.map((child: unknown) => recolor(child, palette, role));
 	if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) return value;
-	return darkColor(value, role);
+	return colorFor(palette, value, role);
 }
 
-export function darkLayer(layer: StyleLayer): StyleLayer {
+export function inPalette(layer: StyleLayer, palette: Palette): StyleLayer {
+	if (palette === 'carto' || !layer.paint) return layer;
 	const paint: Record<string, StyleValue> = { ...layer.paint };
 	for (const [name, value] of Object.entries(paint)) {
 		if (!name.endsWith('-color')) continue;
 		const role = roleOf(layer.id, name);
-		paint[name] = recolor(value, role) as StyleValue;
+		paint[name] = recolor(value, palette, role) as StyleValue;
 	}
 	return { ...layer, paint };
 }

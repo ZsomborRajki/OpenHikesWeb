@@ -19,6 +19,7 @@
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import type { MapStyle } from './map-style.ts';
 import type { MarkedRoute } from './routes/route-square.ts';
 import type { RouteShade } from './route-shade.ts';
 
@@ -202,11 +203,11 @@ export interface RouteLayer {
 }
 
 export interface MapSurface {
-	/** Only the vector map needs its paint updated beyond CSS. */
-	setDark?(dark: boolean): void;
 	/** Only maps with basemap point labels need this. */
 	setElevationFeet?(feet: boolean): void;
 	readonly routes?: RouteLayer;
+	/** Repaint the base map in place. A sketch has no tiles to change. */
+	setStyle?(style: MapStyle): void;
 	/** Report the uncovered map now and when settled, and undefined as movement begins. */
 	observeArea(report: (area: MapArea | undefined) => void): () => void;
 	/** Zoom about the middle of the visible map. */
@@ -249,4 +250,4 @@ export interface MapSurface {
  * Starts a map inside `container`. Resolves once the map can be drawn on, and
  * rejects when it cannot start.
  */
-export type MapSurfaceFactory = (container: HTMLElement) => Promise<MapSurface>;
+export type MapSurfaceFactory = (container: HTMLElement, style: MapStyle) => Promise<MapSurface>;
