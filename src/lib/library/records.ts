@@ -8,6 +8,7 @@ import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
 import { routePieceRanges } from '#lib/hikes/route.ts';
 import { isLinkId } from '#lib/hikes/share-document.ts';
 import { DIFFICULTIES, SURFACES } from '#lib/routing/trail-categories.ts';
+import { outing } from './activity/outing.ts';
 import type { LibraryHike, Summary } from './hike-library.ts';
 
 const text = z.string().check(z.refine((value) => trimmedAsTheAppTrims(value).length > 0));
@@ -116,6 +117,15 @@ const limit = 96;
 const summarySchema = z.strictObject({
 	...header,
 	address: z.uuidv4(),
+	outing: z.nullable(
+		z.strictObject({
+			start: z.number().check(z.refine((value) => Number.isFinite(new Date(value).getTime()))),
+			moving: count,
+			distance: count,
+			climb: z.nullable(count),
+			highest: z.nullable(z.number())
+		})
+	),
 	notes: body.notes,
 	placeNames: z.array(text),
 	revision: text,
@@ -181,6 +191,7 @@ export function split(hike: LibraryHike, revision: string, address: string): Rec
 	return {
 		summary: {
 			address,
+			outing: outing(hike),
 			notes: hike.notes,
 			placeNames: hike.places.map((place) => place.name),
 			id,
@@ -231,6 +242,12 @@ export function checked(summary: unknown, stored: unknown): Records | null {
 	if (!validSummary(summary) || !detailSchema.safeParse(detail).success)
 		throw new Error('unreadable');
 	const line = detail as Detail;
+	checkPair(summary, line);
+	checkOuting(summary, line);
+	return { summary, detail: line };
+}
+
+function checkPair(summary: Summary, line: Detail) {
 	if (summary.id !== line.id || summary.revision !== line.revision) throw new Error('unreadable');
 	checkNames(summary, line);
 	const outline = outlineOf(line.route);
@@ -245,7 +262,6 @@ export function checked(summary: unknown, stored: unknown): Records | null {
 			);
 		});
 	if (differs && !matchesEarlierOutline(summary.outline, line.route)) throw new Error('unreadable');
-	return { summary, detail: line };
 }
 
 export function join({ summary, detail }: Records): LibraryHike {
@@ -270,26 +286,29 @@ export function join({ summary, detail }: Records): LibraryHike {
 	};
 }
 
-// v2 kept notes and places only in the detail. Check both records before
-// projecting the searchable fields. Never mask a field from a later writer.
-export function upgradedSummary(summary: unknown, stored: unknown, address: string) {
-	const detail = withSurfaceRuns(stored);
+// v2 kept notes and places only in the detail. v3 and v4 already
+// assigned addresses. Every earlier pair needs the clock from its line.
+export function upgradedSummary(summary: unknown, stored: unknown, address: string | null) {
+	const detail = currentDetail(stored);
 	if (
 		!detailSchema.safeParse(detail).success ||
 		!summary ||
 		typeof summary !== 'object' ||
-		'address' in summary ||
-		'placeNames' in summary ||
-		'notes' in summary
+		'outing' in summary
 	)
 		throw new Error('unreadable');
-	const { notes, places } = detail as Detail;
-	const records = checked(
-		{ ...summary, address, notes, placeNames: places.map((place) => place.name) },
-		detail
-	);
-	if (!records) throw new Error('unreadable');
-	return records.summary;
+	const line = detail as Detail;
+	if (address && ('address' in summary || 'placeNames' in summary || 'notes' in summary))
+		throw new Error('unreadable');
+	const extra = address
+		? { address, notes: line.notes, placeNames: line.places.map((place) => place.name) }
+		: {};
+	const row = { ...summary, ...extra, outing: null };
+	if (!validSummary(row)) throw new Error('unreadable');
+	checkPair(row, line);
+	const projected = { ...row, outing: outing({ ...row, ...line }) };
+	if (!validSummary(projected)) throw new Error('unreadable');
+	return projected;
 }
 
 function checkNames(summary: Summary, line: Detail) {
@@ -297,6 +316,23 @@ function checkNames(summary: Summary, line: Detail) {
 		summary.notes !== line.notes ||
 		summary.placeNames.length !== line.places.length ||
 		line.places.some((place, i) => place.name !== summary.placeNames[i])
+	)
+		throw new Error('unreadable');
+}
+
+function checkOuting(summary: Summary, line: Detail) {
+	const actual = outing({ ...summary, ...line });
+	const saved = summary.outing;
+	if (!actual || !saved) {
+		if (actual !== saved) throw new Error('unreadable');
+		return;
+	}
+	if (
+		actual.start !== saved.start ||
+		actual.moving !== saved.moving ||
+		actual.distance !== saved.distance ||
+		actual.climb !== saved.climb ||
+		actual.highest !== saved.highest
 	)
 		throw new Error('unreadable');
 }

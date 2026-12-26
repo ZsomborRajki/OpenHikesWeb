@@ -1,7 +1,10 @@
-import type { Summary } from '../hike-library.ts';
+import { ShareLinks } from './share-links.ts';
+import { allLinks, mergeKeys, type LinkRecord } from './link-records.ts';
+import { snapshot, unlock } from './protected-links.ts';
+import type { Summary, ProtectedLinks } from '../hike-library.ts';
 import { checked, validSummary, type Records } from '../records.ts';
 import { databaseName, readRequest, transact } from './library-database.ts';
-import { compare, type Change, LibraryStore } from './library-store.ts';
+import { outcome, compare, type Change, LibraryStore } from './library-store.ts';
 
 async function readPair(tx: IDBTransaction, id: string) {
 	const [summary, detail] = await Promise.all(
@@ -10,7 +13,15 @@ async function readPair(tx: IDBTransaction, id: string) {
 	return checked(summary, detail);
 }
 
-async function change(tx: IDBTransaction, changes: Change[]) {
+async function change(tx: IDBTransaction, changes: Change[], keys: LinkRecord[]) {
+	const deleting = new Set(changes.filter((c) => c.next === null).map((c) => c.id));
+	if (deleting.size && (await allLinks(tx)).some((row) => deleting.has(row.owner)))
+		throw new Error('withdrawal');
+	if (keys.length) {
+		const owners = new Set(changes.map((c) => c.id));
+		if (keys.some((row) => !owners.has(row.owner))) throw new Error('conflict');
+		await mergeKeys(tx, keys);
+	}
 	const summaries = tx.objectStore('summaries');
 	const details = tx.objectStore('details');
 	const removed: Records[] = [];
@@ -37,13 +48,20 @@ async function change(tx: IDBTransaction, changes: Change[]) {
 }
 
 export class IndexedDBHikeLibrary extends LibraryStore {
+	readonly sharing;
+	linkSnapshot(ids: readonly string[]) {
+		return outcome(async () => snapshot(await transact(this.factory(), 'readonly', allLinks), ids));
+	}
 	#channel: BroadcastChannel | undefined;
 	constructor(
 		private readonly factory = () => indexedDB,
 		private readonly persist = () => navigator.storage.persist(),
-		private readonly after = (id: string) => IDBKeyRange.lowerBound(id, true)
+		private readonly after = (id: string) => IDBKeyRange.lowerBound(id, true),
+		send: (url: string, init: RequestInit) => Promise<Response> = (url, init) => fetch(url, init)
 	) {
 		super();
+		const links = new ShareLinks(factory, send, () => this.changed());
+		this.sharing = links;
 	}
 
 	override subscribe(changed: () => void) {
@@ -114,9 +132,15 @@ export class IndexedDBHikeLibrary extends LibraryStore {
 
 		return transact(this.factory(), 'readonly', (tx) => readPair(tx, id));
 	}
-	protected async write(changes: Change[]) {
+	protected async write(changes: Change[], links?: ProtectedLinks) {
+		const deleting = changes.flatMap(({ id, next, revision }) =>
+			next === null && revision !== null ? [{ id, revision }] : []
+		);
+		if (deleting.length)
+			await this.sharing.withdraw(new Set(deleting.map((row) => row.id)), deleting);
+		const keys = links ? await unlock(links) : [];
 		const { firstSave, removed } = await transact(this.factory(), 'readwrite', (tx) =>
-			change(tx, changes)
+			change(tx, changes, keys)
 		);
 		if (firstSave) {
 			// An unavailable or denied grant cannot undo a committed save.

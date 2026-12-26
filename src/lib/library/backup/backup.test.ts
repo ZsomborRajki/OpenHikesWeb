@@ -312,7 +312,7 @@ describe('Library backup', () => {
 		let input: Parameters<typeof transfer>[1] = null;
 		const set = crypto.randomUUID();
 		for (const remaining of [2, 1, 0]) {
-			const part = await transfer(store, input, inflateRaw, () => set, 100);
+			const part = await transfer(store, input, inflateRaw, () => set, { limit: 100 });
 			if (part.status !== 'download') throw new Error('part missing');
 			expect(part.remaining?.length ?? 0).toBe(remaining);
 			const expected = { set, number: 3 - remaining, first: 3 - remaining, total: 3 };

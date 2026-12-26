@@ -5,6 +5,7 @@ import type {
 	Summary,
 	Removed,
 	Problem,
+	ProtectedLinks,
 	Version
 } from '../hike-library.ts';
 import { join, split, validSummary, validHike, type Records } from '../records.ts';
@@ -15,6 +16,8 @@ function problem(error: unknown): Problem {
 		if (error.name === 'ConstraintError') return 'conflict';
 		if (error.name === 'VersionError') return 'newer';
 		switch (error.message) {
+			case 'withdrawal':
+			case 'passphrase':
 			case 'unreadable':
 			case 'conflict':
 			case 'missing':
@@ -25,7 +28,7 @@ function problem(error: unknown): Problem {
 	}
 	return 'unavailable';
 }
-async function outcome<T>(operation: () => Promise<T>): Promise<Result<T>> {
+export async function outcome<T>(operation: () => Promise<T>): Promise<Result<T>> {
 	try {
 		return { ok: true, value: await operation() };
 	} catch (error) {
@@ -50,7 +53,7 @@ export abstract class LibraryStore implements HikeLibrary {
 	protected readonly listeners = new Set<() => void>();
 	protected abstract summaries(): Promise<Summary[]>;
 	protected abstract read(id: string, byAddress: boolean): Promise<Records | null>;
-	protected abstract write(changes: Change[]): Promise<Records[]>;
+	protected abstract write(changes: Change[], links?: ProtectedLinks): Promise<Records[]>;
 	protected abstract revision(): string;
 
 	subscribe(changed: () => void): () => void {
@@ -107,7 +110,7 @@ export abstract class LibraryStore implements HikeLibrary {
 			return removed.map((pair) => ({ hike: join(pair), address: pair.summary.address }));
 		});
 	}
-	restore(rows: readonly Removed[], keep: readonly Version[] = []) {
+	restore(rows: readonly Removed[], keep: readonly Version[] = [], links?: ProtectedLinks) {
 		return outcome(async () => {
 			const changes = rows.map(({ hike, address }) => {
 				if (!validHike(hike)) throw new Error('invalid');
@@ -115,11 +118,11 @@ export abstract class LibraryStore implements HikeLibrary {
 				if (!validSummary(next.summary)) throw new Error('invalid');
 				return { id: hike.id, revision: null, next };
 			});
-			await this.write([
-				...changes,
-				...keep.map(({ id, revision }) => ({ id, revision, next: undefined }))
-			]);
-			if (rows.length) this.changed();
+			await this.write(
+				[...changes, ...keep.map(({ id, revision }) => ({ id, revision, next: undefined }))],
+				links
+			);
+			if (rows.length || links) this.changed();
 		});
 	}
 }

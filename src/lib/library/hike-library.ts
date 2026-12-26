@@ -2,6 +2,7 @@ import type { RoutePoint } from '#lib/hikes/route.ts';
 import type { SharedHike } from '#lib/hikes/share-document.ts';
 import type { TrailAnalysis } from '#lib/routing/trail-breakdown.ts';
 import type { CuratedTrail } from '#lib/trails/trail-cell-library.ts';
+import type { outing } from './activity/outing.ts';
 
 type Origin =
 	| { readonly kind: 'file'; readonly name: string; readonly track: number }
@@ -34,6 +35,7 @@ export type Summary = Pick<
 	readonly revision: string;
 	/** Random browser address, independent of the storage key or source. */
 	readonly address: string;
+	readonly outing: ReturnType<typeof outing>;
 	readonly notes: string | null;
 	readonly placeNames: readonly string[];
 	readonly outline: readonly RoutePoint[];
@@ -44,6 +46,8 @@ export type Result<T> =
 	| {
 			readonly ok: false;
 			readonly problem:
+				| 'withdrawal'
+				| 'passphrase'
 				| 'unreadable'
 				| 'newer'
 				| 'blocked'
@@ -60,10 +64,24 @@ export interface Removed {
 	readonly address: string;
 }
 export type Problem = Extract<Result<never>, { ok: false }>['problem'];
+export interface ProtectedLinks {
+	bytes: Uint8Array;
+	owners: readonly string[];
+	passphrase: string;
+}
+export interface LinkSnapshot {
+	bytes(count: number): number;
+	seal(count: number, passphrase: string): Promise<Result<Uint8Array<ArrayBuffer> | null>>;
+}
 export interface HikeLibrary {
+	linkSnapshot?(owners: readonly string[]): Promise<Result<LinkSnapshot>>;
 	open(address: string): Promise<Result<{ hike: LibraryHike; revision: string }>>;
 	removeMany(rows: readonly Version[]): Promise<Result<readonly Removed[]>>;
-	restore(rows: readonly Removed[], keep?: readonly Version[]): Promise<Result<void>>;
+	restore(
+		rows: readonly Removed[],
+		keep?: readonly Version[],
+		links?: ProtectedLinks
+	): Promise<Result<void>>;
 	list(): Promise<Result<readonly Summary[]>>;
 	load(id: string): Promise<Result<{ hike: LibraryHike; revision: string }>>;
 	/** Null creates. An edit or deletion needs the exact revision the hiker opened. */

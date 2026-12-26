@@ -8,11 +8,18 @@
 	import type { ImportGpx } from './import-gpx.svelte.ts';
 
 	let {
+		passphrase = $bindable(),
 		importer,
 		backups,
 		count,
 		blocked
-	}: { importer: ImportGpx; backups: Backups; count: number; blocked: boolean } = $props();
+	}: {
+		passphrase: string;
+		importer: ImportGpx;
+		backups: Backups;
+		count: number;
+		blocked: boolean;
+	} = $props();
 	let picker: HTMLInputElement;
 	let folder: HTMLInputElement;
 	let restore: HTMLInputElement;
@@ -28,6 +35,10 @@
 		tooLarge: 'Over 32 MiB, 500,000 points or 50 tracks, or nested too deeply.',
 		conflict: 'Already saved.',
 		file: 'Couldn’t open this file or folder.',
+		withdrawal:
+			'Some links may still work. Keep your site data. Reconnect and try Stop Sharing or Delete again in a minute.',
+		passphrase:
+			'Enter at least 12 characters for the backup passphrase. For Restore, check the original passphrase and ZIP.',
 		blocked: 'Close other OpenHikes tabs.',
 		full: 'Free space on this device.',
 		unavailable: 'Check storage permissions.',
@@ -87,7 +98,7 @@
 	bind:this={restore}
 	onchange={() => {
 		const file = restore.files?.[0];
-		if (file && !unavailable) void backups.start(file);
+		if (file && !unavailable) void backups.start(file, passphrase);
 		restore.value = '';
 	}}
 />
@@ -136,11 +147,27 @@
 		<strong>{count} hikes in this browser.</strong> Keep a recent backup somewhere safe.
 	</p>{/if}
 <p>
-	Keep the unencrypted ZIP private. It includes all hikes, originals, notes and sources. Restore
-	skips saved hikes.
+	Keep the ZIP private. Only link keys are encrypted. It includes all hikes, originals, notes and
+	sources. Restore keeps saved hikes and adds missing link keys. Restored links can be stopped even
+	when their status is unknown.
+</p>
+<label>
+	Backup passphrase<input
+		type="password"
+		autocomplete="off"
+		bind:value={passphrase}
+		readonly={unavailable}
+	/>
+</label>
+<p>
+	For hikes with shared links, enter a unique passphrase of at least 12 characters before backing up
+	or restoring. Keep it safe. It can’t be recovered. Leave blank for hikes without links.
 </p>
 <ActionRow>
-	<ActionButton unavailable={unavailable || !count} onclick={() => void backups.start(null)}>
+	<ActionButton
+		unavailable={unavailable || !count}
+		onclick={() => void backups.start(null, passphrase)}
+	>
 		Back Up My Hikes
 	</ActionButton>
 	<ActionButton {unavailable} onclick={() => restore.click()}>Restore</ActionButton>
@@ -187,6 +214,11 @@
 				A hike changed. Start a new backup from the beginning. Keep the new set separate from these
 				files.
 			</p>
+		{:else if result.failure === 'passphrase'}
+			<p role="alert">
+				This part contains link keys. Enter a passphrase of at least 12 characters, then download
+				this part again.
+			</p>
 		{:else if result.failure}
 			<p role="alert">
 				Couldn’t download the next ZIP. Check storage and permissions, then try Download Next ZIP
@@ -196,7 +228,7 @@
 		<ActionButton
 			id="next-zip"
 			unavailable={unavailable || result.failure === 'conflict'}
-			onclick={() => void backups.next()}
+			onclick={() => void backups.next(passphrase)}
 		>
 			Download Next ZIP
 		</ActionButton>
@@ -239,6 +271,14 @@
 {/if}
 
 <style>
+	label,
+	input {
+		display: block;
+		width: 100%;
+		min-height: var(--tap-target);
+		font: var(--text-body);
+	}
+
 	p,
 	details {
 		font: var(--text-subheadline);

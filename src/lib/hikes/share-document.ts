@@ -26,7 +26,7 @@
 // - The app has no account to save a record with, so it makes a key for each
 //   link: 32 bytes from a cryptographic random source, written as 64
 //   lowercase hex digits. The link id is worked out from the key
-//   (`src/worker/link-key.ts`), has the same 22 characters, and gives nothing
+//   (`link-id.ts`), has the same 22 characters, and gives nothing
 //   of the key away. The app keeps the key and shares only the link.
 // - PUT https://openhikes.app/api/hikes/<link id> with the document as its
 //   body, a `Content-Length`, and `Authorization: Bearer <key>` saves it: 201

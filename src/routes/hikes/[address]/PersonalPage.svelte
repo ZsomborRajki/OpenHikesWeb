@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { PersonalHike } from '#lib/library/personal-hike.svelte.ts';
 	import { editedHike } from '#lib/library/route-change.ts';
 	import TrailFacts from '#lib/trails/TrailFacts.svelte';
+	import ShareLink from '#lib/library/ShareLink.svelte';
 	import HikeTools from '#lib/library/HikeTools.svelte';
 	import LibraryProblem from '#lib/library/LibraryProblem.svelte';
 	import Screen from '#lib/design/Screen.svelte';
@@ -20,12 +22,21 @@
 	import EditorScreen from '#lib/editor/EditorScreen.svelte';
 	import { editorMap, openingFrame } from '#lib/editor/editor-map-content.ts';
 	let { address }: { address: string } = $props();
-	const { library, actions, editor, scene, routeColoring, files, media, createPlaces } = useApp();
+	const { sharing, library, actions, editor, scene, routeColoring, files, media, createPlaces } =
+		useApp();
 	const model = new PersonalHike(
 		library,
 		untrack(() => address)
 	);
-	const back = { href: resolve('/hikes'), label: 'My Hikes' };
+	const back = $derived.by(() => {
+		const from = page.url.searchParams.get('from');
+		if (from === 'history' || from === 'totals')
+			return {
+				href: resolve('/hikes') + '?view=' + from,
+				label: from === 'history' ? 'History' : 'Totals'
+			};
+		return { href: resolve('/hikes'), label: 'My Hikes' };
+	});
 	const hike = $derived(model.hike);
 	const shades = $derived(hike ? shadedRuns(hike.route, routeColoring.chosen, hike.analysis) : []);
 	// Even with the same place count a different line invalidates the search and its GPX choices.
@@ -125,6 +136,11 @@
 				facts={hike.source.facts}
 				relationId={hike.source.relationId}
 			/>{/if}
+		{#if model.version}
+			{#key model.version.revision}
+				<ShareLink {sharing} {hike} version={model.version} disabled={model.busy || actions.busy} />
+			{/key}
+		{/if}
 		<HikeTools
 			{model}
 			{hike}

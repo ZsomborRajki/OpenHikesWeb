@@ -9,7 +9,7 @@ export class Backups {
 	#busy = $state(false);
 	#result = $state.raw<Exclude<BackupResult, { status: 'download' }> | Requested | null>(null);
 	constructor(
-		private readonly run: (file: TransferInput) => Promise<BackupResult>,
+		private readonly run: (file: TransferInput, passphrase: string) => Promise<BackupResult>,
 		private readonly files: FileSaver
 	) {}
 	get busy() {
@@ -18,7 +18,7 @@ export class Backups {
 	get result() {
 		return this.#result;
 	}
-	async next() {
+	async next(passphrase = '') {
 		const result = this.result;
 		if (
 			result?.status === 'requested' &&
@@ -26,17 +26,21 @@ export class Backups {
 			result.part &&
 			result.failure !== 'conflict'
 		)
-			await this.#attempt({ previous: result.part, remaining: result.remaining }, result);
+			await this.#attempt(
+				{ previous: result.part, remaining: result.remaining },
+				passphrase,
+				result
+			);
 	}
-	async start(file: TransferInput) {
-		await this.#attempt(file);
+	async start(file: TransferInput, passphrase = '') {
+		await this.#attempt(file, passphrase);
 	}
-	async #attempt(file: TransferInput, last?: Requested) {
+	async #attempt(file: TransferInput, passphrase: string, last?: Requested) {
 		if (this.busy) return;
 		this.#busy = true;
 		if (!last) this.#result = null;
 		try {
-			const result = await this.run(file);
+			const result = await this.run(file, passphrase);
 			if (result.status === 'download') {
 				this.files.save({
 					contents: result.contents,

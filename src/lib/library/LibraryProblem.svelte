@@ -2,6 +2,10 @@
 	import type { Problem } from './hike-library.ts';
 	let { problem }: { problem: Problem | null } = $props();
 	const messages: Record<Problem, string> = {
+		withdrawal:
+			'Some links may still work. Keep your site data. Reconnect and try Stop Sharing or Delete again in a minute.',
+		passphrase:
+			'Enter at least 12 characters for the backup passphrase. For Restore, check the original passphrase and ZIP.',
 		blocked: 'Close other OpenHikes tabs and try again.',
 		full: 'There’s too little space to save. Free some space on this device and try again.',
 		conflict: 'Another tab changed My Hikes. Reopen the hike or select the hikes again.',

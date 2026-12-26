@@ -53,6 +53,28 @@ function documentOf(bytes: number): string {
 }
 
 describe('writeLink', () => {
+	it.each([
+		['PUT', 10],
+		['DELETE', 60]
+	] as const)(
+		'charges the same network budget for a same-origin browser %s',
+		async (method, limit) => {
+			const worker = writer(new CountingLimiter(60));
+			const request = () => {
+				const next = method === 'PUT' ? put({ address: '203.0.113.7' }) : stop();
+				next.headers.set('origin', 'https://openhikes.app');
+				next.headers.set('sec-fetch-site', 'same-origin');
+				return next;
+			};
+			for (let i = 0; i < limit; i++)
+				expect((await writeLink(LINK_ID, request(), worker)).status).toBeLessThan(300);
+			expect(await writeLink(LINK_ID, request(), worker)).toEqual({
+				status: 429,
+				problem: 'tooMany',
+				retryAfterSeconds: 60
+			});
+		}
+	);
 	it('saves the document as it was checked, and nothing else the request carried', async () => {
 		const worker = writer();
 		const body = JSON.stringify({ phone: 'mine', ...(JSON.parse(WALK_TEXT) as object) });

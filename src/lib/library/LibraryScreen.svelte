@@ -20,12 +20,16 @@
 		list: LibraryList;
 		actions: LibraryActions;
 		home: string;
+		totals: string;
+		history: string;
 		edit: string;
 		trails: string;
 		make: string;
 		href: (address: string) => string;
 	}
-	let { list, actions, importer, backups, home, edit, trails, make, href }: Props = $props();
+	let passphrase = $state('');
+	let { list, actions, importer, backups, totals, history, home, edit, trails, make, href }: Props =
+		$props();
 	let order = $state<Order>('newest');
 	let query = $state('');
 	const rows = $derived.by(() => {
@@ -51,10 +55,15 @@
 
 <Screen>
 	<ScreenHeader title="My Hikes" back={{ label: 'Home', href: home }} />
+	<ActionRow>
+		<ActionButton id="open-totals" href={totals}>Totals</ActionButton>
+		<ActionButton id="open-history" href={history}>History</ActionButton>
+	</ActionRow>
 	<LibraryFeedback {actions} />
 	<p class="hint">Saved only in this browser. It can remove hikes even with persistent storage.</p>
 	<LibraryTransfers
 		{importer}
+		bind:passphrase
 		{backups}
 		count={list.rows.length}
 		blocked={!list.ready || !!list.problem || actions.busy}
@@ -107,7 +116,11 @@
 			</ActionButton>
 			<ActionButton
 				unavailable={stale || !picks.length || actions.busy || backups.busy || importer.busy}
-				onclick={() => void backups.start(picks.map(({ id, revision }) => ({ id, revision })))}
+				onclick={() =>
+					void backups.start(
+						picks.map(({ id, revision }) => ({ id, revision })),
+						passphrase
+					)}
 			>
 				Back Up Selection
 			</ActionButton>
@@ -119,6 +132,10 @@
 				Delete
 			</ActionButton>
 		</ActionRow>
+		<p>
+			Deleting stops shared links permanently, even if you undo. Keep this page open until it
+			finishes.
+		</p>
 		<LibraryRows {rows} {href} {selected} onToggle={toggle} />
 	{:else if !list.problem}
 		<h2>No Hikes Yet</h2>

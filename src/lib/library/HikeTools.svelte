@@ -84,6 +84,7 @@
 		Delete
 	</ActionButton>
 </ActionRow>
+<p>Deleting stops shared links permanently. Undo restores only the hike.</p>
 {#if saved}<p role="status" bind:this={notice} tabindex="-1">{saved}</p>{/if}
 {#if actions.removed}<p>Return to My Hikes to undo the previous deletion.</p>{/if}
 <LibraryProblem problem={actions.problem} />

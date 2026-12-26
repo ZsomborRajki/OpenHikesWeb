@@ -39,10 +39,10 @@ export class ZipWriter {
 	get bytes() {
 		return this.#bytes;
 	}
-	add(path: string, text: string, first = false) {
+	add(path: string, text: string | Uint8Array<ArrayBuffer>, first = false) {
 		const encoder = new TextEncoder();
 		const name = encoder.encode(path);
-		const data = encoder.encode(text);
+		const data = typeof text === 'string' ? encoder.encode(text) : text;
 		const entry = { name, data: new Blob([data]), crc: checksum(data) };
 		if (first) this.#entries.unshift(entry);
 		else this.#entries.push(entry);

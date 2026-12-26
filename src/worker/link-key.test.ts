@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isLinkId } from '#lib/hikes/share-document.ts';
-import { linkIdOf, linkKeyOf } from './link-key.ts';
+import { linkIdOf } from '#lib/hikes/link-id.ts';
+import { linkKeyOf } from './link-key.ts';
 import { LINK_ID, LINK_KEY, sha256 } from './worker.fixtures.ts';
 
 const bearing = (authorization: string) => linkKeyOf(new Headers({ authorization }));

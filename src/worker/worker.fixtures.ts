@@ -1,7 +1,7 @@
 import { WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
 import type { Fetch } from './cloudkit-lookup.ts';
 import type { EdgeCache } from './edge-cache.ts';
-import type { Digest } from './link-key.ts';
+import type { Digest } from '#lib/hikes/link-id.ts';
 import type { LinkBucket } from './link-store.ts';
 import type { RateLimiter } from './budget.ts';
 

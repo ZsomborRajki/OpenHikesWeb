@@ -53,7 +53,7 @@ describe('Backup feedback', () => {
 		await model.next();
 		expect(model.result).toMatchObject({ failure: 'unavailable', remaining, part: previous });
 		await model.next();
-		expect(run).toHaveBeenLastCalledWith({ previous, remaining });
+		expect(run).toHaveBeenLastCalledWith({ previous, remaining }, '');
 		expect(save).toHaveBeenLastCalledWith(
 			expect.objectContaining({ name: 'OpenHikes Backup ' + previous.set + ' Part 2.zip' })
 		);
