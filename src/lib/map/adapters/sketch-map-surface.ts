@@ -85,9 +85,13 @@ class SketchMapSurface implements MapSurface {
 		create: (marker) => this.#createPin(marker),
 		update: (pin, marker, isHeld) => {
 			labelPin(pin, marker, 'sketch');
-			if (!isHeld) place(pin, marker.coordinate, this.#viewport());
+			if (!isHeld) {
+				if (this.#drag?.id === marker.id) this.#drag = null;
+				place(pin, marker.coordinate, this.#viewport());
+			}
 		},
 		remove: (pin) => {
+			if (this.#pins.held === null) this.#drag = null;
 			pin.remove();
 		},
 		elementOf: (pin) => pin

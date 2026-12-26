@@ -57,11 +57,16 @@ page.
 - **Pull the line onto another path**: click it on the map and drag the spot
   where it should go.
 - **Change the whole route**: reverse it, double it back, close it into a
-  loop, or begin a loop somewhere else. Undo takes a step back, and Start
-  Over takes them all.
+  loop, or begin a loop somewhere else.
 - **See what it adds up to** as it changes, and **download it as a GPX
   file**, an edited file still with the times it had. The shared hike itself
   is never changed.
+
+When drawing or editing, **Undo** takes back the last change, even **Start
+Over**, and **Redo** puts it back. Press Command-Z to undo and Shift-Command-Z
+to redo, or use Control in place of Command on Windows and Linux. Delete
+removes the focused stop. Escape cancels a drag or lets go of the line.
+Back and Forward still take you between pages.
 
 The site keeps nothing but the hikes shared by link. A link works for as long
 as the hiker shares it, and a trail being drawn or a hike being edited lives

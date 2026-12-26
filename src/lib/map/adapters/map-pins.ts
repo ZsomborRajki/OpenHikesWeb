@@ -36,7 +36,33 @@ export class MapPins<Pin> {
 	readonly #hooks: PinHooks<Pin>;
 	readonly #shown = new Map<string, { marker: MapMarker; readonly pin: Pin }>();
 	/** The id of the marker a pointer is dragging, which is left where the pointer has it. */
-	held: string | null = null;
+	#held: string | null = null;
+
+	get held(): string | null {
+		return this.#held;
+	}
+
+	set held(id: string | null) {
+		this.#held = id;
+		if (id === null) document.removeEventListener('keydown', this.#cancelDrag);
+		else document.addEventListener('keydown', this.#cancelDrag);
+	}
+
+	/** Escape puts the pin back. The pointer's later release has no move to report. */
+	readonly #cancelDrag = (event: KeyboardEvent): void => {
+		const id = this.held;
+		if (id === null || event.key !== 'Escape' || event.defaultPrevented || event.isComposing)
+			return;
+		const target = event.target;
+		if (
+			target instanceof HTMLElement &&
+			(target.isContentEditable || target.closest('input,textarea,select,dialog,[role="textbox"]'))
+		)
+			return;
+		event.preventDefault();
+		this.held = null;
+		this.settle(id);
+	};
 
 	constructor(hooks: PinHooks<Pin>) {
 		this.#hooks = hooks;
@@ -61,6 +87,7 @@ export class MapPins<Pin> {
 	show(markers: readonly MapMarker[]): void {
 		const { added, changed, removed } = markerChanges(this.markers, markers);
 		for (const id of removed) {
+			if (id === this.held) this.held = null;
 			const shown = this.#shown.get(id);
 			if (shown !== undefined) this.#hooks.remove(shown.pin);
 			this.#shown.delete(id);
@@ -133,6 +160,8 @@ export function labelPin(pin: HTMLElement, marker: MapMarker, prefix: string): v
 	}
 	pin.classList.add(`${prefix}-pin`, roleClass);
 	pin.setAttribute('aria-label', marker.label);
+	if (marker.role === 'stop') pin.dataset.stopId = marker.id;
+	else delete pin.dataset.stopId;
 	pin.textContent = marker.glyph ?? '';
 }
 

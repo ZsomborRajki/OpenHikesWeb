@@ -398,38 +398,89 @@ test.describe('the trail maker', () => {
 		await expect(stops(page)).toHaveCount(4);
 	});
 
-	test('asks before it starts over, then forgets the trail and its address', async ({ page }) => {
+	test('starts over in one step and leaves browser history to the browser', async ({ page }) => {
+		await page.goto('/');
 		await openTrail(page, WALK_STOPS);
-
-		await page.getByRole('button', { name: 'Start Over' }).click();
-		await page.getByRole('dialog').getByRole('button', { name: 'Keep Drawing' }).click();
-
-		await expect(stops(page)).toHaveCount(3);
-
-		await page.getByRole('button', { name: 'Start Over' }).click();
-		await page.getByRole('dialog').getByRole('button', { name: 'Start Over' }).focus();
-		await page.keyboard.press('Enter');
-
+		await page.getByRole('button', { name: 'Start Over' }).press('Enter');
 		await expect(stops(page)).toHaveCount(0);
 		await expect(page).toHaveURL(/\/make$/);
 		await expect.poll(() => focusedText(page)).toContain('Zoom in to where you’ll walk');
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect.poll(() => fragmentOf(page)).toBe(WALK_STOPS);
+		await page.getByRole('button', { name: 'Redo' }).click();
+		await expect(page).toHaveURL(/\/make$/);
+		await page.goBack();
+		await expect(page).toHaveURL('/');
+		await page.goForward();
+		await expect(page).toHaveURL(/\/make$/);
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+	});
+
+	test('deletes a focused pin or row and leaves the name field its own shortcuts', async ({
+		page
+	}) => {
+		await openTrail(page, WALK_STOPS);
+		await stop(page, 'Stop 2').press('Delete');
+		await expect(stops(page)).toHaveCount(2);
+		await expect(page.getByRole('button', { name: 'Remove Destination' })).toBeFocused();
+		await page.keyboard.press('Meta+z');
+		await expect(stops(page)).toHaveCount(3);
+		await page.keyboard.press('Meta+Shift+z');
+		await expect(stops(page)).toHaveCount(2);
+		await page.getByRole('button', { name: 'Download GPX' }).click();
+		const name = page.getByRole('textbox', { name: 'Name' });
+		await name.fill('Track');
+		await name.press('Control+z');
+		await name.press('Delete');
+		await expect(name).toBeFocused();
+		await name.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await page.keyboard.press('Control+z');
+		await expect(stops(page)).toHaveCount(3);
+		await page.keyboard.press('Control+Shift+z');
+		await expect(stops(page)).toHaveCount(2);
+		await page.getByRole('button', { name: 'Move Start Down' }).press('Delete');
+		await expect(stops(page)).toHaveCount(1);
+	});
+
+	test('puts a dragged pin back on Escape without spending an Undo', async ({ page }) => {
+		await openTrail(page, WALK_STOPS);
+		const pin = stop(page, 'Stop 2');
+		await pin.hover();
+		const box = await pin.boundingBox();
+		if (!box) throw new Error('No stop on the map.');
+		await page.mouse.down();
+		await page.mouse.move(box.x + 50, box.y + 55, { steps: 5 });
+		await expect.poll(async () => (await pin.boundingBox())?.x).not.toBe(box.x);
+		await page.keyboard.press('Escape');
+		await page.mouse.up();
+		await expect.poll(() => pin.boundingBox()).toEqual(box);
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 	});
 
 	test('rings the Follow Paths switch when the keyboard reaches it, on or off', async ({
-		page
+		page,
+		browserName
 	}) => {
 		await openTrail(page, WALK_STOPS);
 		const follow = page.getByRole('switch', { name: 'Follow Paths' });
 
 		await follow.focus();
-		await page.keyboard.press('Shift+Tab');
-		await page.keyboard.press('Tab');
+		// WebKit uses Option-Tab to include native checkboxes in keyboard navigation.
+		const option = browserName === 'webkit' ? 'Alt+' : '';
+		await page.keyboard.press(option + 'Shift+Tab');
+		await page.keyboard.press(option + 'Tab');
 
 		await expect(follow).toBeFocused();
 		await expect(follow).toBeChecked();
 		await expect(follow).toHaveCSS('outline-style', 'solid');
 		await expect(follow).toHaveCSS('outline-width', '3px');
 		await expect(follow).not.toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)');
+		await follow.press('Space');
+		await expect(follow).not.toBeChecked();
+		await page.keyboard.press('Control+z');
+		await expect(follow).toBeChecked();
+		await expect(follow).toBeFocused();
 	});
 
 	test('says so when its address holds no trail it can read, and starts empty', async ({

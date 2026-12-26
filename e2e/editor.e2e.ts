@@ -67,7 +67,11 @@ async function dragHandle(page: Page, name: string, by: number): Promise<void> {
 
 /** Takes the chart's handle named `name` and moves it `by` pixels across, holding it until the function it gives is called. */
 async function takeHandle(page: Page, name: string, by: number): Promise<() => Promise<void>> {
-	const box = await slider(page, name).boundingBox();
+	// On a phone, reaching Follow Trails can scroll the chart behind the
+	// sheet’s edge. Wait for the handle itself to receive pointer events.
+	const handle = slider(page, name);
+	await handle.hover();
+	const box = await handle.boundingBox();
 	if (box === null) throw new Error(`The handle ${name} is not on the chart.`);
 	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
 	await page.mouse.move(x, y);
@@ -219,8 +223,10 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.getByRole('button', { name: 'Undo' }).click();
 
 		await expect.poll(() => legPoints(page, 'solid')).toEqual(before);
-		await expect(page.getByRole('button', { name: 'Change a Stretch' })).toBeFocused();
-		await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+		await page.getByRole('button', { name: 'Redo' }).click();
+		await expect.poll(() => fragmentOf(page)).toBe(straightened);
 	});
 
 	test('takes a stretch picked out away, leaving a gap in the line', async ({ page }) => {
@@ -269,7 +275,7 @@ test.describe('Edit Route on a shared hike', () => {
 
 		await expect(page.getByRole('button', { name: 'Change a Stretch' })).toBeFocused();
 		await expect.poll(() => legPoints(page, 'solid')).not.toEqual(before);
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 	});
 
 	test('gives up a way still being found once a handle is taken in hand, on the chart or the map', async ({
@@ -357,7 +363,7 @@ test.describe('Edit Route on a shared hike', () => {
 
 		await expect(start).toHaveAttribute('aria-valuetext', '0 m');
 		await expect(strip(page, 'Distance')).toHaveText('5.3 km');
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 	});
 
 	test('moves through the Whole Route menu by the keys, and closes it with Escape', async ({
@@ -442,30 +448,6 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(startOver).not.toHaveAttribute('aria-disabled', 'true');
 	});
 
-	test('starts over only once asked twice, and keeps the keyboard where it was', async ({
-		page
-	}) => {
-		await openEditor(page);
-		const startOver = page.getByRole('button', { name: 'Start Over' });
-		await expect(startOver).toHaveAttribute('aria-disabled', 'true');
-		await slider(page, 'End of route').focus();
-		await page.keyboard.press('PageDown');
-
-		await startOver.click();
-		const dialog = page.getByRole('dialog', { name: 'Start Over?' });
-		await expect(dialog).toContainText('The shared hike itself is never changed.');
-		await dialog.getByRole('button', { name: 'Keep Editing' }).click();
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
-
-		await startOver.click();
-		await dialog.getByRole('button', { name: 'Start Over' }).click();
-
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '5.3 km');
-		await expect(page).toHaveURL(new RegExp(`/${WALK.id}/edit$`));
-		await expect(startOver).toBeFocused();
-		await expect(startOver).toHaveAttribute('aria-disabled', 'true');
-	});
-
 	test('downloads the edited line as a GPX file, named as asked or for the hike', async ({
 		page
 	}) => {
@@ -504,13 +486,13 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.keyboard.press('PageDown');
 		await page.getByRole('button', { name: 'Change a Stretch' }).click();
 		await page.getByRole('button', { name: 'Straighten' }).click();
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		const fragment = fragmentOf(page);
 		const line = await legPoints(page, 'solid');
 
 		await page.reload();
 
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		expect(fragmentOf(page)).toBe(fragment);
 		await expect.poll(() => legPoints(page, 'solid')).toEqual(line);
 	});
@@ -581,7 +563,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(pickedLine(page)).toHaveCount(1);
 		await dragMarker(page, 'Spot the line is pulled through', { x: 40, y: -40 });
 
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		await expect.poll(() => legPoints(page, 'solid')).not.toEqual(before);
 		await expect(spot).toBeVisible();
 
@@ -600,7 +582,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await spot.focus();
 
 		await page.keyboard.press('Shift+ArrowRight');
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		await expect(finding).toHaveCount(0);
 		await expect(spot).toBeFocused();
 		const once = fragmentOf(page);

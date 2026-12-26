@@ -178,7 +178,6 @@ test('routes a leg clicked onto the OpenHikes map along the paths under it', asy
 		.toBe(true);
 	const points = await Promise.all([start.boundingBox(), destination.boundingBox()]);
 	await page.getByRole('button', { name: 'Start Over' }).click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Start Over' }).click();
 	await expect(start).toHaveCount(0);
 
 	for (const box of points) {
@@ -267,7 +266,7 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	await expect.poll(() => orangePixels(page)).toBeGreaterThan(orangeBefore + 400);
 	await page.getByRole('button', { name: 'Follow Trails' }).click();
 
-	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled({ timeout: 30_000 });
 	const hosts = new Set(requested.map((url) => new URL(url).hostname));
 	expect([...hosts].sort()).toEqual(['localhost', 'tiles.openhikes.app']);
 	expect(problems).toEqual([]);

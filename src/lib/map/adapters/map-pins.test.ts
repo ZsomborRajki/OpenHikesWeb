@@ -105,6 +105,7 @@ describe('map pins', () => {
 		expect(pin?.dataset.at).toBe('12.8');
 		expect(pin?.getAttribute('aria-label')).toBe('Start');
 		expect(pins.markerOf('1')?.coordinate.longitude).toBe(12.85);
+		pins.clear();
 	});
 
 	it('takes away the pins of markers gone, and puts new ones in their order', () => {
@@ -203,6 +204,22 @@ describe('map pins', () => {
 		press('ArrowLeft');
 
 		expect(moves).toEqual([[1, false], [-1, true], { x: -10, y: 0 }]);
+	});
+
+	it('puts the held pin back with Escape unless a field owns the key', () => {
+		const { pins, parent } = sheet();
+		pins.show([stop('1', 12.8)]);
+		const pin = parent.firstElementChild as HTMLElement;
+		pins.held = '1';
+		pin.dataset.at = '13.5';
+		const field = document.createElement('input');
+		document.body.append(field);
+		field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		field.remove();
+		expect(pins.held).toBe('1');
+		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+		expect(pins.held).toBeNull();
+		expect(pin.dataset.at).toBe('12.8');
 	});
 
 	it('puts a pin let go back where its marker is, until the marker moves', () => {

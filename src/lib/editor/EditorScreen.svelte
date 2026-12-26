@@ -17,6 +17,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
+	import HistoryControls from '#lib/design/HistoryControls.svelte';
 	import Screen from '#lib/design/Screen.svelte';
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import type { TextFile } from '#lib/general/file-saver.ts';
@@ -94,6 +95,14 @@
 		await tick();
 		pullTip?.focus();
 	}
+	function escape(): void {
+		if (chart?.cancelDrag()) return;
+		if (editor.grip !== null) void letGo();
+		else if (session?.isSelectingStretch) {
+			editor.cancelStretch();
+			chart?.focusHandle('start');
+		}
+	}
 </script>
 
 {#if line !== null && session !== null && basis !== null}
@@ -129,6 +138,7 @@
 			onAllTaken={(handle) => chart?.focusHandle(handle)}
 		/>
 
+		<HistoryControls model={editor} onEscape={escape} />
 		<EditorSteps {editor} onBeganStretch={() => chart?.focusHandle('start')} />
 
 		{#if !session.isSelectingStretch}
@@ -150,7 +160,6 @@
 		<EditorActions
 			canStartOver={editor.canMakeSteps && (editor.hasChanges || session.steps.length > 0)}
 			title={line.title}
-			source={isFile ? 'file' : 'link'}
 			onDownload={download}
 			onStartOver={() => {
 				editor.startOver();

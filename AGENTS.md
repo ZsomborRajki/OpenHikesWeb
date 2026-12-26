@@ -407,6 +407,10 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   drawing has stood still. It is handed the router, a height reader, a
   scheduler, a clock and a maker of ids, as a domain module is handed
   anything ambient.
+- Undo and Redo keep drafts in memory for the open drawing. The router’s
+  answers stay with the drawing across changes, so going back to a leg that
+  has since been answered uses its route with the choice made at that step.
+  A new edit takes away Redo. A routing or elevation answer leaves it alone.
 - `/make` reads the drawing from the address's fragment (`draft-link.ts`)
   once as it opens, and writes it back after every change, replacing the
   history entry, so a reload or a link sent on draws the trail again and the
@@ -426,8 +430,9 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
 
 - An edit is a value (`edit-session.ts`), as the app keeps it: the line the
   editor opened, the steps made on it in order, and two cuts. The edited line
-  is derived from them, never patched, so Undo leaves the last step out and
-  Start Over leaves out all of them. A step is made on the line the cuts
+  is derived from them, never patched. Each track keeps its own history of
+  steps and cuts, including Start Over. Picking a stretch previews a change
+  until a step is made. A step is made on the line the cuts
   leave, the cuts kept as a step of their own first. `RouteEditor` holds the
   edit and makes one change at a time: Follow Trails, Close Loop and a pull
   ask the trail maker's router, and an answer lands only on the edit it was

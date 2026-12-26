@@ -37,9 +37,14 @@ export function mapLibrePins(
 					pins.held = marker.id;
 					interaction().onMarkerTake?.(marker.id);
 				});
+				pin.on('drag', () => {
+					if (pins.held !== marker.id) pins.settle(marker.id);
+				});
 				pin.on('dragend', () => {
-					pins.held = null;
-					interaction().onMarkerMove?.(marker.id, coordinateOf(pin.getLngLat()));
+					if (pins.held === marker.id && pins.pinOf(marker.id) === pin) {
+						pins.held = null;
+						interaction().onMarkerMove?.(marker.id, coordinateOf(pin.getLngLat()));
+					}
 					pins.settle(marker.id);
 				});
 				moveOnKeys(element, {
