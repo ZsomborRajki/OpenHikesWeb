@@ -41,11 +41,20 @@ function link(href: string, text: string): string {
 	return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 }
 
+interface TileSource {
+	readonly type: 'vector' | 'raster';
+	readonly tiles: readonly string[];
+	readonly minzoom?: number;
+	readonly maxzoom: number;
+	readonly tileSize?: number;
+	readonly attribution?: string;
+}
+
 export interface Style {
 	readonly version: 8;
 	readonly state: { readonly elevationFeet: { readonly default: boolean } };
 	readonly name: string;
-	readonly sources: Readonly<Record<string, unknown>>;
+	readonly sources: Readonly<Record<string, TileSource>>;
 	readonly layers: readonly StyleLayer[];
 }
 
@@ -67,7 +76,7 @@ function carto(state: Style['state']): Style {
 	};
 }
 
-function sources({ tileServer, archives, mode, reliefProtocol }: StyleOptions) {
+function sources({ tileServer, archives, mode, reliefProtocol }: StyleOptions): Style['sources'] {
 	const tiles = (archive: string) => [`${tileServer}/${archive}/{z}/{x}/{y}.mvt`];
 	const { basemap, extras } = archives;
 	const { dark, relief } = MAP_STYLES[mode];

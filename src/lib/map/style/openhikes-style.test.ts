@@ -34,6 +34,19 @@ function layer(id: string, style = STYLE) {
 	return found;
 }
 
+function expectTileOrigins(style: typeof STYLE, mode: MapStyle) {
+	const origin =
+		mode === 'carto' ? 'https://tile.openstreetmap.org' : 'https://tiles.openhikes.app';
+	for (const [name, source] of Object.entries(style.sources)) {
+		expect(source.tiles.length).toBeGreaterThan(0);
+		for (const tile of source.tiles) {
+			const url = new URL(tile);
+			if (name === 'relief') expect(url.protocol).toBe('localrelief:');
+			else expect(url.origin).toBe(origin);
+		}
+	}
+}
+
 describe('the OpenHikes style', () => {
 	it.each(Object.keys(MAP_STYLES) as MapStyle[])(
 		'validates %s with MapLibre with and without extras',
@@ -42,9 +55,7 @@ describe('the OpenHikes style', () => {
 				const style = styleOf(archives, mode);
 				expect(errorsIn(style)).toEqual([]);
 				expect(style.name).toBe(MAP_STYLES[mode].name);
-				expect(JSON.stringify(style.sources).includes('tile.openstreetmap.org')).toBe(
-					mode === 'carto'
-				);
+				expectTileOrigins(style, mode);
 				expect('relief' in style.sources).toBe(MAP_STYLES[mode].relief);
 			}
 		}
@@ -59,7 +70,7 @@ describe('the OpenHikes style', () => {
 			maxzoom: 19,
 			tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png']
 		});
-		expect(JSON.stringify(style.sources.carto)).toContain('© OpenStreetMap contributors');
+		expect(style.sources.carto?.attribution).toContain('© OpenStreetMap contributors');
 		expect(style.layers).toEqual([{ id: 'carto', type: 'raster', source: 'carto' }]);
 	});
 
@@ -100,7 +111,7 @@ describe('the OpenHikes style', () => {
 				tileSize: 256,
 				tiles: ['localrelief://' + tint + '/{z}/{x}/{y}']
 			});
-			expect(JSON.stringify(style.sources)).toContain('Copernicus DEM');
+			expect(style.sources.relief?.attribution).toContain('Copernicus DEM');
 			expect(layer('relief', style).minzoom).toBe(10);
 			expect(layers.indexOf('relief')).toBeGreaterThan(layers.indexOf('parks'));
 			expect(layers.indexOf('relief')).toBeLessThan(layers.indexOf('water-glow'));
@@ -182,7 +193,7 @@ describe('the OpenHikes style', () => {
 	});
 
 	it('links the OpenStreetMap credit to its copyright page, and ESA WorldCover’s to its licence', () => {
-		const { attribution } = STYLE.sources.basemap as { attribution: string };
+		const attribution = STYLE.sources.basemap?.attribution;
 
 		expect(attribution).toContain(
 			'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>'
