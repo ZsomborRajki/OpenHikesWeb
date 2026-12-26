@@ -383,9 +383,10 @@ Screens describe the map; they never touch it.
 - `MapSurface` is imperative on purpose, as the iOS app keeps MapKit behind
   `MapView.Coordinator`. Nothing reactive sits between a pointer event and the
   dot it moves.
-- **The map is the iOS app's OpenHikes map in its light colors**, drawn by
-  MapLibre GL JS from the owner's tile server, tiles.openhikes.app, and from
-  nothing else:
+- **Map Modes** offers the two pairs of OpenHikes maps and OSM Carto.
+  `MapScene` owns the choice for this page. The pairs can follow device
+  appearance. Changing the map preserves the view, markers and overlays.
+  MapLibre GL JS draws all four OpenHikes styles from tiles.openhikes.app.
   - `map/style/` ports the app's rules, OpenStreetMap Carto's look, into a
     style built in code. Each table cites the Swift file it is copied from,
     and `openhikes-style.test.ts` checks the result against MapLibre's own
@@ -398,6 +399,11 @@ Screens describe the map; they never touch it.
     app by `scripts/carto-points.ts` into `static/map/icons/`.
   - The archives are the ones the server's manifest names, by the app's own
     rule (`tiles/tile-manifest.ts`).
+  - The terrain worker reads elevation squares on demand from Carto zoom 11. `elevation/relief/` samples and smooths across tile boundaries.
+    `map/relief/` traces contours in the chosen units. They and the slope
+    shading form one transparent raster below water, roads and labels.
+  - The two local tile workers share the request and cancellation rules
+    in `app/tile-worker.ts` and `map/adapters/maplibre-local-tiles.ts`.
 - **The map controls live with the map.** Both surfaces zoom about the
   uncovered middle and report the camera for the scale and the accuracy
   circle. Fit to Trail frames the current line and pins. My Location on the map asks
@@ -408,7 +414,7 @@ Screens describe the map; they never touch it.
   the four degree grids on demand. MapLibre schedules those tiles. Each
   camera settle retries the incomplete ones. Turning the layer off drops
   the worker and its indexes. Strokes follow HikingRoutesStyle.swift and
-  Android’s light palette, including teal for local routes. A press goes
+  Android’s palettes, with pale edges for dark ink on dark maps. A press goes
   to a screen’s own lines and drawing first. Shift and an arrow pan in small
   steps so Enter can reach a marked line too.
 - **The sketch map stands in where the real one cannot be.** It is what the
@@ -416,12 +422,10 @@ Screens describe the map; they never touch it.
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
   which is why a pin there is an element with a role and a name. The real
   map's pins are too.
-- The hike's own color is data, carried in the document; the colors of pins,
+- The hike's own color is data carried in the document. The colors of pins,
   the dot, a line with no color of its own and the route scale are design
-  tokens, read by both adapters. The OpenHikes map is light in either scheme,
-  so what is drawn on it keeps the light colors (`--map-route-color`), as the
-  app draws a trail in the colors of the map it is on; the sketch follows the
-  scheme.
+  tokens read by both adapters. They follow the chosen map independently
+  of the panel’s appearance.
 - **A line can be shaded.** A `MapLine` can carry `stretches`, each in a
   step of the route scale (`route-shade.ts`, the app's `RouteShade`) rather
   than a color. The real map fades where two stretches meet, as the app does
@@ -950,8 +954,8 @@ links, in a distinct namespace. Never store the bearer key on the server.
   Stop Sharing deletes the record. The Worker keeps a hike at the edge for
   five minutes (`hike-reader.ts`), so a stopped link is gone within that.
 - **The page never talks to Apple.** The Worker looks a record up with the
-  container's API token, a Worker secret, and the recipient's browser asks
-  only openhikes.app and tiles.openhikes.app.
+  container's API token, a Worker secret. The recipient’s browser requests
+  the hike from openhikes.app.
 - **A hike leaves as GPX** for whoever wants it, in the shape the app's own
   export writes, without times: the document has no time of day. An edit of
   a GPX file leaves with the times the file had, as the app's export keeps
@@ -959,9 +963,12 @@ links, in a distinct namespace. Never store the bearer key on the server.
 
 ## Settled decisions
 
-- **MapLibre GL JS draws the map, from the owner's tile server alone.** The
-  map is the iOS app's own, and the browser fetches no third party's tiles,
-  fonts or icons.
+- **Only an explicit choice of OSM Carto may load third-party map tiles.**
+  Use the [official Standard tiles](https://operations.osmfoundation.org/policies/tiles/)
+  from tile.openstreetmap.org, the browser cache and an origin-only
+  referrer for those requests. Keep attribution visible. Never prefetch,
+  preview or fall back to those tiles. Intercept them even in the live
+  suite. The OpenHikes styles use local fonts and icons.
 - **OpenStreetMap's trails and the heights come from the same server
   alone**, from the routing and elevation archives the app reads, by the
   app's rules. The app falls back on Overpass or Apple Maps; the page has no

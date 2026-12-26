@@ -8,5 +8,7 @@ const tiles = new ReliefTiles({ squares: source, inflate: inflateRaw }, () =>
 );
 serveTiles(async (tile, signal, dark, feet) => {
 	const { grid, partial, archive } = await tiles.tile(tile, signal);
-	return grid ? { partial, archive, data: reliefImage(grid, dark, feet) } : { partial, archive };
+	return grid
+		? { partial, archive, data: await reliefImage(grid, dark, feet) }
+		: { partial, archive };
 });

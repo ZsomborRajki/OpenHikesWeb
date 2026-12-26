@@ -1,8 +1,15 @@
 // VectorTilePalette.swift. Translate only paint colors. In particular,
 // a street, a railway dash and the glow under a path all start out white.
+import { hexRgb } from '../shade-blends.ts';
 import { HALO } from './carto-palette.ts';
 import { colorFor, type Palette, type Role } from './palettes.ts';
 import type { StyleLayer, StyleValue } from './style-types.ts';
+
+function darkHalo(): string {
+	const color = colorFor('dark', '#FFFFFF', 'halo');
+	const rgb = hexRgb(color);
+	return rgb ? 'rgba(' + [rgb.red, rgb.green, rgb.blue, 0.9].join(',') + ')' : color;
+}
 
 function roleOf(layer: StyleLayer, property: string): Role {
 	if (property === 'text-color') return 'text';
@@ -16,7 +23,7 @@ function roleOf(layer: StyleLayer, property: string): Role {
 
 function translated(value: StyleValue, palette: Palette, role: Role): StyleValue {
 	if (typeof value === 'string') {
-		if (value === HALO['text-halo-color'] && palette === 'dark') return 'rgba(15,17,19,0.9)';
+		if (value === HALO['text-halo-color'] && palette === 'dark') return darkHalo();
 		return value.startsWith('#') ? colorFor(palette, value, role) : value;
 	}
 	// The output colors in a zoom step can themselves be matches on a kind.

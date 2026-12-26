@@ -120,7 +120,9 @@ describe('the OpenHikes style', () => {
 			const style = openHikesStyle({
 				language: 'en-US',
 				tileServer: 'https://tiles.openhikes.app',
-				archives: ARCHIVES, mode: 'dark', reliefProtocol: 'localrelief'
+				archives: ARCHIVES,
+				mode: 'dark',
+				reliefProtocol: 'localrelief'
 			});
 			expect(style.state.elevationFeet.default).toBe(true);
 			expect(STYLE.state.elevationFeet.default).toBe(false);

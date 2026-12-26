@@ -26,7 +26,10 @@
 <Dialog
 	bind:open={shown}
 	title="Map Modes"
-	message="Zoom in on a terrain map to see shaded slopes and contour heights in {units.format.road === 'metric' ? 'meters' : 'feet'}."
+	message="Zoom in on a terrain map to see shaded slopes and contour heights in {units.format
+		.road === 'metric'
+		? 'meters'
+		: 'feet'}."
 >
 	<div class="choices" role="radiogroup" aria-label="Map style">
 		{#each choices as mode (mode)}

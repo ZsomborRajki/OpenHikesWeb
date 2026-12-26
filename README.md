@@ -35,7 +35,16 @@ edge of the panel or focus it and use the arrow keys to change its width.
 Reloading restores the default. In the widest windows, opening a trail
 keeps the results beside it so you can select another directly.
 
-**Map Modes** lets you hide or show **Hiking Routes**, on by default.
+Open **Map Modes** to choose **OpenHikes**, **OpenHikes Dark**,
+**OpenHikes Terrain**, **OpenHikes Terrain Dark** or **OSM Carto**.
+OpenHikes follows the device’s appearance by default. Choose a different
+appearance to keep it, or turn **Match device appearance** back on.
+Zoom in on a terrain map for shaded slopes and contour lines. The heights
+follow your **Units** setting. Your choice of map lasts until reload.
+
+Only selecting **OSM Carto** loads tiles directly from OpenStreetMap.
+Opening the picker uses local previews. You can show or hide **Hiking
+Routes** on any map. They are on by default.
 International routes are red, national blue, regional orange and local
 teal. Select a marked line to see its name and network or open its day
 hike page. On the keyboard, focus the map, use Shift and the arrow keys

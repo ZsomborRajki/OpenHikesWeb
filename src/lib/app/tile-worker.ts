@@ -9,7 +9,12 @@ export const source = new HttpSquareSource({
 	fetch: (url, init) => fetch(url, init)
 });
 
-type Draw = (tile: SquareTile, signal: AbortSignal, dark: boolean, feet: boolean) => Promise<TileResult>;
+type Draw = (
+	tile: SquareTile,
+	signal: AbortSignal,
+	dark: boolean,
+	feet: boolean
+) => Promise<TileResult>;
 
 export function serveTiles(draw: Draw): void {
 	const active = new Map<number, AbortController>();

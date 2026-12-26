@@ -6,6 +6,17 @@
 	max-width: calc(100% - var(--map-left) - var(--space-3));
 }
 
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+	background: var(--material);
+	color: var(--label);
+	border-bottom-left-radius: var(--space-2);
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib a {
+	color: inherit;
+	text-decoration: underline;
+}
+
 .maplibre-pin,
 .maplibre-dot {
 	border: 3px solid var(--pin-edge);

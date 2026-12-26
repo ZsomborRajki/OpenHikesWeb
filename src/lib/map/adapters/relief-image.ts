@@ -32,7 +32,7 @@ function drawContours(
 	context.stroke();
 }
 
-export function reliefImage(grid: ReliefGrid, dark: boolean, feet: boolean): ImageBitmap {
+export function reliefImage(grid: ReliefGrid, dark: boolean, feet: boolean): Promise<ImageBitmap> {
 	const { width, margin, side, tile } = grid;
 	const shade = canvas(width);
 	shade.putImageData(new ImageData(reliefPixels(grid, dark), width), 0, 0);
@@ -66,5 +66,7 @@ export function reliefImage(grid: ReliefGrid, dark: boolean, feet: boolean): Ima
 		context.fillStyle = style.ink;
 		context.fillText(label.text, 0, 0);
 	}
-	return context.canvas.transferToImageBitmap();
+	// WebKit's transferToImageBitmap can leave straight RGB in a WebGL
+	// texture. MapLibre expects premultiplied alpha, even on faint highlights.
+	return createImageBitmap(context.canvas, { premultiplyAlpha: 'premultiply' });
 }

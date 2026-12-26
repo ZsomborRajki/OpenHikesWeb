@@ -103,7 +103,7 @@ function sources({ tileServer, archives, mode, reliefProtocol }: StyleOptions) {
 
 export function openHikesStyle(options: StyleOptions): Style {
 	const { mode, language: locale, archives } = options;
-	const state = {elevationFeet: {default: regionalUnits(locale).road !== 'metric'}};
+	const state = { elevationFeet: { default: regionalUnits(locale).road !== 'metric' } };
 	if (mode === 'carto') return carto(state);
 	const language = new Intl.Locale(locale).language;
 	const { name, dark, relief } = MAP_STYLES[mode];

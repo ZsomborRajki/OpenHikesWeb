@@ -287,6 +287,9 @@ describe('the documents both apps link', () => {
 				page.document === 'privacy'
 					? [
 							'tiles.openhikes.app',
+							'tile.openstreetmap.org',
+							'https://osmfoundation.org/wiki/Privacy_Policy',
+							'OSM Carto',
 							'GPX',
 							'My Location',
 							'Open-Meteo',
@@ -307,6 +310,8 @@ describe('the documents both apps link', () => {
 							'ESA WorldCover',
 							'creativecommons.org/licenses/by/4.0/',
 							'OpenStreetMap Carto',
+							'OSM Carto',
+							'https://operations.osmfoundation.org/policies/tiles/',
 							'Copernicus WorldDEM-30'
 						];
 			for (const reference of references) expect(web, page.address).toContain(reference);

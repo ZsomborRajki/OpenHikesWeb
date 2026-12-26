@@ -2,8 +2,8 @@
 	The map on the page. It starts a map surface once, keeps it showing what
 	the scene describes, and takes it down with the page.
 
-	Only the initial style is read here. `syncScene` does, in effects of its own, so
-	a change to the map never runs this component again.
+	Read the initial style here. After the map starts, `syncScene` keeps
+	the surface up to date in effects of its own.
 -->
 <script lang="ts">
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
