@@ -18,8 +18,12 @@ load Apple's SDK. No account, registration or device is needed for this step.
 1. Obtain permission from the app's developer team and a **dedicated**
    [CloudKit JS API token](https://developer.apple.com/documentation/cloudkitjs/cloudkit.containerconfig)
    for the development environment of `iCloud.tappium.com.OpenHikes`,
-   restricted to localhost. If registration or development access is
-   unavailable, stop. Never use a Worker credential, server key or production
+   restricted to the exact page origin `http://localhost:8766`. Follow Apple's
+   [token setup](https://developer.apple.com/documentation/cloudkit/obtaining-an-api-token-for-an-icloud-container)
+   under Settings → Tokens & Keys → New API Token. Keep the default
+   CloudKit JS sign-in callback for the SDK popup. This page has no custom
+   callback handler. If registration or development access is unavailable,
+   stop. Never use a Worker credential, server key or production
    build. There is no registration or provisioning step in this script.
 2. Use a disposable Apple Account on a dedicated test iPhone with two-factor
    authentication, a passcode, iCloud sync, access to the development
@@ -66,7 +70,12 @@ following for each ADP state. Never include identifiers or payloads.
 
 - Did sign-in and zone listing succeed? Record zones read versus listed,
   page count, expected versus observed hike count and any failed stage.
-  A partial scan or empty library is inconclusive. An index error is a
+  An empty zone list means the lookup succeeded but returned no zones.
+  A partial scan or empty library is inconclusive. Distinguish an SDK or
+  transport failure from a malformed response (`shape`) or inconsistent
+  pagination (`cursor`). Only selected CloudKit codes appear. Access denial
+  differs from a rejected query (`BAD_REQUEST`), which alone cannot establish
+  a missing index. A confirmed index error is a
   blocker to investigate, never permission to add an index.
 - Record decoded versus found for both inline and asset routes, missing or
   ambiguous records and invalid numeric fields. Distance is required,
@@ -74,9 +83,13 @@ following for each ADP state. Never include identifiers or payloads.
   [mirrored schema](https://github.com/ZsomborRajki/OpenHikes/blob/655b33a/OpenHikesData/Tests/OpenHikesDataTests/Sync/MirroredCloudKitSchema.swift)
   and [external fields](https://github.com/ZsomborRajki/OpenHikes/blob/655b33a/OPERATIONS.md)
   establish field names only. The probe tests Base64 inline bytes or a direct
-  HTTPS asset GET on an iCloud subdomain for UTF-8 JSON arrays of valid
+  HTTPS asset GET on a subdomain of `icloud.com` or the exact host
+  `cvws.icloud-content.com` for UTF-8 JSON arrays of valid
   latitude/longitude pairs. A binary plist signature, unknown format,
-  blocked origin, redirect or download failure needs investigation. Require
+  rejected URL (`unsupportedOrigin`), HTTP error (`http`), route over the
+  probe's 16 MiB limit (`tooLarge`) or browser failure (`networkOrCors`)
+  needs investigation. Private asset downloads and CORS remain unverified.
+  The browser may report redirects as network failures. Require
   both forms decoded, no anomalies and complete matching counts before
   recommending further work. This checks shapes, not accuracy of totals.
 - Compare failures or approvals with and without ADP on the same fixtures.

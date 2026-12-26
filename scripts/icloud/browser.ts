@@ -54,19 +54,22 @@ function setup() {
 			if (!(await container.setUpAuth()) && !(await container.whenUserSignsIn())) throw Error();
 			status.textContent = 'Signed in. Read only if you confirmed the disposable account.';
 			read.disabled = false;
+			const controller = new AbortController();
 			void container.whenUserSignsOut().then(() => {
 				read.disabled = true;
+				controller.abort();
 				status.textContent = 'Signed out.';
 			});
 			read.onclick = async () => {
 				read.disabled = true;
 				status.textContent = 'Reading private zones and hikes…';
 				const result = await readLibrary({
+					signal: controller.signal,
 					database: container.privateCloudDatabase,
 					request: fetch,
 					now: () => performance.now()
 				});
-				status.textContent = JSON.stringify(result, null, 2);
+				if (!controller.signal.aborted) status.textContent = JSON.stringify(result, null, 2);
 			};
 		} catch {
 			status.textContent = 'Apple sign-in setup failed. Close the profile and check registration.';

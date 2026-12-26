@@ -6,6 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 async function openProbe(environment: string) {
 	document.body.innerHTML = readFileSync('scripts/icloud/index.html', 'utf8');
 	const fetchAllRecordZones = vi.fn().mockRejectedValue(Error('secret'));
+	const performQuery = vi.fn();
 	const setUpAuth = vi.fn().mockResolvedValue(null);
 	const signOut = Promise.withResolvers<undefined>();
 	const configure = vi.fn();
@@ -17,7 +18,7 @@ async function openProbe(environment: string) {
 			setUpAuth,
 			whenUserSignsIn: () => Promise.resolve({ id: 'secret' }),
 			whenUserSignsOut: () => signOut.promise,
-			privateCloudDatabase: { fetchAllRecordZones }
+			privateCloudDatabase: { performQuery, fetchAllRecordZones }
 		})
 	});
 	await import('./browser.ts');
@@ -30,7 +31,7 @@ async function openProbe(environment: string) {
 	connect.click();
 	expect(token.value).toBe('');
 	document.head.querySelector('script')?.dispatchEvent(new Event('load'));
-	return { value, configure, setUpAuth, fetchAllRecordZones, read, signOut };
+	return { performQuery, value, configure, setUpAuth, fetchAllRecordZones, read, signOut };
 }
 describe('Local CloudKit sign-in', () => {
 	afterEach(() => {
@@ -65,4 +66,45 @@ describe('Local CloudKit sign-in', () => {
 		signOut.resolve(undefined);
 		await vi.waitFor(() => expect(document.body.textContent).toContain('Signed out.'));
 	});
+
+	it.each(['zones', 'asset'])(
+		'sign-out cancels a held %s and suppresses late results',
+		async (stage) => {
+			const { read, fetchAllRecordZones, performQuery, signOut } = await openProbe('development');
+			const zones = { hasErrors: false, zones: [{ zoneID: { zoneName: 'secret' } }] };
+			const pending = Promise.withResolvers<typeof zones>();
+			fetchAllRecordZones.mockReturnValue(
+				stage === 'zones' ? pending.promise : Promise.resolve(zones)
+			);
+			const records = ['first', 'second'].map((recordName) => ({
+				recordName,
+				recordType: 'CD_Hike',
+				fields: {
+					CD_route_ckAsset: { value: { downloadURL: 'https://cvws.icloud-content.com/B/test' } }
+				}
+			}));
+			performQuery.mockResolvedValue({
+				hasErrors: false,
+				records,
+				moreComing: true,
+				continuationMarker: 'next'
+			});
+			const download = Promise.withResolvers<Response>();
+			const request = vi.fn<typeof fetch>().mockReturnValue(download.promise);
+			vi.stubGlobal('fetch', request);
+			await vi.waitFor(() => expect(read.disabled).toBe(false));
+			const done: unknown = read.onclick?.(new PointerEvent('click'));
+			if (stage === 'asset') await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+			expect(fetchAllRecordZones).toHaveBeenCalledOnce();
+			signOut.resolve(undefined);
+			await vi.waitFor(() => expect(document.body.textContent).toContain('Signed out.'));
+			if (stage === 'asset') expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+			pending.resolve(zones);
+			if (stage === 'asset') download.reject(Error('secret'));
+			await done;
+			expect(performQuery).toHaveBeenCalledTimes(stage === 'zones' ? 0 : 1);
+			expect(request).toHaveBeenCalledTimes(stage === 'zones' ? 0 : 1);
+			expect(document.body.textContent).toContain('Signed out.');
+		}
+	);
 });

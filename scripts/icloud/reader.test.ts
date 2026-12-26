@@ -22,14 +22,16 @@ function setup() {
 		.mockResolvedValue({ hasErrors: false, zones: [{ zoneID }] });
 	const performQuery = vi.fn<Database['performQuery']>();
 	const request = vi.fn<typeof fetch>();
+	const { signal } = new AbortController();
 	let tick = 0;
 	const run = () =>
 		readLibrary({
+			signal,
 			database: { fetchAllRecordZones, performQuery },
 			request,
 			now: () => (tick += 10)
 		});
-	return { run, zoneID, request, performQuery, fetchAllRecordZones };
+	return { signal, run, zoneID, request, performQuery, fetchAllRecordZones };
 }
 function asset(downloadURL = 'https://assets.icloud.com/${f}?secret') {
 	return { CD_route_ckAsset: { value: { downloadURL } } };
@@ -37,7 +39,7 @@ function asset(downloadURL = 'https://assets.icloud.com/${f}?secret') {
 
 describe('Development private library', () => {
 	it('queries each zone and follows the exact response until all 301 synthetic hikes have loaded', async () => {
-		const { run, zoneID, performQuery, fetchAllRecordZones, request } = setup();
+		const { signal, run, zoneID, performQuery, fetchAllRecordZones, request } = setup();
 		const other = { zoneName: 'other' };
 		fetchAllRecordZones.mockResolvedValue({
 			hasErrors: false,
@@ -79,6 +81,7 @@ describe('Development private library', () => {
 			[{ recordType: 'CD_Hike' }, expect.objectContaining({ zoneID: other })]
 		]);
 		expect(request).toHaveBeenCalledWith(new URL('https://assets.icloud.com/route?secret'), {
+			signal,
 			cache: 'no-store',
 			credentials: 'omit',
 			redirect: 'error',
@@ -89,18 +92,27 @@ describe('Development private library', () => {
 	it('stops at a denied zone lookup without assuming why access failed', async () => {
 		const { run, fetchAllRecordZones, performQuery } = setup();
 		fetchAllRecordZones.mockRejectedValue(Error('secret'));
-		expect((await run()).stage).toBe('zones failed — incomplete');
+		expect(await run()).toMatchObject({
+			stage: 'zones failed — incomplete',
+			reason: 'SDK or transport'
+		});
+		fetchAllRecordZones.mockResolvedValue({ hasErrors: false, zones: [] });
+		expect((await run()).stage).toBe('empty zone list');
 		expect(performQuery).not.toHaveBeenCalled();
 	});
-	it.each([
-		[page([], 'marker'), page([], 'marker')],
-		[page([hike(1), hike(1)])],
-		[{ ...page([]), moreComing: true }],
-		[{ ...page([hike(1)]), hasErrors: true }]
-	])('fails closed on a partial or inconsistent query %#', async (...pages) => {
+	it.each<[string, ...Awaited<ReturnType<Database['performQuery']>>[]]>([
+		['cursor', page([], 'marker'), page([], 'marker')],
+		['shape', page([hike(1), hike(1)])],
+		['cursor', { ...page([]), moreComing: true }],
+		['CloudKit response', { ...page([hike(1)]), hasErrors: true }],
+		[
+			'BAD_REQUEST',
+			{ ...page([]), hasErrors: true, errors: [{ ckErrorCode: 'BAD_REQUEST', reason: 'secret' }] }
+		]
+	])('fails closed on a partial or inconsistent query %#', async (reason, ...pages) => {
 		const { run, performQuery } = setup();
 		for (const p of pages) performQuery.mockResolvedValueOnce(p);
-		expect((await run()).stage).toBe('query failed — incomplete');
+		expect(await run()).toMatchObject({ stage: 'query failed — incomplete', reason });
 	});
 	it('distinguishes missing data, undecodable bytes and inaccessible assets', async () => {
 		const { run, performQuery, request } = setup();
@@ -127,8 +139,57 @@ describe('Development private library', () => {
 			invalidFields: 1,
 			missingOrAmbiguous: 2,
 			inline: { found: 4, failed: 1, plist: 1, unknown: 2, decoded: 0 },
-			asset: { found: 3, failed: 3, decoded: 0 }
+			asset: { found: 3, failed: 3, decoded: 0, networkOrCors: 1, http: 1, unsupportedOrigin: 1 }
 		});
 		expect(JSON.stringify(result)).not.toContain('secret');
+	});
+
+	it('allows the exact content host and refuses lookalikes, credentials and alternate ports', async () => {
+		const { run, performQuery, request } = setup();
+		const host = 'cvws.icloud-content.com';
+		const origins = [
+			'https://' + host,
+			'http://' + host,
+			'https://' + host + '.invalid',
+			'https://foo.' + host,
+			'https://other.icloud-content.com',
+			'https://secret@' + host,
+			'https://:x@' + host,
+			'https://' + host + ':123'
+		];
+		performQuery.mockResolvedValue(
+			page(origins.map((origin, i) => hike(i, asset(origin + '/B/test/${f}'))))
+		);
+		request.mockResolvedValue(new Response(line));
+		expect((await run()).asset).toMatchObject({ decoded: 1, unsupportedOrigin: 7 });
+		expect(request).toHaveBeenCalledTimes(1);
+		expect(request.mock.calls[0]?.[0]).toEqual(
+			new URL('https://cvws.icloud-content.com/B/test/route')
+		);
+	});
+	it('caps the streamed body even with no declared size', async () => {
+		const { run, performQuery, request } = setup();
+		performQuery.mockResolvedValue(page([hike(1, asset())]));
+		const cancel = vi.fn();
+		request.mockResolvedValue(
+			new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.enqueue(new Uint8Array(16 * 1024 * 1024 + 1));
+					},
+					cancel
+				})
+			)
+		);
+		expect((await run()).asset.tooLarge).toBe(1);
+		expect(cancel).toHaveBeenCalledOnce();
+	});
+	it('discloses only allowlisted SDK codes', async () => {
+		const { run, performQuery } = setup();
+		performQuery
+			.mockRejectedValueOnce({ ckErrorCode: 'ACCESS_DENIED' })
+			.mockRejectedValue({ ckErrorCode: 'secret' });
+		expect((await run()).reason).toBe('ACCESS_DENIED');
+		expect((await run()).reason).toBe('SDK or transport');
 	});
 });
