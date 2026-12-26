@@ -25,7 +25,7 @@
 	import { draftFrame, makerMapContent } from '#lib/maker/maker-map-content.ts';
 	import MakerScreen from '#lib/maker/MakerScreen.svelte';
 
-	const { maker, scene, files, routeColoring, createPlaces, locate, readNames } = useApp();
+	const { media, maker, scene, files, routeColoring, createPlaces, locate, readNames } = useApp();
 
 	// Read as the screen opens: what the address shows is drawn, or nothing.
 	const shown = untrack(() => (page.shallow?.url ?? page.url).hash);
@@ -103,6 +103,7 @@
 	<MakerScreen
 		{draw}
 		onDraw={(on) => (draw = on)}
+		{media}
 		{places}
 		{scene}
 		{createPlaces}

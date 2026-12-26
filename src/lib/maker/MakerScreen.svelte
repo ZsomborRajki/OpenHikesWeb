@@ -40,9 +40,11 @@
 	import type { TrailMaker } from './trail-maker.svelte.ts';
 	import { trailColoringState, type TrailColoringState } from './trail-shading.ts';
 
+	import type { Media } from '#lib/places/photos/media.ts';
 	interface Props {
 		draw: boolean;
 		onDraw: (on: boolean) => void;
+		media: Media;
 		places: PlaceBrowser;
 		createPlaces: (count: number) => PlaceBrowser;
 		scene: MapScene;
@@ -65,6 +67,7 @@
 	let {
 		draw,
 		onDraw,
+		media,
 		places,
 		createPlaces,
 		scene,
@@ -239,7 +242,7 @@
 			/>
 		{/snippet}
 	</MakerStops>
-	<PlaceSection browser={places} route={maker.routeCoordinates} area={scene.area} {stop} />
+	<PlaceSection {media} browser={places} route={maker.routeCoordinates} area={scene.area} {stop} />
 
 	{#if hasLine}
 		<MakerFigures figures={maker.figures} isMeasuring={maker.isMeasuring} />

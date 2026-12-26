@@ -114,7 +114,7 @@ export function chartAxes(profile: RouteProfile, size: ChartSize, road: Road) {
 	const count = Math.floor(length / stride);
 	const distances = Array.from({ length: count }, (_, i) => {
 		const meters = (i + 1) * stride;
-		return { meters, x: (size.width * meters) / length };
+		return { meters: profile.startMeters + meters, x: (size.width * meters) / length };
 	});
 	return { heights, distances, miles };
 }

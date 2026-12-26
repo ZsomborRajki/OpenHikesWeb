@@ -10,16 +10,18 @@
 	import { areaSearch, REACHES } from './place-search.ts';
 	import { KINDS } from './place-square.ts';
 	import PlaceCard from './PlaceCard.svelte';
+	import type { Media } from './photos/media.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	const units = useUnits();
 
 	interface Props {
+		media: Media;
 		stop?: { message: string; add: (() => void) | null };
 		browser: PlaceBrowser;
 		route: readonly RoutePoint[];
 		area: MapArea | undefined;
 	}
-	let { browser, route, area, stop }: Props = $props();
+	let { media, browser, route, area, stop }: Props = $props();
 	const findId = $props.id();
 	const options = $derived(
 		REACHES.map((meters) => ({
@@ -158,7 +160,7 @@
 		</details>
 	{/if}
 	{#if browser.card}
-		<PlaceCard {stop} {browser} place={browser.card} {findId} />
+		<PlaceCard {media} {stop} {browser} place={browser.card} {findId} />
 	{/if}
 </section>
 

@@ -25,6 +25,10 @@ import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
+import { PhotoSearch } from '#lib/places/photos/photo-search.svelte.ts';
+import { Gallery } from '#lib/places/photos/gallery.svelte.ts';
+import { HttpMedia } from '#lib/places/adapters/http-media.ts';
+import type { Media } from '#lib/places/photos/media.ts';
 import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
 import { recoverStops } from '#lib/maker/recover-stops.ts';
 import { readPlaces } from '#lib/places/place-library.ts';
@@ -59,6 +63,9 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly photoSearch: PhotoSearch;
+	readonly media: Media;
+	readonly createGallery: () => Gallery;
 	readonly inspectRoute: (address: TrailAddress, signal: AbortSignal) => Promise<Answer>;
 	readonly createPlaces: (existing: number) => PlaceBrowser;
 	readonly createTrailDetail: () => TrailDetail;
@@ -93,7 +100,14 @@ export function composeApp(configuration: AppConfiguration): App {
 		now: () => Date.now(),
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
+	const media = new HttpMedia(
+		(url, options) => fetch(url, options),
+		() => Date.now()
+	);
 	return {
+		media,
+		photoSearch: new PhotoSearch(),
+		createGallery: () => new Gallery(media, trailTurns),
 		inspectRoute: (address, signal) =>
 			readTrails(address, squares, inflateRaw, signal, {
 				deadline: AbortSignal.timeout(30000),
