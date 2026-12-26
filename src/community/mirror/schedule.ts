@@ -29,7 +29,7 @@ async function stage({ env, started, dry }: Pass, same: boolean) {
 	if (!dry && !same) {
 		const next = env.generation();
 		check(!(await env.files.list(prefix(next))).length);
-		await reserve(env.db, started, next);
+		await reserve(env.db, started, next, env.ownerNonce());
 		generation = next;
 	}
 	return generation;

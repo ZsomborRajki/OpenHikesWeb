@@ -133,13 +133,14 @@ export function renew(db: Catalog, started: number, item: Publication, old: Prev
 	);
 }
 
-export async function reserve(db: Catalog, started: number, generation: string) {
+export async function reserve(db: Catalog, started: number, generation: string, nonce: string) {
 	const result = await rows<{ generation: string }>(
 		db,
-		`INSERT INTO mirror_stage(generation,started)
- SELECT ?,? WHERE ${active} AND NOT EXISTS (SELECT 1 FROM generations WHERE generation=?) RETURNING generation`,
+		`INSERT INTO mirror_stage(generation,started,nonce)
+ SELECT ?,?,? WHERE ${active} AND NOT EXISTS (SELECT 1 FROM generations WHERE generation=?) RETURNING generation`,
 		generation,
 		started,
+		nonce,
 		started,
 		generation
 	);

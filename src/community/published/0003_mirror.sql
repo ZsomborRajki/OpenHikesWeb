@@ -25,9 +25,26 @@ INSERT INTO mirror_clock VALUES (1, 0);
 CREATE TABLE mirror_stage (
     generation TEXT PRIMARY KEY,
     started INTEGER NOT NULL,
+    nonce TEXT NOT NULL CHECK (length(nonce)=32 AND nonce NOT GLOB '*[^a-f0-9]*' AND nonce<>generation),
     in_flight INTEGER NOT NULL DEFAULT 0,
     conflict INTEGER NOT NULL DEFAULT 0
 ) STRICT, WITHOUT ROWID;
+
+-- Both completion and abandonment transfer the independent owner to
+-- cleanup. A delayed or missing conflict report cannot grant ownership.
+CREATE TABLE mirror_owners (
+    generation TEXT PRIMARY KEY,
+    nonce TEXT NOT NULL,
+    quarantined INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TRIGGER retain_owner AFTER DELETE ON mirror_stage BEGIN
+    INSERT INTO mirror_owners VALUES (old.generation, old.nonce, old.conflict);
+END;
+
+CREATE TRIGGER forget_owner AFTER DELETE ON removals BEGIN
+    DELETE FROM mirror_owners WHERE generation=old.generation AND quarantined=0;
+END;
 
 CREATE TRIGGER guard_web_hike BEFORE INSERT ON hikes
 WHEN new.source = 'web' AND EXISTS (SELECT 1 FROM mirror_stage WHERE generation = new.generation) BEGIN

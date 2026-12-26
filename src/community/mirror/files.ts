@@ -4,7 +4,10 @@ import { publicRoute } from './route.ts';
 import { rows, type Catalog } from './catalog.ts';
 
 export interface Files {
-	create(key: string, data: Uint8Array): Promise<boolean>;
+	create(key: string, data: Uint8Array, owner: string): Promise<boolean>;
+	// Compare metadata and delete atomically. An absent key is success.
+	// False means another owner or missing metadata, never a transport error.
+	eraseOwned(key: string, owner: string): Promise<boolean>;
 	// At most one page. Drain repeats until the prefix is empty.
 	list(prefix: string): Promise<string[]>;
 	erase(keys: string[]): Promise<void>;
@@ -24,6 +27,7 @@ export interface Services {
 	images: Images;
 	now(): number;
 	generation(): string;
+	ownerNonce(): string;
 	digest(bytes: Uint8Array): Promise<string>;
 }
 
@@ -41,16 +45,13 @@ export function checkedKey(generation: string, key: string) {
 // Set the fence before dispatch. A rejected create may still land after
 // its caller sees a timeout. Only a definitive reply releases the fence.
 async function writing(db: Catalog, generation: string, pending: number) {
-	return (
-		(
-			await rows(
-				db,
-				'UPDATE mirror_stage SET in_flight=? WHERE generation=? AND conflict=0 AND started+300>unixepoch() RETURNING generation',
-				pending,
-				generation
-			)
-		).length === 1
+	const [stage] = await rows<{ nonce: string }>(
+		db,
+		'UPDATE mirror_stage SET in_flight=? WHERE generation=? AND conflict=0 AND started+300>unixepoch() RETURNING nonce',
+		pending,
+		generation
 	);
+	return stage?.nonce;
 }
 
 async function create(
@@ -63,11 +64,12 @@ async function create(
 	const key = checkedKey(generation, prefix(generation) + slot);
 	check(bytes.length > 0 && bytes.length <= 16 * 1024 * 1024);
 	const digest = await env.digest(bytes);
-	check(await writing(env.db, generation, 1));
+	const owner = await writing(env.db, generation, 1);
+	check(owner !== undefined);
 	// The database reply may have been in transit beyond the pass.
 	// Keep the entire possible write inside the drainer’s grace period.
 	check(env.now() < started + 300);
-	if (!(await env.files.create(key, bytes))) {
+	if (!(await env.files.create(key, bytes, owner))) {
 		await rows(
 			env.db,
 			'UPDATE mirror_stage SET conflict=1,in_flight=0 WHERE generation=?',
@@ -75,9 +77,9 @@ async function create(
 		);
 		throw new Error('Generation conflict');
 	}
-	if (!(await writing(env.db, generation, 0))) {
+	if ((await writing(env.db, generation, 0)) !== owner) {
 		// A write that returned after its reservation was swept cannot commit.
-		await env.files.erase([key]);
+		check(await env.files.eraseOwned(key, owner));
 		throw new Error('Late write');
 	}
 	return { key, digest };
@@ -143,14 +145,28 @@ export async function available(env: Services, item: Publication, generation: st
 	);
 }
 
-async function drain(files: Files, generation: string) {
+interface Job {
+	id: number;
+	generation: string;
+	nonce: string | null;
+	publication_id: string;
+}
+
+class ForeignObject extends Error {}
+
+async function drain(files: Files, { generation, nonce, publication_id }: Job) {
+	// Only confirmed, non-mirror publications use the legacy bulk delete.
+	check(nonce !== null || publication_id !== '');
 	const root = prefix(generation);
 
 	// A page may be shorter than requested. A failed drain keeps the row.
 	for (let batch = 0; batch <= 110; batch++) {
 		const keys = await files.list(root);
 		if (!keys.length) return;
-		await files.erase(keys.map((key) => checkedKey(generation, key)));
+		const safe = keys.map((key) => checkedKey(generation, key));
+		if (nonce === null) await files.erase(safe);
+		else
+			for (const key of safe) if (!(await files.eraseOwned(key, nonce))) throw new ForeignObject();
 	}
 	throw new Error('Incomplete removal');
 }
@@ -166,17 +182,24 @@ export async function sweep({ db, files }: Pick<Services, 'db' | 'files'>) {
 
 export async function drainQueue({ db, files }: Pick<Services, 'db' | 'files'>) {
 	let failed = 0;
-	const queue = await rows<{ id: number; generation: string }>(
+	const queue = await rows<Job>(
 		db,
-		'SELECT id,generation FROM removals ORDER BY id'
+		`SELECT id,r.generation,publication_id,nonce FROM removals r
+ LEFT JOIN mirror_owners USING(generation) WHERE coalesce(quarantined,0)=0 ORDER BY id`
 	);
 	for (const job of queue) {
 		try {
 			prefix(job.generation);
-			const results = await Promise.allSettled([
-				files.purge(job.generation),
-				drain(files, job.generation)
-			]);
+			const results = await Promise.allSettled([files.purge(job.generation), drain(files, job)]);
+			const deletion = results[1];
+			if (deletion.status === 'rejected' && deletion.reason instanceof ForeignObject) {
+				await rows(
+					db,
+					'UPDATE mirror_owners SET quarantined=1 WHERE generation=? AND nonce=?',
+					job.generation,
+					job.nonce
+				);
+			}
 			check(results.every((r) => r.status === 'fulfilled'));
 			await rows(db, 'DELETE FROM removals WHERE id=? AND generation=?', job.id, job.generation);
 		} catch {

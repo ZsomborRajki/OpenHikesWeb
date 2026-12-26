@@ -150,10 +150,10 @@ describe('One-way community mirror', () => {
 		expect(db.prepare('SELECT * FROM mirror_stage').all()).toEqual([]);
 		clock.time += 300;
 		const create = env.files.create.bind(env.files);
-		env.files.create = async (key, data) => {
+		env.files.create = async (key, data, owner) => {
 			clock.time += 360;
 			await sweep(env);
-			return create(key, data);
+			return create(key, data, owner);
 		};
 		expect((await scheduled(env))?.hikes.failed).toEqual(['old']);
 		expect(objects.size).toBe(0);

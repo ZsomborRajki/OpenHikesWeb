@@ -81,11 +81,13 @@ describe('Community file lifecycle', () => {
 	it('recovers abandoned stages and refuses foreign keys from a faulty bucket listing', async () => {
 		const { env, db, objects, clock } = await setup();
 		const generation = 'b'.repeat(32);
-		db.prepare('INSERT INTO mirror_stage(generation,started) VALUES (?,?)').run(
+		const owner = env.ownerNonce();
+		db.prepare('INSERT INTO mirror_stage(generation,started,nonce) VALUES (?,?,?)').run(
 			generation,
-			clock.time
+			clock.time,
+			owner
 		);
-		objects.set(generation + '/route.json', new Uint8Array(1));
+		await env.files.create(generation + '/route.json', new Uint8Array(1), owner);
 		clock.time += 360;
 		const list = env.files.list.bind(env.files);
 		for (const key of [generation + '/../outside', '/outside', 'other/route.json']) {
@@ -100,16 +102,17 @@ describe('Community file lifecycle', () => {
 
 	it('remembers a timed-out create until a late commit can no longer land', async () => {
 		const { env, clock, objects, db } = await setup();
-		const delayed = new Map<string, Uint8Array>();
-		env.files.create = (key, data) => {
-			delayed.set(key, data);
+		const delayed = new Map<string, { data: Uint8Array; owner: string }>();
+		const create = env.files.create.bind(env.files);
+		env.files.create = (key, data, owner) => {
+			delayed.set(key, { data, owner });
 			return Promise.reject(new Error('timeout'));
 		};
 		expect((await scheduled(env))?.hikes.failed).toEqual(['old']);
 		await sweep(env);
 		expect(objects.size).toBe(0);
 		clock.time += 59;
-		for (const [key, data] of delayed) objects.set(key, data);
+		for (const [key, { data, owner }] of delayed) await create(key, data, owner);
 		expect(objects.size).toBe(1);
 		clock.time += 301;
 		expect(await sweep(env)).toBe(0);
@@ -146,4 +149,66 @@ describe('Community file lifecycle', () => {
 		for (const [key, data] of late) objects.set(key, data);
 		expect(objects.size).toBe(0);
 	});
+
+	it('checks private ownership at deletion even after a successful publication', async () => {
+		const { env, owners, db, objects, records } = await setup();
+		records.delete('set');
+		await scheduled(env);
+		const erase = env.files.eraseOwned.bind(env.files);
+		const attempts: string[] = [];
+		env.files.eraseOwned = (key, nonce) => {
+			attempts.push(key);
+			expect(owners.get(key)).toBe(nonce);
+			expect(key).not.toContain(nonce);
+			owners.set(key, 'd'.repeat(32));
+			return erase(key, nonce);
+		};
+		db.exec('DELETE FROM hikes');
+		expect(await sweep(env)).toBe(1);
+		expect(await sweep(env)).toBe(0);
+		expect(attempts).toHaveLength(1);
+		expect(objects.has(attempts[0] ?? '')).toBe(true);
+		expect(db.prepare('SELECT quarantined FROM mirror_owners').get()).toEqual({ quarantined: 1 });
+	});
+
+	it.each(['late', 'crash'])(
+		'preserves a foreign object when the conflict update is %s',
+		async (mode) => {
+			const { env, clock, objects, db } = await setup();
+			const prepare = env.db.prepare.bind(env.db);
+			const foreign = new Uint8Array([99]);
+			const events: number[] = [];
+			env.db.prepare = (sql) => {
+				const statement = prepare(sql);
+				const all = statement.all.bind(statement);
+				if (sql.startsWith('UPDATE mirror_stage SET in_flight'))
+					statement.all = () => {
+						clock.time = start + 299;
+						return all();
+					};
+				if (sql.startsWith('UPDATE mirror_stage SET conflict'))
+					statement.all = async () => {
+						if (mode === 'crash') throw new Error('writer stopped');
+						clock.time = start + 360;
+						await sweep(env);
+						clock.time = start + 361;
+						return all();
+					};
+				return statement;
+			};
+			env.files.create = (key) => {
+				events.push(clock.time - start);
+				objects.set(key, foreign);
+				clock.time = start + 358;
+				return Promise.resolve(false);
+			};
+			await scheduled(env);
+			clock.time = start + 420;
+			await sweep(env);
+			expect(events).toEqual([299]);
+			expect([...objects.values()]).toEqual([foreign]);
+			expect(db.prepare('SELECT quarantined FROM mirror_owners').get()).toEqual({ quarantined: 1 });
+			expect(db.prepare('SELECT * FROM generations').all()).toHaveLength(1);
+		}
+	);
 });

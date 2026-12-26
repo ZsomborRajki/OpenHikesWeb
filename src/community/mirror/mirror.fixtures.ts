@@ -61,11 +61,19 @@ export async function setup() {
 	db.function('unixepoch', () => clock.time);
 	const objects = new Map<string, Uint8Array>();
 	const purged: string[] = [];
+	const owners = new Map<string, string>();
 	const files: Files = {
 		list: (root) => Promise.resolve([...objects.keys()].filter((k) => k.startsWith(root))),
-		create(key, data) {
+		create(key, data, owner) {
 			if (objects.has(key)) return Promise.resolve(false);
 			objects.set(key, data);
+			owners.set(key, owner);
+			return Promise.resolve(true);
+		},
+		eraseOwned(key, owner) {
+			if (objects.has(key) && owners.get(key) !== owner) return Promise.resolve(false);
+			objects.delete(key);
+			owners.delete(key);
 			return Promise.resolve(true);
 		},
 		erase(keys) {
@@ -79,6 +87,7 @@ export async function setup() {
 	};
 	const cloud = await records();
 	let next = 0;
+	let nonce = 0;
 	const env: Services = {
 		files,
 		images: { ...images },
@@ -86,9 +95,10 @@ export async function setup() {
 		source: cloud.source,
 		now: () => clock.time,
 		digest: (data) => Promise.resolve(digest(data)),
+		ownerNonce: () => (++nonce).toString(16).padStart(32, 'f'),
 		generation: () => (++next).toString(16).padStart(32, '0')
 	};
-	return { env, clock, objects, purged, db, ...cloud };
+	return { env, clock, objects, owners, purged, db, ...cloud };
 }
 
 interface RecordData {

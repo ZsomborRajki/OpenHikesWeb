@@ -782,9 +782,22 @@ blocks acceptance. Keep reports private and log only aggregate counts.
   capture times and place IDs.
 - The publication fingerprint covers both revisions and stable asset
   descriptors, excluding URLs. Use SHA-256 for it and a separately keyed
-  derivation for blocking IDs. Generate 16 random bytes per reservation,
-  encoded as lowercase hex. All writers must honor reservations. A failed
-  create-only precondition quarantines the prefix for investigation.
+  derivation for blocking IDs. All writers must honor reservations.
+- For each reservation, `generation()` and `ownerNonce()` each draw 16
+  independent cryptographically random bytes encoded as lowercase hex.
+  Keep the nonce private, out of URLs, manifests and logs. Record it in
+  `mirror_stage` before dispatch. Publication or abandonment transfers it
+  to `mirror_owners` in the same transaction, until removal is acknowledged.
+  `Files.create` writes bytes and immutable owner metadata together only if
+  the key is absent. A definitive collision quarantines the generation.
+- Even if the writer dies before reporting a collision, `Files.eraseOwned`
+  must atomically match that nonce and delete each object, including late
+  writes. Absence succeeds. Missing or different metadata returns false
+  and quarantines the generation for investigation. Transport errors reject
+  for retry. Reserve bulk `erase` for confirmed publications outside this
+  protocol. Before enabling copies, prove conditional deletion or exclusive
+  serialization across all writers. A separate read and unguarded delete
+  leaves a race.
 - Before enabling anything, verify the CloudKit query indexes, exact
   lookup errors, asset host allowlist, streaming caps and checksum
   verification against synthetic development records with explicit
