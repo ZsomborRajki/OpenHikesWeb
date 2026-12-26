@@ -69,7 +69,7 @@ export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
 		environment: 'node',
-		include: ['src/**/*.test.ts', 'scripts/drive/*.test.ts'],
+		include: ['src/**/*.test.ts', 'scripts/drive/*.test.ts', 'scripts/icloud/*.test.ts'],
 		coverage: {
 			provider: 'v8',
 			include: ['src/lib/**/*.ts', 'src/worker/**/*.ts'],

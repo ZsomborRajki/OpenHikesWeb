@@ -69,10 +69,12 @@ describe('the search field', () => {
 		expect(classifyName('a'.repeat(97))).toBe('long');
 		expect(classifyName('a '.repeat(9))).toBe('long');
 	});
-	it('previews the named pin without replacing the prior camera', () => {
+	it('keeps a camera for the same preview and recenters a new search at identical coordinates', () => {
 		const place = { name: 'Lake', latitude: 85.051, longitude: 180 };
 		const result = placeMap(place);
-		expect(result.preview?.north).toBeCloseTo(85.051);
+		expect(placeMap(place).view).toBe(result.view);
+		expect(placeMap({ ...place }).view).not.toBe(result.view);
+		expect(result.frame?.north).toBeCloseTo(85.051);
 		expect(result.markers).toMatchObject([{ coordinate: place, label: 'Lake' }]);
 	});
 });

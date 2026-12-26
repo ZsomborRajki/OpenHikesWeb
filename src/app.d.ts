@@ -7,6 +7,8 @@ declare global {
 		// interface PageData {}
 		interface PageState {
 			trailId?: number;
+			fromMap?: boolean;
+			fromTrails?: boolean;
 			editingTrail?: boolean;
 		}
 		// interface Platform {}

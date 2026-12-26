@@ -63,7 +63,9 @@ test.describe('accessibility', () => {
 	test('distance and temperature settings', async ({ page }) => {
 		await openHike(page);
 		await page.getByText(/^Units ·/).press('Enter');
-		await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
+		await page
+			.getByRole('combobox', { name: 'Distance, elevation, speed and wind' })
+			.selectOption('us');
 		expect(await violations(page)).toEqual([]);
 	});
 
@@ -201,7 +203,7 @@ test.describe('accessibility', () => {
 	});
 	test('the front page', async ({ page }) => {
 		await page.goto('/');
-		await expect(page.getByRole('heading', { name: 'Shared Hikes' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Trails' })).toBeVisible();
 		await expect(page.getByRole('img', { name: /^Map scale,/ })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);
@@ -321,6 +323,13 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
+	test('the trail maker with Draw on', async ({ page }) => {
+		await page.goto('/make');
+		const draw = page.getByRole('switch', { name: 'Draw', exact: true });
+		await draw.click();
+		await expect(draw).toBeChecked();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('the trail maker, with a trail drawn and measured', async ({ page }) => {
 		await page.goto(`/make#${WALK_STOPS}`);
 		await expect(page.getByRole('definition')).toHaveText(['3.4 km', '216 m', '166 m']);
@@ -505,52 +514,55 @@ test.describe('accessibility', () => {
 	}
 });
 
-test('Map Modes and a shared way keep the keyboard through route selection and Back', async ({
-	page
-}) => {
-	await overlappingRoutes(page);
-	const link = '/trails#search=49.3,8.25,49.4,8.29,49.35,8.27&min=99999';
-	await page.goto(link);
-	const empty = page.getByText(/No trails match/);
-	await expect(empty).toBeVisible();
-	const modes = page.getByRole('button', { name: 'Map Modes' });
-	await modes.press('Enter');
-	const dialog = page.getByRole('dialog');
-	const toggle = dialog.getByRole('switch', { name: 'Hiking Routes' });
-	await expect(toggle).toBeChecked();
-	await expect(dialog.getByRole('link', { name: 'Waymarked Trails' })).toHaveAttribute(
-		'href',
-		'https://hiking.waymarkedtrails.org/'
-	);
-	expect(await violations(page)).toEqual([]);
-	await toggle.press('Space');
-	await expect(toggle).not.toBeChecked();
-	await toggle.press('Space');
-	await dialog.getByRole('button', { name: 'Done' }).press('Enter');
-	await expect(modes).toBeFocused();
-	const map = mapSurface(page);
-	await map.press('Enter');
-	const long = dialog.getByRole('button', { name: /Long Way/ });
-	await expect(long).toBeVisible();
-	expect(await violations(page)).toEqual([]);
-	await long.press('Enter');
-	await expect(dialog.getByRole('status')).toContainText('no day hike page');
-	expect(await violations(page)).toEqual([]);
-	await dialog.getByRole('button', { name: 'Other Routes' }).press('Enter');
-	await expect(long).toBeFocused();
-	await page.keyboard.press('Escape');
-	await expect(map).toBeFocused();
-	for (const reload of [false, true]) {
-		await map.press('Enter');
-		await dialog.getByRole('button', { name: /Mühlenweg/ }).press('Enter');
-		const title = page.getByRole('heading', { name: 'Mühlenweg', level: 1 });
-		await expect(title).toBeVisible();
-		if (reload) {
-			await page.reload();
-			await expect(title).toBeVisible();
+for (const path of ['/', '/trails'])
+	test(
+		'Map Modes and a shared way keep the keyboard through route selection and Back from ' + path,
+		async ({ page }) => {
+			await overlappingRoutes(page);
+			const link = path + '#search=49.3,8.25,49.4,8.29,49.35,8.27&min=99999';
+			await page.goto(link);
+			const empty = page.getByText(/No trails match/);
+			await expect(empty).toBeVisible();
+			const modes = page.getByRole('button', { name: 'Map Modes' });
+			await modes.press('Enter');
+			const dialog = page.getByRole('dialog');
+			const toggle = dialog.getByRole('switch', { name: 'Hiking Routes' });
+			await expect(toggle).toBeChecked();
+			await expect(dialog.getByRole('link', { name: 'Waymarked Trails' })).toHaveAttribute(
+				'href',
+				'https://hiking.waymarkedtrails.org/'
+			);
+			expect(await violations(page)).toEqual([]);
+			await toggle.press('Space');
+			await expect(toggle).not.toBeChecked();
+			await toggle.press('Space');
+			await dialog.getByRole('button', { name: 'Done' }).press('Enter');
+			await expect(modes).toBeFocused();
+			const map = mapSurface(page);
+			await map.press('Enter');
+			const long = dialog.getByRole('button', { name: /Long Way/ });
+			await expect(long).toBeVisible();
+			expect(await violations(page)).toEqual([]);
+			await long.press('Enter');
+			await expect(dialog.getByRole('status')).toContainText('no day hike page');
+			expect(await violations(page)).toEqual([]);
+			await dialog.getByRole('button', { name: 'Other Routes' }).press('Enter');
+			await expect(long).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(map).toBeFocused();
+			for (const reload of [false, true]) {
+				await map.press('Enter');
+				await dialog.getByRole('button', { name: /Mühlenweg/ }).press('Enter');
+				const title = page.getByRole('heading', { name: 'Mühlenweg', level: 1 });
+				await expect(title).toBeVisible();
+				if (reload) {
+					await page.reload();
+					await expect(title).toBeVisible();
+				}
+				await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+				await expect(page).toHaveURL(link);
+				await expect(empty).toBeVisible();
+				await expect(map).toBeFocused();
+			}
 		}
-		await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
-		await expect(page).toHaveURL(link);
-		await expect(empty).toBeVisible();
-	}
-});
+	);

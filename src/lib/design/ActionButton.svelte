@@ -82,7 +82,8 @@
 		background: var(--fill);
 		color: var(--accent);
 		font: var(--text-headline);
-		white-space: nowrap;
+		text-align: center;
+		overflow-wrap: anywhere;
 		transition:
 			background-color var(--duration-quick) ease-out,
 			transform var(--duration-quick) ease-out;

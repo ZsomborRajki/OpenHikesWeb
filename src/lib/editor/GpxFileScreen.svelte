@@ -25,11 +25,11 @@
 
 	interface Props {
 		editor: RouteEditor;
-		homeHref: string;
+		back: { href: string; label: string } | { onclick: () => void; label: string };
 		onSave: (file: TextFile) => void;
 	}
 
-	let { editor, homeHref, onSave }: Props = $props();
+	let { editor, back, onSave }: Props = $props();
 
 	const id = $props.id();
 
@@ -43,7 +43,6 @@
 	let isDraggedOver = $state(false);
 
 	const source = $derived(editor.source?.kind === 'file' ? editor.source : null);
-	const back = $derived({ href: homeHref, label: 'Shared Hikes' });
 
 	const PROBLEMS: Readonly<Record<GpxProblem, string>> = {
 		unreadable:
