@@ -1,5 +1,6 @@
 <!-- A shared hike, opened from its link: on the map, with its figures in the panel. -->
 <script lang="ts">
+	import SavedLink from './SavedLink.svelte';
 	import SaveHike from '../SaveHike.svelte';
 	import { shared } from '#lib/library/new-hike.ts';
 	import { resolve } from '$app/paths';
@@ -80,5 +81,7 @@
 	<HikeStatusScreen
 		status={viewer.state.status === 'loading' ? 'loading' : viewer.state.problem}
 		onRetry={() => void viewer.open(params.id)}
-	/>
+	>
+		<SavedLink linkId={params.id} />
+	</HikeStatusScreen>
 {/if}

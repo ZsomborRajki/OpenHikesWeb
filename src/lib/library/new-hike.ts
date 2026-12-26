@@ -12,6 +12,7 @@ export interface Candidate {
 	/** Distinguish variants made by editing from the original behind the same link. */
 	readonly changed: boolean;
 	readonly fragment?: string;
+	readonly trackName?: string | null;
 }
 
 export function shared(
@@ -73,7 +74,7 @@ export function personalCopy(
 	};
 }
 
-function originalKey(source: LibraryHike['source']) {
+export function originalKey(source: LibraryHike['source']) {
 	switch (source.kind) {
 		case 'link':
 			return 'link/' + source.linkId;
@@ -95,7 +96,7 @@ type Digest = (text: string) => Promise<string>;
 // Bound serialization work per turn, especially while dragging a cut on
 // a large file. A file name alone neither identifies nor distinguishes tracks.
 export async function copyKey(candidate: Candidate, digest: Digest, signal: AbortSignal) {
-	const { source, route, places, title, notes, startsAt } = candidate.hike;
+	const { source, route, places, notes, startsAt } = candidate.hike;
 	const original = originalKey(source);
 	if (original && !candidate.changed) return original;
 	const maker = source.kind === 'maker';
@@ -106,7 +107,7 @@ export async function copyKey(candidate: Candidate, digest: Digest, signal: Abor
 		const points = route.slice(i, i + batch).map((point) => {
 			const { latitude, longitude, elevation, seconds, startsSegment, inferred } = onGlobe(point);
 			// A drawing reopens at the precision of its address. Heights and
-			// recovered names depend on the squares available on that visit.
+			// recovered names are handled separately from the shape.
 			return maker
 				? [Math.round(latitude * COORDINATE_FACTOR), Math.round(longitude * COORDINATE_FACTOR)]
 				: [latitude, longitude, elevation, seconds, !!startsSegment, !!inferred];
@@ -115,7 +116,15 @@ export async function copyKey(candidate: Candidate, digest: Digest, signal: Abor
 	}
 	const identity =
 		source.kind === 'file'
-			? [source.track, startsAt, title, notes, places]
-			: (original ?? candidate.fragment);
+			? [source.track, startsAt, candidate.trackName, notes, places]
+			: (original ?? [
+					candidate.fragment,
+					places.map(({ latitude, longitude, name, kind }) => [
+						Math.round(latitude * COORDINATE_FACTOR),
+						Math.round(longitude * COORDINATE_FACTOR),
+						name,
+						kind
+					])
+				]);
 	return (maker ? 'maker/' : 'edit/') + (await digest(JSON.stringify([identity, parts])));
 }

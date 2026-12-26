@@ -26,7 +26,13 @@ const base = shared(WALK_ID, aHike(), walk().analysis);
 function setup() {
 	const storage = new InMemoryHikeLibrary();
 	const create = vi.fn((hike: LibraryHike) => storage.save(hike, null));
-	const services = { create, now, tint, digest };
+	const services = {
+		create,
+		now,
+		tint,
+		digest,
+		pending: new Map<string, ReturnType<typeof create>>()
+	};
 	return { storage, services };
 }
 function editorForFile() {
@@ -67,6 +73,44 @@ describe('saving source snapshots', () => {
 				id
 			)?.id
 		).toBe('legacy');
+	});
+	it('joins the first write across reopened screens, allows another copy and retries after a failure', async () => {
+		const { services } = setup();
+		const first = new SaveCopy(base, services);
+		const next = new SaveCopy(base, services);
+		const held = Promise.withResolvers<Awaited<ReturnType<typeof services.create>>>();
+		services.create.mockReturnValueOnce(held.promise);
+		await first.identify(new AbortController().signal);
+		const write = first.save();
+		const join = next.save();
+		await new SaveCopy({ ...base, changed: true }, services).save();
+		expect(next.busy).toBe(true);
+		expect(services.create).toHaveBeenCalledTimes(2);
+		held.resolve({ ok: false, problem: 'full' });
+		await Promise.all([join, write]);
+		expect(next.problem).toBe('full');
+		expect(next.busy).toBe(false);
+		await next.save();
+		expect(next.problem).toBeNull();
+		expect(services.create).toHaveBeenCalledTimes(3);
+	});
+	it('keeps the recorded walk on a trim even when the sender omitted the clock', () => {
+		const hike = aHike({ route: [spot(0), spot(1), spot(2)] });
+		const candidate = shared(WALK_ID, hike, null);
+		const editor = editorForFile();
+		editor.openHike(WALK_ID, hike, '');
+		editor.moveCut('start', 100);
+		expect(edited(editor, candidate)?.hike).toMatchObject({
+			recorded: true,
+			kind: 'walk',
+			startsAt: null
+		});
+		editor.reverse();
+		expect(edited(editor, candidate)?.hike).toMatchObject({
+			recorded: false,
+			kind: 'trail',
+			startsAt: null
+		});
 	});
 	it('drops stale identities and reports failure during identification or storage', async () => {
 		const { services } = setup();
@@ -204,6 +248,14 @@ describe('saving source snapshots', () => {
 			heights.read,
 			new HikeTrailAnalysis(() => Promise.resolve({ status: 'unavailable' }))
 		);
+		const failed = detail.open(trail, trail);
+		await heights.fail();
+		await failed;
+		expect(waymarked(detail, [])).toBeNull();
+		const gap = detail.open(trail, trail);
+		await heights.answer(() => NaN);
+		await gap;
+		expect(waymarked(detail, [])?.hike.route).toEqual(route);
 		const pending = detail.open(trail, trail);
 		expect(waymarked(detail, [])).toBeNull();
 		await heights.answer();

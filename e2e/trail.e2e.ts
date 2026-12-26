@@ -112,7 +112,7 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 		await expect(chart).toHaveAttribute('aria-valuetext', /6% grade · Surface unavailable$/);
 
 		// The caption says the answer is in, and that there is nothing to show of it.
-		await expect(page.getByRole('status')).toContainText(
+		await expect(page.getByRole('status', { name: 'Color By' })).toContainText(
 			'No OpenStreetMap difficulty grades were found along this hike.'
 		);
 		await expect(page.getByRole('region', { name: 'Trail' })).toHaveCount(0);

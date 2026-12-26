@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity';
 import type { HikeLibrary, LibraryHike, Result, Summary } from '#lib/library/hike-library.ts';
 import { type Candidate } from '#lib/library/new-hike.ts';
 import { SaveCopy } from '#lib/library/save-copy.svelte.ts';
@@ -37,15 +38,16 @@ async function largeCopy({ route, ...hike }: LibraryHike, pause: () => Promise<v
 	}
 }
 
-export function saveLocal(
-	library: HikeLibrary,
-	candidate: Candidate,
-	pause: () => Promise<void> | undefined
-) {
-	return new SaveCopy(candidate, {
-		digest,
-		now: () => new Date(),
-		tint: () => getComputedStyle(document.documentElement).getPropertyValue('--saved-route').trim(),
-		create: (hike) => (hike.route.length > 8192 ? largeCopy(hike, pause) : library.save(hike, null))
-	});
+export function saveLocal(library: HikeLibrary, pause: () => Promise<void> | undefined) {
+	const pending = new SvelteMap<string, Promise<Result<Summary>>>();
+	return (candidate: Candidate) =>
+		new SaveCopy(candidate, {
+			pending,
+			digest,
+			now: () => new Date(),
+			tint: () =>
+				getComputedStyle(document.documentElement).getPropertyValue('--saved-route').trim(),
+			create: (hike) =>
+				hike.route.length > 8192 ? largeCopy(hike, pause) : library.save(hike, null)
+		});
 }

@@ -19,6 +19,7 @@
 	another editor (`+page.svelte`).
 -->
 <script lang="ts">
+	import SavedLink from '../SavedLink.svelte';
 	import SaveHike from '../../SaveHike.svelte';
 	import { edited } from '#lib/library/save-copy.svelte.ts';
 	import { shared } from '#lib/library/new-hike.ts';
@@ -119,7 +120,9 @@
 			/>{/snippet}
 	</EditorScreen>
 {:else if viewer.state.status === 'failed'}
-	<HikeStatusScreen status={viewer.state.problem} onRetry={() => void viewer.open(id)} />
+	<HikeStatusScreen status={viewer.state.problem} onRetry={() => void viewer.open(id)}>
+		<SavedLink linkId={id} />
+	</HikeStatusScreen>
 {:else}
 	<HikeStatusScreen status="loading" onRetry={() => void viewer.open(id)} />
 {/if}

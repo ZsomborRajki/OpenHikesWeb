@@ -116,7 +116,9 @@ test.describe('the colors of a hike’s line', () => {
 		const release = await holdTrailSquares(page);
 		await openHike(page, TRAIL);
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
-		await expect(page.getByRole('status')).toHaveText('Finding the difficulty grades…');
+		await expect(page.getByRole('status', { name: 'Color By' })).toHaveText(
+			'Finding the difficulty grades…'
+		);
 
 		expect(await chartBandColors(page)).toEqual([]);
 		expect(await plainChartColor(page)).toBe(TRAIL_COLOR);
@@ -136,11 +138,13 @@ test.describe('the colors of a hike’s line', () => {
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
 
 		// A status, so a screen reader hears the grades arrive as well.
-		await expect(page.getByRole('status')).toHaveText('Finding the difficulty grades…');
+		await expect(page.getByRole('status', { name: 'Color By' })).toHaveText(
+			'Finding the difficulty grades…'
+		);
 		await expect(shadedStretches(page)).toHaveCount(0);
 		release();
 		await expect(shadedStretches(page)).toHaveCount(WALK_GRADES.length);
-		await expect(page.getByRole('status')).toHaveText(
+		await expect(page.getByRole('status', { name: 'Color By' })).toHaveText(
 			'Colors the line by its OpenStreetMap difficulty grade.'
 		);
 	});
@@ -173,7 +177,7 @@ test.describe('the colors of a hike’s line', () => {
 
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
 
-		await expect(page.getByRole('status')).toHaveText(
+		await expect(page.getByRole('status', { name: 'Color By' })).toHaveText(
 			'No OpenStreetMap difficulty grades were found along this hike. Choose Elevation to color it by how steep it is.'
 		);
 		await expect(shadedStretches(page)).toHaveCount(0);
@@ -235,7 +239,7 @@ test.describe('the colors of a hike’s line', () => {
 		await openHike(page, WALK_WITHOUT_HEIGHTS);
 
 		await expect(page.getByRole('radio', { name: 'Elevation' })).toBeChecked();
-		await expect(page.getByRole('status')).toHaveText(
+		await expect(page.getByRole('status', { name: 'Color By' })).toHaveText(
 			'This hike has no heights, so its steepness can’t be shown. Choose Difficulty to color it by how hard its trails are.'
 		);
 		await expect(page.getByRole('slider', { name: 'Position along the hike' })).toHaveCount(0);
@@ -255,7 +259,7 @@ test.describe('the colors of a hike’s line', () => {
 
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
 
-		await expect(page.getByRole('status')).toHaveText(
+		await expect(page.getByRole('status', { name: 'Color By' })).toHaveText(
 			'No OpenStreetMap difficulty grades were found along this hike.'
 		);
 	});
