@@ -60,8 +60,8 @@
 	const cached = prior && prior === memory.visit ? memory.browser : undefined;
 	// An older visit may need to repeat its search. Keep only the active result.
 	delete memory.browser;
-	const browser = cached ?? createTrailBrowser();
-	if (cached?.status === 'looking') void cached.retry();
+	const browser = createTrailBrowser();
+	if (cached) browser.resume(cached);
 	const list = $derived(readList(hash));
 	const shared = $derived(list?.shared);
 	if (prior && !cached) {
@@ -218,8 +218,9 @@
 <!-- A pasted fragment can change without replacing the last shallow URL. -->
 <svelte:window
 	onhashchange={({ newURL }) => {
-		// Back can deliver its event after the next shallow navigation.
-		if (newURL === window.location.href) hash = window.location.hash;
+		// A hash change received while leaving the list belongs to the new screen.
+		if (newURL === window.location.href && window.location.pathname === path)
+			hash = window.location.hash;
 	}}
 />
 
