@@ -105,6 +105,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   `src/lib`.
 - **The Worker** (`src/worker/`) sits in front of it on Cloudflare, for the
   paths that need a server:
+  - `/api/weather`: the forecast and official warnings for a route midpoint.
   - `/api/search`: place and trail names from the OpenStreetMap index in D1.
   - `/api/hikes/<id>`: a shared hike's document, read from the bucket Android
     shares to or from CloudKit, and checked. The Android app saves and stops
@@ -135,6 +136,22 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - Keep request URLs, search text and coordinates out of logs and analytics.
   Send private inputs in a POST body and use a keyed digest for private
   cache names as described in `edge-cache.ts`.
+
+### Weather
+
+Shared hike and waymarked trail detail screens alone send a same-origin
+`POST /api/weather` with a JSON body containing `latitude` and `longitude`,
+rounded to hundredths of a degree. Use the point halfway along the route
+by distance, skipping gaps. Keep the forecast optional.
+
+Use [Open-Meteo’s free API](https://open-meteo.com/en/terms) only while the
+site remains noncommercial. The Worker requires a dedicated random
+`CACHE_KEY` secret for private forecast cache names. Initialize the
+`WEATHER_BUDGET` D1 binding with `scripts/weather-budget.sql` once.
+Reserve each outbound forecast call before sending it, even if it fails.
+Only aggregate counters go to D1. Never cache the U.S. National Weather
+Service warnings with the forecast. Only check for them within Android’s
+coverage outlines, and distinguish failed checks from empty results.
 
 ### Place and trail names
 
@@ -260,15 +277,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                                                                                  |
-| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                                       |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                                       |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                                            |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                                              |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                                      |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                                        |
-| Worker      | `src/worker/*.ts` | Answers links and name searches; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                             | Must not touch                                                                                                  |
+| ----------- | ----------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                                  | Svelte, models, components, adapters, the browser's state                                                       |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class                           | Components, adapters, the browser's state                                                                       |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks                  | Adapters, the router                                                                                            |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API                      | Models, components                                                                                              |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once                            | Components                                                                                                      |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks                  | Adapters                                                                                                        |
+| Worker      | `src/worker/*.ts` | Answers links, searches and weather requests. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -886,7 +903,7 @@ links, in a distinct namespace. Never store the bearer key on the server.
   into the page it serves, because a messenger fetching a link runs no
   script, and renders nothing else.
 - **Cloudflare serves it: static assets, and a Worker in front of the paths
-  that need one**, which writes nothing but Android's links. The domain is
+  that need one**, which writes Android’s links and aggregate weather call counts. The domain is
   registered there, and the tile server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **The site keeps nothing but the hikes shared by link.** There is no

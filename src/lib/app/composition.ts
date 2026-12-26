@@ -12,6 +12,8 @@ import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { domXmlParser } from '#lib/hikes/adapters/dom-xml-parser.ts';
+import { httpWeather } from '#lib/hikes/adapters/http-weather.ts';
+import type { ReadWeather } from '#lib/hikes/weather.ts';
 import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
@@ -52,6 +54,7 @@ export interface AppConfiguration {
 export interface App {
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
+	readonly readWeather: ReadWeather;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
@@ -92,6 +95,7 @@ export function composeApp(configuration: AppConfiguration): App {
 			new TrailBrowser((search, signal) =>
 				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
 			),
+		readWeather: httpWeather((url, options) => fetch(url, options)),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),

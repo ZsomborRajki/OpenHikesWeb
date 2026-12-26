@@ -5,6 +5,7 @@
 // and name.
 //
 
+import { noon, snapshot } from '../src/lib/hikes/weather.fixtures.ts';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -43,6 +44,27 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('a forecast, hourly and daily, with an official warning', async ({ page }) => {
+		await page.clock.setFixedTime(noon);
+		await page.route('**/api/weather', (r) =>
+			r.fulfill({
+				json: snapshot([
+					{
+						headline: 'Flood warning',
+						issuer: 'NWS',
+						expires: noon + 120000,
+						area: 'Valley',
+						description: 'The river is rising.',
+						instruction: 'Move uphill.'
+					}
+				])
+			})
+		);
+		await openHike(page);
+		await page.getByText('Today by the hour').press('Enter');
+		await page.getByText('Seven-day forecast').press('Enter');
+		expect(await violations(page)).toEqual([]);
+	});
 	for (const [answer, copy] of [
 		['wait', 'Looking for waymarked trails'],
 		['empty', 'No waymarked trails'],

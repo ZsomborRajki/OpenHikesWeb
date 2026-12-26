@@ -1,3 +1,4 @@
+import { checkRequest, readBody } from './private-json.ts';
 import { distanceMeters, isCoordinate, type Coordinate } from '#lib/general/geodesy.ts';
 import type { Endpoint, Runtime } from './api.ts';
 import type { RateLimiter } from './budget.ts';
@@ -23,30 +24,6 @@ interface Bindings {
 interface Query {
 	readonly parts: string[];
 	readonly near: Coordinate | null;
-}
-
-// Cap the stream as well as the decoded query. A chunked request need
-// not announce its size, and a client can disappear partway through.
-async function readBody(request: Request): Promise<unknown> {
-	const reader = request.body?.getReader();
-	if (!reader) return null;
-	const buffer = new Uint8Array(1024);
-	let length = 0;
-	try {
-		for (;;) {
-			const chunk = await reader.read();
-			if (chunk.done) break;
-			if (length + chunk.value.length > buffer.length) {
-				await reader.cancel();
-				return null;
-			}
-			buffer.set(chunk.value, length);
-			length += chunk.value.length;
-		}
-		return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, length)));
-	} catch {
-		return null;
-	}
 }
 
 function coarse(value: unknown): value is Coordinate {
@@ -160,16 +137,7 @@ export function openSearch({ bindings }: Runtime<Bindings>): Endpoint {
 	if (!NAMES || !SEARCH_READS) throw new Error('Search unavailable');
 	return {
 		limiter: SEARCH_READS,
-		checkRequest(request) {
-			const origin = request.headers.get('origin');
-			if (
-				(origin !== null && origin !== new URL(request.url).origin) ||
-				request.headers.get('sec-fetch-site') === 'cross-site'
-			)
-				return { status: 403, problem: 'forbidden' };
-			const mime = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-			return mime === 'application/json' ? null : { status: 415, problem: 'unsupportedMediaType' };
-		},
+		checkRequest,
 		async post(path, request) {
 			if (path) return { status: 404, problem: 'notFound' };
 			const input = query(await readBody(request));

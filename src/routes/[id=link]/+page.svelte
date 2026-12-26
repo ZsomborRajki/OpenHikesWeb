@@ -12,7 +12,7 @@
 
 	let { params }: PageProps = $props();
 
-	const { viewer, trail, scene, files, routeColoring } = useApp();
+	const { viewer, trail, scene, files, routeColoring, readWeather } = useApp();
 
 	const shown = $derived(viewer.state.status === 'shown' ? viewer.state.hike : null);
 	const analysis = $derived(
@@ -44,6 +44,7 @@
 {#if viewer.state.status === 'shown'}
 	{@const hike = viewer.state.hike}
 	<HikeScreen
+		{readWeather}
 		{hike}
 		coloring={routeColoring.chosen}
 		{shades}

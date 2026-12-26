@@ -21,7 +21,7 @@
 		back: () => void;
 	}
 	let { address, listed, frame, back }: Props = $props();
-	const { scene, createTrailDetail, editor, files, routeColoring } = useApp();
+	const { scene, createTrailDetail, editor, files, routeColoring, readWeather } = useApp();
 	const detail = createTrailDetail();
 	const line = $derived(detail.line);
 	const shades = $derived(
@@ -86,6 +86,7 @@
 	/>
 {:else}
 	<TrailDetailScreen
+		{readWeather}
 		{detail}
 		valid={address !== null}
 		{returning}
