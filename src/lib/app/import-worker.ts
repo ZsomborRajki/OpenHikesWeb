@@ -5,7 +5,20 @@ import { digest } from './digest.ts';
 import { library } from './worker-store.ts';
 
 const controller = new AbortController();
-self.onmessage = ({ data }: MessageEvent<{ file: File; tint: string } | null>) => {
+// Do not enter storage until the window accepts this file. Before that
+// handshake Stop can terminate even a synchronous waypoint search.
+let proceed: (() => void) | undefined;
+function ready() {
+	return new Promise<void>((resolve) => {
+		proceed = resolve;
+		self.postMessage('ready');
+	});
+}
+self.onmessage = ({ data }: MessageEvent<{ file: File; tint: string } | null | 'save'>) => {
+	if (data === 'save') {
+		proceed?.();
+		return;
+	}
 	if (!data) {
 		controller.abort();
 		return;
@@ -18,7 +31,7 @@ self.onmessage = ({ data }: MessageEvent<{ file: File; tint: string } | null>) =
 		});
 	void importFile(
 		data.file,
-		{ library, digest, now, parse, tint: data.tint },
+		{ library, digest, now, parse, ready, tint: data.tint },
 		controller.signal
 	).then((result) => self.postMessage(result));
 };

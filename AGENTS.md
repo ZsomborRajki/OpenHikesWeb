@@ -1031,7 +1031,9 @@ creates contend in the existing revision check. The address stays random.
 
 The bulk import worker reads one GPX file at a time through the same
 document reader and copy keys as the editor. It commits one track at a
-time. Stop keeps completed saves. The page lists refusals and refreshes
+time. Count skipped tracks in source indexes. Until parsing finishes and the
+window permits writes, Stop terminates the worker immediately. After that it
+stops between tracks and keeps completed saves. The page lists refusals and refreshes
 the map once at the end. Neither the file nor the results leave the browser.
 
 The backup worker writes `openhikes-web` version 1 ZIPs. `library.json`
@@ -1039,11 +1041,18 @@ gives the hike count. Numbered GPX files accompany complete JSON records
 with their browser addresses. A revision change during export aborts the
 download. Check the directory, limits, checksums and every record before
 one create-only restore transaction. Compare skipped revisions there too.
-Preserve existing hikes and assign fresh revisions on restore. Keep the
+Preserve existing hikes and assign fresh revisions on restore. If a browser
+address is occupied by a different ID, verify the owner’s revision too and
+report the new address. Read ZIP members individually. Limit each web ZIP to
+384 MiB and 10,000 hikes. Continue with another independent ZIP using the
+remaining IDs and revisions. Never split one hike across parts. Keep the
 version 1 GPX representation stable for validation. Never include these
 private JSON records in Download GPX. Android imports follow
 `LibraryArchiveFormat.kt`. The two-hike `backup/android-v1.zip` fixture
-was written by Android’s `LibraryArchiveWriter` at 236b7fa with synthetic data.
+and the alpha, mixed and partial-photo cases were written by Android’s
+`LibraryArchiveWriter` at 236b7fa with synthetic data. Count all photo entries,
+including interrupted originals that have no remaining metadata reference.
+Check raw point counts even though the web keeps no raw recordings.
 
 The browser draft stores each hike in a summary and a detail record at
 one revision. The list reads summaries and checks only keys in the detail

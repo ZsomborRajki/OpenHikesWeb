@@ -33,4 +33,24 @@ describe('Backup feedback', () => {
 		await model.start(null);
 		expect(model.result).toEqual({ status: 'failed', problem: 'unavailable' });
 	});
+	it('requests each numbered part only when the hiker chooses it', async () => {
+		const remaining = [{ id: 'next', revision: 'current' }];
+		const part = { status: 'download', contents: new Blob(), count: 1 };
+		const run = vi
+			.fn()
+			.mockResolvedValueOnce({ ...part, remaining })
+			.mockResolvedValueOnce(part);
+		const save = vi.fn();
+		const model = new Backups(run, { save });
+		await model.start(null);
+		expect(save).toHaveBeenCalledOnce();
+		expect(model.result).toMatchObject({ remaining });
+		await model.next();
+		expect(run).toHaveBeenLastCalledWith(remaining);
+		expect(save).toHaveBeenLastCalledWith(
+			expect.objectContaining({ name: 'OpenHikes Backup 2.zip' })
+		);
+		await model.next();
+		expect(save).toHaveBeenCalledTimes(2);
+	});
 });

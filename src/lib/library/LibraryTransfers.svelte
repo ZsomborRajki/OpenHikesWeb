@@ -92,8 +92,8 @@
 	Or drop files or a folder here. Each track uses its first timed point for the date, or today if
 	untimed.
 </p>
-{#if importer.busy}
-	<p role="status">
+<p tabindex="-1" role="status" bind:this={report}>
+	{#if importer.busy}
 		{importer.total
 			? 'Imported ' +
 				String(importer.added) +
@@ -103,16 +103,17 @@
 				String(importer.total) +
 				' files.'
 			: 'Reading folder…'}
-	</p>
+	{:else if importer.refused}
+		{importer.stopped ? 'Import stopped.' : 'Import complete.'}
+		{importer.added} added. {importer.refused.length} skipped. {importer.done} of {importer.total} files
+		checked.
+	{/if}
+</p>
+{#if importer.busy}
 	<ActionButton id="stop-import" unavailable={importer.stopping} onclick={() => importer.stop()}>
 		{importer.stopping ? 'Stopping…' : 'Stop Import'}
 	</ActionButton>
 {:else if importer.refused}
-	<p tabindex="-1" role="status" bind:this={report}>
-		{importer.stopped ? 'Import stopped.' : 'Import complete.'}
-		{importer.added} added. {importer.refused.length} skipped. {importer.done} of {importer.total} files
-		checked.
-	</p>
 	{#if importer.refused.length}
 		<details>
 			<summary>Skipped files and tracks</summary>
@@ -138,8 +139,9 @@
 	<ActionButton {unavailable} onclick={() => restore.click()}>Restore</ActionButton>
 </ActionRow>
 <p>
-	Android v1 ZIPs import routes, places, dates, notes and tint. Keep the ZIP for photos, raw
-	recordings, walk history and other Android details.
+	Android v1 ZIPs import routes, places, dates, notes and tint. The web uses opaque colors and drops
+	Android transparency. Keep the ZIP for photos, raw recordings, walk history and other Android
+	details.
 </p>
 {#if backups.busy}
 	<p role="status">Working on your backup…</p>
@@ -151,9 +153,9 @@
 		</p>
 	{:else if result.problem === 'large'}
 		<p role="alert">
-			This backup or one of its records is too large. Limits include 10,000 hikes, 64 MiB per entry
-			and 256 MiB in total before and after compression. Keep the original and try smaller groups of
-			GPX files.
+			This backup or one of its records is too large. Limits include 10,000 hikes, 192 MiB per web
+			entry and 384 MiB in total before and after compression. Keep the original and try Back Up
+			Selection for smaller groups.
 		</p>
 	{:else}
 		<LibraryProblem problem={result.problem} />
@@ -163,11 +165,33 @@
 		Backup download requested for {result.count}
 		{result.count === 1 ? 'hike' : 'hikes'}. Check your downloads before clearing site data.
 	</p>
+	{#if result.remaining}
+		<p role="status">
+			Backup incomplete. {result.remaining.length} hikes still need a backup. Download each numbered ZIP
+			and restore them separately.
+		</p>
+		<ActionButton {unavailable} onclick={() => void backups.next()}>Download Next ZIP</ActionButton>
+	{/if}
 {:else if result?.status === 'restored'}
 	<p role="status">
 		{result.android ? 'Android import' : 'Restore'} complete. {result.added} added. {result.kept
 			.length} already saved. Local versions kept.
 	</p>
+	{#if result.moved.length}
+		<p role="status">
+			{result.moved.length === 1
+				? 'One hike uses a different address'
+				: String(result.moved.length) + ' hikes use different addresses'} in this browser.
+		</p>
+		<details>
+			<summary>Changed addresses</summary>
+			<ul>
+				{#each result.moved as move (move.address)}<li>
+						{move.title} · {move.previous} → {move.address}
+					</li>{/each}
+			</ul>
+		</details>
+	{/if}
 	{#if result.kept.length}
 		<details>
 			<summary>Hikes kept as they were</summary>

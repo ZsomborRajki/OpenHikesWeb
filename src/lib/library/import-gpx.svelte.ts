@@ -63,7 +63,7 @@ export class ImportGpx {
 					worker ??= this.services.open(controller.signal);
 					const result = await worker.read(file);
 					this.#added += result.added;
-					failures.push(...result.refused);
+					for (const failure of result.refused) failures.push(failure);
 				} catch {
 					failures.push({ name: file.name, problem: 'file' });
 				}

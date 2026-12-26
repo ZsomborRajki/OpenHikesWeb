@@ -169,3 +169,35 @@ test('Back and Forward during import preserve the job and a concurrent editor sa
 	await expect(page.getByRole('checkbox')).toHaveCount(1);
 	await expect(page.getByRole('link', { name: /winner/ })).toBeVisible();
 });
+
+test('Stop interrupts a worker that cannot process another message and retains the live status', async ({
+	page
+}) => {
+	await start(page);
+	await page.route(/import-worker.*\.js$/, (route) =>
+		route.fulfill({ contentType: 'text/javascript', body: 'self.onmessage = () => {}' })
+	);
+	await dropFile(page, driveThenWalk());
+	const status = await page.getByText('Checked 0 of 1 files.').elementHandle();
+	await page.getByRole('button', { name: 'Stop Import' }).press('Enter');
+	await expect(page.getByText('Import stopped.')).toBeFocused();
+	expect(await status.textContent()).toContain('Import stopped.');
+	await expect(page.getByRole('checkbox')).toHaveCount(0);
+});
+
+test('Back Up Selection restores only the selected hike after deletion', async ({ page }) => {
+	await savedHikes(page, [walk(), { ...walk('two'), title: 'Meadow' }]);
+	await page.getByRole('checkbox', { name: /Meadow/ }).check();
+	const download = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Back Up Selection' }).press('Enter');
+	const path = await (await download).path();
+	await page.getByRole('checkbox', { name: /Thumsee/ }).check();
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Undo Delete' })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Restore' })).toBeEnabled();
+	await (await choose(page, 'Restore')).setFiles(path);
+	await expect(page.getByText('Restore complete. 1 added. 0 already saved.')).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: /Meadow/ })).toBeVisible();
+	await expect(page.getByRole('checkbox')).toHaveCount(1);
+});

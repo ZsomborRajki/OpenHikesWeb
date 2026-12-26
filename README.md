@@ -134,9 +134,12 @@ In **My Hikes**, choose **Import GPX Files**, choose a folder or drop it
 onto the page. Each track becomes a hike. Stop keeps completed imports.
 For a copy outside the browser, **Back Up My Hikes** downloads an
 unencrypted ZIP. Keep it private and check that the download finished.
-**Restore** adds missing hikes and keeps the local version of each hike
+For a large library, choose **Download Next ZIP** until all numbered files
+are saved. Restore each separately. You can also use **Back Up Selection**
+for smaller groups. **Restore** adds missing hikes and keeps the local version of each hike
 already saved. It also reads routes and places from Android v1 ZIPs.
-Keep the Android original for photos, raw recordings and walk history.
+Android colors become opaque. Keep the Android original for photos, raw
+recordings and walk history.
 For a selection of tracks to use in another app, choose **Download GPX**.
 
 The draft tests local storage with synthetic hikes, including a

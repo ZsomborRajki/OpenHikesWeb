@@ -9,7 +9,7 @@ describe('Backup JSON', () => {
 		for (const bad of [
 			'['.repeat(33),
 			JSON.stringify('a'.repeat(131073)),
-			'[' + '0,'.repeat(500000),
+			'[' + '0,'.repeat(1000000),
 			'{' + '"key":0,'.repeat(1024)
 		])
 			expect(() => recordJson(bad)).toThrow('large');

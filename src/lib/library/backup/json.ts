@@ -1,6 +1,7 @@
 // Bound the parse itself, before creating arrays, nested objects or a
 // million-key dictionary. Each hike's route and original can both have
-// 500,000 points. Ordinary JSON syntax is still checked by JSON.parse.
+// 500,000 imported points. Leave room for an edit that adds more.
+// Ordinary JSON syntax is still checked by JSON.parse.
 import { fits, requireValid } from './zip.ts';
 
 export function checkJson(text: string) {
@@ -12,7 +13,7 @@ export function checkJson(text: string) {
 			i = stringEnd(text, i);
 		} else if (c === '{' || c === '[') {
 			fits(++containers <= 1600000 && widths.length <= 32);
-			widths.push(c === '{' ? 1024 : 500000);
+			widths.push(c === '{' ? 1024 : 1000000);
 		} else if (c === '}' || c === ']') {
 			requireValid(widths.length > 1);
 			widths.pop();

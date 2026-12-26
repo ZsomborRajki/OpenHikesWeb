@@ -39,6 +39,7 @@ const record = z.object({
 	route,
 	originalRoute: z.optional(route),
 	rawRoute: z.optional(route),
+	rawRoutePointCount: z.nullish(z.int()),
 	places: z.optional(
 		recordArray(z.object({ ...coordinates, id, name: text, symbol: text, note: text }))
 	),
@@ -108,7 +109,7 @@ function project(hike: AndroidHike, index: number): LibraryHike {
 		notes: hike.trackDescription ?? null,
 		sharedBy: words(hike.author),
 		date: localDay(new Date(hike.dateEpochMillis)),
-		tint: hike.style?.tintHex ?? '#1B7F3B',
+		tint: (hike.style?.tintHex ?? '#1B7F3B').replace(/^#[a-fA-F0-9]{2}([a-fA-F0-9]{6})$/, '#$1'),
 		places: (hike.places ?? []).map(({ lat, lon, name, symbol, note }) => {
 			const kind = words(symbol)?.toLowerCase() ?? 'place';
 			return {
@@ -122,6 +123,21 @@ function project(hike: AndroidHike, index: number): LibraryHike {
 	};
 }
 
+// A failed Android photo read can leave a partial entry without a
+// reference. It still counts in the completion record. Verify every byte.
+async function photoEntries(zip: Zip, dir: string, next: number) {
+	const found = new Set<string>();
+	for (let i = next; i < zip.paths.length; i++) {
+		const path = zip.paths[i] ?? '';
+		if (!path.startsWith(dir + 'photos/')) break;
+		const file = path.slice(dir.length);
+		requireValid(/^photos\/[0-9]+\.[a-zA-Z0-9]+$/.test(file));
+		await zip.take(path);
+		found.add(file);
+	}
+	return found;
+}
+
 const completion = z.strictObject({ hikeCount: z.int(), photoCount: z.int() });
 export async function androidHikes(zip: Zip, count: number) {
 	const rows: LibraryHike[] = [];
@@ -131,12 +147,15 @@ export async function androidHikes(zip: Zip, count: number) {
 		const dir = 'hikes/' + String(index) + '/';
 		const path = dir + 'hike.json';
 		const hike = record.parse(recordJson(await zip.read(path)));
-		for (const { file } of hike.photos ?? []) {
-			if (!file) continue;
-			requireValid(zip.paths[next++] === dir + file);
-			await zip.take(dir + file);
-			photos++;
-		}
+		requireValid(
+			hike.rawRoutePointCount === null ||
+				hike.rawRoutePointCount === undefined ||
+				hike.rawRoutePointCount === (hike.rawRoute?.length ?? 0)
+		);
+		const found = await photoEntries(zip, dir, next);
+		next += found.size;
+		photos += found.size;
+		for (const { file } of hike.photos ?? []) if (file) requireValid(found.delete(file));
 		requireValid(zip.paths[next++] === path);
 		rows.push(project(hike, index));
 	}

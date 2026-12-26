@@ -13,15 +13,15 @@ export function checksum(bytes: Uint8Array) {
 	return (crc ^ 0xffffffff) >>> 0;
 }
 
-function headers(name: Uint8Array, data: Uint8Array, offset: number) {
+function headers(name: Uint8Array, data: Blob, crc: number, offset: number) {
 	const local = new DataView(new ArrayBuffer(30));
 	local.setUint32(0, 0x04034b50, true);
 	local.setUint16(4, 20, true);
 	local.setUint16(6, 0x800, true); // UTF-8
 	local.setUint16(12, 33, true); // DOS epoch
-	local.setUint32(14, checksum(data), true);
-	local.setUint32(18, data.length, true);
-	local.setUint32(22, data.length, true);
+	local.setUint32(14, crc, true);
+	local.setUint32(18, data.size, true);
+	local.setUint32(22, data.size, true);
 	local.setUint16(26, name.length, true);
 	const directory = new DataView(new ArrayBuffer(46));
 	directory.setUint32(0, 0x02014b50, true);
@@ -34,38 +34,40 @@ function headers(name: Uint8Array, data: Uint8Array, offset: number) {
 // A Blob per entry lets a large backup release each hike's JSON and XML
 // before reading the next record.
 export class ZipWriter {
-	readonly #parts: BlobPart[] = [];
-	readonly #index: BlobPart[] = [];
-	#offset = 0;
-	#size = 0;
-	#count = 0;
+	readonly #entries: { name: Uint8Array<ArrayBuffer>; data: Blob; crc: number }[] = [];
+	#bytes = 22;
 	get bytes() {
-		return this.#size + this.#offset + 22;
+		return this.#bytes;
 	}
-
-	add(path: string, text: string) {
+	add(path: string, text: string, first = false) {
 		const encoder = new TextEncoder();
 		const name = encoder.encode(path);
 		const data = encoder.encode(text);
-		const { local, directory } = headers(name, data, this.#offset);
-		this.#parts.push(local, name, new Blob([data]));
-		this.#index.push(directory, name);
-		this.#offset += local.byteLength + name.length + data.length;
-		this.#size += directory.byteLength + name.length;
-		this.#count++;
+		const entry = { name, data: new Blob([data]), crc: checksum(data) };
+		if (first) this.#entries.unshift(entry);
+		else this.#entries.push(entry);
+		this.#bytes += 76 + 2 * name.length + data.length;
 		return data.length;
 	}
-
 	finish() {
-		// Fail before a ZIP64 count or offset could wrap and hide a track.
-		if (this.#count >= 65535 || this.bytes >= 0xffffffff) throw new RangeError();
+		const count = this.#entries.length;
+		if (count >= 65535 || this.bytes >= 0xffffffff) throw new RangeError();
+		const parts: BlobPart[] = [];
+		const index: BlobPart[] = [];
+		let offset = 0;
+		for (const { name, data, crc } of this.#entries) {
+			const { local, directory } = headers(name, data, crc, offset);
+			parts.push(local, name, data);
+			index.push(directory, name);
+			offset += local.byteLength + name.length + data.size;
+		}
 		const end = new DataView(new ArrayBuffer(22));
 		end.setUint32(0, 0x06054b50, true);
-		end.setUint16(8, this.#count, true);
-		end.setUint16(10, this.#count, true);
-		end.setUint32(12, this.#size, true);
-		end.setUint32(16, this.#offset, true);
-		return new Blob([...this.#parts, ...this.#index, end]);
+		end.setUint16(8, count, true);
+		end.setUint16(10, count, true);
+		end.setUint32(12, this.bytes - offset - 22, true);
+		end.setUint32(16, offset, true);
+		return new Blob([...parts, ...index, end]);
 	}
 }
 

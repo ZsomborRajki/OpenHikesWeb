@@ -16,9 +16,16 @@ import {
 	type Unpack
 } from './zip.ts';
 
+export type TransferInput = Blob | null | readonly Version[];
 export type BackupResult =
-	| { status: 'download'; contents: Blob; count: number }
-	| { status: 'restored'; added: number; kept: string[]; android: boolean }
+	| { status: 'download'; contents: Blob; count: number; remaining?: Version[] }
+	| {
+			status: 'restored';
+			added: number;
+			kept: string[];
+			moved: { title: string; previous: string; address: string }[];
+			android: boolean;
+	  }
 	| { status: 'failed'; problem: Problem | 'damaged' | 'large' };
 
 class StorageError extends Error {
@@ -48,23 +55,42 @@ const rowSchema = z.strictObject({
 	hike: z.custom<Removed['hike']>(validHike)
 });
 
-async function snapshot(library: HikeLibrary): Promise<BackupResult> {
+function selection(rows: readonly Version[], chosen: readonly Version[] | null) {
+	if (!chosen) return rows;
+	const versions = new Map(rows.map((row) => [row.id, row.revision]));
+	if (chosen.some((row) => versions.get(row.id) !== row.revision))
+		throw new StorageError('conflict');
+	return chosen;
+}
+
+async function snapshot(
+	library: HikeLibrary,
+	chosen: readonly Version[] | null,
+	limit: number
+): Promise<BackupResult> {
 	const rows = value(await library.list());
-	fits(rows.length <= maxHikes);
+	const selected = selection(rows, chosen);
+	const addresses = new Map(rows.map((row) => [row.id, row.address]));
 	const zip = new ZipWriter();
-	function add(path: string, text: string) {
-		fits(zip.add(path, text) <= maxEntry && zip.bytes <= maxBytes);
-	}
-	add('library.json', JSON.stringify({ format, version: 1, hikeCount: rows.length }));
-	for (const [i, { id, address, revision }] of rows.entries()) {
+	let count = 0;
+	for (const { id, revision } of selected) {
+		if (count === maxHikes) break;
 		const loaded = value(await library.load(id));
 		if (loaded.revision !== revision) throw new StorageError('conflict');
-		const base = 'hikes/' + String(i + 1);
-		const record = JSON.stringify({ address, hike: loaded.hike });
+		const record = JSON.stringify({ address: addresses.get(id), hike: loaded.hike });
 		checkJson(record);
-		add(base + '.json', record);
-		add(base + '.gpx', gpxDocument(loaded.hike));
+		const gpx = gpxDocument(loaded.hike);
+		// Reserve the manifest and both ZIP headers. A single hike may
+		// exceed the preferred part size, but never split its two files.
+		const bytes = new Blob([record, gpx]).size;
+		if (count && zip.bytes + bytes + 512 > limit) break;
+		const base = 'hikes/' + String(++count);
+		fits(zip.add(base + '.json', record) <= maxEntry);
+		fits(zip.add(base + '.gpx', gpx) <= maxEntry);
 	}
+	zip.add('library.json', JSON.stringify({ format, version: 1, hikeCount: count }), true);
+	fits(zip.bytes <= maxBytes);
+	const remaining = selected.slice(count).map(({ id, revision }) => ({ id, revision }));
 	// A late addition or edit also invalidates the snapshot.
 	const last = value(await library.list());
 	if (
@@ -72,7 +98,12 @@ async function snapshot(library: HikeLibrary): Promise<BackupResult> {
 		last.some((row, i) => row.revision !== rows[i]?.revision || row.id !== rows[i].id)
 	)
 		throw new StorageError('conflict');
-	return { status: 'download', contents: zip.finish(), count: rows.length };
+	return {
+		status: 'download',
+		contents: zip.finish(),
+		count,
+		...(remaining.length ? { remaining } : {})
+	};
 }
 
 async function webRows(zip: Zip, count: number) {
@@ -110,44 +141,66 @@ async function readBackup(file: Blob, unpack: Unpack, newId: () => string) {
 
 async function restore(
 	library: HikeLibrary,
-	read: () => ReturnType<typeof readBackup>
+	read: () => ReturnType<typeof readBackup>,
+	newId: () => string
 ): Promise<BackupResult> {
 	// Observe identities before opening the ZIP. A deletion during validation
 	// must cause a conflict rather than silently bringing back a deleted hike.
-	const local = new Map(
-		value(await library.list()).map(({ id, revision }) => [id, { id, revision }])
-	);
+	const rows = value(await library.list());
+	const local = new Map(rows.map((row) => [row.id, row]));
+	const occupied = new Map(rows.map((row) => [row.address, row]));
 	const backup = await read();
+	const reserved = new Set([...occupied.keys(), ...backup.rows.map((row) => row.address)]);
+	const moved: { title: string; previous: string; address: string }[] = [];
 	const add: Removed[] = [];
 	const keep: Version[] = [];
 	const kept: string[] = [];
 	for (const row of backup.rows) {
 		const current = local.get(row.hike.id);
-		if (!current) add.push(row);
+		const owner = occupied.get(row.address);
+		if (!current && owner) {
+			const address = freshAddress(newId, reserved);
+			keep.push(owner);
+			add.push({ hike: row.hike, address });
+			moved.push({ title: row.hike.title, previous: row.address, address });
+		} else if (!current) add.push(row);
 		else {
 			// Never overwrite a renamed or edited local copy with older data.
+			if (!backup.android && current.address !== row.address)
+				moved.push({ title: current.title, previous: row.address, address: current.address });
 			keep.push(current);
 			kept.push(row.hike.title);
 		}
 	}
 	if (backup.rows.length) value(await library.restore(add, keep));
-	return { status: 'restored', added: add.length, kept, android: backup.android };
+	return { status: 'restored', added: add.length, kept, moved, android: backup.android };
+}
+
+function freshAddress(newId: () => string, reserved: Set<string>) {
+	for (let attempt = 0; attempt < 16; attempt++) {
+		const address = newId();
+		if (reserved.has(address)) continue;
+		reserved.add(address);
+		return address;
+	}
+	throw new StorageError('conflict');
 }
 
 export async function transfer(
 	library: HikeLibrary,
-	file: Blob | null,
+	file: TransferInput,
 	unpack: Unpack,
-	newId: () => string
+	newId: () => string,
+	limit = maxBytes
 ): Promise<BackupResult> {
 	try {
-		return file
-			? await restore(library, () => readBackup(file, unpack, newId))
-			: await snapshot(library);
+		return file instanceof Blob
+			? await restore(library, () => readBackup(file, unpack, newId), newId)
+			: await snapshot(library, file, limit);
 	} catch (error) {
 		if (error instanceof StorageError) return { status: 'failed', problem: error.problem };
 		if (error instanceof Error && error.message === 'large')
 			return { status: 'failed', problem: 'large' };
-		return { status: 'failed', problem: file ? 'damaged' : 'unavailable' };
+		return { status: 'failed', problem: file instanceof Blob ? 'damaged' : 'unavailable' };
 	}
 }

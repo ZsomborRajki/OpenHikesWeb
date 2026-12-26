@@ -47,6 +47,7 @@ interface Services {
 	digest: (text: string) => Promise<string>;
 	now: Date;
 	tint: string;
+	ready?: () => Promise<void>;
 }
 
 async function parseFile(
@@ -70,11 +71,19 @@ export async function importFile(
 	const { name } = file;
 	const read = await parseFile(file, services.parse);
 	if (!read.ok) return { added: 0, refused: [{ name, problem: read.problem }] };
-	const result: Imported = { added: 0, refused: [] };
+	await services.ready?.();
+	const result: Imported = {
+		added: 0,
+		refused: (read.skipped ?? []).map(({ track, problem }) => ({
+			name: name + ' · track ' + String(track + 1),
+			problem
+		}))
+	};
 	for (const [index, line] of read.lines.entries()) {
-		const label = name + ' · track ' + String(index + 1);
+		const track = line.trackIndex ?? index;
+		const label = name + ' · track ' + String(track + 1);
 		try {
-			const candidate = trackCopy(line, index, name);
+			const candidate = trackCopy(line, track, name);
 			const id = await copyKey(candidate, services.digest, signal);
 			if (signal.aborted) break;
 			const saved = await services.library.save(

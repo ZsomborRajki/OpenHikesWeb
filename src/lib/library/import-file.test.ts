@@ -1,5 +1,6 @@
 import { vi, describe, expect, it } from 'vitest';
-import { MAXIMUM_GPX_BYTES } from '#lib/hikes/gpx/gpx-reader.ts';
+import { streamXmlParser } from '#lib/hikes/adapters/stream-xml-parser.ts';
+import { readGpx, MAXIMUM_GPX_BYTES } from '#lib/hikes/gpx/gpx-reader.ts';
 import { InMemoryHikeLibrary } from './adapters/in-memory-hike-library.ts';
 import { value } from './library.fixtures.ts';
 import { importFile } from './import-file.ts';
@@ -89,5 +90,32 @@ describe('GPX import', () => {
 			refused: [{ name: 'a.gpx · track 1', problem: 'unavailable' }]
 		});
 		expect(await run(new File([], 'a.gpx'))).toEqual({ added: 0, refused: [] });
+	});
+	it('reports mixed files and keeps the original track index even after an empty or malformed track', async () => {
+		const { services, library, controller } = setup();
+		const parse = (text: string) =>
+			readGpx(text, streamXmlParser, { now: clock.getTime(), offsetMinutesAt: () => 0 });
+		const one = '<trkpt lat="47" lon="11"/>';
+		const good = '<trk><name>Valid</name>' + one + '<trkpt lat="47.01" lon="11"/></trk>';
+		const file = new File(
+			[
+				'<gpx><trk><name>Short</name>' +
+					one +
+					'</trk>' +
+					good +
+					'<trk/><trk><trkpt lat="95" lon="11"/></trk></gpx>'
+			],
+			'mixed.gpx'
+		);
+		const result = await importFile(file, { ...services, parse }, controller.signal);
+		expect(result).toEqual({
+			added: 1,
+			refused: [
+				{ name: 'mixed.gpx · track 1', problem: 'tooShort' },
+				{ name: 'mixed.gpx · track 3', problem: 'noTrack' },
+				{ name: 'mixed.gpx · track 4', problem: 'noTrack' }
+			]
+		});
+		expect(value(await library.list())[0]?.source).toMatchObject({ track: 1 });
 	});
 });

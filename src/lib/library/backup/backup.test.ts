@@ -100,10 +100,11 @@ describe('Library backup', () => {
 		const other = value(await store.save(walk('two'), null));
 		const file = await snapshot(store);
 		value(await store.remove(other.id, other.revision));
-		const read = file.arrayBuffer.bind(file);
-		vi.spyOn(file, 'arrayBuffer').mockImplementation(async () => {
+		const list = store.list.bind(store);
+		vi.spyOn(store, 'list').mockImplementationOnce(async () => {
+			const before = await list();
 			value(await store.remove(old.id, old.revision));
-			return read();
+			return before;
 		});
 		expect(await run(store, file)).toEqual({ status: 'failed', problem: 'conflict' });
 		expect(value(await store.list())).toEqual([]);
@@ -184,6 +185,7 @@ describe('Library backup', () => {
 		expect(await run(store, file)).toEqual({
 			status: 'restored',
 			added: 2,
+			moved: [],
 			kept: [],
 			android: true
 		});
@@ -199,7 +201,10 @@ describe('Library backup', () => {
 		expect(first.route[2]).toMatchObject({ startsSegment: true, seconds: 350 });
 		const second = value(await store.load('android/9ac292e0-7c5e-46ae-a871-85513ffd821c')).hike;
 		expect(second.original?.route[1]?.latitude).toBe(46.102);
-		expect(await run(store, file)).toMatchObject({ added: 0 });
+		expect(await run(store, file)).toMatchObject({
+			added: 0,
+			moved: []
+		});
 	});
 	it('checks Android photo originals without retaining them and requires completion', async () => {
 		const store = new InMemoryHikeLibrary();
@@ -234,5 +239,72 @@ describe('Library backup', () => {
 			added: 1
 		});
 		expect(value(await store.load('android/h')).hike.route[1]?.inferred).toBe(true);
+	});
+	it.each(['partial-photo', 'alpha', 'mixed'])(
+		'reads the Android writer’s %s archive',
+		async (name) => {
+			const store = new InMemoryHikeLibrary();
+			const file = new Blob([readFileSync(new URL('./' + name + '.zip', import.meta.url))]);
+			expect(await run(store, file)).toMatchObject({ status: 'restored', added: 1 });
+			expect(value(await store.load('android/walk-1')).hike.tint).toBe('#1B7F3B');
+		}
+	);
+	it('rejects a truncated Android raw route before saving', async () => {
+		const store = new InMemoryHikeLibrary();
+		const zip = await entries(new Blob([android]), inflateRaw);
+		const items = [];
+		for (const path of zip.paths) {
+			const text = await zip.read(path);
+			items.push({
+				path,
+				text:
+					path === 'hikes/2/hike.json'
+						? text.replace('"rawRoute":[]', '"rawRoute":[],"rawRoutePointCount":2')
+						: text
+			});
+		}
+		expect(await run(store, archive(items).contents)).toEqual(damaged);
+		expect(value(await store.list())).toHaveLength(0);
+	});
+	it('reserves nonconflicting addresses and reports replacements for occupied ones', async () => {
+		const store = new InMemoryHikeLibrary();
+		const incoming = new InMemoryHikeLibrary();
+		const first = value(await incoming.save(walk(), null));
+		const second = value(await incoming.save(walk('two'), null));
+		value(await store.restore([{ address: first.address, hike: walk('local') }]));
+		const id = crypto.randomUUID();
+		const generate = vi.fn().mockReturnValueOnce(second.address).mockReturnValue(id);
+		const file = await snapshot(incoming);
+		expect(await transfer(store, file, inflateRaw, generate)).toMatchObject({
+			added: 2,
+			moved: [{ previous: first.address, address: id }]
+		});
+		expect(value(await store.open(first.address)).hike.id).toBe('local');
+		expect(value(await store.open(second.address)).hike.id).toBe('two');
+		expect(value(await store.open(id)).hike.id).toBe('lake');
+		expect(await run(store, file)).toMatchObject({
+			added: 0,
+			moved: [{ previous: first.address, address: id }]
+		});
+	});
+	it('splits only between hikes and restores each ZIP independently', async () => {
+		const store = new InMemoryHikeLibrary();
+		const target = new InMemoryHikeLibrary();
+		const rows = [];
+		for (const id of ['one', 'two', 'three']) rows.push(value(await store.save(walk(id), null)));
+		let input: Parameters<typeof transfer>[1] = null;
+		for (const remaining of [2, 1, 0]) {
+			const part = await transfer(store, input, inflateRaw, () => crypto.randomUUID(), 100);
+			if (part.status !== 'download') throw new Error('part missing');
+			expect(part.remaining?.length ?? 0).toBe(remaining);
+			expect(await run(target, part.contents)).toMatchObject({ added: 1 });
+			input = part.remaining ?? null;
+		}
+		for (const row of rows)
+			expect(value(await target.open(row.address)).hike).toEqual(walk(row.id));
+		const stale = rows.slice(0, 1).map((row) => ({ ...row, revision: 'old' }));
+		expect(await transfer(store, stale, inflateRaw, () => crypto.randomUUID())).toMatchObject({
+			problem: 'conflict'
+		});
 	});
 });

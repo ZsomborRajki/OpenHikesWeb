@@ -139,6 +139,7 @@ export class DocumentReader {
 		switch (element.localName) {
 			case 'trk':
 				this.#track += 1;
+				this.document.trackWords.set(this.#track, {});
 				this.#hasOpenTrackSegment = false;
 				break;
 			case 'trkseg':

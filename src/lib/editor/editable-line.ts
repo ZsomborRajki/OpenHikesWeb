@@ -15,6 +15,7 @@ import type { DistanceBasis, HikeFigures } from './edited-figures.ts';
 export interface EditableLine {
 	readonly title: string;
 	/** Before falling back to the file name for display. */
+	readonly trackIndex?: number;
 	readonly trackName?: string | null;
 	readonly notes: string | null;
 	/** Two points or more. */
@@ -54,6 +55,7 @@ export function lineOfGpx(line: GpxLine, fileName: string): EditableLine {
 	return {
 		title: line.name ?? stem ?? UNNAMED,
 		trackName: line.name,
+		...(line.trackIndex === undefined ? {} : { trackIndex: line.trackIndex }),
 		notes: line.notes,
 		route: line.route,
 		places: line.places,

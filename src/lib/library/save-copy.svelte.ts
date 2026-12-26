@@ -110,7 +110,11 @@ export function edited(editor: RouteEditor, base: Candidate | null = null): Cand
 				figures,
 				kind,
 				startsAt: timed ? startsAt : null,
-				source: { kind: 'file', name: source.name, track: source.lineIndex }
+				source: {
+					kind: 'file',
+					name: source.name,
+					track: fileIndex(line.trackIndex, source.lineIndex)
+				}
 			}
 		};
 	}
@@ -204,4 +208,9 @@ export class SaveCopy {
 			this.#busy = false;
 		}
 	}
+}
+
+// A selector counts only drawable tracks. The source includes refused ones.
+function fileIndex(original: number | undefined, visible: number) {
+	return original ?? visible;
 }

@@ -1,6 +1,6 @@
 // Take all handles before the drop event loses access. Directory readers
 // can return a partial page even when another hundred entries follow.
-export async function droppedFiles(data: DataTransfer, signal: AbortSignal) {
+function handles(data: DataTransfer) {
 	const files: File[] = [];
 	const refused: string[] = [];
 	const entries: FileSystemEntry[] = [];
@@ -15,6 +15,11 @@ export async function droppedFiles(data: DataTransfer, signal: AbortSignal) {
 		else refused.push('File');
 	}
 	if (!entries.length && !files.length) for (const file of data.files) files.push(file);
+	return { files, refused, entries };
+}
+
+export async function droppedFiles(data: DataTransfer, signal: AbortSignal) {
+	const { files, refused, entries } = handles(data);
 	for (const entry of entries) {
 		if (signal.aborted) break;
 		try {

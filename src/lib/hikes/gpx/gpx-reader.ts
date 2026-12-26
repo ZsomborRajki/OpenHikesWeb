@@ -42,6 +42,7 @@ export type XmlParser = (text: string) => XmlElement | null;
 
 /** One line of a file. */
 export interface GpxLine {
+	readonly trackIndex?: number;
 	readonly name: string | null;
 	readonly notes: string | null;
 	/** Two points or more. */
@@ -62,7 +63,11 @@ export interface GpxLine {
 export type GpxProblem = 'unreadable' | 'notGpx' | 'noTrack' | 'tooShort' | 'tooLarge';
 
 export type GpxRead =
-	| { readonly ok: true; readonly lines: readonly GpxLine[] }
+	| {
+			readonly ok: true;
+			readonly lines: readonly GpxLine[];
+			readonly skipped?: readonly { track: number; problem: 'tooShort' | 'noTrack' }[];
+	  }
 	| { readonly ok: false; readonly problem: GpxProblem };
 
 /** What one file may cost (GPXImport+Limits.swift:52-65). */
@@ -135,7 +140,31 @@ function linesOf(document: ParsedDocument, clock: GpxClock): GpxRead {
 		hasTrackPoints || hasRoutePoints
 			? document.waypoints.flatMap((point) => placeOf(point, clock) ?? [])
 			: [];
-	return { ok: true, lines: withPlaces(lines, words, document, places) };
+	const built = withPlaces(lines, words, document, places);
+	if (!hasTrackPoints) return { ok: true, lines: built };
+	return indexedTracks(document, containers, lines, built);
+}
+
+// The editor selects by position among surviving lines. File identity
+// and bulk refusal labels instead count every original track.
+function indexedTracks(
+	document: ParsedDocument,
+	containers: Container[],
+	lines: Container[],
+	built: GpxLine[]
+): GpxRead {
+	const counts = new Map(containers.map((line) => [line.container, pointCount(line)]));
+	const skipped: { track: number; problem: 'tooShort' | 'noTrack' }[] = [];
+	for (const track of document.trackWords.keys()) {
+		const count = counts.get(track) ?? 0;
+		if (count < 2) skipped.push({ track, problem: count ? 'tooShort' : 'noTrack' });
+	}
+	if (!skipped.length) return { ok: true, lines: built };
+	return {
+		ok: true,
+		skipped,
+		lines: built.map((line, i) => ({ ...line, trackIndex: lines[i]?.container ?? i }))
+	};
 }
 
 /**

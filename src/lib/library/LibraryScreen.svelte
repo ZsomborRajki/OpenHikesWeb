@@ -106,6 +106,12 @@
 				Download GPX
 			</ActionButton>
 			<ActionButton
+				unavailable={stale || !picks.length || actions.busy || backups.busy || importer.busy}
+				onclick={() => void backups.start(picks.map(({ id, revision }) => ({ id, revision })))}
+			>
+				Back Up Selection
+			</ActionButton>
+			<ActionButton
 				variant="destructive"
 				unavailable={stale || !picks.length || !actions.canDelete || importer.busy || backups.busy}
 				onclick={() => void remove()}

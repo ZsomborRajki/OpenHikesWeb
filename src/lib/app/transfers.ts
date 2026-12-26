@@ -1,10 +1,10 @@
-import type { BackupResult } from '#lib/library/backup/backup.ts';
+import type { BackupResult, TransferInput } from '#lib/library/backup/backup.ts';
 import type { Imported } from '#lib/library/import-file.ts';
 import { persist, savedTint } from './save-local.ts';
 
 // Parsing, inflating, validating and writing a library all happen off
 // the main thread. The window receives just the result or a Blob handle.
-export async function backup(file: Blob | null): Promise<BackupResult> {
+export async function backup(file: TransferInput): Promise<BackupResult> {
 	const worker = new Worker(new URL('./backup-worker.ts', import.meta.url), { type: 'module' });
 	try {
 		return await new Promise<BackupResult>((resolve) => {
@@ -23,7 +23,11 @@ export async function backup(file: Blob | null): Promise<BackupResult> {
 
 export function importWorker(signal: AbortSignal) {
 	const worker = new Worker(new URL('./import-worker.ts', import.meta.url), { type: 'module' });
-	const stop = () => worker.postMessage(null);
+	let interrupt: (() => void) | undefined;
+	const stop = () => {
+		if (interrupt) interrupt();
+		else worker.postMessage(null);
+	};
 	signal.addEventListener('abort', stop);
 	const tint = savedTint();
 	let failed = false;
@@ -38,8 +42,17 @@ export function importWorker(signal: AbortSignal) {
 					fail();
 					return;
 				}
+				interrupt = () => {
+					worker.terminate();
+					resolve({ added: 0, refused: [] });
+				};
 				worker.onerror = worker.onmessageerror = fail;
-				worker.onmessage = ({ data }: MessageEvent<Imported | 'persist'>) => {
+				worker.onmessage = ({ data }: MessageEvent<Imported | 'persist' | 'ready'>) => {
+					if (data === 'ready') {
+						interrupt = undefined;
+						worker.postMessage('save');
+						return;
+					}
 					if (data === 'persist') persist();
 					else resolve(data);
 				};
