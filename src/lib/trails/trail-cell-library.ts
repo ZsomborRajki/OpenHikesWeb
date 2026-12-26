@@ -163,8 +163,8 @@ function compact({ route, ...summary }: CuratedTrail): CuratedTrail {
 	};
 }
 
-// A link must find the same route as a map search.
-function trailLocation(relation: TrailRelation) {
+// The name index and a link must find the same route as a map search.
+export function trailLocation(relation: TrailRelation) {
 	const box = boundsOf(pointsOf(relation));
 	if (box === null) return null;
 	const { south, west, north, east } = box;
