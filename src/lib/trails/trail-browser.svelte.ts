@@ -1,3 +1,4 @@
+import { Nearby, type Publications } from './published/nearby.svelte.ts';
 import type { MapArea } from '#lib/map/map-surface.ts';
 import type { Answer, Search } from './trail-cell-library.ts';
 import { ALL_TRAILS, trailPage, type TrailFilters } from './trail-filters.ts';
@@ -18,11 +19,24 @@ export class TrailBrowser {
 	readonly #query = $derived(this.#rectangle && trailSearch(this.#rectangle));
 	readonly #page = $derived(
 		this.#query && this.#answer && this.#answer.status !== 'unavailable'
-			? trailPage(this.#answer.trails, this.#query.center, this.#filters, this.#query.limit)
+			? trailPage(
+					this.#answer.trails,
+					this.#query.center,
+					this.#filters,
+					this.#query.limit - (this.nearby?.rows.length ?? 0)
+				)
 			: null
 	);
 
-	constructor(read: Read) {
+	get nearby() {
+		return this.#nearby;
+	}
+	readonly #nearby: Nearby | undefined;
+	watchPublished() {
+		return this.nearby?.watch(this.#query, this.#filters);
+	}
+	constructor(read: Read, reader?: Publications) {
+		this.#nearby = reader ? new Nearby(reader) : undefined;
 		this.#read = read;
 	}
 

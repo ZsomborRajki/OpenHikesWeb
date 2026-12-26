@@ -15,17 +15,19 @@
 	import { ALL_TRAILS } from '#lib/trails/trail-filters.ts';
 
 	let {
+		publish,
 		focus,
 		search,
 		place = $bindable(),
 		navigate
 	}: {
+		publish: (id: string, query?: string) => void;
 		focus: boolean;
 		search: boolean;
 		place: Place | undefined;
 		navigate: (fragment: string, id?: number) => Promise<void>;
 	} = $props();
-	const { scene, photoSearch, media, readNames, library } = useApp();
+	const { scene, photoSearch, media, readNames, publications, library } = useApp();
 	// A visit that never uses search need not open or migrate the library.
 	const list = new LibraryList(library);
 	let asked = $state(false);
@@ -85,6 +87,8 @@
 		}
 	}}
 	read={readNames}
+	{publications}
+	{publish}
 	center={scene.area?.center}
 	{show}
 	open={(trail) => void go(trailFragment(trail), trail.relationId)}

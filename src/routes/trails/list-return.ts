@@ -9,9 +9,13 @@ import { MAP_FOCUS_ID } from '#lib/map/map-surface.ts';
 import type { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
 import type { LibraryList } from '#lib/library/library-list.svelte.ts';
 
+export function trailPath(front: boolean, preview: boolean) {
+	return (front ? resolve('/') : resolve('/trails')) + (preview ? '?community' : '');
+}
 interface Visit {
 	path: string;
 	hash: string;
+	listHash?: string;
 	place: Place | undefined;
 	launcher: string;
 	restoreControl: () => void;
@@ -27,6 +31,7 @@ export const [useReturn, provideReturn] = createContext<{
 	library: LibraryList;
 	launcher?: string;
 	query?: string;
+	publishedLauncher?: string;
 	maker: 'make-trail' | 'start-here';
 	restoreRow?: (complete: boolean) => boolean;
 	restoreMap?: (complete: boolean) => boolean;
@@ -71,6 +76,8 @@ export function rememberList(
 
 	function launcher(url: URL, link: boolean) {
 		const path = url.pathname;
+		if (path.startsWith('/community/'))
+			return memory.publishedLauncher ?? path.slice(path.lastIndexOf('/') + 1);
 		if (path === resolve('/make')) {
 			// A drawing changes its fragment. Forward still belongs to the original button.
 			if (link) memory.maker = url.hash ? 'start-here' : 'make-trail';
@@ -104,7 +111,7 @@ export function rememberRow(id: string) {
 	};
 }
 
-export function listBack(personal = false) {
+export function listBack(personal = false, preview = false) {
 	// Forward reopens the same detail after the original list has unmounted.
 	// The entry carries only the origin, never the address or a private filter.
 	if (personal && page.state.fromLibrary && page.state.fromMap) {
@@ -117,5 +124,5 @@ export function listBack(personal = false) {
 		return { label: page.state.fromLibrary ? 'My Hikes' : 'Trails', onclick: () => history.back() };
 	return personal
 		? { label: 'My Hikes', href: resolve('/hikes') }
-		: { label: 'Trails', href: resolve('/') };
+		: { label: 'Trails', href: trailPath(true, preview) };
 }

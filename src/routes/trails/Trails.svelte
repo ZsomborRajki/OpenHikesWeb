@@ -6,6 +6,7 @@
 	import { MAP_FOCUS_ID } from '#lib/map/map-surface.ts';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { useCompanion } from '#lib/shell/companion.svelte.ts';
+	import { publicKey } from '#lib/trails/published/publication.ts';
 	import TrailRows from '#lib/trails/TrailRows.svelte';
 	import TrailScreen from '#lib/trails/TrailScreen.svelte';
 	import { placeMap, trailMap } from '#lib/trails/trail-map.ts';
@@ -13,7 +14,7 @@
 	import { nearbyFrame, readTrailAddress, trailFragment } from '#lib/trails/trail-address.ts';
 	import { readList, listFragment } from '#lib/trails/list-link.ts';
 	import ListHeader from '../ListHeader.svelte';
-	import { rememberRow, rememberList, useReturn } from './list-return.ts';
+	import { rememberRow, rememberList, trailPath, useReturn } from './list-return.ts';
 
 	import TrailPage from './TrailPage.svelte';
 	import type { Place } from '#lib/trails/name-search.ts';
@@ -22,7 +23,8 @@
 	import { areaPhotos } from '#lib/places/photos/selection.ts';
 	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
 	let { front = false }: { front?: boolean } = $props();
-	const path = untrack(() => (front ? resolve('/') : resolve('/trails')));
+	const { scene, createTrailBrowser, createGallery, photoSearch, media, publications } = useApp();
+	const path = untrack(() => trailPath(front, !!publications));
 	const memory = useReturn();
 	const entry = untrack(() => page.state.listEntry ?? 0);
 
@@ -42,10 +44,10 @@
 		await goto(path + fragment, {
 			shallow: true,
 			persistState: id !== undefined,
-			state: id ? { trailId: id } : { listEntry: entry }
+			state: id ? { trailId: id, listEntry: entry } : { listEntry: entry }
 		});
 	}
-	const { scene, createTrailBrowser, createGallery, photoSearch, media } = useApp();
+
 	const gallery = createGallery();
 	function searchPhotos() {
 		if (!media.saveData()) photoSearch.request(browser.fragment);
@@ -59,10 +61,21 @@
 	const cached = prior && prior === memory.visit ? memory.browser : undefined;
 	const browser = cached ?? createTrailBrowser();
 	if (cached?.status === 'looking') void cached.retry();
+	$effect(() => browser.watchPublished());
+	function publish(id: string, query?: string, fromMap = false) {
+		memory.publishedLauncher = fromMap ? MAP_FOCUS_ID : query ? 'search' : publicKey(id);
+		if (detail) remember(memory.publishedLauncher);
+		if (query) memory.query = query;
+		else delete memory.query;
+		void goto(resolve('/community/[key=published]', { key: publicKey(id) }), {
+			state: { fromTrails: true },
+			persistState: true
+		});
+	}
 	const list = $derived(readList(hash));
 	const shared = $derived(list?.shared);
 	if (prior && !cached) {
-		const link = untrack(() => shared);
+		const link = untrack(() => shared ?? readList(prior.listHash ?? '')?.shared);
 		if (link) browser.restore(link.area, link.filters);
 	}
 	const detail = $derived(!list);
@@ -86,24 +99,41 @@
 	let frame = $state.raw(prior ? prior.frame : initial);
 	let position = $state.raw(prior?.position);
 	const bareView = prior?.bareView ?? {};
-	rememberList(
-		false,
-		(launcher) => {
-			const restoreControl = rememberRow(launcher);
-			memory.visit = { path, hash, frame, position, bareView, place, launcher, restoreControl };
-			memory.browser = browser;
-			memory.entries.set(entry, memory.visit);
-		},
-		() => !detail
-	);
+	function remember(launcher: string) {
+		memory.visit = {
+			path,
+			hash,
+			restoreControl: rememberRow(launcher),
+			frame,
+			position,
+			bareView,
+			place,
+			launcher,
+			...(detail && { listHash: lastList })
+		};
+		memory.browser = browser;
+		memory.entries.set(entry, memory.visit);
+	}
+	rememberList(false, remember, () => !detail);
+	let companionFocus = $state<string>();
 	let returning = $state(!!prior);
 	afterNavigate(() => {
 		if (!returning || !prior) return;
 		returning = false;
-		prior.restoreControl();
+		if (detail && prior.launcher.startsWith('h-')) {
+			companionFocus = prior.launcher;
+		} else if (prior.launcher.startsWith('h-')) {
+			restore = () => {
+				if (browser.nearby?.status === 'loading') return false;
+				(
+					document.getElementById(prior.launcher) ?? document.getElementById('trail-results')
+				)?.focus();
+				return true;
+			};
+		} else prior.restoreControl();
 	});
 	let returnToBare: (() => void) | undefined;
-	let lastList = prior?.hash ?? '';
+	let lastList = prior?.listHash ?? prior?.hash ?? '';
 	let previousCamera: string | undefined;
 	function write(): void {
 		const fragment = front ? listFragment(browser.fragment, scene.area) : browser.fragment;
@@ -136,7 +166,7 @@
 	});
 	// The route picker is gone by the time its detail closes. Return to
 	// the map once the list has made its keyboard controls available again.
-	let returnToMap = false;
+	let returnToMap = prior?.launcher === MAP_FOCUS_ID;
 	$effect(() => {
 		if (detail) {
 			returnToMap = page.state.fromMap === true;
@@ -162,10 +192,18 @@
 			// A reload can return to the search in the preceding history entry.
 			replace: detail,
 			persistState: true,
-			state: { trailId: id }
+			state: { trailId: id, listEntry: entry }
 		});
 	}
 	const companion = useCompanion();
+	// The comparison column sits outside TrailScreen. Wait for fresh rows
+	// before restoring its launcher, which may have since been withdrawn.
+	$effect(() => {
+		const id = companionFocus;
+		if (!id || browser.nearby?.status === 'loading') return;
+		companionFocus = undefined;
+		if (address) void tick().then(() => document.getElementById(id)?.focus());
+	});
 	const comparing = $derived(!!address && browser.trails.length > 0);
 	const listed = $derived(browser.trails.find((t) => t.relationId === address?.relationId));
 	$effect(() => {
@@ -176,6 +214,7 @@
 	function back(): void {
 		if (address && page.state.trailId === address.relationId) history.back();
 		else {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- trailPath resolves the list before adding its preview query
 			void goto(path, { shallow: true, replace: true, state: { listEntry: entry } });
 		}
 	}
@@ -197,7 +236,8 @@
 			current = false;
 		};
 	});
-	const content = $derived(trailMap(browser.trails, highlight, frame, open));
+	const base = $derived(trailMap(browser.trails, highlight, frame, open));
+	const content = $derived(browser.nearby?.map(base, (id) => publish(id, undefined, true)) ?? base);
 	$effect(() => {
 		if (!detail) {
 			scene.show(
@@ -222,7 +262,7 @@
 />
 
 {#snippet results()}
-	{#if address}<TrailRows {browser} {open} current={address.relationId} />{/if}
+	{#if address}<TrailRows {publish} {browser} {open} current={address.relationId} />{/if}
 {/snippet}
 
 {#if detail}
@@ -231,6 +271,7 @@
 	{/key}
 {:else}
 	<TrailScreen
+		{publish}
 		{searchPhotos}
 		{browser}
 		{write}
@@ -244,6 +285,7 @@
 		{#snippet photos()}<PhotoStrip {gallery} heading="Photos in This Area" />{/snippet}
 		{#snippet header()}<ListHeader>
 				<Find
+					{publish}
 					focus={fromLink && restore === undefined}
 					search={prior?.launcher === 'search' && returning}
 					bind:place
