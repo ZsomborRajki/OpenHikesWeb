@@ -4,9 +4,7 @@
 
 	Download asks for a name first, as the app's Save does ("Name Your
 	Trail"), its field showing the name the file gets if it is left blank.
-	Start Over asks before it takes every stop away, because nothing brings
-	them back.
--->
+	-->
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
 	import Eraser from '@lucide/svelte/icons/eraser';
@@ -28,7 +26,7 @@
 	let { canDownload, canStartOver, defaultTitle, onDownload, onStartOver }: Props = $props();
 
 	let naming = $state(false);
-	let confirming = $state(false);
+
 	let title = $state('');
 	let placeholder = $state('');
 
@@ -43,11 +41,6 @@
 		naming = false;
 		onDownload(title);
 	}
-
-	function startOver(): void {
-		confirming = false;
-		onStartOver();
-	}
 </script>
 
 <div class="actions">
@@ -59,7 +52,7 @@
 			variant="destructive"
 			icon={Eraser}
 			disabled={!canStartOver}
-			onclick={() => (confirming = true)}
+			onclick={onStartOver}
 		>
 			Start Over
 		</ActionButton>
@@ -79,17 +72,6 @@
 			<ActionButton variant="prominent" submit>Download</ActionButton>
 		</div>
 	</form>
-</Dialog>
-
-<Dialog
-	bind:open={confirming}
-	title="Start Over?"
-	message="Every stop is taken away, and the page’s address forgets the trail. This can’t be undone."
->
-	<div class="choices">
-		<ActionButton onclick={() => (confirming = false)}>Keep Drawing</ActionButton>
-		<ActionButton variant="destructive" onclick={startOver}>Start Over</ActionButton>
-	</div>
 </Dialog>
 
 <style>

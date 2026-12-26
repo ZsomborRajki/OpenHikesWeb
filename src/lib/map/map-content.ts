@@ -10,6 +10,8 @@ import {
 export interface MapContent {
 	readonly lines: readonly MapLine[];
 	readonly markers: readonly MapMarker[];
+	/** A drag belongs to one edit. A different edit cancels it even if the same marker survives. */
+	readonly dragOrigin?: object;
 	/**
 	 * What the camera should take in, or `null` to leave it where it is. The
 	 * camera moves when it is handed other bounds than it last framed, so a

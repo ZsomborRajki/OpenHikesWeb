@@ -29,7 +29,9 @@
 		class="row"
 		{id}
 		aria-disabled={unavailable ? 'true' : undefined}
-		onclick={() => {
+		onclick={(event) => {
+			// Safari leaves a clicked button unfocused. Give a dialog a target to return to.
+			event.currentTarget.focus({ preventScroll: true });
 			if (!unavailable) onclick();
 		}}
 	>
