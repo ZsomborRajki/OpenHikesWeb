@@ -11,7 +11,11 @@ import com.google.android.gms.auth.api.identity.*
 import com.google.android.gms.common.api.Scope
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
-import org.json.JSONObject
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.google.gson.Strictness
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 
 class MainActivity : ComponentActivity() {
     private val auth by lazy { Identity.getAuthorizationClient(this) }
@@ -102,26 +106,30 @@ private class Probe {
         val query = Uri.encode("name = '$name' and trashed = false")
         val fields = "nextPageToken,incompleteSearch,files(id,name)"
         stage = "List"
-        val page = JSONObject(call(token, "$files?spaces=appDataFolder&q=$query&fields=$fields").decodeToString())
-        check(!page.has("nextPageToken") && !page.optBoolean("incompleteSearch"))
-        val items = page.getJSONArray("files")
+        val page = document(call(token, "$files?spaces=appDataFolder&q=$query&fields=$fields"))
+        check(!page.has("nextPageToken"))
+        page.get("incompleteSearch")?.let {
+            check(it.isJsonPrimitive && it.asJsonPrimitive.isBoolean && !it.asBoolean)
+        }
+        val items = page.getAsJsonArray("files")
         val valid = Regex("[a-zA-Z0-9_-]{1,256}")
         if (op == "Create Android") {
-            check(items.length() == 0)
+            check(items.size() == 0)
             val metadata = """{"name":"$name","parents":["appDataFolder"]}"""
             val data = listOf("--ohprobe", "Content-Type: application/json; charset=UTF-8", "", metadata,
                 "--ohprobe", "Content-Type: text/plain", "", body, "--ohprobe--", "").joinToString("\r\n")
             stage = "Upload"
             val response = call(token, "/upload$files?uploadType=multipart&fields=id", "POST", data)
-            val created = JSONObject(response.decodeToString()).getString("id")
+            val upload = document(response)
             stage = "Upload ID validation"
+            val created = upload.string("id")
             check(created.matches(valid))
             return "Android file ID: $created"
         }
-        check(items.length() == 1)
-        val item = items.getJSONObject(0)
-        val found = item.getString("id")
-        check(found.matches(valid) && item.getString("name") == name)
+        check(items.size() == 1)
+        val item = items[0].asJsonObject
+        val found = item.string("id")
+        check(found.matches(valid) && item.string("name") == name)
         stage = "ID comparison"
         check(op == "Read Android" || found == id)
         stage = "Download"
@@ -132,6 +140,40 @@ private class Probe {
         stage = "Removal"
         if (op == "Delete verified Android file") call(token, "$files/$id", "DELETE")
         return "Succeeded ($op)"
+    }
+
+    // Android’s JSONObject accepts malformed responses, including a valid prefix followed by junk.
+    private fun document(bytes: ByteArray): JsonObject {
+        val text = bytes.decodeToString(throwOnInvalidSequence = true)
+        return JsonReader(text.reader()).use { reader ->
+            reader.strictness = Strictness.STRICT
+            val result = JsonParser.parseReader(reader).asJsonObject
+            check(reader.peek() == JsonToken.END_DOCUMENT)
+            check(members(text) == members(result.toString()))
+            result
+        }
+    }
+
+    // Gson collapses duplicate keys. Each lost member removes one colon outside strings.
+    private fun members(text: String): Int {
+        var count = 0
+        var quoted = false
+        var escaped = false
+        for (character in text) {
+            when {
+                escaped -> escaped = false
+                character == '\\' -> escaped = true
+                character == '"' -> quoted = !quoted
+                !quoted && character == ':' -> count++
+            }
+        }
+        return count
+    }
+
+    private fun JsonObject.string(key: String): String {
+        val value = getAsJsonPrimitive(key)
+        check(value.isString)
+        return value.asString
     }
 
     private fun call(token: String, path: String, method: String = "GET", data: String? = null): ByteArray {

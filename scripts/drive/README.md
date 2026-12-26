@@ -188,8 +188,9 @@ the defects are reproducible. It cannot clear the release blockers.
    Kotlin Android app. Start with Android Studio's Empty Activity, replace
    its activity with [MainActivity.kt](MainActivity.kt), adjust the package,
    add the INTERNET manifest permission and
-   `implementation("com.google.android.gms:play-services-auth:21.4.0")` to
-   the app dependencies. Keep AndroidX Activity. Follow Google's
+   both `implementation("com.google.android.gms:play-services-auth:21.4.0")`
+   and `implementation("com.google.code.gson:gson:2.11.0")` to the app
+   dependencies. Keep AndroidX Activity. Follow Google's
    [authorization setup](https://developer.android.com/identity/authorization).
    Keep the tester foregrounded, in one orientation, throughout each action.
 3. From the web repository root build into an empty temporary directory.

@@ -28,6 +28,28 @@ async function payload<T>(response: Response, stage: string, read: () => Promise
 	}
 }
 
+// Every member in valid JSON has one colon outside strings. Repeated keys,
+// including escaped spellings, lose a member when the parser builds its tree.
+function members(text: string) {
+	let count = 0;
+	let quoted = false;
+	let escaped = false;
+	for (const character of text) {
+		if (escaped) escaped = false;
+		else if (character === '\\') escaped = true;
+		else if (character === '"') quoted = !quoted;
+		else if (!quoted && character === ':') count++;
+	}
+	return count;
+}
+
+async function metadata(response: Response) {
+	const text = new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer());
+	const result: unknown = JSON.parse(text);
+	if (members(text) !== members(JSON.stringify(result))) throw Error('Duplicate key');
+	return result;
+}
+
 function id(value: unknown, stage = 'Input'): string {
 	if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,256}$/.test(value))
 		throw new ProbeFailure(`${stage}: Invalid ID`, stage === 'Input' ? undefined : 200);
@@ -50,16 +72,16 @@ async function listed(request: Request, file: Marker) {
 	});
 	const response = await send(request, 'List', `${api}${files}?${params.toString()}`);
 
-	const page = (await payload(response, 'List', () => response.json() as Promise<unknown>)) as {
+	const page = (await payload(response, 'List', () => metadata(response))) as {
 		nextPageToken?: string;
-		incompleteSearch?: boolean;
+		incompleteSearch?: unknown;
 		files: { name: string; id: string }[];
 	} | null;
 	// With a unique name any ambiguity is a failed check, including partial results.
 	if (
 		!page ||
 		page.nextPageToken !== undefined ||
-		page.incompleteSearch ||
+		(page.incompleteSearch !== undefined && page.incompleteSearch !== false) ||
 		!Array.isArray(page.files) ||
 		page.files.length > 1
 	)
@@ -72,12 +94,12 @@ async function listed(request: Request, file: Marker) {
 
 export async function create(request: Request, file: Marker) {
 	if (await listed(request, file)) throw new ProbeFailure('List: Already exists', 200);
-	const metadata = JSON.stringify({ name: file.name, parents: [space] });
+	const properties = JSON.stringify({ name: file.name, parents: [space] });
 	const body = [
 		'--ohprobe',
 		'Content-Type: application/json; charset=UTF-8',
 		'',
-		metadata,
+		properties,
 		'--ohprobe',
 		'Content-Type: text/plain',
 		'',
@@ -98,7 +120,7 @@ export async function create(request: Request, file: Marker) {
 
 	return id(
 		(
-			(await payload(response, 'Upload', () => response.json() as Promise<unknown>)) as {
+			(await payload(response, 'Upload', () => metadata(response))) as {
 				id: unknown;
 			} | null
 		)?.id,

@@ -6,6 +6,12 @@ const web = marker(nonce, 'web');
 const android = marker(nonce, 'android');
 const entry = { id: 'web-ID_1', name: web.name };
 
+function invalidUtf8(fields: string) {
+	const bytes = new TextEncoder().encode(`{"incompleteSearch!":true,${fields}}`);
+	bytes[bytes.indexOf(33)] = 0xff;
+	return bytes;
+}
+
 function replies(...responses: Response[]) {
 	const calls: { url: string; init: RequestInit }[] = [];
 	const request = (url: string, init: RequestInit = {}) => {
@@ -76,11 +82,57 @@ describe('Drive interoperability probe', () => {
 		{ files: [{ ...entry, id: 'other' }] },
 		{ files: [{ ...entry, name: android.name }] },
 		{ files: [entry], nextPageToken: 'more' },
+		{ files: [null] },
+		{ files: [42] },
+		{ files: [{ ...entry, name: [web.name] }] },
+		{ files: [{ ...entry, name: 42 }] },
+		{ files: [entry], incompleteSearch: null },
+		{ files: [entry], incompleteSearch: 0 },
+		{ files: [entry], incompleteSearch: 1 },
+		{ files: [entry], incompleteSearch: 'false' },
 		{ files: [entry], incompleteSearch: true }
 	])('refuses ambiguous or mismatched lists before cleanup %#', async (page) => {
 		const { request, calls } = replies(Response.json(page));
 		await expect(check(request, web, entry.id, 'remove')).rejects.toThrow();
 		expect(calls).toHaveLength(1);
+	});
+
+	it.each([
+		invalidUtf8(`"files":[${JSON.stringify(entry)}]`),
+		`{"incompleteSearch":true,"incompleteSearch":false,"files":[${JSON.stringify(entry)}]}`,
+		`{"files":[],"fi\\u006ces":[${JSON.stringify(entry)}]}`,
+		`{"files":[{"id":"other","\\u0069d":"${entry.id}","name":"${entry.name}"}]}`
+	])('rejects invalid UTF-8 and repeated list fields before download %#', async (body) => {
+		const { request, calls } = replies(new Response(body));
+		await expect(check(request, web, entry.id, 'remove')).rejects.toThrow(
+			'List response unreadable'
+		);
+		expect(calls).toHaveLength(1);
+	});
+
+	it.each([invalidUtf8('"id":"ok"'), '{"id":"other","id":"ok"}', '{"id":"other","\\u0069d":"ok"}'])(
+		'rejects invalid UTF-8 and repeated fields in the upload reply %#',
+		async (body) => {
+			const { request } = replies(Response.json({ files: [] }), new Response(body));
+			await expect(create(request, web)).rejects.toThrow('Upload response unreadable');
+		}
+	);
+
+	it('allows punctuation and escaped quotes inside strings', async () => {
+		const extra = [{ id: 'value":\\', note: ': : "' }];
+		const { request } = replies(Response.json({ files: [entry], extra }), new Response(web.body));
+		await expect(check(request, web, entry.id, 'read')).resolves.toBeUndefined();
+	});
+
+	it.each([null, 42, true])('rejects a non-string ID on upload and cleanup %#', async (id) => {
+		const { request, calls } = replies(
+			Response.json({ files: [] }),
+			Response.json({ id }),
+			Response.json({ files: [{ ...entry, id }] })
+		);
+		await expect(create(request, web)).rejects.toThrow('Upload: Invalid ID');
+		await expect(check(request, web, String(id), 'remove')).rejects.toThrow('List: Invalid ID');
+		expect(calls).toHaveLength(3);
 	});
 
 	it.each(['', web.body + '\n', android.body, marker('0'.repeat(32), 'web').body])(
@@ -103,7 +155,7 @@ describe('Drive interoperability probe', () => {
 	it('deletes only the matching marker and checks the result', async () => {
 		for (const status of [204, 403]) {
 			const { request, calls } = replies(
-				Response.json({ files: [entry] }),
+				Response.json({ files: [entry], incompleteSearch: false }),
 				new Response(web.body),
 				new Response(null, { status })
 			);
