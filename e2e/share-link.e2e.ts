@@ -87,7 +87,9 @@ test('a protected backup can withdraw an uncertain upload after loss of local st
 	await expect(page.getByRole('button', { name: 'Create Link' })).toBeDisabled();
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('link', { name: 'My Hikes' }).click();
-	await page.getByLabel('Backup passphrase').fill('sample phrase');
+	const lock = page.getByLabel('Backup passphrase');
+	await expect(lock).toHaveAccessibleDescription(/same passphrase to restore this ZIP/);
+	await lock.fill('sample phrase');
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Back Up My Hikes' }).click();
 	const path = await (await download).path();

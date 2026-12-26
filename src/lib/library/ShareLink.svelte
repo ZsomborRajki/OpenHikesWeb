@@ -62,10 +62,10 @@
 	}
 	const guidance: Record<ShareTextProblem, string> = {
 		title: 'Shorten or retype the hike title with Rename, then try again.',
-		name: 'A place name won’t fit. Download the GPX file, shorten the name and import it again.',
+		name: 'A place name won’t fit. Download the GPX file, shorten the name, import the file again and share the new copy.',
 		credit: 'Shorten or retype the credit name, or leave it blank. Some emoji take more space.',
 		notes: 'Shorten or retype the hike notes, or leave notes out.',
-		note: 'A place note won’t fit. Leave notes out, or shorten the note in a GPX file and import it again.'
+		note: 'A place note won’t fit. Leave notes out, or shorten the note in a GPX file, import it and share the new copy.'
 	};
 	async function submit(id?: string) {
 		if (id !== undefined) return sharing.stop(hike.id, id);

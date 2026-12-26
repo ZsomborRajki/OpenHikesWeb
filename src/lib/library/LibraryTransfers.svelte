@@ -7,6 +7,7 @@
 	import type { Refusal } from './import-file.ts';
 	import type { ImportGpx } from './import-gpx.svelte.ts';
 
+	const hintId = $props.id();
 	let {
 		passphrase = $bindable(),
 		importer,
@@ -154,14 +155,16 @@
 <label>
 	Backup passphrase<input
 		type="password"
+		aria-describedby={hintId}
 		autocomplete="off"
 		bind:value={passphrase}
 		readonly={unavailable}
 	/>
 </label>
-<p>
-	For hikes with shared links, enter a unique passphrase of at least 12 characters before backing up
-	or restoring. Keep it safe. It can’t be recovered. Leave blank for hikes without links.
+<p id={hintId}>
+	For hikes with shared links, choose a unique passphrase of at least 12 characters for the backup.
+	Keep it safe. You’ll need the same passphrase to restore this ZIP. It can’t be recovered. Leave
+	blank for hikes without links.
 </p>
 <ActionRow>
 	<ActionButton
