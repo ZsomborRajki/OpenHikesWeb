@@ -91,7 +91,7 @@ export async function review(request: Request, env: Host) {
 			error instanceof CleanupPending
 				? page(
 						'Decision recorded',
-						'<p>Cleanup is pending. The decision is final. The sender’s status may take longer to update.</p>',
+						'<p>Cleanup is pending. The decision is final. Don’t submit it again. Check the published list for the current status. The sender’s status may take longer to update.</p>',
 						503
 					)
 				: status === 403

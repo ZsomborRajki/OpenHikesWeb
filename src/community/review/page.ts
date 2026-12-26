@@ -1,6 +1,7 @@
 import { formatDateTime } from '#lib/general/formatting.ts';
 import type { SharedHike } from '#lib/hikes/share-document.ts';
 import { rows } from '../mirror/catalog.ts';
+import { photoSetID } from '../reader/photos.ts';
 import type { Review } from './decisions.ts';
 import { line, type Upload } from './upload.ts';
 import { location, plot, map } from './plot.ts';
@@ -74,11 +75,39 @@ export async function queue(env: Review) {
 	);
 }
 
+interface Published extends Summary {
+	generation: string;
+	kind: 'hikes' | 'contributions';
+	day: string | null;
+	latitude: number | null;
+	longitude: number | null;
+	visible: number;
+}
+
+function confirmation(row: Published) {
+	if (row.kind === 'hikes')
+		return '<p>This permanently removes the hike and all its photo contributions.</p>';
+	const pin =
+		row.latitude !== null && row.longitude !== null
+			? ' · First photo pin ' + location({ latitude: row.latitude, longitude: row.longitude })
+			: '';
+	const match = row.visible
+		? `<p>${text(row.day ?? 'No date')}${pin}</p><p>Check the public photo set ID before confirming<br><code>${photoSetID(row.kind, row)}</code></p>`
+		: '<p>The parent hike is unavailable. This set is hidden.</p>';
+	return match + '<p>This permanently removes only this photo set.</p>';
+}
+
 export async function published(env: Review) {
-	const items = await rows<Summary>(
+	const items = await rows<Published>(
 		env.db,
-		`SELECT id,title AS name,author_name,published_at AS stamp,photo_count AS count FROM hikes WHERE source='web'
- UNION ALL SELECT id,'Photos for '||coalesce(hike_id,'osm:r/'||osm_relation),author_name,published_at,photo_count FROM contributions WHERE source='web'
+		`SELECT id,title AS name,author_name,published_at AS stamp,photo_count AS count,
+        generation,'hikes' AS kind,NULL AS day,NULL AS latitude,NULL AS longitude,1 AS visible
+        FROM hikes WHERE source='web'
+ UNION ALL SELECT c.id,'Photos for '||coalesce(c.hike_id,'osm:r/'||c.osm_relation),c.author_name,c.published_at,c.photo_count,
+        c.generation,'contributions',c.taken_on,json_extract(c.photos,'$[0].coordinate.latitude'),json_extract(c.photos,'$[0].coordinate.longitude'),
+        c.hike_id IS NULL OR h.id IS NOT NULL
+ FROM contributions c LEFT JOIN hikes h ON c.hike_id=h.id AND (h.verified_until IS NULL OR h.verified_until>unixepoch())
+ WHERE c.source='web'
  ORDER BY stamp DESC,id`
 	);
 	return page(
@@ -88,7 +117,7 @@ export async function published(env: Review) {
 					.map(
 						(row) => `<section><h2>${caption(row)}</h2>
  <p>${text(row.id)}</p><details><summary>Take down</summary>
- <p>This also removes any photo contributions to this hike.</p>
+ ${confirmation(row)}
  <form method="post" action="/remove/${text(row.id)}"><button name="confirm" value="remove">Confirm takedown</button></form></details></section>`
 					)
 					.join('')
