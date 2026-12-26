@@ -564,7 +564,10 @@ approved manifest. Never accept a storage key from a reader.
 
 - `hikes` mirrors CommunityHike. Keep the actual record name as `id`, even
   for early listings, and the original submission name separately. Never
-  derive one from the other. New web IDs use a reserved `web-` prefix and
+  derive one from the other. iOS 1.8 could publish a submission several
+  times under random IDs for either type. Keep each independently, including
+  its files, lease and takedown. Only web submissions have unique references.
+  New web IDs use a reserved `web-` prefix and
   random names. Refuse collisions. The R2 line contains the checked route,
   notes and places. An outline may be absent. Count only the author's
   photos, in manifest order.
@@ -601,6 +604,9 @@ Accept JSON and return JSON except for photo bytes. Treat user text as text.
 A listing carries `id, title, authorID, authorName, hikeDate, distanceMeters,
 latitude, longitude, photoCount, publishedAt`. A photo set carries its public
 ID, author ID and credit, day and ordered photos with optional coordinates.
+Encode the set ID as an opaque base64url JSON tuple of kind (hike or
+contribution), publication ID and generation. Resolve only that kind and
+generation, even when both tables have the same record name.
 Pages return `items` and nullable `next`. Accept an optional opaque `cursor`
 bound to the query and a `limit` of 1–50 (default 20). Break ties by record
 name ascending and resume after the last sort key and name. Reject invalid
@@ -618,35 +624,56 @@ Both paths enforce the same visibility check as a direct read.
 
 ### One-way mirror and removal
 
-Only query CommunityHike and CommunityPhotoContribution, newest first, with
-all pages. Resolve assets only through a published record's own reference.
-Never enumerate submissions, notices or HikeLink records. Validate the
-app's CommunityRoutePayload limits and photo decodes before copying. Write
-immutable files first, then insert the publication. Retry by record name
-and verify the existing manifest, never replace an unrelated row. Sweep
-orphan files after failed copies. No CloudKit writes. Installed iOS versions
-keep their existing queue and see no web-only publications.
+No CloudKit writes. Installed iOS versions keep their queue and see no
+web-only publications. A deletion must reach D1, originals, variants and
+the edge within **15 minutes**.
 
-A deletion must reach D1, both original and resized R2 files and the edge
-within **15 minutes**. Reconcile all CloudKit names every five minutes.
-Refresh a mirrored row's `verified_until` only from a positive observation,
-to ten minutes from the **start** of that pass. Serialize passes, discard
-stale results and never infer deletion from a partial scan. After a
-complete comparison delete missing mirror rows immediately. Independently
-expire unverified rows every minute, even on upstream failure. Fail closed
-on expired rows and their children at read time. Never expire web rows on
-their own for absence from CloudKit. During an outage keep web contributions
-to an expired mirror hike hidden by an inner join, including for direct
-photo requests. On a complete scan also delete contributions whose hike
-is confirmed gone, even if the hike already expired.
-
-A D1 deletion also queues file references in `removals`, including cascaded
-contributions. Drain immediately, retry until files and variants are gone,
-then acknowledge. Purge affected edge entries on change. Bound edge hits
-to 60 seconds and remaining verification time, with no stale serving or
-downstream caching. Web takedowns must disappear from the edge within one
-minute. Alert on stalled cleanup and verify the deadline under load and
-outage before enabling copies.
+- Serialize five-minute passes. Page CommunityHike and
+  CommunityPhotoContribution newest first. Only follow a published reference
+  to its submission. Never enumerate submissions, notices or HikeLink.
+  Queries can lag. Before deciding a record is gone, including after a
+  complete scan, look up its exact public ID. Only an explicit CloudKit
+  unknown-item for that publication confirms removal. Then delete it and
+  dependent sets immediately, including web sets whose parent expired earlier.
+- Renew `verified_until` to ten minutes from pass **start** only after direct
+  reads confirm both record change tags (`publication_revision` and
+  `submission_revision`), reference, title, count, ordered photo pins and
+  all asset checksums and availability. Recheck both revisions after copying.
+  A change needs a full validated swap. Missing assets, inconsistent counts,
+  timeouts and stale passes cannot renew. Reject expired leases at read time.
+  Independently delete expired rows every minute even during outages.
+  Web contributions to an expired mirror hike stay hidden by joining the
+  live parent on every path including photo reads. Retry direct parent
+  lookups until restored or confirmed gone. Never sweep web rows by absence.
+- Follow iOS `CommunityRoutePayload` (655b33a). Check 64 MiB and 500,000
+  input points before cleaning. Carry pauses across rejected points, check
+  heights and times, despike within runs and require two usable points.
+  Measure the whole line. Fit the public copy by `HikeLinkDocument.fitted`
+  and `HikeLinkLine.thinned` from the original cleaned route each try.
+  Reserve every run's endpoints, lone fixes and turn-back anchors. Stride
+  the rest, preserving breaks and aligned heights and times. Stop at the
+  anchor floor and refuse if retaining all runs is impossible. Validate
+  the encoded share through the site's reader (150,000 points, 512 KiB)
+  before publication. Test a 500,000-point recording, short runs, a
+  turn-back and an over-budget anchor set offline.
+- Decode every approved image and finish **both** sizes before visibility.
+  Readers never write variants. Create files under a fresh never-reused
+  generation prefix. Compare the prior generation and both revisions on
+  renewal or swap. Require one affected row. Never use REPLACE. The
+  manifest change and old generation's `removals` entry commit together.
+  Delete only the queued generation, including variants. Retry until gone,
+  then acknowledge by its never-reused queue ID. Sweep failed staging
+  prefixes after writers finish. Alert on delays and test the deadline
+  under load and upstream failure before enabling copies.
+- Cache only immutable bytes under generation keys. Check current D1
+  visibility and generation for every hit and again before serving a fill.
+  Purge on change. Bound even a delayed fill to the earlier of lease
+  expiry and 60 seconds from original validation. No stale serving or
+  downstream caching. Web takedowns must reach the edge within one minute.
+  In offline Worker tests pause resizing before commit and cache filling
+  before return, take down and drain, then resume. Assert no resurrection,
+  residual files or readable stale bytes. Also simulate an omitted page
+  result, an unchanged listing with changed pins and a missing asset.
 
 ### Moderated web uploads
 
@@ -662,7 +689,14 @@ links, in a distinct namespace. Never store the bearer key on the server.
    pins and the app's 36-photo limit. Verify the key on every operation.
    An identical retry returns missing slots and a changed manifest gets 409.
 2. `PUT uploads/{id}/parts/{slot}` writes only a declared, digest-checked
-   part, create-only. Decode and strip image metadata before storage.
+   part, create-only. Match input to the declared route digest or photo
+   `rawDigest`. Decode and strip image metadata before storage. Write the
+   raw and sanitized digests as immutable R2 metadata with the sanitized
+   part. Bind both in `receipts` by upload and slot. Resume from that
+   metadata after a crash, verifying stored bytes. Review and publish
+   against the stored digest only. After 24 hours close unqueued IDs
+   with an expire decision, erase reservations, receipts and email and
+   retry prefix deletion until empty, including late parts.
    `POST uploads/{id}/finish` validates the complete set and inserts one
    notice. Retries return its state. `GET uploads/{id}` reports missing
    slots or not shared, waiting or published, never a reason for refusal.

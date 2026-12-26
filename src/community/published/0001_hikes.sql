@@ -22,10 +22,40 @@ CREATE TABLE hikes (
     photos TEXT NOT NULL CHECK (json_type(photos) = 'array'),
     photo_count INTEGER GENERATED ALWAYS AS (json_array_length(photos)) STORED
         CHECK (photo_count <= 36),
+    generation TEXT NOT NULL CHECK (length(generation) > 0),
+    publication_revision TEXT CHECK (length(publication_revision) > 0),
+    submission_revision TEXT CHECK (length(submission_revision) > 0),
     verified_until INTEGER,
-    CHECK ((source = 'cloudkit') = (verified_until IS NOT NULL)),
-    UNIQUE (source, submission_id)
+    CHECK ((source = 'cloudkit') = (publication_revision IS NOT NULL)),
+    CHECK ((source = 'cloudkit') = (submission_revision IS NOT NULL)),
+    CHECK ((source = 'cloudkit') = (verified_until IS NOT NULL))
 ) STRICT;
+
+-- iOS 1.8 could publish the same submission under several record names.
+CREATE UNIQUE INDEX web_hikes ON hikes(submission_id) WHERE source = 'web';
+
+-- REPLACE can silently delete a conflicting row without firing its triggers.
+CREATE TRIGGER protect_hikes BEFORE INSERT ON hikes
+WHEN EXISTS (SELECT 1 FROM hikes WHERE id = new.id OR search_id = new.search_id)
+  OR (new.source = 'web' AND EXISTS (
+      SELECT 1 FROM hikes WHERE source = 'web' AND submission_id = new.submission_id
+  )) BEGIN
+    SELECT raise(ABORT, 'existing publication');
+END;
+
+CREATE TRIGGER keep_hikes_identity BEFORE UPDATE ON hikes
+WHEN old.id <> new.id OR old.source <> new.source OR old.submission_id <> new.submission_id
+  OR old.search_id <> new.search_id BEGIN
+    SELECT raise(ABORT, 'immutable identity');
+END;
+
+-- Only the mirror may swap a manifest. Every key is relative to its generation.
+CREATE TRIGGER guard_hikes_manifest BEFORE UPDATE OF
+    generation, publication_revision, submission_revision, photos, title, route_key, outline, distance_meters, hike_date, latitude, longitude,
+    author_id, author_name, published_at ON hikes
+WHEN old.source <> 'cloudkit' OR new.generation = old.generation BEGIN
+    SELECT raise(ABORT, 'new mirror generation required');
+END;
 
 CREATE INDEX hikes_by_cell ON hikes(cell);
 CREATE INDEX hikes_by_expiry ON hikes(verified_until) WHERE verified_until IS NOT NULL;

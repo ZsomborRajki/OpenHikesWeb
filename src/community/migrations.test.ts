@@ -22,11 +22,11 @@ function catalog() {
 	const db = migrate('published');
 	db.exec(`INSERT INTO hikes
 		(id, source, submission_id, title, author_id, author_name, published_at,
-		 distance_meters, latitude, longitude, route_key, photos, verified_until)
+		 distance_meters, latitude, longitude, route_key, photos, verified_until, generation, publication_revision, submission_revision)
 		VALUES ('legacy-id', 'cloudkit', 'original', 'Lake walk', 'a', 'Anna', 1,
-			123, 90, 180, 'route', '[]', 901),
+			123, 90, 180, 'route', '[]', 901, 'g1','p1','s1'),
 		('web-id', 'web', 'local', 'Forest walk', 'b', 'Ben', 2,
-			234, -90, -180, 'trail', '[]', NULL)`);
+			234, -90, -180, 'trail', '[]', NULL, 'g2', NULL, NULL)`);
 	return db;
 }
 
@@ -38,7 +38,7 @@ describe('Community migrations', () => {
 	it('keeps waiting content out of the reader and published content out of intake', () => {
 		const reader = migrate('published');
 		const intake = migrate('waiting');
-		for (const table of ['submissions', 'notices', 'decisions']) {
+		for (const table of ['submissions', 'notices', 'decisions', 'receipts']) {
 			expect(() => reader.prepare(`SELECT * FROM ${table}`)).toThrow('no such table');
 		}
 		for (const table of ['hikes', 'hike_titles', 'contributions', 'removals']) {
@@ -65,23 +65,25 @@ describe('Community migrations', () => {
 			db.prepare(`SELECT id FROM hike_titles JOIN hikes ON search_id = hike_titles.rowid
 			WHERE hike_titles MATCH ? ORDER BY published_at DESC, id`);
 		expect(search.all('walk')).toEqual([{ id: 'web-id' }, { id: 'legacy-id' }]);
-		db.exec("UPDATE hikes SET title = 'Hill' WHERE id = 'web-id'");
-		expect(search.all('forest')).toEqual([]);
-		expect(search.all('hill')).toEqual([{ id: 'web-id' }]);
+		db.exec(
+			"UPDATE hikes SET title = 'Hill', generation = 'g3', publication_revision = 'p2' WHERE id = 'legacy-id'"
+		);
+		expect(search.all('lake')).toEqual([]);
+		expect(search.all('hill')).toEqual([{ id: 'legacy-id' }]);
 		db.exec("DELETE FROM hikes WHERE id = 'legacy-id'");
-		expect(search.all('walk')).toEqual([]);
+		expect(search.all('hill')).toEqual([]);
 		db.exec("INSERT INTO hike_titles(hike_titles, rank) VALUES('integrity-check', 1)");
 	});
 
 	it('queues the line and contributed files on removal and leaves OSM photographs alone', () => {
 		const db = catalog();
 		const add = db.prepare(`INSERT INTO contributions
-			(id, source, submission_id, hike_id, osm_relation, author_id, author_name, published_at, photos)
-			VALUES (?, 'web', ?, ?, ?, 'c', 'Chris', 3, '["photo"]')`);
-		expect(() => add.run('p', 'p', 'missing', null)).toThrow();
-		expect(() => add.run('p', 'p', 'legacy-id', 42)).toThrow();
-		add.run('p', 'p', 'legacy-id', null);
-		add.run('q', 'q', null, 42);
+			(id, source, submission_id, hike_id, osm_relation, author_id, author_name, published_at, photos, generation)
+			VALUES (?, 'web', ?, ?, ?, 'c', 'Chris', 3, '["photo"]', ?)`);
+		expect(() => add.run('p', 'p', 'missing', null, 'g3')).toThrow();
+		expect(() => add.run('p', 'p', 'legacy-id', 42, 'g3')).toThrow();
+		add.run('p', 'p', 'legacy-id', null, 'g3');
+		add.run('q', 'q', null, 42, 'g4');
 		db.exec("DELETE FROM hikes WHERE id = 'legacy-id'");
 		expect(db.prepare('SELECT id FROM contributions ORDER BY id').all()).toEqual([
 			{ id: 'p' },
@@ -107,8 +109,8 @@ describe('Community migrations', () => {
 	it('deletes CloudKit contributions immediately when the mirrored parent expires', () => {
 		const db = catalog();
 		db.exec(`INSERT INTO contributions
-			(id, source, submission_id, hike_id, author_id, author_name, published_at, photos, verified_until)
-			VALUES ('p', 'cloudkit', 's', 'legacy-id', 'c', 'Chris', 3, '["photo"]', 1000)`);
+			(id, source, submission_id, hike_id, author_id, author_name, published_at, photos, verified_until, generation, publication_revision, submission_revision)
+			VALUES ('p', 'cloudkit', 's', 'legacy-id', 'c', 'Chris', 3, '["photo"]', 1000,'g3','p1','s1')`);
 		db.exec('DELETE FROM hikes WHERE verified_until <= 901');
 		expect(db.prepare('SELECT * FROM contributions').all()).toEqual([]);
 		expect(db.prepare('SELECT publication_id FROM removals ORDER BY publication_id').all()).toEqual(
@@ -119,6 +121,7 @@ describe('Community migrations', () => {
 	it('rejects a changed upload even through replacement and keeps only one queue entry', () => {
 		const db = migrate('waiting');
 		db.exec(upload);
+		db.exec("INSERT INTO receipts VALUES ('one',-1,'digest','digest')");
 		expect(() => db.exec("UPDATE submissions SET title = 'Other'")).toThrow('immutable');
 		expect(() => db.exec(upload.replace('INSERT', 'INSERT OR REPLACE'))).toThrow('existing');
 		const queue = db.prepare('INSERT INTO notices (submission_id, queued_at) VALUES (?, 2)');
@@ -140,6 +143,7 @@ describe('Community migrations', () => {
 	it('gives the claim to one reviewer and prevents resubmission after cleanup', () => {
 		const db = migrate('waiting');
 		db.exec(upload);
+		db.exec("INSERT INTO receipts VALUES ('one',-1,'digest','digest')");
 		db.exec("INSERT INTO notices (submission_id, queued_at) VALUES ('one', 2)");
 		const claim = db.prepare(`UPDATE notices SET claimed_by = ?, claimed_at = 3
 			WHERE submission_id = 'one' AND claimed_by IS NULL`);
@@ -150,5 +154,101 @@ describe('Community migrations', () => {
 		db.exec("DELETE FROM submissions WHERE id = 'one'");
 		expect(db.prepare('SELECT * FROM notices').all()).toEqual([]);
 		expect(() => db.exec(upload)).toThrow('closed');
+	});
+
+	it('keeps independent iOS 1.8 publication names for one submission of either type', () => {
+		const db = catalog();
+		const duplicate = db.prepare(`INSERT OR REPLACE INTO hikes
+			(id, source, submission_id, title, author_id, author_name, published_at,
+			distance_meters, latitude, longitude, route_key, photos, verified_until,
+			generation, publication_revision, submission_revision)
+			SELECT ?, source, submission_id, title, author_id, author_name, published_at,
+			distance_meters, latitude, longitude, route_key, photos, verified_until,
+			'g3', publication_revision, submission_revision FROM hikes WHERE id = ?`);
+		expect(() => duplicate.run('legacy-id', 'legacy-id')).toThrow('existing publication');
+		expect(duplicate.run('other', 'legacy-id').changes).toBe(1);
+		expect(() => duplicate.run('duplicate', 'web-id')).toThrow('existing publication');
+		const contribute = db.prepare(`INSERT OR REPLACE INTO contributions
+			(id, source, submission_id, hike_id, author_id, author_name, published_at,
+			photos, verified_until, generation, publication_revision, submission_revision)
+			VALUES (?, 'cloudkit', 's', 'other', 'c', 'Chris', 3, '["photo"]', 1000, ?, 'p1', 's1')`);
+		contribute.run('other', 'g4');
+		contribute.run('second', 'g5');
+		expect(() => contribute.run('other', 'g6')).toThrow('existing publication');
+		db.exec("DELETE FROM hikes WHERE id='legacy-id'");
+		expect(db.prepare('SELECT id FROM contributions ORDER BY id').all()).toEqual([
+			{ id: 'other' },
+			{ id: 'second' }
+		]);
+	});
+
+	it('rejects implicit replacement and identity changes with recursive triggers off', () => {
+		const db = catalog();
+		db.exec('PRAGMA recursive_triggers=OFF');
+		expect(() =>
+			db.exec(`REPLACE INTO hikes
+			(search_id,id,source,submission_id,title,author_id,author_name,published_at,
+			distance_meters,latitude,longitude,route_key,photos,generation)
+			VALUES (1,'different','web','different','New','c','Chris',3,1,1,1,'file','[]','new')`)
+		).toThrow('existing publication');
+		expect(() => db.exec("UPDATE OR REPLACE hikes SET rowid = 2 WHERE id='legacy-id'")).toThrow(
+			'immutable'
+		);
+		expect(() => db.exec("UPDATE hikes SET route_key = 'other'")).toThrow('generation');
+		expect(() => db.exec("UPDATE hikes SET generation = 'other' WHERE source='web'")).toThrow(
+			'generation'
+		);
+		expect(db.prepare('SELECT * FROM removals').all()).toEqual([]);
+		db.exec("INSERT INTO hike_titles(hike_titles, rank) VALUES('integrity-check', 1)");
+	});
+
+	it('retires old generations atomically and prevents stale acknowledgments', () => {
+		const db = catalog();
+		db.exec(`INSERT INTO contributions
+			(id, source, submission_id, hike_id, author_id, author_name, published_at,
+			photos, verified_until, generation, publication_revision, submission_revision)
+			VALUES ('p', 'cloudkit', 's', 'legacy-id', 'c', 'Chris', 3, '["photo"]', 1000, 'g3', 'p1', 's1')`);
+		const renew = db.prepare(`UPDATE hikes SET verified_until = 1500
+			WHERE id='legacy-id' AND generation=? AND publication_revision=? AND submission_revision=?`);
+		expect(renew.run('g1', 'p1', 'wrong').changes).toBe(0);
+		expect(renew.run('g1', 'p1', 's1').changes).toBe(1);
+		db.exec(`UPDATE hikes SET generation='g4', route_key='new', submission_revision='s2'
+			WHERE id='legacy-id' AND generation='g1'`);
+		expect(renew.run('g1', 'p1', 's1').changes).toBe(0);
+		expect(db.prepare('SELECT generation FROM removals').all()).toEqual([{ generation: 'g1' }]);
+		const ack = db.prepare('DELETE FROM removals WHERE id = ?');
+		expect(ack.run(1).changes).toBe(1);
+		expect(() => db.exec('UPDATE contributions SET photos=\'["new"]\'')).toThrow('generation');
+		db.exec(`UPDATE contributions SET generation='g5', photos='["new"]', submission_revision='s2'
+			WHERE id='p' AND generation='g3'`);
+		expect(ack.run(1).changes).toBe(0);
+		expect(db.prepare('SELECT generation, photos FROM removals').all()).toEqual([
+			{ generation: 'g3', photos: '["photo"]' }
+		]);
+	});
+
+	it('resumes a sanitized part from its receipt and expires an unfinished reservation', () => {
+		const db = migrate('waiting');
+		db.exec(`INSERT INTO submissions (id,kind,created_at,author_id,author_name,email,listing,photos)
+			VALUES ('two','photos',2,'b','Ben','b@example.test','osm:r/42','[{"rawDigest":"input"}]')`);
+		const queue = db.prepare("INSERT INTO notices (submission_id,queued_at) VALUES ('two',?)");
+		expect(() => queue.run(3)).toThrow('incomplete');
+		const part = db.prepare("INSERT OR REPLACE INTO receipts VALUES ('two',0,?,?)");
+		expect(() => part.run('wrong', 'clean')).toThrow('undeclared');
+		part.run('input', 'clean');
+		expect(() => part.run('input', 'changed')).toThrow('existing');
+		expect(() => db.exec("UPDATE receipts SET stored_digest='changed'")).toThrow('immutable');
+		expect(
+			db
+				.prepare(
+					"SELECT stored_digest FROM receipts WHERE submission_id='two' AND slot=0 AND raw_digest='input'"
+				)
+				.get()
+		).toEqual({ stored_digest: 'clean' });
+		expect(() => queue.run(86402)).toThrow('expired');
+		db.exec("INSERT INTO decisions VALUES ('two','expire','intake',86402)");
+		db.exec("DELETE FROM submissions WHERE id='two'");
+		expect(db.prepare('SELECT * FROM receipts').all()).toEqual([]);
+		expect(db.prepare('SELECT email FROM submissions').all()).toEqual([]);
 	});
 });
