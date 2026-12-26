@@ -35,7 +35,7 @@
 // past twice its points and the paths the steps may carry.
 //
 
-import { distanceMeters, type Coordinate } from '#lib/general/geodesy.ts';
+import { CLOSING_TOLERANCE_METERS, distanceMeters, type Coordinate } from '#lib/general/geodesy.ts';
 import { routeLengthMeters } from '#lib/hikes/route-statistics.ts';
 import {
 	isSameFix,
@@ -47,7 +47,6 @@ import {
 	withoutTime,
 	type EditPoint
 } from './edit-point.ts';
-import { CLOSING_TOLERANCE_METERS } from './route-shape.ts';
 import {
 	at,
 	distancesAlong,

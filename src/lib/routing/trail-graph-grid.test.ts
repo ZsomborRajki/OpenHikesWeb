@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
-import {
-	isRepresentable,
-	regionBounds,
-	regionOf,
-	regionsCovering,
-	stepTouches
-} from './trail-graph-grid.ts';
+import { isRepresentable, type Bounds, type Coordinate } from '#lib/general/geodesy.ts';
+import { regionBounds, regionOf, regionsCovering, stepTouches } from './trail-graph-grid.ts';
 
 /** The region over the Königssee, whose square the spec's decodes were checked on. */
 const KOENIGSSEE = { zoom: 12, x: 2195, y: 1428 };

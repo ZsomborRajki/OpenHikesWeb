@@ -7,14 +7,18 @@
 // crosses it (TrailGraphSquareLibrary.swift:373-470).
 //
 
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import {
+	clips,
+	isRepresentable,
+	LATITUDE_LIMIT,
+	type Bounds,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import type { SquareTile } from '#lib/tiles/tile-manifest.ts';
 
 /** The zoom of a region's tile (TrailGraphSquareGrid.swift:103). */
 const REGION_ZOOM = 12;
 const TILES_PER_SIDE = 2 ** REGION_ZOOM;
-/** The latitude the slippy map stops at (Mercator.swift:29). */
-const LATITUDE_LIMIT = 85.0511287798066;
 /**
  * The most regions one line reads (OverpassTrailGraphProvider.swift:63): far
  * more than a day's walk crosses, and a bound on what a corrupt or
@@ -27,11 +31,6 @@ const FULL_TURN = 360;
 
 /** One region of the graph: a slippy-map tile of zoom 12, and the square that holds it. */
 export type TrailGraphRegion = SquareTile;
-
-/** Whether a point is on the slippy map at all (Mercator.swift:120-122). */
-export function isRepresentable({ latitude, longitude }: Coordinate): boolean {
-	return Math.abs(latitude) <= LATITUDE_LIMIT && Math.abs(longitude) <= HALF_TURN;
-}
 
 /** The region `coordinate` lies in, or `null` for a point off the slippy map. */
 export function regionOf(coordinate: Coordinate): TrailGraphRegion | null {
@@ -97,34 +96,6 @@ export function stepTouches(start: Coordinate, end: Coordinate, bounds: Bounds):
 	const deltaX = step + turn;
 	if (turn === 0) return clips(start, deltaX, deltaY, bounds);
 	return clips(start, deltaX, deltaY, bounds) || clips(end, -deltaX, -deltaY, bounds);
-}
-
-/**
- * Liang–Barsky (SquareStepClip.swift): the part of the step inside each side
- * of the box is narrowed in turn, and the answer is no as soon as none is
- * left. A step along an edge, or through a corner only, touches the box.
- */
-function clips(start: Coordinate, deltaX: number, deltaY: number, bounds: Bounds): boolean {
-	const sides = [
-		[-deltaX, start.longitude - bounds.west],
-		[deltaX, bounds.east - start.longitude],
-		[-deltaY, start.latitude - bounds.south],
-		[deltaY, bounds.north - start.latitude]
-	] as const;
-	let entering = 0;
-	let leaving = 1;
-	for (const [direction, room] of sides) {
-		if (direction === 0) {
-			// Running along this side: inside it all the way, or outside it all the way.
-			if (room < 0) return false;
-			continue;
-		}
-		const crossing = room / direction;
-		if (direction < 0) entering = Math.max(entering, crossing);
-		else leaving = Math.min(leaving, crossing);
-		if (entering > leaving) return false;
-	}
-	return true;
 }
 
 // The two below are the app's arithmetic in the app's order, so a node on a
