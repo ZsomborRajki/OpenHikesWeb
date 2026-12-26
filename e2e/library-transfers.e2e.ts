@@ -222,7 +222,9 @@ self.postMessage(call===2 ? {status:'failed',problem:'unavailable'} : {status:'d
 }`
 		});
 	});
-	await page.getByRole('button', { name: 'Back Up My Hikes' }).press('Enter');
+	const backup = page.getByRole('button', { name: 'Back Up My Hikes' });
+	await expect(backup).toBeEnabled();
+	await backup.press('Enter');
 	const next = page.getByRole('button', { name: 'Download Next ZIP' });
 	await next.press('Enter');
 	await expect(page.getByText(/Couldn’t download the next ZIP/)).toBeVisible();
