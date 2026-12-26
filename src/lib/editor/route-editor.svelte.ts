@@ -286,7 +286,11 @@ export class RouteEditor {
 
 	openTrail(line: EditableLine): void {
 		const session = openedSession(line.route);
-		this.#open(session === null ? null : { line, source: { kind: 'trail' }, session });
+		this.#open(
+			session === null
+				? null
+				: { history: new RouteHistory(), line, source: { kind: 'trail' }, session }
+		);
 	}
 
 	/** Edits the shared hike behind link `id`, as far as the address's `fragment` had edited it. */
