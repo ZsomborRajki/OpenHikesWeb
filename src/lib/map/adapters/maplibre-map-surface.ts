@@ -16,6 +16,7 @@
 // has the focus. A click on a marker is the marker's.
 //
 
+import { MapDrawing } from './map-drawing.ts';
 import {
 	AJAXError,
 	AttributionControl,
@@ -141,6 +142,7 @@ function styleLoaded(map: MapLibreMap): Promise<void> {
 
 class MapLibreMapSurface implements MapSurface {
 	readonly #map: MapLibreMap;
+	readonly #ink: MapDrawing;
 	readonly #dot: Marker;
 	/** Where Enter puts a stop, shown while the map has the focus and takes presses. */
 	readonly #crosshair = crosshairElement();
@@ -182,6 +184,20 @@ class MapLibreMapSurface implements MapSurface {
 			this.setInteraction(this.#interaction)
 		);
 		this.#map = map;
+		const ground = ({ x, y }: ScreenPoint) => coordinateOf(map.unproject([x, y]));
+		this.#ink = new MapDrawing(map.getCanvasContainer(), {
+			ground,
+			start: () => map.stop(),
+			press: (p) => this.#pressAt(p, ground(p)),
+			move: (a, b, scale) => {
+				this.#readerMoved = true;
+				map.zoomTo(map.getZoom() + Math.log2(scale), {
+					around: map.unproject([a.x, a.y]),
+					animate: false
+				});
+				map.panBy([a.x - b.x, a.y - b.y], { animate: false });
+			}
+		});
 		this.#archives = archives;
 		this.#language = language;
 		this.#token = tokenReader(map);
@@ -355,6 +371,7 @@ class MapLibreMapSurface implements MapSurface {
 
 	setInteraction(interaction: MapInteraction): void {
 		this.#interaction = interaction;
+		this.#ink.listen(interaction.onDraw);
 		this.#crosshair.classList.toggle(
 			'maplibre-crosshair-active',
 			interaction.onMapPress !== null || interaction.onLinePress !== null || this.routes.enabled
@@ -428,6 +445,7 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
+		this.#ink.destroy();
 		this.#destroyed = true;
 		this.routes.destroy();
 		this.#pins.clear();

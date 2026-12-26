@@ -4,6 +4,7 @@ import { gpxTree, ScriptedGraph } from '#lib/editor/route-editor.fixtures.ts';
 import { aHike, WALK_ID } from '#lib/hikes/hike.fixtures.ts';
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
+import type { Trace } from '#lib/maker/trail-stroke-tracer.ts';
 import {
 	ManualSchedule,
 	ScriptedRouter,
@@ -190,6 +191,31 @@ describe('saving source snapshots', () => {
 		editor.reverse();
 		expect(edited(editor, base)?.hike).toMatchObject({ recorded: false, kind: 'trail' });
 	});
+	it('saves the settled path even when heights for a provisional stroke arrive first', async () => {
+		const heights = new ScriptedHeights();
+		const schedule = new ManualSchedule();
+		const match = Promise.withResolvers<Trace>();
+		let id = 0;
+		const maker = new TrailMaker({
+			router: new ScriptedRouter(),
+			heights: heights.read,
+			schedule: schedule.schedule,
+			now,
+			newId: () => String(++id),
+			trace: () => match.promise
+		});
+		maker.draw([spot(0), spot(1)], 40);
+		schedule.elapse();
+		await heights.answer();
+		expect(drawing(maker)).toBeNull();
+		const coordinates = [spot(0), spot(0.5, 0.0001), spot(1)];
+		match.resolve({ pieces: [{ matched: true, coordinates }], passed: [], incomplete: false });
+		await match.promise;
+		schedule.elapse();
+		await heights.answer();
+		expect(drawing(maker)?.hike.route).toMatchObject(coordinates);
+	});
+
 	it('waits for the maker line, preserves all stops beyond the iOS import limit and reuses the saved geometry', async () => {
 		const router = new ScriptedRouter();
 		const heights = new ScriptedHeights();
