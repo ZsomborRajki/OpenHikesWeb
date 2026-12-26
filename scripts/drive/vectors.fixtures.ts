@@ -13,8 +13,10 @@ const names = [
 	'cold',
 	'collision',
 	'combined',
+	'compacted',
 	'delete',
 	'different',
+	'direct',
 	'dropCold',
 	'dropFountain',
 	'equal',
@@ -35,14 +37,18 @@ const names = [
 	'renamed',
 	'reordered',
 	'resumed',
+	'retained',
 	'revealed',
+	'ridge',
 	'same',
 	'sameField',
 	'saved',
 	'sorted',
 	'spring',
+	'staged',
 	'style',
 	'survivor',
+	'tombstone',
 	'trimmed',
 	'walked'
 ] as const;
@@ -95,6 +101,20 @@ function replayPlaces(initial: Revision) {
 	};
 }
 
+function replayDeletion(spring: Revision, name: Revision) {
+	const tombstone = changed(spring, null, 'base');
+	const ridge = changed(spring, golden.ridge.hike, 'alternate');
+	const compacted = merge(tombstone, name);
+	return {
+		tombstone,
+		ridge,
+		retained: merge(tombstone, ridge),
+		compacted,
+		direct: merge(tombstone, name, ridge),
+		staged: merge(compacted, ridge)
+	};
+}
+
 export function replay() {
 	const initial = changed(null, golden.initial.hike, 'phone');
 	const name = changed(initial, golden.name.hike, 'phone');
@@ -103,6 +123,7 @@ export function replay() {
 	const removed = changed(initial, null, 'laptop');
 	const collision = changed(initial, golden.collision.hike, 'other');
 	const survivor = merge(removed, name, initial);
+	const places = replayPlaces(initial);
 	const recording = changed(initial, golden.recording.hike, 'phone');
 	const trimmed = changed(recording, golden.trimmed.hike, 'phone');
 	const walked = changed(recording, golden.walked.hike, 'web');
@@ -117,7 +138,8 @@ export function replay() {
 		survivor,
 		sameField: merge(otherName, name),
 		finalDelete: changed(survivor, null, 'web'),
-		...replayPlaces(initial),
+		...places,
+		...replayDeletion(places.spring, name),
 		recording,
 		trimmed,
 		walked,

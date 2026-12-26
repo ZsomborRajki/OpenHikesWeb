@@ -997,7 +997,9 @@ with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104)
 Keep the probe in scripts alone. Never ship it, add a Google origin to the
 page or change the current storage promise for the experiment. A real pass
 would establish visibility only. The following is proposed behavior for
-review before implementation.
+review before implementation. Require Android fixes and passing
+[release regressions](scripts/drive/README.md#release-blockers) for
+place loss, link withdrawal and explicit restore before enabling sync.
 
 - A local library (IndexedDB on web) works offline without signing in.
   Clearing site data or browser eviction loses that local copy. Sharing by
@@ -1040,8 +1042,10 @@ review before implementation.
   greatest digest. Record its first writer in lexical order and tick,
   the remaining writers and ticks in `others`, and the other values
   with their writes in descending digest order in `alternatives`.
-  Compaction thus preserves an unseen edit even if a device later
-  removes the displayed value based on its earlier copy. Editing or
+  In the live place examples this preserves an unseen edit when a device
+  removes the displayed value based on its earlier copy. Compacting a
+  whole-hike tombstone with a live revision can instead lose a place,
+  even with the same final clock as a direct merge. Editing or
   removing the place after seeing the merge replaces or removes all
   observed alternatives. Use the winning PLACES stamp only to order
   the surviving IDs, appending missing IDs in lexical order.
@@ -1054,9 +1058,10 @@ review before implementation.
 - Only an explicit deletion of a previously synced hike creates a tombstone
   (`hike: null`, no parts or place marks). It suppresses ancestors.
   Concurrent deletions coalesce. A concurrent live edit survives and
-  includes the deletion in its merged clock. A later deletion covering that merge wins. Replaying a
-  stale backup cannot undo it. Explicit restore is a fresh edit based on
-  the tombstone. Preview imports without checkpoints as new items.
+  includes the deletion in its merged clock. A later deletion covering
+  that merge wins. Replaying a stale backup cannot undo it. Explicit
+  restore is a fresh edit based on the tombstone. Preview imports
+  without checkpoints as new items.
 - Signing out pauses sync and leaves both copies intact. Deleting hidden
   app data in Drive can remove the backup. Local copies stay on the device.
   An empty, missing or unreadable folder, invalid record, partial listing or revoked grant

@@ -105,6 +105,8 @@ to the hiker’s own Google Drive. Removing that backup would leave local hikes
 intact. Offline checks cover edits to places, recordings and settings in
 Android’s draft format, which omits sharing keys. Access to the same Drive
 folder is still [untested on real clients](scripts/drive/README.md).
+The draft can [lose a place or leave a shared link active](scripts/drive/README.md#release-blockers)
+after deletion.
 
 The site also publishes the documents both OpenHikes apps, for iPhone and for
 Android, link to: the [privacy policy](https://openhikes.app/privacy/), the

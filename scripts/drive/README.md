@@ -8,11 +8,13 @@ per app. That alone cannot establish visibility across these two OAuth clients.
 
 ## Offline format check
 
-The 37 synthetic files in `fixtures/` match Android’s
+The 43 synthetic files in `fixtures/` match Android’s
 [`feat/google-drive-library-sync` at 236b7fa](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/236b7fa47cbf1fd1b4ad5922b28dd80feb233432).
-The original ten still decode unchanged. The other 27 were generated with
-that commit’s JVM build. The relevant sources in `core/common` have these
-SHA-256 digests.
+The original ten contain no places and still decode unchanged. This
+commit still calls the format 1 but rejects place-bearing records without
+`version.places` marks. These checks cannot establish compatibility with
+older folders. The other 33 fixtures were generated with that commit’s
+JVM build. The relevant sources in `core/common` have these SHA-256 digests.
 
 | Source                    | SHA-256                                                            |
 | ------------------------- | ------------------------------------------------------------------ |
@@ -55,6 +57,42 @@ Format 1 has no withdrawal keys. Before shipping, both clients need to
 agree how deleting a hike stops its links across devices and how to resume
 after a lost backup. The live test below still needs disposable clients
 and accounts.
+
+## Release blockers
+
+**Place loss.** The passing tests reproduce a defect in the pinned draft.
+Start with `spring`. One writer deletes the whole hike (`tombstone`).
+Another renames the hike to “Ridge” and keeps the spring (`ridge`).
+A third branch (`name`) changed the hike without ever seeing the spring.
+Joining the deletion and rename keeps the spring (`retained`).
+
+- Joining all three at once keeps the spring (`direct`).
+- Joining `tombstone` with `name` first gives `compacted`. Its live clock
+  now covers the spring’s write even though the live branch never saw
+  it. Joining that result with `ridge` treats the spring as removed
+  (`staged`). Both final clocks are identical.
+
+Keep sync disabled until Android fixes this and both clients pass a
+regression requiring the spring and its mark to survive both groupings,
+including reversed inputs, retries and a codec round trip.
+
+**Deletion and sharing.** In the pinned Android source, `DriveLibrary.kt`
+records the incoming deletion but keeps a hike with local photos.
+`RoomDriveReconcilerTest.kt` confirms that the row remains and the deletion
+callback never runs. That skips `links.onHikeDeleted` in
+`DriveLibraryChanges.kt`. A public link can remain active even on the
+device holding its withdrawal key. When the row does disappear,
+`HikeLinkRepository.kt` launches withdrawal asynchronously for local
+and remote deletions. Drive’s `SYNCED` status cannot confirm withdrawal.
+
+`DriveReconciler.kt` keeps the retained copy deleted remotely only while
+the revision matches the checkpoint. A later edit can publish it again.
+The web proposal requires explicit restore. Before enabling sync, require
+an Android regression with a local photo, an active link and its key,
+an incoming deletion and a subsequent edit. Verify the photo survives,
+withdrawal retries until the server confirms the link has stopped,
+and the edit cannot republish the hike without explicit restore. Restoring
+must leave the link stopped.
 
 ## Prepare a disposable test
 

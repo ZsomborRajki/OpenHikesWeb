@@ -98,6 +98,26 @@ describe('Android format 1 synthetic records', () => {
 		expect(recorded.hike?.route).toStrictEqual(trimmed.hike?.route);
 		expect(recorded.hike?.walks?.map(({ distanceMeters }) => distanceMeters)).toEqual([36, 10]);
 	});
+	it('keeps the place when a concurrent rename meets a whole-hike tombstone', () => {
+		const { spring, ridge, tombstone, retained } = data;
+		expect(tombstone.hike).toBeNull();
+		expect(tombstone.version.places).toBeUndefined();
+		expect(merge(ridge, tombstone, spring, ridge)).toStrictEqual(retained);
+		expect(retained.hike).toStrictEqual(ridge.hike);
+		expect(retained.version.places).toStrictEqual(spring.version.places);
+	});
+	it('reproduces Android’s place loss when a tombstone is merged before the rename', () => {
+		const { spring, ridge, name, tombstone, compacted, direct, staged } = data;
+		expect(merge(name, tombstone)).toStrictEqual(compacted);
+		expect(merge(ridge, name, tombstone, ridge)).toStrictEqual(direct);
+		expect(merge(ridge, compacted, ridge)).toStrictEqual(staged);
+		expect(direct.version.clock).toStrictEqual(staged.version.clock);
+		expect(direct.hike?.places).toStrictEqual(spring.hike?.places);
+		expect(direct.version.places).toStrictEqual(spring.version.places);
+		expect(staged.hike).not.toBeNull();
+		expect(staged.hike?.places).toBeUndefined();
+		expect(staged.version.places).toBeUndefined();
+	});
 	it('requires an explicit deletion and a new edit to restore', () => {
 		expect(() => merge()).toThrow('No evidence');
 		expect(() => changed(null, null, 'web')).toThrow('checkpoint');

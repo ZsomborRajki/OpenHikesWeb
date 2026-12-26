@@ -77,6 +77,25 @@ private fun concurrentCases(base: DriveHike, trail: ArchivedHike, spring: Archiv
     )
 }
 
+// Pin the draft's place loss so a corrected Android merge prompts a review of both clients.
+private fun deletionCases(spring: DriveHike, name: DriveHike): Map<String, DriveHike> {
+    val hike = checkNotNull(spring.hike)
+    val tombstone = DriveHike.changed(spring.id, null, spring.version, "base")
+    val ridge = spring.edit("alternate", hike.copy(customName = "Ridge"))
+    val retained = join(tombstone, ridge)
+    check(retained.hike == ridge.hike && retained.version.places == ridge.version.places)
+    val compacted = join(tombstone, name)
+    val direct = join(tombstone, name, ridge)
+    val staged = join(compacted, ridge)
+    check(direct.version.clock == staged.version.clock)
+    check(checkNotNull(direct.hike).places == hike.places)
+    check(checkNotNull(staged.hike).places.isEmpty() && staged.version.places.isEmpty())
+    return mapOf(
+        "tombstone" to tombstone, "ridge" to ridge, "retained" to retained,
+        "compacted" to compacted, "direct" to direct, "staged" to staged
+    )
+}
+
 private fun recordingCases(first: DriveHike, trail: ArchivedHike): Map<String, DriveHike> {
     fun walk(distance: Double) = ArchivedWalk(
         "recorded", 50L, 100L, distance, distance / 2, endReason = TrailWalkEndReason.RECORDED.storedId
@@ -119,12 +138,16 @@ fun main(args: Array<String>) {
     check(DriveHike.merge(listOf(b, a)) == joined)
     check(DriveHike.merge(listOf(joined, b, first, a, joined)) == joined)
     check(runCatching { DriveHike.merge(listOf(a, duplicate)) }.exceptionOrNull() is IOException)
+    val places = placeCases(first, trail)
+    val spring = places.getValue("spring")
+    val unmarked = spring.copy(version = spring.version.copy(places = emptyMap()))
+    check(runCatching { codec.encode(unmarked) }.exceptionOrNull() is IllegalArgumentException)
     val cases = mapOf(
         "initial" to first, "name" to a, "style" to b, "otherName" to c, "delete" to removed,
         "collision" to duplicate, "joined" to joined, "survivor" to survivor,
         "sameField" to DriveHike.merge(listOf(c, a)),
         "finalDelete" to DriveHike.changed(trail.id, null, survivor.version, "web")
-    ) + placeCases(first, trail) + recordingCases(first, trail)
+    ) + places + deletionCases(spring, a) + recordingCases(first, trail)
     fun fixture(key: String) = File("scripts/drive/fixtures/$key.json.gz")
     if (args.contentEquals(arrayOf("--write-missing"))) {
         for ((key, record) in cases) {
