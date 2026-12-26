@@ -39,11 +39,13 @@ with tempfile.TemporaryDirectory() as output:
         "-no-stdlib", "-no-reflect", "-jvm-target", "17", "-cp", classpath(libs),
         "-d", output, "scripts/drive/Golden.kt"
     ], check=True)
+    harness = ["java", "-cp", classpath(libs + [output]), "GoldenKt"]
+    if sys.argv[2:] == ["--write-missing"]:
+        subprocess.run(harness + ["--write-missing"], check=True)
     records = subprocess.check_output(["node", "--input-type=module", "-e", """
-        import {replay} from './scripts/drive/vectors.ts';
+        import {replay} from './scripts/drive/vectors.fixtures.ts';
         import {gzipSync} from 'node:zlib';
         for(const [id, record] of Object.entries(replay()))
             console.log(id, gzipSync(JSON.stringify(record)).toString('base64'));
     """])
-    subprocess.run(["java", "-cp", classpath(libs + [output]), "GoldenKt"],
-                   input=records, check=True)
+    subprocess.run(harness, input=records, check=True)
