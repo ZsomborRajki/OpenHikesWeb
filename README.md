@@ -21,13 +21,23 @@ the hike without installing anything:
   how much is at each difficulty grade, as OpenStreetMap maps its trails.
 - **Its figures**: distance, climb, the highest and lowest points, and the
   time it took or should take.
-- **Its elevation**, to scrub along, with the place under the finger marked
-  on the map.
+- **Its elevation**. Move along the chart to read the distance, height,
+  grade and surface at the point marked on the map. Drag across a stretch
+  to zoom the chart and map together. On the keyboard, use the arrows
+  and press Enter at each end. Escape cancels a selection. **Reset Zoom**
+  and **Fit to Trail** bring back the full hike.
 - **The hiker's notes**, when they chose to share them.
 - **A GPX file** to take into another app.
 - **Edit Route**, to make the hike one's own: see below.
 
-**Map Modes** lets you hide or show **Hiking Routes**, on by default.
+In a wide window the chart spans the bottom of the map. Drag the right
+edge of the panel or focus it and use the arrow keys to change its width.
+Reloading restores the default. In the widest windows, opening a trail
+keeps the results beside it so you can select another directly.
+
+In **Map Modes**, choose **Light** or **Dark** for the map, or **Automatic**
+to follow your browser. Reloading the page restores **Automatic**.
+You can also hide or show **Hiking Routes**, on by default.
 International routes are red, national blue, regional orange and local
 teal. Select a marked line to see its name and network or open its day
 hike page. On the keyboard, focus the map, use Shift and the arrow keys
@@ -52,6 +62,14 @@ who maintains it. The address opens the same trail again. See the climb,
 walking time and trail surface, color the line by steepness or difficulty,
 or choose **Edit Route**. Use **Download GPX** to keep an edit before
 leaving the editor. Back returns to the list and the map you were looking at.
+
+Open a trail or choose **Search This Area** in the trails list to see
+nearby photos from Wikimedia Commons when available. Point at a photo or
+tab to it to find its numbered pin and its position on the elevation chart.
+Open a photo and swipe or use the arrow keys to browse. Pinch, scroll or
+use **+** and **−** to zoom. **Show on Map** takes you to the pin. Press
+Escape to return to the photo you opened. Place cards can also show a
+Wikipedia extract. If your browser requests less data, photos stay off.
 
 Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make):
 

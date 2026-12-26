@@ -11,8 +11,13 @@ const ARCHIVES: TileArchives = {
 
 const STYLE = styleOf(ARCHIVES);
 
-function styleOf(archives: TileArchives) {
-	return openHikesStyle({ tileServer: 'https://tiles.openhikes.app', archives, language: 'de' });
+function styleOf(archives: TileArchives, dark = false) {
+	return openHikesStyle({
+		tileServer: 'https://tiles.openhikes.app',
+		archives,
+		dark,
+		language: 'de'
+	});
 }
 
 function errorsIn(style: ReturnType<typeof styleOf>): string[] {
@@ -30,6 +35,12 @@ function layer(id: string) {
 describe('the OpenHikes style', () => {
 	it('is a style MapLibre accepts, every expression in it', () => {
 		expect(errorsIn(STYLE)).toEqual([]);
+		const night = styleOf(ARCHIVES, true);
+		expect(errorsIn(night)).toEqual([]);
+		expect(errorsIn(styleOf({ ...ARCHIVES, extras: null }, true))).toEqual([]);
+		const geometry = (style: typeof STYLE) =>
+			style.layers.map((layer) => ({ ...layer, paint: null }));
+		expect(geometry(night)).toEqual(geometry(STYLE));
 	});
 
 	it.each(['peak', 'alpine_hut'])(

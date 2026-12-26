@@ -92,7 +92,11 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 
 		await expect(page.getByRole('radio', { name: 'Elevation' })).toBeChecked();
 		await expect(page.getByRole('region', { name: 'Trail' })).toHaveCount(0);
+		const chart = page.getByRole('slider', { name: 'Position along the hike' });
+		await chart.press('Home');
+		await expect(chart).toHaveAttribute('aria-valuetext', /6% grade · Reading surface…$/);
 		release();
+		await expect(chart).toHaveAttribute('aria-valuetext', /6% grade · Ground$/);
 
 		await expect(page.getByRole('region', { name: 'Trail' })).toBeVisible();
 	});
@@ -102,6 +106,10 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 		await openHike(page, WALK);
 
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
+
+		const chart = page.getByRole('slider', { name: 'Position along the hike' });
+		await chart.press('Home');
+		await expect(chart).toHaveAttribute('aria-valuetext', /6% grade · Surface unavailable$/);
 
 		// The caption says the answer is in, and that there is nothing to show of it.
 		await expect(page.getByRole('status')).toContainText(

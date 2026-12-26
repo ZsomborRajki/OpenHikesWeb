@@ -29,6 +29,14 @@ describe('elevation chart geometry', () => {
 		expect(chartAxes({ ...profile, endMeters: 0 }, size, 'uk').distances).toEqual([]);
 	});
 
+	it('labels a zoomed stretch by distance from the start of the hike', () => {
+		const part = { ...profileOf(EQUATOR_ROUTE), startMeters: 1200, endMeters: 1400 };
+		expect(chartAxes(part, SIZE, 'metric').distances).toEqual([
+			{ meters: 1300, x: 100 },
+			{ meters: 1400, x: 200 }
+		]);
+	});
+
 	it('draws the line from edge to edge, sampled every other pixel', () => {
 		const { line } = chartGeometry(profileOf(EQUATOR_ROUTE), SIZE);
 		const points = line.split(' ');

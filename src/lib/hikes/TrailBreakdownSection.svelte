@@ -22,14 +22,9 @@
 	import { formatList, formatPercent } from '#lib/general/formatting.ts';
 	import type { TrailBreakdown } from '#lib/routing/trail-breakdown.ts';
 
-	const units = useUnits();
+	import type { Presentation } from './trail-legend.ts';
 
-	/** How a category is shown: its name, a note on what it means, and its color as CSS. */
-	interface Presentation {
-		readonly name: string;
-		readonly summary: string;
-		readonly color: string;
-	}
+	const units = useUnits();
 
 	interface Props {
 		/** The block's heading, and the noun its bar is named by. */

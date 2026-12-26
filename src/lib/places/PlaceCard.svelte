@@ -8,20 +8,26 @@
 	import { phone, website, placeElevation } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
+	import type { Media } from './photos/media.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	const units = useUnits();
 
+	import PlaceSummary from './photos/PlaceSummary.svelte';
 	let {
+		media,
 		browser,
 		place,
 		findId,
 		stop
 	}: {
+		media: Media;
 		browser: PlaceBrowser;
 		place: Place;
 		findId: string;
 		stop?: { message: string; add: (() => void) | null } | undefined;
 	} = $props();
+	const closeId = $props.id();
+	const q = $derived(place.tags.get('wikidata')?.trim());
 	let open = $state(true);
 	$effect(() => {
 		if (!open) {
@@ -56,6 +62,7 @@
 	title={place.name}
 	message="{place.kind.label} · {place.latitude.toFixed(5)}, {place.longitude.toFixed(5)}"
 >
+	{#if q && /^Q[1-9]\d{0,9}$/.test(q)}<PlaceSummary {closeId} id={q} {media} />{/if}
 	<dl>
 		{#each facts as [key, label] (key)}
 			{@const value = place.tags.get(key)?.trim()}
@@ -97,7 +104,7 @@
 			>
 				{added ? 'Remove from GPX' : 'Add to GPX'}
 			</ActionButton>
-		{/if}<ActionButton onclick={() => (open = false)}>Close</ActionButton>
+		{/if}<ActionButton id={closeId} onclick={() => (open = false)}>Close</ActionButton>
 	</ActionRow>
 </Dialog>
 
