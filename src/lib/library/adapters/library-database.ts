@@ -1,0 +1,122 @@
+import { split, validHike } from '../records.ts';
+
+export const databaseName = 'openhikes-library';
+const stores = ['summaries', 'details', 'settings'];
+
+function checkStores(transaction: IDBTransaction, names: string[]) {
+	if (transaction.db.objectStoreNames.length !== names.length) throw new Error('unreadable');
+	for (const name of names) {
+		if (!transaction.db.objectStoreNames.contains(name)) throw new Error('unreadable');
+
+		const store = transaction.objectStore(name);
+		if (store.keyPath !== 'id' || store.autoIncrement || store.indexNames.length)
+			throw new Error('unreadable');
+	}
+}
+
+// Every cursor step and the final removal of v1 are in the upgrade
+// transaction. Any bad row or failed write rolls back the whole upgrade.
+function upgrade(transaction: IDBTransaction, version: number) {
+	const db = transaction.db;
+	if (version === 1) checkStores(transaction, ['hikes']);
+	for (const store of stores) db.createObjectStore(store, { keyPath: 'id' });
+	if (version === 0) return;
+	const request = transaction.objectStore('hikes').openCursor();
+	request.onsuccess = () => {
+		const cursor = request.result;
+		if (!cursor) {
+			db.deleteObjectStore('hikes');
+			return;
+		}
+		try {
+			const value: unknown = cursor.value;
+			if (!validHike(value)) throw new Error('unreadable');
+			const { summary, detail } = split(value, crypto.randomUUID());
+			transaction.objectStore('summaries').add(summary);
+			transaction.objectStore('details').add(detail);
+			cursor.continue();
+		} catch {
+			transaction.abort();
+		}
+	};
+}
+
+function open(factory: IDBFactory): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		const request = factory.open(databaseName, 2);
+		let blocked = false;
+		let failure: unknown;
+		request.onblocked = () => {
+			blocked = true;
+			reject(new Error('blocked'));
+		};
+		request.onupgradeneeded = (event) => {
+			const transaction = request.transaction;
+			if (!transaction) return;
+			transaction.onerror = (event) => {
+				failure ??= (event.target as IDBRequest).error;
+			};
+			try {
+				if (blocked) transaction.abort();
+				else upgrade(transaction, event.oldVersion);
+			} catch (error) {
+				failure = error;
+				transaction.abort();
+			}
+		};
+		request.onerror = () =>
+			reject(
+				failure instanceof Error
+					? failure
+					: request.error?.name === 'AbortError'
+						? new Error('unreadable')
+						: (request.error ?? new Error('unavailable'))
+			);
+		request.onsuccess = () => {
+			const db = request.result;
+			if (blocked) {
+				db.close();
+				return;
+			}
+			db.onversionchange = () => db.close();
+			resolve(db);
+		};
+	});
+}
+
+// Never keep a connection between operations. An upgrade waits only for
+// work already underway, even if the hiker leaves this tab open.
+export async function transact<T>(
+	factory: IDBFactory,
+	mode: IDBTransactionMode,
+	run: (tx: IDBTransaction) => Promise<T>
+): Promise<T> {
+	const db = await open(factory);
+	try {
+		if (!stores.every((name) => db.objectStoreNames.contains(name))) throw new Error('unreadable');
+		const tx = db.transaction(stores, mode);
+		const done = new Promise<void>((resolve, reject) => {
+			tx.oncomplete = () => resolve();
+			tx.onabort = () => reject(tx.error ?? new Error('unavailable'));
+		});
+		const result = (async () => {
+			try {
+				checkStores(tx, stores);
+				return await run(tx);
+			} catch (error) {
+				tx.abort();
+				throw error;
+			}
+		})();
+		return (await Promise.all([result, done]))[0];
+	} finally {
+		db.close();
+	}
+}
+
+export function readRequest(request: IDBRequest): Promise<unknown> {
+	return new Promise((resolve, reject) => {
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error ?? new Error('unavailable'));
+	});
+}

@@ -214,6 +214,7 @@ dependencies between folders point one way:
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
+| `library/`   | Local hike records, storage and list updates                                                      | `general`, `hikes`, `routing`                               |
 | `app/`       | The composition root                                                                              | everything                                                  |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
@@ -225,15 +226,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                                                                                  |
-| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                                       |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                                       |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                                            |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                                              |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                                      |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                                        |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                | Must not touch                                                                                                             |
+| ----------- | ----------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                                                  |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                                                  |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                                                       |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                                                         |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                                                 |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                                                   |
+| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `trails`, `library`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -260,6 +261,7 @@ that picks its adapter.
 | Port               | Declared in                   | Adapters                                                     |
 | ------------------ | ----------------------------- | ------------------------------------------------------------ |
 | `Locate`           | `map/map-controls.ts`         | `browserLocation`                                            |
+| `HikeLibrary`      | `library/hike-library.ts`     | `IndexedDBHikeLibrary`, `InMemoryHikeLibrary`                |
 | `MapSurface`       | `map/map-surface.ts`          | `MapLibreMapSurface` (the OpenHikes map), `SketchMapSurface` |
 | `SharedHikeSource` | `hikes/shared-hike-source.ts` | `HttpSharedHikeSource`, `InMemorySharedHikeSource`           |
 | `FileSaver`        | `general/file-saver.ts`       | `BrowserFileSaver`                                           |
@@ -873,8 +875,19 @@ links, in a distinct namespace. Never store the bearer key on the server.
 with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104).**
 Keep the probe in scripts alone. Never ship it, add a Google origin to the
 page or change the current storage promise for the experiment. A real pass
-would establish visibility only. The following is proposed behavior for
-review before implementation.
+would establish visibility only. Keep this draft off production. Only the suites exercise the local
+library. The deployed routes and the public sharing format stay unchanged.
+
+The browser draft stores each hike in a summary and a detail record at
+one revision. The list reads summaries and checks only keys in the detail
+store. An edit or deletion compares the revision in the same transaction
+that changes both records. Treat these revisions as local concurrency
+checks only. Never send them as Drive clocks. The schema contains no
+withdrawal keys. Adding them needs a separate private store and a migration
+that preserves pending withdrawals independently of the visible hike.
+See [the Safari retention check](e2e/library.md).
+
+The following is proposed behavior for review before integration.
 
 - A local library (IndexedDB on web) works offline without signing in.
   Clearing site data or browser eviction loses that local copy. Sharing by

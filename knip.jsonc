@@ -17,6 +17,7 @@
 		"scripts/drive/*.test.ts",
 		"src/**/*.test.ts",
 		"e2e/**/*.e2e.ts",
+		"e2e/support/library.ts",
 		"playwright.config.ts"
 	],
 	"vite": { "config": [] },

@@ -285,7 +285,7 @@ describe('the documents both apps link', () => {
 			for (const anchor of anchors) expect(siteLinks(web), page.address).toContain(anchor);
 			const references =
 				page.document === 'privacy'
-					? ['tiles.openhikes.app', 'GPX', 'My Location']
+					? ['tiles.openhikes.app', 'GPX', 'My Location', 'IndexedDB']
 					: [
 							'openstreetmap.org/copyright',
 							'ESA WorldCover',
