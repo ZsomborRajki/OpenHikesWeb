@@ -14,8 +14,9 @@ The original ten have no places. The other 33 came from
 For the latest comparison we used that checkout with four files from
 [`feat/google-drive-library-sync` at fb0e5ad](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/fb0e5adeff837c02d6f898e2a078423f009529c7).
 Only `DriveHike.kt` and `DriveHikeCodec.kt` of those four run in this
-harness. We reviewed `DriveLibrary.kt` and `DriveReconciler.kt` as source.
-We did not build the full Android revision or run its Room tests.
+harness. The separate [Room check](#offline-deletion-check) exercises
+`DriveLibrary.kt` and `DriveReconciler.kt` too. Neither check builds
+the full Android revision.
 
 The codec still calls the format 1 but rejects place-bearing records without
 `version.places` marks. These checks cannot establish compatibility with
@@ -87,7 +88,9 @@ regression requiring the spring and its mark to survive both groupings,
 including reversed inputs, retries, a codec round trip and a later merge of
 both results.
 
-**Deletion and sharing.** Source review at `fb0e5ad` shows two gaps.
+**Deletion and sharing.** The Room check below reproduced a missed deletion
+callback and an unintended upload. We traced the effect on public links
+through the source at `fb0e5ad`. The test creates no public link.
 
 - `DriveLibrary.kt` records the incoming deletion but keeps a hike with
   local photos. This skips `effects.deleted` and therefore
@@ -102,7 +105,7 @@ both results.
   `RoomDriveReconcilerTest.kt` expects this and checks that the deletion
   callback did not run. A lasting rename changes the digest. With the
   tombstone checkpoint still present, `record` can then call
-  `DriveHike.changed` and publish a live descendant without explicit restore.
+  `DriveHike.changed` and sync a live descendant without explicit restore.
   Losing only the device checkpoint also leaves a path to publication.
   Keep the portable receipt and account, then rename the retained copy.
   When the remote tombstone matches the receipt, `recover` can use it
@@ -115,6 +118,58 @@ rename. Repeat with the device checkpoint missing, both with and without
 the remote tombstone. Verify the photo survives, withdrawal retries until the server
 confirms the link has stopped, and the rename cannot republish the hike
 without explicit restore. Restoring must leave the link stopped.
+
+## Offline deletion check
+
+[RoomDrivePhotoRetentionTest.kt](RoomDrivePhotoRetentionTest.kt) reproduces
+the risk on three simulated phones. One deletes a synced hike. A second
+has a local photo and keeps the hike after seeing that deletion. Its photo
+row survives and its deletion callback never runs. A third, fresh phone
+syncs after the second phone either leaves the hike alone or renames it.
+Each phone uses Android’s own in-memory Room databases. The Drive files
+and deletion callback are stand-ins.
+
+| What the second phone still has before it syncs again | Unchanged on phone two | Renamed on phone two |
+| ----------------------------------------------------- | ---------------------- | -------------------- |
+| Device checkpoint and Drive tombstone                 | Absent on phone three  | Back on phone three  |
+| Only the Drive tombstone                              | Absent on phone three  | Back on phone three  |
+| Neither                                               | Absent on phone three  | Back on phone three  |
+
+All six tests passed, **reproducing the bug**. The account and portable
+receipt survive in every case. The 24 Android reconciler and 18 recovery
+tests passed too. The files are synthetic. This says nothing about Google
+account access, real photo bytes or withdrawal at the link server.
+
+To repeat in a disposable copy, start with Android `236b7fa` and replace
+these Kotlin sources with their `fb0e5ad` versions in the same locations.
+
+- In `core/common`, use `DriveHike` and `DriveHikeCodec`.
+- In `core/data`, use `DriveLibrary`, `DriveLibraryChanges`, `DriveReconciler`
+  and `HikeLinkRepository`. Include the test sources `RoomDriveFixture`,
+  `RoomDriveReconcilerTest` and `RoomDriveRecoveryTest`.
+- In `core/database`, use `HikeRevisionDao` and `HikeRevisionEntity`.
+
+Copy this test alongside `RoomDriveFixture.kt`. Use the Android project’s
+SDK and cached dependencies. From that copy’s root, set `ROOM_JARS` to
+the absolute path of a directory containing the cached instrumented Android
+jars. Gradle’s offline flag covers its own dependencies. The init script
+passes the separate offline settings to Robolectric in the test JVM.
+
+```sh
+test -d "${ROOM_JARS:?Set ROOM_JARS to the Android jar directory}" || exit 1
+export ROOM_JARS
+init_dir=$(mktemp -d) || exit 1
+cat > "$init_dir/room-offline.gradle" <<'GROOVY'
+allprojects {
+    tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+        systemProperty 'robolectric.offline', 'true'
+        systemProperty 'robolectric.dependency.dir', System.getenv('ROOM_JARS')
+    }
+}
+GROOVY
+./gradlew --offline -I "$init_dir/room-offline.gradle" \
+    :core:data:testDebugUnitTest --tests '*RoomDrive*'
+```
 
 ## Prepare a disposable test
 
