@@ -113,9 +113,10 @@
 <p>The Android app needs a phone with Android 15 or later. Its Wear OS app needs a watch with Wear OS 5.1 or later, paired with that phone, and Google Play services on both, through which the two talk.</p>
 
 <h3>Do I need an account?</h3>
-<p>No. There is nothing to sign in to, and your hikes stay on your phone unless you share one by link.</p>
+<p>No. Only optional Google Drive sync requires a Google account. You can keep your hikes on this phone without signing in.</p>
 
 <h3>How do I move my hikes to a new phone?</h3>
+<p>To sync finished hikes and walks, choose <em>Connect Google Drive</em> under <em>Settings</em> → <em>Backup</em> on both phones and use the same Google account. Open the app on each phone to sync. For photos, restore a file backup on the new phone before connecting Drive.</p>
 <p>Android will not do it by itself: its automatic backup and device-to-device transfer are turned off for OpenHikes, so that your library is never uploaded on its own. Use <em>Back Up Library</em> in Settings → Backup, which writes every hike with its walks, places and photos to one .zip file in a place you pick, such as a folder, a USB drive or a cloud storage app, and then <em>Restore Library</em> on the new phone. A hike already in the library stays as it is, so restoring the same backup twice adds nothing.</p>
 
 <h3>How do I get a GPX file in, or a hike out?</h3>
@@ -135,9 +136,10 @@
 
 <h3>Can I delete my data?</h3>
 <p>Deleting a hike deletes it, its Health Connect session if it was saved there, and its trail on a watch you sent it to, once the watch is next in touch with the phone. Uninstalling the app deletes the library inside it, but not what is kept elsewhere: a backup or an exported file stays where you saved it; copies made by <em>Also Save to Photos</em> stay in <code>Pictures/OpenHikes</code>, and in any photo backup that took them, until you delete them there; sessions saved to Health Connect stay there, where you can review or delete them; and trails sent to a watch stay on it until you remove them on the watch. The only hikes of yours a server of mine holds are those you shared by link, so stop those links before you uninstall the app.</p>
+<p>Disconnecting or uninstalling leaves the Drive copy in place. To remove it, follow the <a href="/privacy/#android-drive">Google Drive instructions</a> in the privacy policy.</p>
 
 <h2>Privacy and terms</h2>
-<p>The <a href="/privacy/">Privacy Policy</a> describes exactly what the app sends and where, including the one case where anything reaches me: sharing with the community, which only the app for iPhone, iPad and Apple Watch can do. The <a href="/terms/">Terms and Conditions</a> cover use of the app and of the sharing feature.</p>
+<p>The <a href="/privacy/">Privacy Policy</a> describes what the apps send and where. Only the app for iPhone, iPad and Apple Watch supports sharing with the community. The <a href="/terms/">Terms and Conditions</a> cover use of the app and of the sharing feature.</p>
 
 <h2>The source code</h2>
 <p>OpenHikes is open source under the MIT license. If you want to know what it actually does rather than take a policy&rsquo;s word for it, <a href="https://github.com/ZsomborRajki/OpenHikes">the whole thing is readable</a>. The Android app’s code is in <a href="https://github.com/ZsomborRajki/OpenHikesAndroid">a repository of its own</a>, under the same license.</p>
