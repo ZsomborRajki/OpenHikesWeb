@@ -48,7 +48,11 @@ export async function stretchColors(page: Page): Promise<string[]> {
 	);
 }
 
-/** The edge round a line drawn in the route scale, which is dark where a plain line's is not. */
+export function casing(page: Page): Locator {
+	return map(page).locator('path.sketch-casing');
+}
+
+/** The edge round a line drawn in the route scale. */
 export function shadedCasing(page: Page): Locator {
 	return map(page).locator('path.sketch-casing-shaded');
 }

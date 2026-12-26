@@ -151,23 +151,21 @@
 			</button>
 		</div>
 	</div>
-	{#if surface.routes}
-		<button
-			class="modes glass"
-			type="button"
-			aria-label="Map Modes"
-			title="Map Modes"
-			aria-haspopup="dialog"
-			onclick={(event) => {
-				event.currentTarget.focus({ preventScroll: true });
-				if (surface.routes) scene.showRoutes({ layer: surface.routes });
-			}}
-		>
-			<svg aria-hidden="true" viewBox="0 0 24 24">
-				<path d="M2 7 12 2l10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5" />
-			</svg>
-		</button>
-	{/if}
+	<button
+		class="modes glass"
+		type="button"
+		aria-label="Map Modes"
+		title="Map Modes"
+		aria-haspopup="dialog"
+		onclick={(event) => {
+			event.currentTarget.focus({ preventScroll: true });
+			scene.showRoutes({ layer: surface.routes });
+		}}
+	>
+		<svg aria-hidden="true" viewBox="0 0 24 24">
+			<path d="M2 7 12 2l10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5" />
+		</svg>
+	</button>
 	{#if scale}
 		<div class="scale glass" role="img" aria-label="Map scale, {spokenScale}">
 			{scaleLabel}

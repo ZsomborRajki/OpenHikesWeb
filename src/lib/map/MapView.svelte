@@ -15,6 +15,7 @@
 	import { syncScene } from './scene-sync.svelte.ts';
 
 	interface Props {
+		dark: boolean;
 		scene: MapScene;
 		locate: Locate;
 		covered: boolean;
@@ -24,11 +25,14 @@
 		insets: Insets;
 	}
 
-	let { locate, shortMap, covered, scene, createSurface, insets }: Props = $props();
+	let { dark, locate, shortMap, covered, scene, createSurface, insets }: Props = $props();
 
 	let container = $state<HTMLDivElement>();
 	let ready = $state.raw<MapSurface>();
 	const units = useUnits();
+	$effect(() => {
+		ready?.setDark?.(dark);
+	});
 	const feet = $derived(units.format.road !== 'metric');
 	$effect(() => {
 		ready?.setElevationFeet?.(feet);
@@ -70,7 +74,7 @@
 </script>
 
 <section class="map" aria-label="Map" style:--map-control-width="{controlWidth}px">
-	<div class="surface" bind:this={container}></div>
+	<div data-dark-map={dark} class="surface" bind:this={container}></div>
 	{#if ready}
 		<MapControls {shortMap} surface={ready} {scene} {locate} {insets} {covered} />
 	{/if}

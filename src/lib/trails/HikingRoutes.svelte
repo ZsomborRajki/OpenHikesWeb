@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
+	import SegmentedControl from '#lib/design/SegmentedControl.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { MarkedRoute } from '#lib/map/routes/route-square.ts';
@@ -8,12 +9,13 @@
 	import type { Answer } from './trail-cell-library.ts';
 
 	interface Props {
+		scene: MapScene;
 		sheet: NonNullable<MapScene['routeSheet']>;
 		inspect: (address: TrailAddress, signal: AbortSignal) => Promise<Answer>;
 		open: (address: TrailAddress) => void;
 		close: () => void;
 	}
-	let { sheet, inspect, open, close }: Props = $props();
+	let { scene, sheet, inspect, open, close }: Props = $props();
 	const networks = ['Unclassified', 'Local', 'Regional', 'National', 'International'];
 	let shown = $state(true);
 	let enabled = $state(true);
@@ -51,12 +53,12 @@
 		else status = answer.status === 'whole' ? 'missing' : 'failed';
 	}
 	onMount(() => {
-		if ('layer' in sheet) enabled = sheet.layer.enabled;
+		if ('layer' in sheet) enabled = sheet.layer?.enabled ?? false;
 		else if (sheet.routes.length === 1 && sheet.routes[0]) void choose(sheet.routes[0]);
 	});
 	onDestroy(() => controller.abort());
 	function toggle() {
-		if ('layer' in sheet) {
+		if ('layer' in sheet && sheet.layer) {
 			enabled = !enabled;
 			sheet.layer.setEnabled(enabled);
 		}
@@ -64,24 +66,40 @@
 </script>
 
 {#if 'layer' in sheet}
-	<Dialog bind:open={shown} title="Map Modes" message="Marked trails from OpenStreetMap.">
-		<button class="toggle" type="button" role="switch" aria-checked={enabled} onclick={toggle}>
-			Hiking Routes <span aria-hidden="true">{enabled ? 'On' : 'Off'}</span>
-		</button>
-		<p>
-			Hiking routes drawn in the style of <a
-				href="https://hiking.waymarkedtrails.org/"
-				target="_blank"
-				rel="noopener noreferrer"
-			>
-				Waymarked Trails
-			</a>.
-		</p>
-		<p>
-			Zoom in to see more routes. When you’re not drawing or editing, select a line to see its name.
-			For a small pan, hold Shift and press an arrow key. Press Enter to select a line under the
-			ring.
-		</p>
+	<Dialog
+		bind:open={shown}
+		title="Map Modes"
+		message="Automatic follows your browser’s appearance."
+	>
+		<SegmentedControl
+			label="Map appearance"
+			options={[
+				{ value: 'automatic', label: 'Automatic' },
+				{ value: 'light', label: 'Light' },
+				{ value: 'dark', label: 'Dark' }
+			] as const}
+			chosen={scene.appearance}
+			onChoose={(value) => scene.setAppearance(value)}
+		/>
+		{#if sheet.layer}
+			<button class="toggle" type="button" role="switch" aria-checked={enabled} onclick={toggle}>
+				Hiking Routes <span aria-hidden="true">{enabled ? 'On' : 'Off'}</span>
+			</button>
+			<p>
+				Marked trails from OpenStreetMap drawn in the style of <a
+					href="https://hiking.waymarkedtrails.org/"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					Waymarked Trails
+				</a>.
+			</p>
+			<p>
+				Zoom in to see more routes. When you’re not drawing or editing, select a line to see its
+				name. For a small pan, hold Shift and press an arrow key. Press Enter to select a line under
+				the ring.
+			</p>
+		{/if}
 		<ActionButton onclick={() => (shown = false)}>Done</ActionButton>
 	</Dialog>
 {:else}

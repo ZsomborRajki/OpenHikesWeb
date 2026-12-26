@@ -484,3 +484,68 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 	await page.keyboard.press('Escape');
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
 });
+
+// Scan only exposed map, clear of the chart and its key.
+async function hasMapColors(page: Page, colors: number[]): Promise<boolean> {
+	const shot = await page.screenshot({
+		clip: { x: 510, y: 70, width: 670, height: 640 },
+		scale: 'css'
+	});
+	return page.evaluate(
+		async ({ data, colors }) => {
+			const image = new Image();
+			image.src = 'data:image/png;base64,' + data;
+			await image.decode();
+			const canvas = document.createElement('canvas');
+			canvas.width = image.width;
+			canvas.height = image.height;
+			const context = canvas.getContext('2d');
+			if (!context) return false;
+			context.drawImage(image, 0, 0);
+			const pixels = context.getImageData(0, 0, image.width, image.height).data;
+			const missing = new Set(colors);
+			for (let i = 0; i < pixels.length; i += 4) {
+				const rgb = ((pixels[i] ?? 0) << 16) | ((pixels[i + 1] ?? 0) << 8) | (pixels[i + 2] ?? 0);
+				missing.delete(rgb);
+				if (!missing.size) return true;
+			}
+			return false;
+		},
+		{ data: shot.toString('base64'), colors }
+	);
+}
+
+test('repaints the same camera, forest, water and shaded hike in both appearances', async ({
+	page
+}) => {
+	test.slow();
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+	await serveWalk(page);
+	await page.goto('/' + WALK_ID);
+	const start = page.getByRole('img', { name: 'Start and finish' });
+	await expect(start).toHaveCSS('background-color', 'rgb(68, 238, 110)');
+	const night = [0x1b3423, 0x215275, 0x30d158];
+	const day = [0xadd19e, 0xaad3df, 0x34c759];
+	await expect.poll(() => hasMapColors(page, night), { timeout: 30000 }).toBe(true);
+	await page.getByRole('button', { name: 'Zoom out' }).click();
+	const camera = await centerOf(start);
+	const modes = page.getByRole('button', { name: 'Map Modes' });
+	await modes.press('Enter');
+	await page.getByRole('radio', { name: 'Automatic' }).press('ArrowRight');
+	await page.keyboard.press('Escape');
+	await expect(start).toHaveCSS('background-color', 'rgb(27, 127, 59)');
+	await expect.poll(() => hasMapColors(page, day), { timeout: 30000 }).toBe(true);
+	expect(await centerOf(start)).toEqual(camera);
+	await modes.press('Enter');
+	await page.getByRole('radio', { name: 'Light' }).press('ArrowLeft');
+	await page.keyboard.press('Escape');
+	await expect.poll(() => hasMapColors(page, night), { timeout: 30000 }).toBe(true);
+	expect(await centerOf(start)).toEqual(camera);
+	expect(errors).toEqual([]);
+});

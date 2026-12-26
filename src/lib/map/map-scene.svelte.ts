@@ -14,8 +14,17 @@ import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
 import type { MarkedRoute } from './routes/route-square.ts';
 import type { MapArea, MapCamera, RouteLayer } from './map-surface.ts';
 
-type RouteSheet = { layer: RouteLayer } | { routes: MarkedRoute[]; at: Coordinate };
+type RouteSheet = { layer: RouteLayer | undefined } | { routes: MarkedRoute[]; at: Coordinate };
+type MapAppearance = 'automatic' | 'light' | 'dark';
 export class MapScene {
+	#appearance = $state<MapAppearance>('automatic');
+	get appearance() {
+		return this.#appearance;
+	}
+	setAppearance(value: MapAppearance) {
+		this.#appearance = value;
+	}
+
 	#camera = $state.raw<MapCamera>();
 	get camera() {
 		return this.#camera;
