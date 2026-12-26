@@ -55,6 +55,17 @@ test.describe('accessibility', () => {
 		await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
 		expect(await violations(page)).toEqual([]);
 	});
+
+	test('a stop search with coordinates selected', async ({ page }) => {
+		await page.goto('/make');
+		await page.getByRole('button', { name: 'Choose Destination' }).press('Enter');
+		const field = page.getByRole('dialog').getByRole('combobox');
+		await field.fill('47.63, 12.95');
+		await field.press('ArrowDown');
+		await expect(page.getByRole('listbox').getByRole('option', { selected: true })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
+
 	test('a place list, its pins and an unnamed spring card', async ({ page }) => {
 		await openHike(page, WALK);
 		await page.getByRole('button', { name: 'Places Around Trail' }).click();

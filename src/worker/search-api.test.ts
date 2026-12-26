@@ -78,6 +78,41 @@ function place(id: string, name: string, tags: Feature['tags'] = {}) {
 }
 
 describe('the name index', () => {
+	it('returns canonical public names once per element for a single bounded area token', async () => {
+		const { db, runtime, queries } = worker();
+		index(db, 'places', [
+			place('n1', 'Krimml', { place: 'village', alt_name: 'Kriml' }),
+			{ ...place('n2', 'Elsewhere'), latitude: 48 }
+		]);
+		const response = await route(request({ square: 'q548x771' }, '/square'), runtime);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(await response.json()).toEqual([{ name: 'Krimml', kind: 'village', ...near }]);
+		for (const value of [
+			null,
+			{ square: 'q720x1' },
+			{ square: 'q0x1440' },
+			{ square: 'q0x0 OR a' },
+			{ square: 'q0x0', near },
+			{ square: ['q1x2'] }
+		]) {
+			expect((await route(request(value, '/square'), runtime)).status).toBe(400);
+		}
+		expect(queries).toHaveLength(1);
+		expect(queries[0]).toContain('MATCH ? GROUP BY id LIMIT 4097');
+		expect(runtime.fetch.asked).toEqual([]);
+	});
+	it('refuses overflow and charges the existing search budget', async () => {
+		const { db, runtime } = worker(1);
+		index(
+			db,
+			'places',
+			Array.from({ length: 4097 }, (_, i) => place('n' + String(i + 1), 'Peak'))
+		);
+		const query = () => route(request({ square: 'q548x771' }, '/square'), runtime);
+		expect((await query()).status).toBe(503);
+		expect((await query()).status).toBe(429);
+	});
+
 	it('runs bound multilingual and multiword prefixes through the exported FTS5 schema', async () => {
 		const { db, runtime, queries } = worker();
 		index(db, 'places', [

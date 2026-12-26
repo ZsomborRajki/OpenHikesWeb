@@ -12,10 +12,18 @@
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
 import type { MarkedRoute } from './routes/route-square.ts';
-import type { MapArea, RouteLayer } from './map-surface.ts';
+import type { MapArea, MapCamera, RouteLayer } from './map-surface.ts';
 
 type RouteSheet = { layer: RouteLayer } | { routes: MarkedRoute[]; at: Coordinate };
 export class MapScene {
+	#camera = $state.raw<MapCamera>();
+	get camera() {
+		return this.#camera;
+	}
+	setCamera(camera: MapCamera | undefined) {
+		this.#camera = camera;
+	}
+
 	#sheet = $state.raw<RouteSheet>();
 	get routeSheet() {
 		return this.#sheet;

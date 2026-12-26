@@ -22,6 +22,32 @@ const result = {
 	partial: false
 };
 describe('places on a hike', () => {
+	it.each([199, 200, 201, 500])(
+		'preserves %i existing places while budgeting iOS additions',
+		(count) => {
+			const browser = new PlaceBrowser(() => Promise.resolve(result), count);
+			browser.toggle(place);
+			const existing = Array.from({ length: count }, () => ({
+				name: 'Existing',
+				kind: 'water',
+				latitude: 0,
+				longitude: 1,
+				note: null
+			}));
+			expect(browser.waypoints(existing).slice(0, count)).toEqual(existing);
+			expect(browser.waypoints(existing)).toHaveLength(Math.max(200, count));
+			expect(browser.full).toBe(true);
+		}
+	);
+
+	it('reserves named stops even if the name arrived after a choice', async () => {
+		const browser = new PlaceBrowser(() => Promise.resolve(result), 0);
+		await browser.search(search, true);
+		browser.toggle(place);
+		browser.reserve([{ latitude: 0, longitude: 0, kind: 'water', name: 'Spring', note: null }]);
+		expect(browser.count).toBe(0);
+		expect(browser.added).toEqual([]);
+	});
 	it('shows a page of pins and filters it in memory by kind and distance', async () => {
 		const browser = new PlaceBrowser(() => Promise.resolve(result), 0);
 		await browser.search(search, true);
@@ -46,7 +72,7 @@ describe('places on a hike', () => {
 		expect(browser.count).toBe(0);
 	});
 	it('keeps only explicit additions through new searches and honors the GPX limit', async () => {
-		const browser = new PlaceBrowser(() => Promise.resolve(result), 499);
+		const browser = new PlaceBrowser(() => Promise.resolve(result), 199);
 		browser.toggle(place);
 		browser.toggle({ ...place, id: 'other' });
 		expect(browser.full).toBe(true);
