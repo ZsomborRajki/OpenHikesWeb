@@ -119,10 +119,17 @@ test('backs up the entire unfiltered list and refuses a damaged ZIP before addin
 	await expect(page.getByRole('alert')).toContainText('damaged');
 	await expect(page.getByRole('checkbox')).toHaveCount(1);
 	await (await choose(page, 'Restore')).setFiles({ name, mimeType, buffer });
-	await expect(page.getByText(/Restore complete. 1 added. 1 already saved/)).toBeVisible();
+	const report = page.getByRole('status').filter({ hasText: 'Restore complete.' });
+	await expect(report).toHaveText(
+		'Restore complete. 1 added. 1 already saved. Local versions kept.'
+	);
+	await expect(report).toBeVisible();
 	await expect(link).toHaveAttribute('href', address ?? '');
 	await (await choose(page, 'Restore')).setFiles({ name, mimeType, buffer });
-	await expect(page.getByText(/Restore complete. 0 added. 2 already saved/)).toBeVisible();
+	await expect(report).toHaveText(
+		'Restore complete. 0 added. 2 already saved. Local versions kept.'
+	);
+	await expect(report).toBeVisible();
 	await expect(page.getByRole('checkbox')).toHaveCount(2);
 });
 test('opens a genuine Android library ZIP and retains original geometry', async ({ page }) => {
