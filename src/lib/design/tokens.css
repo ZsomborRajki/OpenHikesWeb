@@ -59,8 +59,6 @@
 	--waymark-red: #db3434;
 	--waymark-white: #fff;
 	--waymark-yellow: #ffd430;
-	--on-route-color: var(--on-accent);
-	--route-casing-color: #fff;
 	--route-width: 5px;
 	--route-casing-width: 8px;
 
@@ -78,7 +76,6 @@
 	 * (MapTrailDraftRouteChoices.swift:110-111, 212-216), so it reads as a
 	 * choice and not as one of the map's roads.
 	 */
-	--route-alternative-color: rgb(27 127 59 / 40%);
 	--route-alternative-width: 7px;
 
 	/*
@@ -102,13 +99,10 @@
 	--trim-dim: rgb(255 255 255 / 60%);
 	--on-handle: #fff;
 
-	/*
-	 * The OpenHikes map is drawn in its light colors in either scheme, so
-	 * what is drawn on it keeps them too: a trail and its pins in the light
-	 * accent, white on it, and a white edge round the hike, as the app draws
-	 * a trail in the color the map's own appearance calls for
-	 * (MapTrailDraftTint.swift). The sketch's follow the scheme.
-	 */
+	/* The drawn map sets its own appearance, independently of the panel. */
+	--map-sample-width: 56px;
+	--map-label: #000;
+	--map-place: rgb(60 60 67 / 76%);
 	--map-route-color: #1b7f3b;
 	--map-emphasis: #c93400;
 	--map-on-route-color: #fff;
@@ -122,8 +116,7 @@
 	 * (OpenHikes/Map/RouteShade.swift). Green, yellow, orange and red are the
 	 * iOS 26 system colors in their light appearance (#34C759, #FFCC00,
 	 * #FF8D28, #FF383C); burgundy and the black a touch off black are the
-	 * app's own. The same in either scheme: the OpenHikes map is drawn light,
-	 * and the key in the panel is read against the line on it.
+	 * app's own. The key in the panel follows the line on the map.
 	 */
 	--route-shade-easiest: #34c759;
 	--route-shade-easy: #fc0;
@@ -132,13 +125,7 @@
 	--route-shade-harder: #800021;
 	--route-shade-hardest: #141417;
 
-	/*
-	 * The edge round a line drawn in the scale: dark, as the app's default
-	 * border is, which is what lets its yellow and green read on a light map.
-	 * The OpenHikes map's stays dark; the sketch's turns light on its dark
-	 * sheet, where a dark edge would lose the scale's black in the ground.
-	 */
-	--route-shaded-casing-color: #000;
+	/* A light edge on dark ground keeps even the black stretches visible. */
 	--map-route-shaded-casing-color: #000;
 
 	/*
@@ -207,6 +194,22 @@
 	--duration-settle: 420ms;
 }
 
+[data-map-dark='true'] {
+	--map-label: #fff;
+	--map-place: rgb(235 235 245 / 72%);
+	--map-route-color: #44ee6e;
+	--map-emphasis: #ffb340;
+	--map-on-route-color: #04210d;
+	--map-route-alternative-color: rgb(68 238 110 / 40%);
+	--map-route-shaded-casing-color: #fff;
+	--route-shade-easiest: #30d158;
+	--route-shade-easy: #ffd600;
+	--route-shade-moderate: #ff9230;
+	--route-shade-hard: #ff4245;
+	--sketch-ground: #1b1d1a;
+	--sketch-rule: rgb(255 255 255 / 5%);
+}
+
 @media (prefers-color-scheme: dark) {
 	:root {
 		--accent: #44ee6e;
@@ -227,17 +230,11 @@
 		--material-edge: rgb(255 255 255 / 12%);
 		--shadow: 0 12px 44px rgb(0 0 0 / 50%), 0 0 0 0.5px rgb(255 255 255 / 10%);
 
-		--route-casing-color: #101210;
-		--route-shaded-casing-color: #fff;
-		--route-alternative-color: rgb(68 238 110 / 40%);
-
 		--trail-paved: #0091ff;
 		--trail-gravel: #ff9230;
 		--trail-ground: #b78a66;
 		--trail-rock: #db34f2;
 		--trail-track: #1c1c1e;
-		--sketch-ground: #1b1d1a;
-		--sketch-rule: rgb(255 255 255 / 5%);
 
 		--scrim: rgb(0 0 0 / 50%);
 

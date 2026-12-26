@@ -1,3 +1,4 @@
+import { CARTO_SERVER, TILE_SERVER } from './src/lib/tiles/tile-manifest.ts';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { readFileSync } from 'node:fs';
@@ -49,8 +50,8 @@ export default defineConfig({
 					'default-src': ['self'],
 					'script-src': ['self'],
 					'worker-src': ['self'],
-					// The tile server, `TILE_SERVER` in src/lib/tiles/tile-manifest.ts.
-					'connect-src': ['self', 'https://tiles.openhikes.app'],
+					// MapLibre fetches raster tiles as bytes. Images and scripts stay local.
+					'connect-src': ['self', TILE_SERVER, CARTO_SERVER],
 					'img-src': ['self', 'data:', 'blob:'],
 					// Inline style attributes: the shell's, Svelte's and MapLibre's.
 					'style-src': ['self', 'unsafe-inline'],

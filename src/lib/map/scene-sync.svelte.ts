@@ -47,7 +47,9 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 	}
 
 	return $effect.root(() => {
-		// Declared first, so the first frame is taken inside the insets.
+		$effect(() => surface.setStyle?.(scene.style));
+
+		// Apply insets before taking the first frame.
 		$effect(() => {
 			surface.setInsets(insets());
 		});

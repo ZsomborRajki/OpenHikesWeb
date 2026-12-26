@@ -3,6 +3,7 @@ import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
+import type { MapStyle } from './map-style.ts';
 import { MapScene } from './map-scene.svelte.ts';
 import {
 	NO_INSETS,
@@ -25,6 +26,10 @@ class RecordingSurface implements MapSurface {
 	insets: Insets | null = null;
 	interaction: MapInteraction | null = null;
 	readonly framed: Bounds[] = [];
+
+	setStyle(style: MapStyle) {
+		this.calls.push('style-' + style);
+	}
 
 	saveView(): () => void {
 		this.calls.push('save');
@@ -137,6 +142,52 @@ describe('syncScene', () => {
 		expect(surface.framed).toEqual([FRAME, focus]);
 		flushSync(() => scene.show(contentWith({ frame: FRAME, focus: { ...focus } })));
 		expect(surface.framed).toEqual([FRAME, focus, focus]);
+		stop();
+	});
+	it('carries only a changed map style, without disturbing the view or its contents', () => {
+		const { scene, surface, stop } = synced();
+		flushSync(() => scene.show(contentWith({ frame: FRAME, markers: [MARKER], lines: [LINE] })));
+		flushSync(() => scene.highlightAt(MARKER.coordinate));
+		surface.calls.length = 0;
+		expect(scene.style).toBe('openhikes');
+		flushSync(() => scene.setDeviceDark(true));
+		flushSync(() => scene.chooseStyle('terrainDark'));
+		expect(scene.followsDevice).toBe(true);
+		flushSync(() => scene.setDeviceDark(false));
+		flushSync(() => scene.chooseStyle('dark'));
+		expect(scene.followsDevice).toBe(false);
+		flushSync(() => scene.setDeviceDark(true));
+		flushSync(() => scene.setDeviceDark(false));
+		expect(surface.calls).toEqual([
+			'style-dark',
+			'style-terrainDark',
+			'style-terrain',
+			'style-dark'
+		]);
+		expect(surface.highlight).toEqual(MARKER.coordinate);
+		expect(surface.markers).toEqual([MARKER]);
+		expect(surface.lines).toEqual([LINE]);
+		stop();
+	});
+	it('can hold a paired appearance, follow the device again or stay on Carto', () => {
+		const { scene, surface, stop } = synced();
+		flushSync(() => scene.followDevice(false));
+		flushSync(() => scene.setDeviceDark(true));
+		expect(scene.style).toBe('openhikes');
+		flushSync(() => scene.followDevice(true));
+		expect(scene.style).toBe('dark');
+		flushSync(() => scene.chooseStyle('terrain'));
+		flushSync(() => scene.followDevice(true));
+		expect(scene.style).toBe('terrainDark');
+		flushSync(() => scene.chooseStyle('carto'));
+		flushSync(() => scene.setDeviceDark(false));
+		expect(scene.style).toBe('carto');
+		expect(surface.calls).toEqual([
+			'style-dark',
+			'style-terrain',
+			'style-terrainDark',
+			'style-carto'
+		]);
 		stop();
 	});
 	it('updates pins without redrawing the same lines and draws them once on a new surface', () => {

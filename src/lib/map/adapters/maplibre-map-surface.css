@@ -1,8 +1,10 @@
-/*
- * The hike's pins and the scrub's dot on the map: ringed in white and lifted
- * off it, in the map's own green, which the scheme leaves light as it leaves
- * the map.
- */
+/* The pins and the scrub's dot take their colors from the chosen map. */
+
+/* Even on the narrowest side-by-side layout, the panel leaves the
+   copyright links visible. A phone can wrap them on the next line. */
+.maplibregl-map .maplibregl-ctrl-top-right {
+	max-width: calc(100% - var(--map-left) - var(--space-3));
+}
 
 .maplibre-pin,
 .maplibre-dot {
@@ -18,14 +20,14 @@
 }
 
 .maplibre-pin-finish {
-	background: var(--label);
+	background: var(--map-label);
 }
 
 .maplibre-pin-place {
 	width: 14px;
 	height: 14px;
 	border-width: 2px;
-	background: var(--secondary-label);
+	background: var(--map-place);
 }
 
 /* A stop of a trail being drawn: its number on it, and a button to drag or to move by the arrow keys. */

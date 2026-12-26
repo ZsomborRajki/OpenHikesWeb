@@ -1,8 +1,6 @@
 //
-// The OpenHikes map in its light colors, drawn by MapLibre GL JS from the
-// owner's own tile server, tiles.openhikes.app, and nothing else: the style
-// is `style/openhikes-style.ts`, the text is set in the browser's fonts, and
-// the icons are this site's own.
+// MapLibre GL JS draws the OpenHikes maps with local fonts, icons and
+// a worker for relief. Only OSM Carto asks OpenStreetMap for raster tiles.
 //
 // The lines are GeoJSON over the roads and under the names, as the iOS app
 // draws a route (`maplibre-route-layers.ts`). The pins and the scrub's dot
@@ -36,10 +34,14 @@ import {
 } from '#lib/general/geodesy.ts';
 import {
 	archivesIn,
+	CARTO_SERVER,
 	DEFAULT_ARCHIVES,
 	TILE_SERVER,
 	type TileArchives
 } from '#lib/tiles/tile-manifest.ts';
+import { regionalUnits } from '#lib/general/units.ts';
+import { MAP_STYLES, type MapStyle } from '../map-style.ts';
+import { LocalTiles } from './maplibre-local-tiles.ts';
 import { withBreathingRoom } from '../framing.ts';
 import { linePointAt, type ScreenPoint } from '../line-hit.ts';
 import { nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
@@ -78,6 +80,13 @@ const FRAME_MARGIN = 16;
 const MAXIMUM_ZOOM = 18;
 const HIGHLIGHT_LABEL = 'Position on the hike';
 
+interface MapOptions {
+	mode: MapStyle;
+	language: string;
+	routes: () => Worker;
+	relief: () => Worker;
+}
+
 /**
  * Starts the map in `container`, showing `opening`. Rejects when the browser
  * cannot draw it, which leaves `container` as it found it.
@@ -85,16 +94,20 @@ const HIGHLIGHT_LABEL = 'Position on the hike';
 export async function createMapLibreSurface(
 	container: HTMLElement,
 	opening: Bounds,
-	language: string,
-	start: () => Worker
+	options: MapOptions
 ): Promise<MapSurface> {
 	setWorkerUrl(workerUrl);
 	const [archives, icons] = await Promise.all([readArchives(), loadIcons()]);
+	const relief = new LocalTiles(options.relief);
 	let map: MapLibreMap;
 	try {
 		map = new MapLibreMap({
 			container,
-			style: styleOf(archives, language),
+			style: styleOf(archives, options.language, options.mode, relief.protocol),
+			// The Standard layer requires a Referer. Send only the origin,
+			// even on a hike link. The site's no-referrer default holds elsewhere.
+			transformRequest: (url) =>
+				url.startsWith(CARTO_SERVER + '/') ? { url, referrerPolicy: 'strict-origin' } : { url },
 			bounds: lngLatBounds(withBreathingRoom(opening)),
 			pixelRatio: Math.min(window.devicePixelRatio, MAXIMUM_PIXEL_RATIO),
 			maxZoom: MAXIMUM_ZOOM,
@@ -111,7 +124,7 @@ export async function createMapLibreSurface(
 	map.keyboard.disableRotation();
 	map.touchZoomRotate.disableRotation();
 	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
-	map.addControl(new AttributionControl({ compact: true }), 'top-right');
+	map.addControl(new AttributionControl({ compact: false }), 'top-right');
 	// Every icon is drawn to pixels before the map starts, and handed over the moment a tile asks for it.
 	map.setMissingStyleImageResolver((id) => {
 		const icon = icons.get(id) ?? waymarkPixels(id);
@@ -120,18 +133,24 @@ export async function createMapLibreSurface(
 		}
 	});
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
-	const surface = new MapLibreMapSurface(map, archives, language, start);
+	const surface = new MapLibreMapSurface(map, archives, options, relief);
 	// The style, not its tiles: `load` waits for the first tiles, and the hike is not to wait for them.
 	await styleLoaded(map);
-	addRouteLayers(map, tokenReader(map));
-	surface.routes.install();
+	surface.listenForStyles();
 	return surface;
 }
 
-function styleOf(archives: TileArchives, language: string): StyleSpecification {
+function styleOf(
+	archives: TileArchives,
+	language: string,
+	mode: MapStyle,
+	reliefProtocol: string
+): StyleSpecification {
 	return openHikesStyle({
 		tileServer: TILE_SERVER,
 		archives,
+		mode,
+		reliefProtocol,
 		language
 	}) as unknown as StyleSpecification;
 }
@@ -165,19 +184,27 @@ class MapLibreMapSurface implements MapSurface {
 	readonly #language: string;
 	#hasReadManifestAgain = false;
 	/** The scale's token colors, which a fade mixes, or `null` if the tokens cannot be read. */
-	readonly #palette: ShadePalette | null;
+	#palette: ShadePalette | null = null;
+	readonly #relief: LocalTiles;
+	#mode: MapStyle;
+	#ready = false;
+	#destroyed = false;
 	readonly #token: TokenReader;
 
 	readonly routes: MapLibreHikingRoutes;
-	constructor(map: MapLibreMap, archives: TileArchives, language: string, start: () => Worker) {
-		this.routes = new MapLibreHikingRoutes(map, start, () =>
+	constructor(map: MapLibreMap, archives: TileArchives, options: MapOptions, relief: LocalTiles) {
+		this.routes = new MapLibreHikingRoutes(map, options.routes, () =>
 			this.setInteraction(this.#interaction)
 		);
 		this.#map = map;
 		this.#archives = archives;
-		this.#language = language;
+		this.#mode = options.mode;
+		this.#language = options.language;
+		this.#relief = relief;
+		relief.feet = regionalUnits(options.language).road !== 'metric';
+		relief.attach(map, 'relief');
+		relief.setEnabled(MAP_STYLES[this.#mode].relief);
 		this.#token = tokenReader(map);
-		this.#palette = shadePalette(this.#token);
 		this.#dot = new Marker({ element: dotElement() });
 		this.#pins = mapLibrePins(
 			map,
@@ -208,12 +235,43 @@ class MapLibreMapSurface implements MapSurface {
 		});
 	}
 
-	// A replacement style cannot accept state until style.load.
-	#feet?: boolean;
-	#changingStyle = false;
+	// Elevation labels use global state. Contours are part of the local
+	// bitmap, so only those tiles have to be drawn again on a unit change.
 	setElevationFeet(feet: boolean): void {
-		this.#feet = feet;
-		if (!this.#changingStyle) this.#map.setGlobalStateProperty('elevationFeet', feet);
+		const changed = this.#relief.feet !== feet;
+		this.#relief.feet = feet;
+		if (!this.#ready) return;
+		this.#map.setGlobalStateProperty('elevationFeet', feet);
+		if (changed && MAP_STYLES[this.#mode].relief) this.#map.refreshTiles('relief');
+	}
+
+	// Reinstall overlays once per loaded style, even through rapid switches.
+	// Markers, the highlight and the current camera belong to the map itself.
+	listenForStyles(): void {
+		const install = () => {
+			this.#ready = true;
+			this.#map.setGlobalStateProperty('elevationFeet', this.#relief.feet);
+			this.#palette = shadePalette(this.#token);
+			addRouteLayers(this.#map, this.#token);
+			this.routes.install(MAP_STYLES[this.#mode].dark);
+			this.#drawLines();
+		};
+		this.#map.on('style.load', install);
+		install();
+	}
+
+	setStyle(mode: MapStyle): void {
+		if (mode === this.#mode) return;
+		this.#mode = mode;
+		this.#applyStyle(this.#ready);
+	}
+
+	#applyStyle(diff: boolean): void {
+		this.#ready = false;
+		this.routes.changingStyle();
+		this.#relief.setEnabled(MAP_STYLES[this.#mode].relief);
+		const style = styleOf(this.#archives, this.#language, this.#mode, this.#relief.protocol);
+		this.#map.setStyle(style, { diff });
 	}
 
 	saveView(): () => void {
@@ -326,7 +384,7 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	#drawLines(): void {
-		drawRouteLines(this.#map, this.#lines, this.#palette, this.#token);
+		if (this.#ready) drawRouteLines(this.#map, this.#lines, this.#palette, this.#token);
 	}
 
 	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void {
@@ -391,6 +449,8 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
+		this.#destroyed = true;
+		this.#relief.destroy();
 		this.routes.destroy();
 		this.#pins.clear();
 		this.#dot.remove();
@@ -466,9 +526,7 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	/**
-	 * What covers the map: the panel, and the attribution across the top. It
-	 * opens with the map, as OpenStreetMap asks of a phone's map, and folds
-	 * away on the first drag; on a phone, open, it is two lines deep.
+	 * Keep a framed hike clear of the panel and the always-visible attribution.
 	 */
 	#coveredInsets(): Insets {
 		const container = this.#map.getContainer();
@@ -489,21 +547,12 @@ class MapLibreMapSurface implements MapSurface {
 	 * its pins and the dot are not the style's, and stay.
 	 */
 	async #readManifestAgain(): Promise<void> {
-		if (this.#hasReadManifestAgain) return;
+		if (this.#hasReadManifestAgain || this.#mode === 'carto') return;
 		this.#hasReadManifestAgain = true;
 		const fresh = await readArchives();
-		if (JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
-		this.routes.changingStyle();
-		this.#changingStyle = true;
+		if (this.#destroyed || JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
 		this.#archives = fresh;
-		this.#map.once('style.load', () => {
-			this.#changingStyle = false;
-			if (this.#feet !== undefined) this.setElevationFeet(this.#feet);
-			addRouteLayers(this.#map, this.#token);
-			this.routes.install();
-			this.#drawLines();
-		});
-		this.#map.setStyle(styleOf(fresh, this.#language), { diff: false });
+		this.#applyStyle(false);
 	}
 }
 

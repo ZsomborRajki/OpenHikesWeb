@@ -9,6 +9,7 @@
 //
 
 import { METERS_PER_FOOT } from '#lib/general/units.ts';
+import { colorFor } from './palettes.ts';
 import { HALO } from './carto-palette.ts';
 import cartoPoints from './carto-points.json' with { type: 'json' };
 import { nameIn } from './label-layers.ts';
@@ -37,7 +38,8 @@ const KIND: Expression = ['get', 'kind'];
 export function pointLayer(
 	source: 'basemap' | 'extras',
 	language: string,
-	locale: string
+	locale: string,
+	dark: boolean
 ): StyleLayer {
 	const elevation: Expression = [
 		'case',
@@ -80,7 +82,7 @@ export function pointLayer(
 			['>=', ['+', ['zoom'], 1], ['match', KIND, ...firstZooms, 99]]
 		],
 		layout: {
-			'icon-image': byZoom((band) => band.icon?.id, ''),
+			'icon-image': byZoom((band) => (band.icon ? iconName(band.icon.id, dark) : undefined), ''),
 			'icon-size': byZoom((band) => band.icon?.size, 1),
 			'text-field': byZoom((band) => (band.text === null ? undefined : label), ''),
 			'text-font': ['literal', ['system-ui', 'sans-serif']],
@@ -115,7 +117,15 @@ function byZoom(
 	return steps;
 }
 
-/** Every icon the points can ask for, so the map can have them all before it draws a tile. */
+/** The suffix identifies the tint, so a change of map cannot reuse a stale icon. */
+export function iconName(id: string, dark: boolean): string {
+	if (!dark) return id;
+	const base = id.slice(0, -6);
+	const color = colorFor('dark', '#' + id.slice(-6), 'icon');
+	return base + color.slice(1);
+}
+
+/** The one local file for each icon, also the template for its dark version. */
 export function pointIconIds(): string[] {
 	return [
 		...new Set(

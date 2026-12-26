@@ -19,6 +19,7 @@
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import type { MapStyle } from './map-style.ts';
 import type { MarkedRoute } from './routes/route-square.ts';
 import type { RouteShade } from './route-shade.ts';
 
@@ -58,17 +59,15 @@ export interface MapLine {
 	/**
 	 * "#RRGGBB": the hiker's own color for the line, which is data, not a
 	 * design token. `null` for a line in the design's color for its role:
-	 * `--route-color`, `--route-alternative-color`, `--route-removed-color`
-	 * or `--route-picked-color`, and on the OpenHikes map, which is light in
-	 * either scheme, their light values.
+	 * `--map-route-color`, `--map-route-alternative-color`, `--route-removed-color`
+	 * or `--route-picked-color`, in the map's own appearance.
 	 */
 	readonly color: string | null;
 	readonly role: LineRole;
 	readonly pattern: LinePattern;
 	/**
 	 * Drawn over the line in route order, in the scale's token colors, and
-	 * edged in dark rather than white so the scale's yellow and green read on
-	 * the map. Empty for a line drawn in `color` alone.
+	 * edged to stand out against the map under them. Empty for a line drawn in `color` alone.
 	 */
 	readonly stretches: readonly ShadedStretch[];
 	/** Whether a press on it is reported, through `MapInteraction.onLinePress`. */
@@ -192,6 +191,8 @@ export interface MapSurface {
 	/** Only maps with basemap point labels need this. */
 	setElevationFeet?(feet: boolean): void;
 	readonly routes?: RouteLayer;
+	/** Repaint the base map in place. A sketch has no tiles to change. */
+	setStyle?(style: MapStyle): void;
 	/** Report the uncovered map now and when settled, and undefined as movement begins. */
 	observeArea(report: (area: MapArea | undefined) => void): () => void;
 	/** Zoom about the middle of the visible map. */
@@ -232,4 +233,4 @@ export interface MapSurface {
  * Starts a map inside `container`. Resolves once the map can be drawn on, and
  * rejects when it cannot start.
  */
-export type MapSurfaceFactory = (container: HTMLElement) => Promise<MapSurface>;
+export type MapSurfaceFactory = (container: HTMLElement, style: MapStyle) => Promise<MapSurface>;

@@ -1,10 +1,8 @@
 //
 // The lines on the OpenHikes map: GeoJSON over the roads and under the
 // names, as the iOS app draws a route, in the design tokens the sketch map
-// draws with, the map's own where the scheme would change them: the map is
-// light in either. MapLibre paints, so it is handed the tokens' values rather
-// than their names, read off the map's container where the page's tokens
-// apply.
+// draws with. The chosen map can have a different appearance from the
+// panel. Read its tokens from the container whenever the style changes.
 //
 // In order, from the bottom: the ways a route could take instead, wide and
 // faint; what an edit cut off, gray; every route's casing; the solid routes,

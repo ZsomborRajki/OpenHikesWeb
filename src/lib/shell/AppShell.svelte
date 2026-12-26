@@ -7,6 +7,8 @@
 -->
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { MAP_STYLES } from '#lib/map/map-style.ts';
 	import type { Locate } from '#lib/map/map-controls.ts';
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
@@ -28,6 +30,9 @@
 	}
 
 	let { locate, scene, createMapSurface, screenKey, children }: Props = $props();
+
+	const dark = new MediaQuery('prefers-color-scheme: dark');
+	$effect.pre(() => scene.setDeviceDark(dark.current));
 
 	let windowWidth = $state(window.innerWidth);
 	let windowHeight = $state(window.innerHeight);
@@ -72,6 +77,7 @@
 	style:--list-width="{PANEL_WIDTH}px"
 	style:--panel-left="{layout.offset + PANEL_MARGIN}px"
 	style:--map-left="{insets.left}px"
+	data-map-dark={MAP_STYLES[scene.style].dark}
 	style:--panel-margin="{PANEL_MARGIN}px"
 >
 	<MapView

@@ -1,31 +1,38 @@
 import { signDrawing } from '../style/waymarks.ts';
-import { pointIconIds } from '../style/point-layers.ts';
+import { iconName, pointIconIds } from '../style/point-layers.ts';
 export const ICON_PIXEL_RATIO = 2;
 /** Every point icon, drawn to pixels once. One that fails to load is left out, and its points drawn without it. */
 export async function loadIcons(): Promise<ReadonlyMap<string, ImageData>> {
-	const loaded = await Promise.all(
+	const loaded = new Map<string, ImageData>();
+	await Promise.all(
 		pointIconIds().map(async (id) => {
 			try {
-				return [id, await iconPixels(`/map/icons/${id}.svg`)] as const;
+				await addIcon(loaded, id);
 			} catch {
-				return null;
+				// A failed local asset need not prevent starting the map.
 			}
 		})
 	);
-	return new Map(loaded.filter((entry) => entry !== null));
+	return loaded;
 }
 
-async function iconPixels(url: string): Promise<ImageData> {
+async function addIcon(icons: Map<string, ImageData>, id: string): Promise<void> {
 	const image = new Image();
-	image.src = url;
+	image.src = `/map/icons/${id}.svg`;
 	await image.decode();
 	const canvas = document.createElement('canvas');
 	canvas.width = image.naturalWidth * ICON_PIXEL_RATIO;
 	canvas.height = image.naturalHeight * ICON_PIXEL_RATIO;
-	const context = canvas.getContext('2d');
+	const context = canvas.getContext('2d', { willReadFrequently: true });
 	if (context === null) throw new Error('No canvas to draw an icon on.');
 	context.drawImage(image, 0, 0, canvas.width, canvas.height);
-	return context.getImageData(0, 0, canvas.width, canvas.height);
+	icons.set(id, context.getImageData(0, 0, canvas.width, canvas.height));
+	const dark = iconName(id, true);
+	if (dark === id) return;
+	context.globalCompositeOperation = 'source-in';
+	context.fillStyle = '#' + dark.slice(-6);
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	icons.set(dark, context.getImageData(0, 0, canvas.width, canvas.height));
 }
 
 // A missing local symbol is drawn on demand from a fixed set of paths.

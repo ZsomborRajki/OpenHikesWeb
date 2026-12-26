@@ -1,40 +1,41 @@
-//
-// The OpenHikes map in its light colors, as a MapLibre style: the iOS app's
-// default map mode, OpenStreetMap Carto's look, drawn from the owner's own
-// tile server and nothing else.
-//
-// No `glyphs`: MapLibre sets text in the browser's own fonts. No `sprite`:
-// the adapter loads each icon when the map first asks for it.
-//
-
+// TileProvider.swift. The OpenHikes maps share one drawing and two archives.
+// OSM Carto is a separate raster source, absent from every other style.
+// No glyph or sprite server. Text uses browser fonts, icons are local.
 import { regionalUnits } from '#lib/general/units.ts';
-import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
+import { RELIEF_MIN_ZOOM, RELIEF_TILE_SIZE } from '#lib/tiles/relief-grid.ts';
+import { CARTO_SERVER, type TileArchives } from '#lib/tiles/tile-manifest.ts';
+import { MAP_STYLES, type MapStyle } from '../map-style.ts';
 import { groundLayers } from './ground-layers.ts';
 import { labelLayers, placeLayer, waterNameLayer } from './label-layers.ts';
+import { paletteFor } from './palettes.ts';
+import { inPalette } from './layer-colors.ts';
 import { lineLayers } from './line-layers.ts';
 import { pointLayer } from './point-layers.ts';
 import { roadLayers } from './road-layers.ts';
 import type { StyleLayer } from './style-types.ts';
+import { mapZoom } from './zoom-curves.ts';
 
 export interface StyleOptions {
-	/** The tile server, with no slash at the end: "https://tiles.openhikes.app". */
 	readonly tileServer: string;
 	readonly archives: TileArchives;
 	/** The full locale formats heights. Its primary language selects map names. */
 	readonly language: string;
+	readonly mode: MapStyle;
+	/** MapLibre's local protocol for the surface's terrain worker. */
+	readonly reliefProtocol: string;
 }
 
-/**
- * The map's credits, as the iOS app gives them (TileAttribution.swift): the
- * OpenStreetMap credit links to its copyright page, as the OSM Foundation's
- * guidelines ask, and ESA WorldCover's to its CC BY 4.0 licence. MapLibre
- * writes a source's attribution into the page as HTML.
- */
+// TileAttribution.swift and ElevationCredit.swift. MapLibre renders these as HTML.
+const OSM = link('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors');
 const MAP_ATTRIBUTION = [
-	link('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors'),
+	OSM,
 	`Landcover ${link('https://creativecommons.org/licenses/by/4.0/', '© ESA WorldCover (CC BY 4.0)')}`,
 	'Icons © OpenStreetMap Carto'
 ].join(' · ');
+const ELEVATION = link(
+	'https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM',
+	'© Copernicus DEM'
+);
 
 function link(href: string, text: string): string {
 	return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
@@ -48,45 +49,89 @@ export interface Style {
 	readonly layers: readonly StyleLayer[];
 }
 
-export function openHikesStyle({ tileServer, archives, language: locale }: StyleOptions): Style {
-	const language = new Intl.Locale(locale).language;
+function carto(state: Style['state']): Style {
+	return {
+		version: 8,
+		state,
+		name: MAP_STYLES.carto.name,
+		sources: {
+			carto: {
+				type: 'raster',
+				tiles: [CARTO_SERVER + '/{z}/{x}/{y}.png'],
+				tileSize: 256,
+				maxzoom: 19,
+				attribution: OSM
+			}
+		},
+		layers: [{ id: 'carto', type: 'raster', source: 'carto' }]
+	};
+}
+
+function sources({ tileServer, archives, mode, reliefProtocol }: StyleOptions) {
 	const tiles = (archive: string) => [`${tileServer}/${archive}/{z}/{x}/{y}.mvt`];
 	const { basemap, extras } = archives;
+	const { dark, relief } = MAP_STYLES[mode];
+	return {
+		basemap: {
+			type: 'vector',
+			tiles: tiles(basemap.name),
+			minzoom: 0,
+			maxzoom: basemap.maximumZoom,
+			attribution: MAP_ATTRIBUTION
+		},
+		// The extras begin where the manifest says, which their TileJSON does not.
+		...(extras && {
+			extras: {
+				type: 'vector',
+				tiles: tiles(extras.name),
+				minzoom: extras.minimumZoom,
+				maxzoom: basemap.maximumZoom
+			}
+		}),
+		...(relief && {
+			relief: {
+				type: 'raster',
+				tiles: [reliefProtocol + '://' + (dark ? 'dark' : 'light') + '/{z}/{x}/{y}'],
+				tileSize: RELIEF_TILE_SIZE,
+				minzoom: RELIEF_MIN_ZOOM,
+				maxzoom: 19,
+				attribution: ELEVATION
+			}
+		})
+	};
+}
+
+export function openHikesStyle(options: StyleOptions): Style {
+	const { mode, language: locale, archives } = options;
+	const state = {elevationFeet: {default: regionalUnits(locale).road !== 'metric'}};
+	if (mode === 'carto') return carto(state);
+	const language = new Intl.Locale(locale).language;
+	const { name, dark, relief } = MAP_STYLES[mode];
+	const palette = paletteFor(mode);
+	const terrain: StyleLayer = {
+		id: 'relief',
+		type: 'raster',
+		source: 'relief',
+		minzoom: mapZoom(RELIEF_MIN_ZOOM),
+		paint: { 'raster-fade-duration': 0 }
+	};
 	const layers = [
-		...groundLayers(),
+		...groundLayers(relief ? [terrain] : []),
 		...roadLayers(),
 		...lineLayers(),
 		...labelLayers(language),
-		pointLayer('extras', language, locale),
-		pointLayer('basemap', language, locale),
+		pointLayer('extras', language, locale, dark),
+		pointLayer('basemap', language, locale, dark),
 		waterNameLayer(language),
 		placeLayer(language)
 	];
 	return {
 		version: 8,
-		state: { elevationFeet: { default: regionalUnits(locale).road !== 'metric' } },
-		name: 'OpenHikes',
-		sources: {
-			basemap: {
-				type: 'vector',
-				tiles: tiles(basemap.name),
-				minzoom: 0,
-				maxzoom: basemap.maximumZoom,
-				attribution: MAP_ATTRIBUTION
-			},
-			// The extras begin where the manifest says, which their TileJSON does not.
-			...(extras === null
-				? {}
-				: {
-						extras: {
-							type: 'vector',
-							tiles: tiles(extras.name),
-							minzoom: extras.minimumZoom,
-							maxzoom: basemap.maximumZoom
-						}
-					})
-		},
-		// Without extras, what is drawn from them is left out, and the basemap is drawn alone.
-		layers: extras === null ? layers.filter((layer) => layer.source !== 'extras') : layers
+		state,
+		name,
+		sources: sources(options),
+		layers: layers
+			.filter((layer) => archives.extras !== null || layer.source !== 'extras')
+			.map((layer) => inPalette(layer, palette))
 	};
 }

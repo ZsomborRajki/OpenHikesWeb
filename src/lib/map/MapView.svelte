@@ -2,7 +2,7 @@
 	The map on the page. It starts a map surface once, keeps it showing what
 	the scene describes, and takes it down with the page.
 
-	Nothing here reads the scene. `syncScene` does, in effects of its own, so
+	Only the initial style is read here. `syncScene` does, in effects of its own, so
 	a change to the map never runs this component again.
 -->
 <script lang="ts">
@@ -44,7 +44,7 @@
 		let unmounted = false;
 		let tearDown: (() => void) | null = null;
 
-		createSurface(container).then(
+		createSurface(container, scene.style).then(
 			(surface) => {
 				if (unmounted) {
 					surface.destroy();
