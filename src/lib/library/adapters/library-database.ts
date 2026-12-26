@@ -95,20 +95,28 @@ export async function transact<T>(
 	try {
 		if (!stores.every((name) => db.objectStoreNames.contains(name))) throw new Error('unreadable');
 		const tx = db.transaction(stores, mode);
-		const done = new Promise<void>((resolve, reject) => {
-			tx.oncomplete = () => resolve();
-			tx.onabort = () => reject(tx.error ?? new Error('unavailable'));
+		const done = new Promise<Error | null>((resolve) => {
+			tx.oncomplete = () => resolve(null);
+			tx.onabort = () => resolve(tx.error ?? new Error('unavailable'));
 		});
-		const result = (async () => {
+		let value: T;
+		try {
+			checkStores(tx, stores);
+			value = await run(tx);
+		} catch (error) {
+			// An earlier queued write can abort the transaction and cancel a
+			// later read. Prefer the backend cause over that read's AbortError.
 			try {
-				checkStores(tx, stores);
-				return await run(tx);
-			} catch (error) {
 				tx.abort();
-				throw error;
+			} catch {
+				/* Already aborting. */
 			}
-		})();
-		return (await Promise.all([result, done]))[0];
+			await done;
+			throw tx.error ?? error;
+		}
+		const failure = await done;
+		if (failure) throw failure;
+		return value;
 	} finally {
 		db.close();
 	}

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { routePieceRanges } from '#lib/hikes/route.ts';
 import { WALK_ID } from '#lib/hikes/hike.fixtures.ts';
 import type { HikeLibrary, LibraryHike } from './hike-library.ts';
 import { walk, value } from './library.fixtures.ts';
@@ -34,9 +35,37 @@ export function describeLibrary(name: string, make: () => HikeLibrary) {
 			expect(row).not.toHaveProperty('analysis');
 			expect(row?.outline).toHaveLength(96);
 			expect(row?.outline[0]).toEqual({ latitude: 11, longitude: 0 });
-			expect(row?.outline[1]?.startsSegment).toBe(true);
+			expect(row?.outline[2]?.startsSegment).toBe(true);
 			expect(row?.outline.at(-1)).toEqual({ latitude: 11, longitude: 10 });
 			expect(value(await store.load(hike.id)).hike).toEqual(hike);
+		});
+		it('keeps drawable pairs when pauses outnumber the outline budget', async () => {
+			const route = Array.from({ length: 500 }, (_, i) => ({
+				latitude: 11,
+				longitude: i / 100,
+				startsSegment: i % 2 === 0
+			}));
+			const { outline } = value(await make().save({ ...walk(), route }, null));
+			expect(outline).toHaveLength(96);
+			const pieces = routePieceRanges(outline);
+			expect(pieces).toHaveLength(48);
+			for (const { start, end } of pieces) {
+				expect(end - start).toBe(2);
+				expect(outline[start]?.longitude).toBeCloseTo(Number(outline[start + 1]?.longitude) - 0.01);
+			}
+		});
+		it('isolates observers after committing edits and removals', async () => {
+			const store = make();
+			const failed = store.subscribe(() => {
+				throw new Error('Observer failed');
+			});
+			const working = vi.fn();
+			const stop = store.subscribe(working);
+			const saved = value(await store.save(walk(), null));
+			value(await store.remove(saved.id, saved.revision));
+			expect(working).toHaveBeenCalledTimes(2);
+			failed();
+			stop();
 		});
 		it('keeps separate copies of every source and leaves a shared walk without a clock', async () => {
 			const store = make();

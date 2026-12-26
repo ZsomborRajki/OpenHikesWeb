@@ -8,7 +8,13 @@ type Origin =
 	| { readonly kind: 'trail'; readonly relationId: number }
 	| { readonly kind: 'maker' };
 
+interface LibraryPoint extends RoutePoint {
+	/** The editor inferred the leg arriving at this point. */
+	readonly inferred?: boolean;
+}
+
 export interface LibraryHike extends SharedHike {
+	readonly route: readonly LibraryPoint[];
 	readonly id: string;
 	readonly source: Origin;
 	/** Epoch milliseconds as in GpxLine. A link can have relative seconds but no clock. */

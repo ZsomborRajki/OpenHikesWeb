@@ -2,11 +2,13 @@
 // fields from its detail. A new field needs a migration: an older reader
 // must never silently discard it on the next save.
 import * as z from 'zod/mini';
+import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
+import { routePieceRanges } from '#lib/hikes/route.ts';
 import { isLinkId } from '#lib/hikes/share-document.ts';
 import { DIFFICULTIES, SURFACES } from '#lib/routing/trail-categories.ts';
 import type { LibraryHike, Summary } from './hike-library.ts';
 
-const text = z.string().check(z.regex(/\S/));
+const text = z.string().check(z.refine((value) => trimmedAsTheAppTrims(value).length > 0));
 const count = z.number().check(z.nonnegative());
 const fraction = count.check(z.lte(1));
 const coordinates = {
@@ -16,6 +18,7 @@ const coordinates = {
 const position = { ...coordinates, startsSegment: z.optional(z.boolean()) };
 const point = z.strictObject({
 	...position,
+	inferred: z.optional(z.boolean()),
 	elevation: z.optional(z.number()),
 	seconds: z.optional(z.number())
 });
@@ -40,7 +43,8 @@ function breakdown(categories: readonly string[]) {
 		z.strictObject({
 			shares: z.array(z.strictObject({ category: z.enum(categories), meters: count, fraction })),
 			totalMeters: count,
-			surveyedFraction: fraction
+			// breakdownOf sums rounded shares. A fully surveyed route may exceed one by a few ulps.
+			surveyedFraction: count.check(z.lte(1 + Number.EPSILON * categories.length))
 		})
 	);
 }
@@ -66,7 +70,7 @@ const header = {
 };
 const body = {
 	route: z.array(point).check(z.minLength(2)),
-	startsAt: z.nullable(z.int()),
+	startsAt: z.nullable(z.number()),
 	analysis: z.nullable(analysis),
 	recorded: z.boolean(),
 	sharedBy: z.nullable(text),
@@ -97,21 +101,35 @@ export function validSummary(value: unknown): value is Summary {
 	return summarySchema.safeParse(value).success;
 }
 
-/** Never draw a shortcut across a pause, even if sampling skipped the point at the break. */
+/** Reserve both ends of each drawable piece before distributing spare
+ * samples by point count. When even pairs will not fit, sample whole pieces. */
 function outlineOf(route: LibraryHike['route']): Summary['outline'] {
-	const last = route.length - 1;
-	const steps = Math.min(last, limit - 1);
-	let previous = -1;
-	return Array.from({ length: steps + 1 }, (_, i) => {
-		const index = Math.round((i * last) / steps);
-		const sample = route[index];
-		if (!sample) throw new Error('unreadable');
-		const { latitude, longitude } = sample;
-		let gap = false;
-		for (let j = previous + 1; j <= index; j++) if (route[j]?.startsSegment === true) gap = true;
-		previous = index;
-		return { latitude, longitude, ...(gap ? { startsSegment: true } : {}) };
-	});
+	const pieces = routePieceRanges(route).filter(({ start, end }) => end - start >= 2);
+	const count = Math.min(limit / 2, pieces.length);
+	if (!count)
+		return route
+			.slice(0, limit)
+			.map(({ latitude, longitude }) => ({ latitude, longitude, startsSegment: true }));
+	let spare = limit - 2 * count;
+	let remaining = pieces.reduce((sum, { start, end }) => sum + end - start - 2, 0);
+	const outline: Summary['outline'][number][] = [];
+	for (let i = 0; i < count; i++) {
+		const index = count === 1 ? 0 : Math.round((i * (pieces.length - 1)) / (count - 1));
+		const piece = pieces[index];
+		if (!piece) throw new Error('unreadable');
+		const { start, end } = piece;
+		const interior = end - start - 2;
+		const extra = remaining ? Math.min(interior, Math.round((spare * interior) / remaining)) : 0;
+		remaining -= interior;
+		spare -= extra;
+		for (let j = 0; j <= extra + 1; j++) {
+			const sample = route[start + Math.round((j * (end - start - 1)) / (extra + 1))];
+			if (!sample) throw new Error('unreadable');
+			const { latitude, longitude } = sample;
+			outline.push({ latitude, longitude, ...(i > 0 && j === 0 ? { startsSegment: true } : {}) });
+		}
+	}
+	return outline;
 }
 
 export function split(hike: LibraryHike, revision: string): Records {
@@ -132,6 +150,27 @@ export function split(hike: LibraryHike, revision: string): Records {
 	};
 }
 
+// The first v2 draft sampled the entire route at uniform intervals.
+// Keep those rows readable until their next save regenerates the sketch.
+function matchesEarlierOutline(saved: Summary['outline'], route: LibraryHike['route']) {
+	const last = route.length - 1;
+	const steps = Math.min(last, limit - 1);
+	if (saved.length !== steps + 1) return false;
+	let previous = -1;
+	return saved.every((point, i) => {
+		const index = Math.round((i * last) / steps);
+		const sample = route[index];
+		let gap = false;
+		for (let j = previous + 1; j <= index; j++) if (route[j]?.startsSegment === true) gap = true;
+		previous = index;
+		return (
+			sample?.latitude === point.latitude &&
+			sample.longitude === point.longitude &&
+			point.startsSegment === (gap ? true : undefined)
+		);
+	});
+}
+
 export function checked(summary: unknown, detail: unknown): Records | null {
 	if (summary === undefined && detail === undefined) return null;
 	if (!validSummary(summary) || !detailSchema.safeParse(detail).success)
@@ -139,7 +178,7 @@ export function checked(summary: unknown, detail: unknown): Records | null {
 	const line = detail as Detail;
 	if (summary.id !== line.id || summary.revision !== line.revision) throw new Error('unreadable');
 	const outline = outlineOf(line.route);
-	if (
+	const differs =
 		summary.outline.length !== outline.length ||
 		outline.some((point, i) => {
 			const saved = summary.outline[i];
@@ -148,9 +187,8 @@ export function checked(summary: unknown, detail: unknown): Records | null {
 				point.longitude !== saved.longitude ||
 				point.startsSegment !== saved.startsSegment
 			);
-		})
-	)
-		throw new Error('unreadable');
+		});
+	if (differs && !matchesEarlierOutline(summary.outline, line.route)) throw new Error('unreadable');
 	return { summary, detail: line };
 }
 

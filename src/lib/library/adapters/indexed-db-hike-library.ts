@@ -1,3 +1,4 @@
+import type { Summary } from '../hike-library.ts';
 import { checked, validSummary, type Records } from '../records.ts';
 import { databaseName, readRequest, transact } from './library-database.ts';
 import { LibraryStore } from './library-store.ts';
@@ -36,7 +37,8 @@ export class IndexedDBHikeLibrary extends LibraryStore {
 	#channel: BroadcastChannel | undefined;
 	constructor(
 		private readonly factory = () => indexedDB,
-		private readonly persist = () => navigator.storage.persist()
+		private readonly persist = () => navigator.storage.persist(),
+		private readonly after = (id: string) => IDBKeyRange.lowerBound(id, true)
 	) {
 		super();
 	}
@@ -57,26 +59,40 @@ export class IndexedDBHikeLibrary extends LibraryStore {
 	}
 	protected override changed() {
 		super.changed();
-		const channel = this.#channel ?? new BroadcastChannel(databaseName);
-		channel.postMessage(null);
-		if (!this.#channel) channel.close();
+		try {
+			const channel = this.#channel ?? new BroadcastChannel(databaseName);
+			try {
+				channel.postMessage(null);
+			} finally {
+				if (!this.#channel) channel.close();
+			}
+		} catch {
+			/* Delivery is best effort after commit. */
+		}
 	}
 	protected revision() {
 		return crypto.randomUUID();
 	}
 	protected summaries() {
 		return transact(this.factory(), 'readonly', async (tx) => {
-			const [rows, keys] = await Promise.all([
-				readRequest(tx.objectStore('summaries').getAll()),
-				readRequest(tx.objectStore('details').getAllKeys())
-			]);
-			if (!Array.isArray(rows) || !rows.every(validSummary)) throw new Error('unreadable');
-			if (
-				!Array.isArray(keys) ||
-				rows.length !== keys.length ||
-				rows.some((row, index) => row.id !== keys[index])
-			)
-				throw new Error('unreadable');
+			// Keep a single snapshot, but let the browser schedule other tasks
+			// between batches of deserialization and validation.
+			const keys = await readRequest(tx.objectStore('details').getAllKeys());
+			if (!Array.isArray(keys)) throw new Error('unreadable');
+			const store = tx.objectStore('summaries');
+			const rows: Summary[] = [];
+			const batch = 64;
+			for (;;) {
+				const last = rows.at(-1);
+				const page = await readRequest(store.getAll(last ? this.after(last.id) : undefined, batch));
+				if (!Array.isArray(page) || !page.every(validSummary)) throw new Error('unreadable');
+				for (const row of page) {
+					if (row.id !== keys[rows.length]) throw new Error('unreadable');
+					rows.push(row);
+				}
+				if (page.length < batch) break;
+			}
+			if (rows.length !== keys.length) throw new Error('unreadable');
 			return rows;
 		});
 	}
@@ -90,7 +106,7 @@ export class IndexedDBHikeLibrary extends LibraryStore {
 		if (firstSave) {
 			// An unavailable or denied grant cannot undo a committed save.
 			try {
-				await this.persist();
+				void this.persist().catch(() => undefined);
 			} catch {
 				return;
 			}

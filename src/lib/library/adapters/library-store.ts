@@ -42,7 +42,14 @@ export abstract class LibraryStore implements HikeLibrary {
 		};
 	}
 	protected changed(): void {
-		for (const listener of this.listeners) listener();
+		// A broken observer cannot undo a commit or suppress the next observer.
+		for (const listener of [...this.listeners]) {
+			try {
+				listener();
+			} catch {
+				continue;
+			}
+		}
 	}
 	list() {
 		return outcome(() => this.summaries());

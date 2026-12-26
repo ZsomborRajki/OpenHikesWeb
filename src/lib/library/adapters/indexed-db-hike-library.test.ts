@@ -1,4 +1,4 @@
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
+import { IDBFactory, IDBObjectStore, IDBKeyRange } from 'fake-indexeddb';
 import { describe, it, expect, vi } from 'vitest';
 import { describeLibrary } from '../hike-library.contract.ts';
 import { split } from '../records.ts';
@@ -7,7 +7,11 @@ import { IndexedDBHikeLibrary } from './indexed-db-hike-library.ts';
 import { databaseName, readRequest } from './library-database.ts';
 
 function library(factory = new IDBFactory(), persist = () => Promise.resolve(false)) {
-	return new IndexedDBHikeLibrary(() => factory, persist);
+	return new IndexedDBHikeLibrary(
+		() => factory,
+		persist,
+		(id) => IDBKeyRange.lowerBound(id, true)
+	);
 }
 describeLibrary('IndexedDB library', () => library());
 
@@ -104,7 +108,10 @@ describe('IndexedDB storage', () => {
 		const rows = value(await store.list());
 		expect(rows).toHaveLength(1000);
 		expect(get).not.toHaveBeenCalled();
-		expect(all.mock.contexts).toMatchObject([{ name: 'summaries' }]);
+		expect(all.mock.contexts.length).toBeGreaterThan(1);
+		expect(new Set(all.mock.contexts.map((context) => (context as IDBObjectStore).name))).toEqual(
+			new Set(['summaries'])
+		);
 	});
 	it('reports an old tab holding an upgrade and can retry when it closes', async () => {
 		const factory = new IDBFactory();
@@ -137,7 +144,36 @@ describe('IndexedDB storage', () => {
 			expect(persist).toHaveBeenCalledOnce();
 		}
 	);
-	it('rolls back both stores on a full disk after queuing a summary', async () => {
+	it('commits and notifies other tabs before a persistence request settles', async () => {
+		const factory = new IDBFactory();
+		const permission = Promise.withResolvers<boolean>();
+		const store = library(factory, () => permission.promise);
+		const other = library(factory);
+		const heard = Promise.withResolvers<undefined>();
+		const off = other.subscribe(() => heard.resolve(undefined));
+		const fail = store.subscribe(() => {
+			throw new Error('Bad observer');
+		});
+		try {
+			const saved = value(await store.save(walk(), null));
+			await heard.promise;
+			expect(value(await other.load(saved.id)).revision).toBe(saved.revision);
+		} finally {
+			permission.resolve(false);
+			off();
+			fail();
+		}
+	});
+	it('reports a committed change even if broadcasting fails', async () => {
+		using broken = vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockImplementation(() => {
+			throw new Error('Closed');
+		});
+		const store = library();
+		const saved = value(await store.save(walk(), null));
+		value(await store.remove(saved.id, saved.revision));
+		expect(broken).toHaveBeenCalledTimes(2);
+	});
+	it.each(['synchronous', 'queued'])('rolls back both stores on a %s quota error', async (mode) => {
 		const store = library();
 		const first = value(await store.save(walk(), null));
 		// eslint-disable-next-line @typescript-eslint/unbound-method -- Applied to the receiving store with call below.
@@ -146,7 +182,21 @@ describe('IndexedDB storage', () => {
 			this: IDBObjectStore,
 			row: unknown
 		) {
-			if (this.name === 'details') throw new DOMException('Full', 'QuotaExceededError');
+			if (this.name === 'details') {
+				const full = () => {
+					throw new DOMException('Full', 'QuotaExceededError');
+				};
+				if (mode === 'synchronous') return full();
+				// Use fake-indexeddb’s request queue to fail inside its backend,
+				// after the summary write and before the persistence marker read.
+				const queue = this.transaction as IDBTransaction & {
+					_execRequestAsync(args: {
+						source: IDBObjectStore;
+						operation: () => never;
+					}): IDBRequest<IDBValidKey>;
+				};
+				return queue._execRequestAsync({ source: this, operation: full });
+			}
 			return put.call(this, row);
 		});
 		expect(await store.save({ ...walk(), title: 'Changed' }, first.revision)).toEqual({
