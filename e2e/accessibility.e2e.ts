@@ -5,7 +5,7 @@
 // and name.
 //
 
-import { violations } from './support/axe.ts';
+import { violations } from './support/accessibility.ts';
 import { servePhotos } from './support/photos.ts';
 import { noon, snapshot } from '../src/lib/hikes/weather.fixtures.ts';
 import type { Page } from '@playwright/test';
@@ -55,9 +55,10 @@ test.describe('accessibility', () => {
 		await expect(page.getByRole('dialog', { name: 'Photos' })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
 	});
-	test('distance and temperature settings', async ({ page }) => {
+	test('language, distance and temperature settings', async ({ page }) => {
 		await openHike(page);
 		await page.getByText(/^Units ·/).press('Enter');
+		await page.getByText(/Language · English/).press('Enter');
 		await page
 			.getByRole('combobox', { name: 'Distance, elevation, speed and wind' })
 			.selectOption('us');

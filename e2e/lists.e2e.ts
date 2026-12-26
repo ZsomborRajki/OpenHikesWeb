@@ -3,7 +3,7 @@ import { test, expect } from './support/app.ts';
 import { savedHikes } from './support/saved-hikes.ts';
 import { hikeLine, mapSurface, pin, pointAlong, pressLine } from './support/map.ts';
 import { overlappingRoutes } from './support/tiles.ts';
-import { violations } from './support/axe.ts';
+import { violations } from './support/accessibility.ts';
 
 test('a filtered list returns to its row, selection, sort and camera without sharing the query', async ({
 	page
@@ -13,10 +13,13 @@ test('a filtered list returns to its row, selection, sort and camera without sha
 		if (req.url().includes('/api/')) requests.push(req.url());
 	});
 	await savedHikes(page, [
-		{ ...walk(), title: 'Ridge', notes: 'privateword' },
+		{ ...walk(), title: 'Ridge', notes: 'privateword 名古屋から御在所岳を目指す' },
 		{ ...walk('two'), title: 'Lake' }
 	]);
 	const field = page.getByRole('searchbox', { name: 'Filter My Hikes' });
+	await field.fill('御在所岳');
+	await expect(page.getByRole('link', { name: /Ridge/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: /Lake/ })).toHaveCount(0);
 	await field.fill('privateword');
 	const order = page.getByRole('combobox', { name: 'Sort by' });
 	await order.selectOption('name');
@@ -59,6 +62,10 @@ test('returning from a personal search result restores the field without repeati
 	await savedHikes(page, [walk()]);
 	await page.getByRole('link', { name: 'Trails', exact: true }).press('Enter');
 	const field = page.getByRole('combobox', { name: /Search My Hikes/ });
+	const disclosure =
+		'Search text goes to openhikes.app for trails and places. Search privately in My Hikes.';
+	await expect(field).toHaveAccessibleDescription(disclosure);
+	await expect(page.getByText(disclosure)).toBeVisible();
 	await field.fill('Thum');
 	await page.getByRole('option', { name: /Thumsee/ }).click();
 	const count = calls.length;
