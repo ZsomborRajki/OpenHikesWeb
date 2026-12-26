@@ -17,7 +17,7 @@ async function select(page: Page, name: string) {
 // and the variation from the terrain image. A tint alone cannot pass.
 async function woods(page: Page) {
 	const shot = await page.screenshot({
-		clip: { x: 570, y: 472, width: 255, height: 90 },
+		clip: { x: 600, y: 346, width: 255, height: 90 },
 		scale: 'css'
 	});
 	return page.evaluate(async (data) => {

@@ -43,8 +43,9 @@ Zoom in on a terrain map for shaded slopes and contour lines. The heights
 follow your **Units** setting. Your choice of map lasts until reload.
 
 Only selecting **OSM Carto** loads tiles directly from OpenStreetMap.
-Opening the picker uses local previews. You can show or hide **Hiking
-Routes** on any map. They are on by default.
+Opening the picker uses local previews.
+
+You can show or hide **Hiking Routes** on any map. They are on by default.
 International routes are red, national blue, regional orange and local
 teal. Select a marked line to see its name and network or open its day
 hike page. On the keyboard, focus the map, use Shift and the arrow keys

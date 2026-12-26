@@ -399,7 +399,8 @@ Screens describe the map; they never touch it.
     app by `scripts/carto-points.ts` into `static/map/icons/`.
   - The archives are the ones the server's manifest names, by the app's own
     rule (`tiles/tile-manifest.ts`).
-  - The terrain worker reads elevation squares on demand from Carto zoom 11. `elevation/relief/` samples and smooths across tile boundaries.
+  - The terrain worker reads elevation squares on demand from Carto zoom 11.
+    `elevation/relief/` samples and smooths across tile boundaries.
     `map/relief/` traces contours in the chosen units. They and the slope
     shading form one transparent raster below water, roads and labels.
   - The two local tile workers share the request and cancellation rules
