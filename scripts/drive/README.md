@@ -8,18 +8,23 @@ per app. That alone cannot establish visibility across these two OAuth clients.
 
 ## Offline format check
 
-The 43 synthetic files in `fixtures/` match Android’s
-[`feat/google-drive-library-sync` at 236b7fa](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/236b7fa47cbf1fd1b4ad5922b28dd80feb233432).
-The original ten contain no places and still decode unchanged. This
-commit still calls the format 1 but rejects place-bearing records without
+All 43 synthetic files in `fixtures/` passed an offline JVM comparison.
+The original ten have no places. The other 33 came from
+[Android 236b7fa](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/236b7fa47cbf1fd1b4ad5922b28dd80feb233432).
+For the latest comparison we used that checkout with four files from
+[`feat/google-drive-library-sync` at fb0e5ad](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/fb0e5adeff837c02d6f898e2a078423f009529c7).
+Only `DriveHike.kt` and `DriveHikeCodec.kt` of those four run in this
+harness. We reviewed `DriveLibrary.kt` and `DriveReconciler.kt` as source.
+We did not build the full Android revision or run its Room tests.
+
+The codec still calls the format 1 but rejects place-bearing records without
 `version.places` marks. These checks cannot establish compatibility with
-older folders. The other 33 fixtures were generated with that commit’s
-JVM build. The relevant sources in `core/common` have these SHA-256 digests.
+older folders. The JVM comparison used these `core/common` source digests.
 
 | Source                    | SHA-256                                                            |
 | ------------------------- | ------------------------------------------------------------------ |
-| `DriveHike.kt`            | `2238143614f23cd65274dd7ad3387d801ea8e0128a8c4578a08da53610734352` |
-| `DriveHikeCodec.kt`       | `e711e53d642fa24e8d226f62cb53bcaa80f3600a1220a3a8eb9e2e58bb57d00e` |
+| `DriveHike.kt`            | `7845b90e539e1ad9342fe7b30c8985306ef880934693b271c0bbd6a6839e6acc` |
+| `DriveHikeCodec.kt`       | `911de67980da0b0f98173d531d3ecf342d4aad03a92f5b970cf7674704901fe8` |
 | `LibraryArchiveCodec.kt`  | `73db642cd4c086944a11a2fd43a457dd8f68457c461e45fd99adabe21a301ece` |
 | `LibraryArchiveFormat.kt` | `69a17b5d29c31ca6bef2a83b66136c03affee9ea416699ec95d5ca8bceb7de25` |
 
@@ -71,28 +76,45 @@ Joining the deletion and rename keeps the spring (`retained`).
   now covers the spring’s write even though the live branch never saw
   it. Joining that result with `ridge` treats the spring as removed
   (`staged`). Both final clocks are identical.
+- If both results reach the next reader, the spring is still lost.
+  `Golden.kt` feeds Android’s `DriveHikeCodec.Reader` both Kotlin and
+  TypeScript uploads, including the ancestor and repeats, in both orders.
+  The reader keeps both distinct versions, `direct` and `staged`.
+  `DriveHike.merge` returns `staged`, as does the TypeScript replay.
 
 Keep sync disabled until Android fixes this and both clients pass a
 regression requiring the spring and its mark to survive both groupings,
-including reversed inputs, retries and a codec round trip.
+including reversed inputs, retries, a codec round trip and a later merge of
+both results.
 
-**Deletion and sharing.** In the pinned Android source, `DriveLibrary.kt`
-records the incoming deletion but keeps a hike with local photos.
-`RoomDriveReconcilerTest.kt` confirms that the row remains and the deletion
-callback never runs. That skips `links.onHikeDeleted` in
-`DriveLibraryChanges.kt`. A public link can remain active even on the
-device holding its withdrawal key. When the row does disappear,
-`HikeLinkRepository.kt` launches withdrawal asynchronously for local
-and remote deletions. Drive’s `SYNCED` status cannot confirm withdrawal.
+**Deletion and sharing.** Source review at `fb0e5ad` shows two gaps.
 
-`DriveReconciler.kt` keeps the retained copy deleted remotely only while
-the revision matches the checkpoint. A later edit can publish it again.
-The web proposal requires explicit restore. Before enabling sync, require
-an Android regression with a local photo, an active link and its key,
-an incoming deletion and a subsequent edit. Verify the photo survives,
-withdrawal retries until the server confirms the link has stopped,
-and the edit cannot republish the hike without explicit restore. Restoring
-must leave the link stopped.
+- `DriveLibrary.kt` records the incoming deletion but keeps a hike with
+  local photos. This skips `effects.deleted` and therefore
+  `links.onHikeDeleted` in `DriveLibraryChanges.kt`. A confirmed link can
+  stay public even on the device holding its key. The foreground check in
+  `HikeLinkRepository.kt` cannot identify it as orphaned while the hike
+  remains. Even when the row disappears, withdrawal runs asynchronously.
+  A completed Drive sync cannot confirm that a link has stopped.
+- `DriveReconciler.kt` now records a digest of the retained copy. With a
+  matching receipt, changing auto-follow and changing it back before
+  syncing leaves the tombstone intact. The photo deletion case in
+  `RoomDriveReconcilerTest.kt` expects this and checks that the deletion
+  callback did not run. A lasting rename changes the digest. With the
+  tombstone checkpoint still present, `record` can then call
+  `DriveHike.changed` and publish a live descendant without explicit restore.
+  Losing only the device checkpoint also leaves a path to publication.
+  Keep the portable receipt and account, then rename the retained copy.
+  When the remote tombstone matches the receipt, `recover` can use it
+  as the ancestor of a live edit from a fresh writer. If Drive has no
+  version of that hike, the same edit can start a new live history.
+
+Before enabling sync, require an Android regression with a local photo,
+a confirmed public link and its key, an incoming deletion and a lasting
+rename. Repeat with the device checkpoint missing, both with and without
+the remote tombstone. Verify the photo survives, withdrawal retries until the server
+confirms the link has stopped, and the rename cannot republish the hike
+without explicit restore. Restoring must leave the link stopped.
 
 ## Prepare a disposable test
 
