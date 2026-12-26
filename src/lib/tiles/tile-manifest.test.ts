@@ -113,7 +113,8 @@ describe('tile manifest', () => {
 			archives: new Map([
 				['routing', 'routing-20261201-11'],
 				['elevation', 'elevation-20261126-20'],
-				['trails', 'trails-20261124-16']
+				['trails', 'trails-20261124-16'],
+				['routes', 'routes-20261124-16']
 			])
 		});
 	});

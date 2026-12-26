@@ -32,19 +32,22 @@
 			state: id ? { trailId: id } : {}
 		});
 	}
-	const { scene, createTrailBrowser, createGallery, media } = useApp();
+	const { scene, createTrailBrowser, createGallery, photoSearch, media } = useApp();
 	const gallery = createGallery();
 	function searchPhotos() {
-		const area = scene.area;
-		if (area && !media.saveData()) void gallery.search(areaPhotos(area));
+		if (!media.saveData()) photoSearch.request(browser.fragment);
 	}
-	$effect(() => {
-		if (detail || place) gallery.clear();
-	});
 	const browser = createTrailBrowser();
 	let hash = $derived((page.shallow?.url ?? page.url).hash);
 	const shared = $derived(readSearch(hash));
 	const detail = $derived(Boolean(hash) && !shared);
+	const requested = $derived(!place && shared && photoSearch.requested(hash));
+	$effect(() => {
+		if (!requested || media.saveData()) return;
+		const link = untrack(() => shared);
+		if (link) untrack(() => void gallery.search(areaPhotos(link.area)));
+		return () => gallery.clear();
+	});
 	const address = $derived(readTrailAddress(hash));
 	// Keep a place the reader has already zoomed to. From the broad
 	// opening map, begin with the walks around Haßloch.
@@ -69,7 +72,6 @@
 	$effect(() => {
 		place = undefined;
 		if (detail || hash === lastList) return;
-		gallery.clear();
 		if (!lastList && !returnToBare) returnToBare = untrack(() => browser.remember());
 		lastList = hash;
 		const link = shared;

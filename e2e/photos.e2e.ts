@@ -32,6 +32,8 @@ test('a trail has a credited strip and ordered pins. A viewer returns to its ope
 	);
 	await page.keyboard.press('+');
 	await expect(viewer).toContainText('150%');
+	await page.keyboard.press('Shift+ArrowRight');
+	await expect(viewer.getByRole('img')).toHaveAttribute('style', /-48px/);
 	await page.keyboard.press('Escape');
 	await expect(second).toBeFocused();
 	await pin.press('Enter');
@@ -78,10 +80,14 @@ test('a changed image disappears and an unavailable search can be retried', asyn
 	const retry = page.getByRole('button', { name: 'Retry Photos' });
 	await expect(retry).toBeVisible();
 	busy = false;
-	await retry.click();
+	await retry.press('Enter');
+	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeFocused();
 	const first = page.getByRole('button', { name: /Lake 1.jpg 1/ });
 	await first.click();
 	await expect(first).toHaveCount(0);
+	await expect
+		.poll(() => page.evaluate(() => document.activeElement === document.body))
+		.toBe(false);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 test('a place keeps its credited extract even when its photo has to wait', async ({ page }) => {
@@ -115,7 +121,8 @@ test('a place keeps its credited extract even when its photo has to wait', async
 	);
 	await expect(card).toContainText(article.credit);
 	partial = false;
-	await card.getByRole('button', { name: 'Retry Wikimedia' }).click();
+	await card.getByRole('button', { name: 'Retry Wikimedia' }).press('Enter');
+	await expect(card.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
 	await expect(card.getByRole('img', { name: 'Lake 1.jpg' })).toBeVisible();
 	await expect(card).toContainText('Jo 1');
 });
@@ -161,3 +168,37 @@ test('swiping through the viewer and zooming by wheel keeps Show on Map on the n
 		'true'
 	);
 });
+
+for (const from of ['/', '/trails']) {
+	test(
+		'explicit town search from ' + from + ' restores the gallery on Back but leaves a reload alone',
+		async ({ page }) => {
+			await servePhotos(page);
+			await page.route('**/api/search', (r) =>
+				r.fulfill({
+					json: {
+						places: [{ name: 'Haßloch', kind: 'town', id: 'n42', latitude: 49.3, longitude: 8.31 }],
+						trails: []
+					}
+				})
+			);
+			await page.goto(from);
+			const search = page.getByRole('combobox', { name: 'Search trails and places' });
+			await search.fill('Hass');
+			await page
+				.getByRole('listbox')
+				.getByRole('option', { name: /Haßloch/ })
+				.click();
+			await page.getByRole('button', { name: 'Search This Area' }).press('Enter');
+			const strip = page.getByRole('region', { name: 'Photos in This Area' });
+			await expect(strip).toBeVisible();
+			await page.getByRole('listitem').first().getByRole('button').press('Enter');
+			await expect(page.getByRole('heading', { name: 'On the Trail' })).toBeVisible();
+			await page.goBack();
+			await expect(strip).toBeVisible();
+			await page.reload();
+			await expect(page.getByRole('listitem').first()).toBeVisible();
+			await expect(strip).toHaveCount(0);
+		}
+	);
+}

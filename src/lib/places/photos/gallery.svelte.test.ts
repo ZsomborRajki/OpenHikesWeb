@@ -14,6 +14,7 @@ function build(overrides: Partial<Media> = {}) {
 	const media: Media = {
 		photos: vi.fn<Media['photos']>().mockResolvedValue([last, second, first]),
 		image: vi.fn<Media['image']>().mockResolvedValue(image),
+		watch: () => () => undefined,
 		saveData: () => false,
 		wait: () => 0,
 		place: () => Promise.resolve({ article: null, photo: null }),

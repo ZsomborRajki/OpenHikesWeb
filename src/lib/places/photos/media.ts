@@ -32,6 +32,7 @@ export interface Summary {
 }
 
 export interface Media {
+	watch(path: string, remove: () => void): () => void;
 	saveData(): boolean;
 	wait(): number;
 	photos(square: number, signal: AbortSignal): Promise<Candidate[]>;

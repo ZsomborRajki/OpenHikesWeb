@@ -11,6 +11,7 @@
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
 	import MapView from '#lib/map/MapView.svelte';
+	import UnitPicker from './UnitPicker.svelte';
 	import Panel from './Panel.svelte';
 	import { mapInsets, PANEL_MARGIN, PANEL_WIDTH, panelLayout } from './panel-layout.ts';
 	import type { Detent } from './sheet-detents.ts';
@@ -54,6 +55,7 @@
 	/>
 	<Panel {layout} bind:detent {windowHeight} contentKey={screenKey}>
 		{@render children()}
+		<UnitPicker />
 	</Panel>
 </div>
 

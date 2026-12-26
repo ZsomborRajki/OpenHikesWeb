@@ -1,19 +1,54 @@
 <script lang="ts">
-	import type { Gallery } from './gallery.svelte.ts';
+	import { tick } from 'svelte';
+	import type { Gallery, Picture } from './gallery.svelte.ts';
 	import Credit from './Credit.svelte';
 	import MediaRetry from './MediaRetry.svelte';
 	import PhotoViewer from './PhotoViewer.svelte';
 	let { gallery, heading }: { gallery: Gallery; heading: string } = $props();
 	const id = $props.id();
-	function preview(node: HTMLImageElement, file: Blob) {
-		const url = URL.createObjectURL(file);
+	let section: HTMLElement | undefined = $state();
+	function focusNext() {
+		const next =
+			section?.querySelector('button[aria-haspopup]') ?? document.querySelector('main button');
+		if (next instanceof HTMLElement) next.focus();
+	}
+	function remove(picture: Picture, failed = false) {
+		const active = document.activeElement;
+		const affected =
+			gallery.current === picture ||
+			section?.contains(active) === true ||
+			active?.getAttribute('aria-label')?.endsWith(picture.photo.title);
+		gallery.remove(picture, failed);
+		if (affected)
+			void tick().then(() => {
+				if (document.activeElement === document.body) focusNext();
+			});
+	}
+	function preview(node: HTMLImageElement, picture: Picture) {
+		const url = URL.createObjectURL(picture.preview);
 		node.src = url;
-		return { destroy: () => URL.revokeObjectURL(url) };
+		const stop = gallery.media.watch(picture.photo.thumbnail, () => remove(picture));
+		return {
+			destroy: () => {
+				stop();
+				URL.revokeObjectURL(url);
+			}
+		};
+	}
+	function retry() {
+		const next =
+			section?.querySelector('button[aria-haspopup]') ??
+			document.querySelector('#trail-results, main h1');
+		if (next instanceof HTMLElement) {
+			if (next.tagName === 'H1') next.tabIndex = -1;
+			next.focus({ preventScroll: true });
+		}
+		void gallery.retry();
 	}
 </script>
 
 {#if gallery.pictures.length || gallery.failed}
-	<section aria-labelledby={id}>
+	<section bind:this={section} aria-labelledby={id}>
 		<h2 {id}>{heading}</h2>
 		{#if gallery.pictures.length}
 			<div class="strip">
@@ -32,9 +67,9 @@
 							}}
 						>
 							<img
-								use:preview={picture.preview}
+								use:preview={picture}
 								alt={picture.photo.title}
-								onerror={() => gallery.remove(picture, true)}
+								onerror={() => remove(picture, true)}
 							/>
 							<span>{index + 1}</span>
 						</button>
@@ -45,7 +80,7 @@
 		{/if}
 		{#if gallery.failed}
 			<p role="status">Some photos are unavailable.</p>
-			<MediaRetry media={gallery.media} retry={() => void gallery.retry()} label="Retry Photos" />
+			<MediaRetry media={gallery.media} {retry} label="Retry Photos" />
 		{/if}
 	</section>
 {/if}

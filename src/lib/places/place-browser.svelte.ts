@@ -2,12 +2,12 @@ import type { RoutePoint } from '#lib/hikes/route.ts';
 import { boundedTitle } from '#lib/general/bounded-text.ts';
 import { longitudeNear } from '#lib/general/geodesy.ts';
 import type { SharedPlace } from '#lib/hikes/share-document.ts';
-import { MAXIMUM_PLACES } from '#lib/hikes/gpx/gpx-reader.ts';
+import { IOS_WAYPOINTS } from '#lib/hikes/gpx/gpx-reader.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
 import type { MapMarker } from '#lib/map/map-surface.ts';
 import { KINDS, type Place } from './place-square.ts';
 import type { Found, Row } from './place-library.ts';
-import { REACHES, type Search } from './place-search.ts';
+import { samePosition, REACHES, type Search } from './place-search.ts';
 
 type Read = (search: Search | readonly RoutePoint[], signal: AbortSignal) => Promise<Found>;
 type Status = 'idle' | 'loading' | 'tooWide' | 'ready' | 'partial' | 'unavailable';
@@ -24,10 +24,20 @@ export class PlaceBrowser {
 	#card = $state.raw<Place | null>(null);
 	#kinds = $state.raw<readonly string[]>(KINDS.map((k) => k.label));
 	#reach = $state<number>(REACHES[2]);
-	readonly #capacity: number;
+	#capacity = $state(0);
+	#reserved = $state.raw<readonly SharedPlace[]>([]);
+	reserve(stops: readonly SharedPlace[]) {
+		this.#capacity = IOS_WAYPOINTS - stops.length;
+		this.#reserved = stops;
+		if (this.#offset >= this.count) this.#offset = 0;
+		this.#added = this.#added.filter((place) => !this.#included(place));
+	}
+	#included(place: Place) {
+		return this.#reserved.some((stop) => samePosition(stop, place));
+	}
 	constructor(read: Read, existing: number) {
 		this.#read = read;
-		this.#capacity = MAXIMUM_PLACES - existing;
+		this.#capacity = IOS_WAYPOINTS - existing;
 	}
 	get status() {
 		return this.#status;
@@ -58,7 +68,10 @@ export class PlaceBrowser {
 	#matches = $derived.by(() => {
 		const kinds = this.#kinds;
 		return this.#rows.filter(
-			({ place, off }) => kinds.includes(place.kind.label) && (off === null || off <= this.#reach)
+			({ place, off }) =>
+				kinds.includes(place.kind.label) &&
+				(off === null || off <= this.#reach) &&
+				!this.#included(place)
 		);
 	});
 	get count() {

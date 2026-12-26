@@ -300,6 +300,7 @@ describe('the documents both apps link', () => {
 							'openstreetmap.org/copyright',
 							'https://open-meteo.com/',
 							'https://www.weather.gov/',
+							'href="https://hiking.waymarkedtrails.org/"',
 							'https://commons.wikimedia.org/',
 							'https://www.wikipedia.org/',
 							'https://creativecommons.org/licenses/by-sa/4.0/',

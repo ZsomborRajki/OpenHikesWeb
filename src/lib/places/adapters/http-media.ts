@@ -1,3 +1,4 @@
+import { Revisions } from './revisions.ts';
 import { photoCenter } from '#lib/general/photo-square.ts';
 import {
 	checkedPhotos,
@@ -19,6 +20,10 @@ interface Job {
 // All cards and galleries on the page share a limit, even across navigation.
 // Keep successful descriptions briefly in memory, never the pictures.
 export class HttpMedia implements Media {
+	readonly #revisions = new Revisions();
+	watch(path: string, remove: () => void) {
+		return this.#revisions.watch(path, remove);
+	}
 	readonly #send: Send;
 	readonly #now: () => number;
 	readonly #cache = new Map<string, { until: number; answer: Candidate[] | Summary }>();
@@ -59,14 +64,16 @@ export class HttpMedia implements Media {
 	}
 	async image(path: string, signal: AbortSignal) {
 		if (!imagePath.test(path)) throw new Error('Invalid image');
-		return (await this.#read(path, signal)) as Blob | 'changed';
+		if (this.#revisions.changed(path)) return 'changed';
+		const answer = await this.#read(path, signal);
+		return this.#revisions.changed(path) ? 'changed' : (answer as Blob);
 	}
 
 	async #read(path: string, signal: AbortSignal, body?: string) {
 		signal.throwIfAborted();
 		const key = path + (body ?? '');
 		const cached = this.#cache.get(key);
-		if (cached && cached.until > this.#now()) return cached.answer;
+		if (cached && cached.until > this.#now()) return this.#revisions.filter(cached.answer);
 		const job = this.#jobs.get(key) ?? this.#start(key, path, body);
 		job.readers.add(signal);
 		const leave = () => {
@@ -101,13 +108,10 @@ export class HttpMedia implements Media {
 	}
 
 	async #run(key: string, path: string, signal: AbortSignal, body?: string) {
-		if (this.#active >= 2)
-			await new Promise<void>((resolve) => {
-				if (priority(path)) this.#waiting.unshift(resolve);
-				else this.#waiting.push(resolve);
-			});
+		if (this.#active >= 2) await this.#queued(path);
 		else this.#active++;
 		signal.throwIfAborted();
+		if (!body && this.#revisions.changed(path)) return 'changed';
 		if (this.wait() || (!path.startsWith('/api/places/') && this.saveData()))
 			throw new Error('Unavailable');
 		const response = await this.#send(path, {
@@ -120,9 +124,15 @@ export class HttpMedia implements Media {
 			referrerPolicy: 'no-referrer',
 			redirect: 'error'
 		});
-		if (response.status !== 200) return this.#failure(response, body);
+		if (response.status !== 200) return this.#failure(response, path, body);
 		if (!body) return jpeg(response);
 		return this.#metadata(response, path, key);
+	}
+	#queued(path: string) {
+		return new Promise<void>((resolve) => {
+			if (priority(path)) this.#waiting.unshift(resolve);
+			else this.#waiting.push(resolve);
+		});
 	}
 	async #metadata(response: Response, path: string, key: string) {
 		const value: unknown = await response.json();
@@ -134,12 +144,20 @@ export class HttpMedia implements Media {
 			this.#pause(answer.retryAfterSeconds);
 		} else {
 			if (this.#cache.size >= 64) this.#cache.delete(this.#cache.keys().next().value ?? '');
-			this.#cache.set(key, { answer, until: this.#now() + 300000 });
+			const until = this.#now() + 300000;
+			this.#cache.set(key, { answer: this.#revisions.filter(answer), until });
+			setTimeout(() => {
+				if (this.#cache.get(key)?.until === until) this.#cache.delete(key);
+			}, 300000);
 		}
-		return answer;
+		return this.#revisions.filter(answer);
 	}
-	#failure(response: Response, body?: string): 'changed' {
-		if (!body && response.status === 409) return 'changed';
+	#failure(response: Response, path: string, body?: string): 'changed' {
+		if (!body && response.status === 409) {
+			this.#revisions.reject(path);
+			for (const entry of this.#cache.values()) entry.answer = this.#revisions.filter(entry.answer);
+			return 'changed';
+		}
 		if (response.status === 429 || response.status === 503) {
 			const raw = response.headers.get('retry-after') ?? '';
 			this.#pause(

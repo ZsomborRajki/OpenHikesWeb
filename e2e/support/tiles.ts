@@ -10,6 +10,7 @@
 // as the server answers a square it does not hold.
 //
 
+import { packedFile, step, strings } from '../../src/lib/tiles/packed-bytes.fixtures.ts';
 import type { BrowserContext, Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,7 @@ const TILE_SERVER = 'https://tiles.openhikes.app';
 const ROUTING_ARCHIVE = 'routing-20261201-11';
 const ELEVATION_ARCHIVE = 'elevation-20261126-20';
 const PLACES_ARCHIVE = 'places-20261225';
+const ROUTES_ARCHIVE = 'routes-20261225';
 const WALKS_ARCHIVE = 'trails-20261225-20';
 export const DAY_HIKES = `${TILE_SERVER}/${WALKS_ARCHIVE}/**/*.bin`;
 const GOLDEN_FOLDERS: Readonly<Record<string, string>> = {
@@ -33,6 +35,7 @@ const GOLDEN_FOLDERS: Readonly<Record<string, string>> = {
 const MANIFEST = {
 	version: 1,
 	revision: 1,
+	routes: [{ name: ROUTES_ARCHIVE, generation: 1, zoom: 11 }],
 	places: [{ name: PLACES_ARCHIVE, generation: 1, zoom: 9 }],
 	trails: [{ name: WALKS_ARCHIVE, generation: 1, zoom: 11 }],
 	routing: [{ name: ROUTING_ARCHIVE, generation: 1, zoom: 12 }],
@@ -132,4 +135,43 @@ export async function elevationResponse(page: Page, fail: boolean): Promise<() =
 		return fail ? route.fulfill({ status: 500, headers: CROSS_ORIGIN }) : route.fallback();
 	});
 	return () => released.resolve(undefined);
+}
+
+// A press at the middle of the filtered search hits two routes. Only
+// Mühlenweg is in the day-hike archive served by the regular fixture.
+export async function overlappingRoutes(page: Page) {
+	const body = packedFile(
+		'OHRS',
+		1,
+		Uint8Array.from([
+			100,
+			...strings(['name', 'network', 'Mühlenweg', 'lwn', 'Long Way', 'iwn']),
+			2,
+			...step(29768),
+			2,
+			0,
+			2,
+			1,
+			3,
+			...step(12345678),
+			2,
+			0,
+			4,
+			1,
+			5,
+			1,
+			4,
+			2,
+			0,
+			1,
+			2,
+			...step(4935),
+			...step(826),
+			0,
+			...step(2)
+		])
+	);
+	await page.route(TILE_SERVER + '/' + ROUTES_ARCHIVE + '/11/753/557.bin', (route) =>
+		route.fulfill({ headers: CROSS_ORIGIN, body: Buffer.from(body) })
+	);
 }

@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { distanceMeters, type Coordinate } from '#lib/general/geodesy.ts';
+import { photoCenter } from '#lib/general/photo-square.ts';
 import { areaPhotos, trailPhotos } from './selection.ts';
 import { photo } from './media.fixtures.ts';
 
@@ -61,12 +63,27 @@ describe('The Commons selection', () => {
 		expect(kept[0]?.meters).toBeLessThan(kept[15]?.meters ?? 0);
 		expect(area.squares.length).toBeLessThanOrEqual(16);
 	});
-	it('wraps the date line and skips the corners of a wide map', () => {
+	it('covers boundary photos from actual public square centers within the search budget', () => {
+		const area = areaPhotos({
+			center: point(8.25, 49.35),
+			bounds: { south: 49.25, north: 49.45, west: 8.09, east: 8.41 }
+		});
+		const trail = trailPhotos([point(0), point(1.55)]);
+		const nearest = (squares: number[], camera: Coordinate) =>
+			Math.min(
+				...squares.map((square) => distanceMeters(photoCenter(square) ?? point(90), camera))
+			);
+		expect(area.squares.length).toBeLessThanOrEqual(16);
+		expect(nearest(area.squares, point(8.157, 49.2842))).toBeLessThan(4500);
+		expect(trail.squares).toHaveLength(16);
+		expect(nearest(trail.squares, point(0.075))).toBeLessThan(4500);
+	});
+	it('wraps the date line and bounds the search on a wide map', () => {
 		const world = areaPhotos({
 			center: point(180),
 			bounds: { east: 181, west: 179, south: -1, north: 1 }
 		});
-		expect(world.squares.length).toBeLessThanOrEqual(12);
+		expect(world.squares.length).toBeLessThanOrEqual(16);
 		expect(world.choose([photo(1, -179.99, 0)])[0]?.pin.longitude).toBeCloseTo(180.01);
 	});
 });

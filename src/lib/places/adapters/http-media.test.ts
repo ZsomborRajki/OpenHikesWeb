@@ -180,4 +180,50 @@ describe('Same-origin Wikimedia requests', () => {
 		vi.stubGlobal('navigator', { connection: { saveData: true } });
 		await expect(media.photos(2, signal)).rejects.toThrow();
 	});
+
+	it('rejects both sizes of a changed revision across cards, queued images and cached areas', async () => {
+		const pending = Promise.withResolvers<Response>();
+		const send = vi
+			.fn<Send>()
+			.mockResolvedValueOnce(Response.json({ photos: [photo(), photo(2)] }))
+			.mockResolvedValueOnce(Response.json({ article, photo: photo() }))
+			.mockReturnValueOnce(pending.promise)
+			.mockResolvedValueOnce(new Response(null, { status: 409 }))
+			.mockResolvedValueOnce(jpeg());
+		const media = new HttpMedia(send, () => 1);
+		await media.photos(1, signal);
+		await media.place('Q42', signal);
+		const small = media.image(photo().thumbnail, signal);
+		const callback = vi.fn();
+		const stop = media.watch(photo().thumbnail, callback);
+		const other = media.watch(photo().image, () => {
+			callback();
+		});
+		expect(await media.image(photo().image, signal)).toBe('changed');
+		expect(callback).toHaveBeenCalledTimes(2);
+		stop();
+		other();
+		const late = media.watch(photo().image, callback);
+		late();
+		expect(callback).toHaveBeenCalledTimes(3);
+		pending.resolve(jpeg());
+		expect(await small).toBe('changed');
+		expect(await media.image(photo().thumbnail, signal)).toBe('changed');
+		expect(await media.photos(1, signal)).toEqual([photo(2)]);
+		expect((await media.place('Q42', signal)).photo).toBeNull();
+		expect(await media.image(photo(2).image, signal)).toBeInstanceOf(Blob);
+	});
+	it('expires descriptions after five minutes', async () => {
+		vi.useFakeTimers();
+		try {
+			const send = vi.fn<Send>(() => Promise.resolve(empty()));
+			const media = new HttpMedia(send, () => 1);
+			await media.photos(1, signal);
+			await vi.advanceTimersByTimeAsync(300000);
+			await media.photos(1, signal);
+			expect(send).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });

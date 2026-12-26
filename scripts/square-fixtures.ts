@@ -64,7 +64,7 @@ import { readTrailCell } from '#lib/trails/trail-cell-file.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import { InMemorySquareSource, squareKey } from '#lib/tiles/adapters/in-memory-square-source.ts';
-import { squareListingIn, TILE_SERVER, type SquareSet } from '#lib/tiles/tile-manifest.ts';
+import { squareListingIn, TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /** How near a hike a way has to pass to be kept. */
 const KEPT_WITHIN_METERS = 300;
@@ -140,7 +140,7 @@ async function trailCells(): Promise<Written[]> {
 	return written;
 }
 
-async function archivesListed(): Promise<Readonly<Record<Exclude<SquareSet, 'places'>, string>>> {
+async function archivesListed() {
 	const response = await fetch(`${TILE_SERVER}/manifest.json`);
 	const listing = squareListingIn(await response.json());
 	const routing = listing?.archives.get('routing');

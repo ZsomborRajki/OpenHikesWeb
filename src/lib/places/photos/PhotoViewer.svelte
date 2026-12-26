@@ -95,8 +95,32 @@
 		event.preventDefault();
 		zoom(scale * (event.deltaY < 0 ? 1.2 : 1 / 1.2));
 	}
+	function shift(key: string) {
+		const step = 48;
+		switch (key) {
+			case 'ArrowLeft':
+				pan(step, 0);
+				break;
+			case 'ArrowRight':
+				pan(-step, 0);
+				break;
+			case 'ArrowUp':
+				pan(0, step);
+				break;
+			case 'ArrowDown':
+				pan(0, -step);
+				break;
+			default:
+				return false;
+		}
+		return true;
+	}
 	function key(event: KeyboardEvent) {
 		if (event.altKey || event.metaKey || event.ctrlKey) return;
+		if (event.shiftKey && shift(event.key)) {
+			event.preventDefault();
+			return;
+		}
 		switch (event.key) {
 			case 'ArrowRight':
 				move(1);
@@ -211,8 +235,16 @@
 		<div aria-live="polite" aria-atomic="true">
 			<p>{index + 1} of {count} · <bdi>{picture.photo.title}</bdi></p>
 			<Credit photo={picture.photo} />
+			{#if scale > 1}<small>Use Shift and the arrow keys to pan.</small>{/if}
 			{#if failed}
-				<MediaRetry media={gallery.media} retry={() => attempt++} label="Retry Larger Photo" />
+				<MediaRetry
+					media={gallery.media}
+					retry={() => {
+						dialog.querySelector('button')?.focus();
+						attempt++;
+					}}
+					label="Retry Larger Photo"
+				/>
 			{/if}
 		</div>
 		{#if count > 1}

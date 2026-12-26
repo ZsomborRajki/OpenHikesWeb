@@ -1,8 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { classifyName, matchHikes } from './name-search.ts';
+import { classifyName, classifyStop, matchHikes } from './name-search.ts';
 import { placeMap } from './trail-map.ts';
 
 describe('the search field', () => {
+	it('reads decimal pairs and degrees, minutes and seconds for a stop without searching by name', () => {
+		const dms = '47° 30′ 00″ S, 12° 15′ 00″ W';
+		for (let i = 0; i < dms.length; i++)
+			expect(classifyStop(dms.slice(0, i))).not.toHaveProperty('q');
+		expect(classifyStop(dms)).toEqual({ point: { latitude: -47.5, longitude: -12.25 } });
+		expect(classifyStop('47.50, -12.25')).toEqual({ point: { latitude: 47.5, longitude: -12.25 } });
+		expect(classifyStop(dms.replace('30', '60'))).toBe('outside');
+		for (const text of ['E4', '47.63, unknown', 'lat 47.6 long 12', '47.5,12.0 near hut'])
+			expect(classifyStop(text)).not.toHaveProperty('q');
+		expect(classifyStop('Richterhütte')).toEqual({ q: 'Richterhütte' });
+	});
 	it('matches each term in any of the local name, notes and places, offline', () => {
 		const hike = {
 			id: 'a',

@@ -1,7 +1,12 @@
 import type { Candidate } from './media.ts';
 export function photo(id = 1, longitude = 8.267868, latitude = 49.349677): Candidate {
 	const path =
-		'/api/photos/2000000000000.fake' + String(id) + '.' + 'a'.repeat(64) + '.' + 'b'.repeat(43);
+		'/api/photos/2000000000000.fake' +
+		String(id) +
+		'.' +
+		id.toString(16).padStart(64, 'a') +
+		'.' +
+		'b'.repeat(43);
 	return {
 		id,
 		latitude,

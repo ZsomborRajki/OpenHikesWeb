@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartGeometry, chartPoint, distanceAtX } from './elevation-chart-geometry.ts';
+import { chartAxes, chartGeometry, chartPoint, distanceAtX } from './elevation-chart-geometry.ts';
 import { routeProfile, type RouteProfile } from './route-profile.ts';
 import { EQUATOR_ROUTE } from './route.fixtures.ts';
 
@@ -12,6 +12,23 @@ function profileOf(route: Parameters<typeof routeProfile>[0]): RouteProfile {
 }
 
 describe('elevation chart geometry', () => {
+	it('places the marks at round feet and miles without changing the route', () => {
+		const profile = {
+			...profileOf(EQUATOR_ROUTE),
+			endMeters: 5257,
+			minimumMeters: 519,
+			maximumMeters: 721
+		};
+		const size = { width: 260, height: 132 };
+		const { heights, distances, miles } = chartAxes(profile, size, 'us');
+		expect(miles).toBe(true);
+		expect(heights.map((t) => Math.round(t.meters / 0.3048))).toEqual([1800, 2000, 2200, 2400]);
+		expect(distances.map((t) => t.meters)).toEqual([1609.344, 2 * 1609.344, 3 * 1609.344]);
+		expect(distances[1]?.x).toBeCloseTo((size.width * 3218.688) / 5257);
+		expect(chartAxes(profile, size, 'metric').distances.map((t) => t.meters)).toEqual([2000, 4000]);
+		expect(chartAxes({ ...profile, endMeters: 0 }, size, 'uk').distances).toEqual([]);
+	});
+
 	it('draws the line from edge to edge, sampled every other pixel', () => {
 		const { line } = chartGeometry(profileOf(EQUATOR_ROUTE), SIZE);
 		const points = line.split(' ');

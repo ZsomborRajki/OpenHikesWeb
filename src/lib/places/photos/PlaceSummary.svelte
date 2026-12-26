@@ -2,7 +2,7 @@
 	import type { Media, Summary } from './media.ts';
 	import Credit from './Credit.svelte';
 	import MediaRetry from './MediaRetry.svelte';
-	let { id, media }: { id: string; media: Media } = $props();
+	let { closeId, id, media }: { closeId: string; id: string; media: Media } = $props();
 	let summary = $state.raw<Summary>();
 	let image = $state<string>();
 	let failed = $state(false);
@@ -11,6 +11,7 @@
 		const controller = new AbortController();
 		const { signal } = controller;
 		let url: string | undefined;
+		let stop: (() => void) | undefined;
 		const q = id;
 		if (!attempt) summary = undefined;
 		failed = false;
@@ -27,6 +28,10 @@
 				if (signal.aborted || file === 'changed') return;
 				url = URL.createObjectURL(file);
 				image = url;
+				stop = media.watch(answer.photo.thumbnail, () => {
+					image = undefined;
+					if (url) URL.revokeObjectURL(url);
+				});
 			} catch {
 				if (!signal.aborted) failed = true;
 			}
@@ -34,6 +39,7 @@
 		void load();
 		return () => {
 			controller.abort();
+			stop?.();
 			if (url) URL.revokeObjectURL(url);
 		};
 	});
@@ -69,7 +75,14 @@
 {/if}
 {#if failed}
 	<p role="status">Some information from Wikimedia is unavailable.</p>
-	<MediaRetry {media} retry={() => attempt++} label="Retry Wikimedia" />
+	<MediaRetry
+		{media}
+		retry={() => {
+			document.getElementById(closeId)?.focus();
+			attempt++;
+		}}
+		label="Retry Wikimedia"
+	/>
 {/if}
 
 <style>

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import type { LinePoint, ShadedStretch } from '#lib/map/map-surface.ts';
-import { draftFrame, makerMapContent, type MakerMapActions } from './maker-map-content.ts';
+import {
+	draftFrame,
+	legAtPlace,
+	makerMapContent,
+	type MakerMapActions
+} from './maker-map-content.ts';
 import {
 	applyingRoute,
 	beginningRouting,
@@ -74,6 +79,21 @@ function span(coordinates: readonly Coordinate[]): number {
 }
 
 describe('maker map content', () => {
+	it('tests a place against the actual leg under the pin, including a dashed leg', () => {
+		const draft = drawing();
+		const { lines } = makerMapContent(draft, [], null, recording().actions);
+		const camera = {
+			metersPerPixel: 10,
+			project: ({ latitude, longitude }: Coordinate) => ({
+				x: longitude * 10000,
+				y: latitude * 10000
+			})
+		};
+		expect(legAtPlace(draft, lines, spot(1.5, 0.0009), camera)).toBe(1);
+		expect(legAtPlace(draft, lines, spot(2.5), camera)).toBe(2);
+		expect(legAtPlace(draft, lines, spot(2.5, 0.0011), camera)).toBeUndefined();
+		expect(legAtPlace(draft, lines, spot(1.5), undefined)).toBeUndefined();
+	});
 	it('draws the legs solid, in long dashes without a path, in short ones while they wait', () => {
 		const { lines } = makerMapContent(drawing(), [], null, recording().actions);
 

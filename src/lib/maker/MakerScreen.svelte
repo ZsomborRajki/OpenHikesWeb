@@ -1,6 +1,6 @@
 <!--
 	A trail drawn on the map, stop by stop: the iOS app's New Trail screen
-	(TrailDraftView.swift), with the map as the only way to add a stop and a
+	(TrailDraftView.swift), with place search, map stops and a
 	GPX file as the way out.
 
 	In order: how to begin, while nothing is drawn; the stops, and under them
@@ -11,6 +11,14 @@
 	Start Over leaves the focus on how to begin again.
 -->
 <script lang="ts">
+	import type { Locate } from '#lib/map/map-controls.ts';
+	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
+	import type { ReadNames } from '#lib/trails/name-search.ts';
+	import type { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+	import type { SharedPlace } from '#lib/hikes/share-document.ts';
+	import PlaceSection from '#lib/places/PlaceSection.svelte';
+	import StopSearch from './StopSearch.svelte';
+	import { legAtPlace } from './maker-map-content.ts';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import HistoryControls from '#lib/design/HistoryControls.svelte';
@@ -27,12 +35,20 @@
 	import MakerActions from './MakerActions.svelte';
 	import MakerFigures from './MakerFigures.svelte';
 	import MakerStops from './MakerStops.svelte';
-	import { isFull } from './stop-placement.ts';
+	import { isFull, placementOf, type StopPlacement } from './stop-placement.ts';
 	import { canBeSaved } from './trail-draft.ts';
 	import type { TrailMaker } from './trail-maker.svelte.ts';
 	import { trailColoringState, type TrailColoringState } from './trail-shading.ts';
 
+	import type { Media } from '#lib/places/photos/media.ts';
 	interface Props {
+		media: Media;
+		places: PlaceBrowser;
+		createPlaces: (count: number) => PlaceBrowser;
+		scene: MapScene;
+		locate: Locate;
+		readNames: ReadNames;
+		onSearch: () => void;
 		maker: TrailMaker;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -46,8 +62,23 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { maker, coloring, shades, linkProblem, homeHref, onColor, onSave, onScrub }: Props =
-		$props();
+	let {
+		media,
+		places,
+		createPlaces,
+		scene,
+		locate,
+		readNames,
+		onSearch,
+		maker,
+		coloring,
+		shades,
+		linkProblem,
+		homeHref,
+		onColor,
+		onSave,
+		onScrub
+	}: Props = $props();
 
 	/** A touch screen, whose reader taps the map, and has no keyboard to speak of. */
 	const touch = new MediaQuery('pointer: coarse');
@@ -89,8 +120,40 @@
 			: 'The trail in this link couldn’t be read, so the map starts empty.';
 	}
 
-	function download(title: string): void {
-		const outcome = maker.download(title);
+	function placementText(placement: StopPlacement) {
+		switch (placement.kind) {
+			case 'field':
+				return placement.role === 'start' ? 'Start the trail here.' : 'Make this your destination.';
+			case 'end':
+				return draft.returnsToStart
+					? 'Add this stop before the way back.'
+					: 'Make this your new destination.';
+			case 'leg':
+				return (
+					'Add this stop between stops ' +
+					String(placement.index + 1) +
+					' and ' +
+					String(((placement.index + 1) % draft.stops.length) + 1) +
+					'.'
+				);
+		}
+	}
+	const stop = $derived.by(() => {
+		const place = places.card;
+		if (!place || isFull(draft))
+			return { message: 'This trail has reached its stop limit.', add: null };
+		const placement = placementOf(
+			draft,
+			legAtPlace(draft, scene.content.lines, place, scene.camera)
+		);
+		return {
+			message: placementText(placement),
+			add: () => maker.chooseStop({ ...place, symbol: place.kind.symbol }, placement)
+		};
+	});
+
+	function download(title: string, additional: readonly SharedPlace[]): void {
+		const outcome = maker.download(title, additional);
 		if (outcome.ok) onSave(outcome.file);
 	}
 
@@ -112,8 +175,8 @@
 	{#if draft.stops.length === 0}
 		<div class="how-to" tabindex="-1" bind:this={howTo}>
 			<p>
-				Zoom in to where you’ll walk, then {press.toLowerCase()} the map to add a stop. Each leg follows
-				the paths mapped in OpenStreetMap.
+				Choose a stop below to search by name or coordinates. Zoom in to where you’ll walk, then {`${press.toLowerCase()} the map to add a stop.`}
+				Each leg follows the paths mapped in OpenStreetMap.
 			</p>
 			{#if !touch.current}
 				<p class="keys">
@@ -138,7 +201,19 @@
 
 	<HistoryControls model={maker} onRemove={(id) => stops?.removeStop(id)} />
 
-	<MakerStops bind:this={stops} {maker} {press} />
+	<MakerStops bind:this={stops} {maker} {press} {onSearch}>
+		{#snippet search(title, onPick, onClose)}
+			<StopSearch
+				{title}
+				read={readNames}
+				center={scene.area?.center}
+				{locate}
+				{onPick}
+				{onClose}
+			/>
+		{/snippet}
+	</MakerStops>
+	<PlaceSection {media} browser={places} route={maker.routeCoordinates} area={scene.area} {stop} />
 
 	{#if hasLine}
 		<MakerFigures figures={maker.figures} isMeasuring={maker.isMeasuring} />
@@ -184,6 +259,8 @@
 	</div>
 
 	<MakerActions
+		{createPlaces}
+		{maker}
 		canDownload={hasLine}
 		canStartOver={draft.stops.length > 0}
 		defaultTitle={() => maker.defaultTitle()}

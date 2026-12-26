@@ -1,21 +1,32 @@
 <script lang="ts">
+	import { IOS_WAYPOINTS } from '#lib/hikes/gpx/gpx-reader.ts';
 	import { tick } from 'svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
-	import { formatElevation } from '#lib/general/formatting.ts';
-	import { phone, website } from './place-facts.ts';
+
+	import { phone, website, placeElevation } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
 	import type { Media } from './photos/media.ts';
-	import PlaceSummary from './photos/PlaceSummary.svelte';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
+	import PlaceSummary from './photos/PlaceSummary.svelte';
 	let {
 		media,
 		browser,
 		place,
-		findId
-	}: { media: Media; browser: PlaceBrowser; place: Place; findId: string } = $props();
+		findId,
+		stop
+	}: {
+		media: Media;
+		browser: PlaceBrowser;
+		place: Place;
+		findId: string;
+		stop?: { message: string; add: (() => void) | null } | undefined;
+	} = $props();
+	const closeId = $props.id();
 	const q = $derived(place.tags.get('wikidata')?.trim());
 	let open = $state(true);
 	$effect(() => {
@@ -41,8 +52,8 @@
 		['description', 'Description']
 	] as const;
 	function display(key: string, value: string) {
-		if (key === 'ele' && Number.isFinite(Number(value))) return formatElevation(Number(value));
-		return value;
+		const elevation = key === 'ele' ? placeElevation(value) : null;
+		return elevation === null ? value : units.format.elevation(elevation);
 	}
 </script>
 
@@ -51,7 +62,7 @@
 	title={place.name}
 	message="{place.kind.label} · {place.latitude.toFixed(5)}, {place.longitude.toFixed(5)}"
 >
-	{#if q && /^Q[1-9]\d{0,9}$/.test(q)}<PlaceSummary id={q} {media} />{/if}
+	{#if q && /^Q[1-9]\d{0,9}$/.test(q)}<PlaceSummary {closeId} id={q} {media} />{/if}
 	<dl>
 		{#each facts as [key, label] (key)}
 			{@const value = place.tags.get(key)?.trim()}
@@ -69,16 +80,31 @@
 			<dd><a href="tel:{number}">{number}</a></dd>
 		{/if}
 	</dl>
-	{#if !added && browser.full}<p>This GPX has reached the waypoint limit.</p>{/if}
+	{#if stop}<p>{stop.message}</p>{:else if !added && browser.full}<p>
+			OpenHikes on iOS reads only the first {IOS_WAYPOINTS} waypoints. This file already has that many
+			or more.
+		</p>{/if}
 	<ActionRow>
-		<ActionButton
-			variant="prominent"
-			unavailable={!added && browser.full}
-			onclick={() => browser.toggle(place)}
-		>
-			{added ? 'Remove from GPX' : 'Add to GPX'}
-		</ActionButton>
-		<ActionButton onclick={() => (open = false)}>Close</ActionButton>
+		{#if stop}
+			<ActionButton
+				variant="prominent"
+				unavailable={!stop.add}
+				onclick={() => {
+					stop.add?.();
+					open = false;
+				}}
+			>
+				Add Stop
+			</ActionButton>
+		{:else}
+			<ActionButton
+				variant="prominent"
+				unavailable={!added && browser.full}
+				onclick={() => browser.toggle(place)}
+			>
+				{added ? 'Remove from GPX' : 'Add to GPX'}
+			</ActionButton>
+		{/if}<ActionButton id={closeId} onclick={() => (open = false)}>Close</ActionButton>
 	</ActionRow>
 </Dialog>
 

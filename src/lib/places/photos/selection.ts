@@ -1,11 +1,11 @@
 // CommonsTrailPhotos, CommonsAreaPhotos and CommonsPhotoPicker.swift.
 // One photographer gets three first choices. Later photos can only
 // fill uncovered stretches or cells, one per gap.
-import { interpolate, longitudeNear, type Coordinate } from '#lib/general/geodesy.ts';
-import { photoSquare } from '#lib/general/photo-square.ts';
-import { adjacentPairs } from '#lib/general/sequences.ts';
+import { longitudeNear, type Coordinate } from '#lib/general/geodesy.ts';
+import { along, coverArea } from './coverage.ts';
+
 import type { RoutePoint } from '#lib/hikes/route.ts';
-import { legMeters, routeLengthMeters } from '#lib/hikes/route-statistics.ts';
+import { routeLengthMeters } from '#lib/hikes/route-statistics.ts';
 import type { MapArea } from '#lib/map/map-surface.ts';
 import { corridor, type Pause } from '../place-search.ts';
 import type { Candidate } from './media.ts';
@@ -53,25 +53,6 @@ function choose(photos: Pick[], limit: number) {
 		.sort((a, b) => a.meters - b.meters || a.photo.id - b.photo.id);
 }
 
-// Sample the walk at the app's two-kilometer spacing. The Worker's
-// fixed circles overlap, so a short trail usually asks just once.
-function along(route: readonly RoutePoint[], length: number) {
-	const count = Math.min(16, Math.max(1, Math.ceil(length / 2000)));
-	const step = length / count;
-	const squares = new Set<number>();
-	let meters = 0,
-		index = 0;
-	for (const [from, to] of adjacentPairs(route)) {
-		const distance = legMeters(from, to);
-		while (distance > 0 && index < count && (index + 0.5) * step <= meters + distance) {
-			squares.add(photoSquare(interpolate(from, to, ((index + 0.5) * step - meters) / distance)));
-			index++;
-		}
-		meters += distance;
-	}
-	return [...squares];
-}
-
 export function trailPhotos(route: readonly RoutePoint[]) {
 	const length = routeLengthMeters(route);
 	return {
@@ -98,27 +79,14 @@ export function trailPhotos(route: readonly RoutePoint[]) {
 }
 
 // RouteGeometry.metersPerDegreeLatitude and CommonsAreaPhotos' 10 km cap.
-// Sample the middle of each of the app's sixteen cells, center first.
+
 export function areaPhotos({ center, bounds }: MapArea) {
 	const north = 111320;
 	const east = north * Math.cos((center.latitude * Math.PI) / 180);
 	const w = Math.min(10000, ((bounds.east - bounds.west) * east) / 2);
 	const h = Math.min(10000, ((bounds.north - bounds.south) * north) / 2);
-	const squares = new Set<number>();
-	for (const i of [1, 2, 0, 3])
-		for (const j of [1, 2, 0, 3]) {
-			const x = ((i - 1.5) * w) / 2,
-				y = ((j - 1.5) * h) / 2;
-			if (Math.hypot(x, y) > 10000) continue;
-			squares.add(
-				photoSquare({
-					latitude: center.latitude + y / north,
-					longitude: longitudeNear(center.longitude + x / east, 0)
-				})
-			);
-		}
 	return {
-		squares: [...squares],
+		squares: coverArea(center, w, h, east, north),
 		choose(photos: Candidate[]) {
 			const kept: Pick[] = [];
 			for (const photo of photos) {

@@ -17,13 +17,15 @@
 	light scheme, is drawn over the same casing (`tint-legibility.ts`).
 -->
 <script lang="ts">
-	import { formatDistance, formatElevation } from '#lib/general/formatting.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
-	import { chartGeometry, chartPoint, distanceAtX } from './elevation-chart-geometry.ts';
+	import { chartAxes, chartGeometry, chartPoint, distanceAtX } from './elevation-chart-geometry.ts';
 	import { chartBands, type ChartBand } from './elevation-chart-shade.ts';
 	import { sampleAt, type ProfileSample, type RouteProfile } from './route-profile.ts';
 	import type { ShadedRun } from './shaded-run.ts';
 	import { tintLegibility } from './tint-legibility.ts';
+
+	const units = useUnits();
 
 	interface Props {
 		photoMeters?: number | undefined;
@@ -57,15 +59,16 @@
 
 	const size = $derived({ width, height: HEIGHT });
 	const length = $derived(profile.endMeters - profile.startMeters);
+	const axes = $derived(chartAxes(profile, size, units.format.road));
 	const geometry = $derived(width > 0 ? chartGeometry(profile, size) : null);
 	const bands = $derived(chartBands(shades, profile.startMeters, profile.endMeters));
 	const legibility = $derived(tintLegibility(color));
 	const marker = $derived(scrubbed === null ? null : chartPoint(profile, size, scrubbed));
-	const readout = $derived(
-		scrubbed === null
-			? `${formatElevation(profile.minimumMeters)} to ${formatElevation(profile.maximumMeters)}`
-			: `${formatDistance(scrubbed.distanceMeters - profile.startMeters)} · ${formatElevation(scrubbed.elevationMeters)}`
-	);
+	function readout(width: 'long' | 'short') {
+		return scrubbed === null
+			? `${units.format.elevation(profile.minimumMeters, width)} to ${units.format.elevation(profile.maximumMeters, width)}`
+			: `${units.format.roadDistance(scrubbed.distanceMeters - profile.startMeters, width)} · ${units.format.elevation(scrubbed.elevationMeters, width)}`;
+	}
 
 	/** A band's color: its step of the scale, or the hike's own where nothing colors the line. */
 	function bandColor({ shade }: ChartBand): string {
@@ -110,7 +113,7 @@
 <figure class="chart">
 	<figcaption>
 		<span class="caption">Elevation</span>
-		<span class="readout">{readout}</span>
+		<span class="readout">{readout('short')}</span>
 	</figcaption>
 	<div
 		class="plot"
@@ -123,7 +126,7 @@
 		aria-valuenow={Math.round(
 			(scrubbed?.distanceMeters ?? profile.startMeters) - profile.startMeters
 		)}
-		aria-valuetext={readout}
+		aria-valuetext={readout('long')}
 		onpointerdown={scrubToPointer}
 		onpointermove={scrubToPointer}
 		onpointerleave={endScrub}
@@ -131,6 +134,18 @@
 		onblur={endScrub}
 	>
 		<svg {width} height={HEIGHT} aria-hidden="true">
+			{#each axes.heights as tick (tick.meters)}
+				<line class="grid" x1="0" x2={width} y1={tick.y} y2={tick.y} />
+				<text x="-8" y={tick.y} text-anchor="end" dominant-baseline="middle">
+					{units.format.elevation(tick.meters)}
+				</text>
+			{/each}
+			{#each axes.distances as tick (tick.meters)}
+				<line class="grid" y1="0" y2={HEIGHT} x1={tick.x} x2={tick.x} />
+				<text x={tick.x} y={HEIGHT + 18} text-anchor="end">
+					{units.format.axisDistance(tick.meters, axes.miles)}
+				</text>
+			{/each}
 			{#if geometry && bands.length > 0}
 				<defs>
 					<!-- Two stops a band, so neighbors change color on a line and do not blend. -->
@@ -174,6 +189,8 @@
 <style>
 	.chart {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-width: 0;
 		gap: var(--space-2);
 		margin: 0;
 		padding: var(--space-3) var(--space-4) var(--space-4);
@@ -183,6 +200,7 @@
 
 	figcaption {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--space-3);
@@ -198,7 +216,18 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	text {
+		fill: var(--secondary-label);
+		font: var(--text-caption);
+	}
+
+	.grid {
+		stroke: var(--separator);
+	}
+
 	.plot {
+		margin-left: var(--axis-width);
+		margin-bottom: var(--space-5);
 		border-radius: var(--space-1);
 		cursor: crosshair;
 
@@ -208,6 +237,7 @@
 
 	svg {
 		display: block;
+		width: 100%;
 		overflow: visible;
 	}
 
