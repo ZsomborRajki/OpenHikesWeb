@@ -80,6 +80,15 @@ export interface Page {
 
 export type Sign = (data: Uint8Array) => Promise<string>;
 
+function sameToken(a: string, b: string) {
+	const left = new TextEncoder().encode(a);
+	const right = new TextEncoder().encode(b);
+	let diff = left.length ^ right.length;
+	for (let i = 0; i < Math.max(left.length, right.length); i++)
+		diff |= (left[i] ?? 0) ^ (right[i] ?? 0);
+	return diff === 0;
+}
+
 export async function page(body: Fields, query: readonly unknown[], sign: Sign): Promise<Page> {
 	const { limit = 20, cursor } = body;
 	accept(typeof limit === 'number' && Number.isInteger(limit) && limit > 0 && limit <= 50);
@@ -94,7 +103,7 @@ export async function page(body: Fields, query: readonly unknown[], sign: Sign):
 		accept(typeof name === 'string' && name.length <= 257);
 		const id = name;
 		accept(parts.length === 3 && typeof order === 'number' && Number.isFinite(order));
-		accept((await next({ order, id })) === cursor);
+		accept(typeof cursor === 'string' && sameToken(await next({ order, id }), cursor));
 		after = { order, id };
 	}
 	return { limit, next, after };

@@ -92,9 +92,10 @@ async function load<T>(edge: Edge, item: Item, began: number, read: (bytes: Uint
 		}
 	}
 	const data = await edge.read(item.key, limit);
+	if (!data.length) return { empty: true as const, expires };
 	const value = await decode(edge, item, data, read);
 	if (edge.now() < expires) await edge.put(item.key, data, expires);
-	return { value, expires };
+	return { empty: false as const, value, expires };
 }
 
 // Admit bytes only once the consumer has checked the document against its
@@ -107,13 +108,14 @@ export async function visibleValue<T>(
 	const began = edge.now();
 	const item = await current(edge.db, request);
 	if (!item) return null;
-	const { value, expires } = await load(edge, item, began, read);
+	const loaded = await load(edge, item, began, read);
 	const live = await current(edge.db, request);
-	if (live?.key !== item.key || edge.now() >= Math.min(expires, live.expires)) {
+	if (live?.key !== item.key || edge.now() >= Math.min(loaded.expires, live.expires)) {
 		await edge.forget(item.key);
 		return null;
 	}
-	return value;
+	check(!loaded.empty);
+	return loaded.value;
 }
 
 export function visibleFile(edge: Edge, request: Request) {

@@ -1,4 +1,5 @@
 import type { Bounds } from '#lib/general/geodesy.ts';
+import type { MapContent } from './map-content.ts';
 import type { MapScene } from './map-scene.svelte.ts';
 import type { Insets, MapSurface } from './map-surface.ts';
 
@@ -11,41 +12,25 @@ import type { Insets, MapSurface } from './map-surface.ts';
  * insets and nothing else.
  */
 export function syncScene(scene: MapScene, surface: MapSurface, insets: () => Insets): () => void {
-	let framed: Bounds | null = null;
-	const views = new WeakMap<object, () => void>();
-	let showing: object | undefined;
-	function showFrame(frame: Bounds | null, view: object | undefined) {
-		if (showing && showing !== view) views.set(showing, surface.saveView());
-		const saved = view && view !== showing ? views.get(view) : undefined;
-		if (saved) saved();
-		else if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
-		showing = view;
-		framed = frame;
-	}
-	let restore: (() => void) | undefined;
-	let previewed: Bounds | null = null;
-
+	let drawn: MapContent['lines'] | undefined;
+	const positionCamera = cameraFor(scene, surface);
 	return $effect.root(() => {
-		// Declared first, so the first frame is taken inside the insets.
+		$effect(() => surface.setStyle?.(scene.style, scene.raised));
+
+		// Apply insets before taking the first frame.
 		$effect(() => {
 			surface.setInsets(insets());
 		});
 
 		$effect(() => {
-			const { lines, markers, frame, interaction } = scene.content;
+			const { lines, markers, interaction } = scene.content;
 			surface.setInteraction(interaction);
-			surface.setLines(lines);
-			surface.setMarkers(markers, scene.content.dragOrigin);
-			const preview = scene.content.preview;
-			if (preview) {
-				restore ??= surface.saveView();
-				if (!isSameBounds(preview, previewed)) surface.frame(preview);
-			} else {
-				restore?.();
-				restore = undefined;
-				showFrame(frame, scene.content.view);
+			if (lines !== drawn) {
+				surface.setLines(lines);
+				drawn = lines;
 			}
-			previewed = preview ?? null;
+			surface.setMarkers(markers, scene.content.dragOrigin);
+			positionCamera(scene.content);
 		});
 
 		$effect(() => {
@@ -69,4 +54,46 @@ function isSameBounds(bounds: Bounds, other: Bounds | null): boolean {
 		bounds.north === other.north &&
 		bounds.east === other.east
 	);
+}
+
+function cameraFor(scene: MapScene, surface: MapSurface) {
+	let framed: Bounds | null = null;
+	const views = new WeakMap<object, () => void>();
+	let showing: object | undefined;
+	let focused: MapContent['focus'];
+	function showFrame(
+		frame: Bounds | null,
+		view: object | undefined,
+		position: MapContent['position']
+	) {
+		if (showing && showing !== view) views.set(showing, surface.saveView());
+		const saved = view && view !== showing ? views.get(view) : undefined;
+		if (saved) saved();
+		else if (position && view !== showing) surface.moveTo(position);
+		else if (frame !== null && ((view && view !== showing) || !isSameBounds(frame, framed)))
+			surface.frame(frame);
+		showing = view;
+		framed = frame;
+	}
+	let restore: (() => void) | undefined;
+	let previewed: Bounds | null = null;
+
+	function positionCamera(content: MapContent) {
+		const stretch = scene.stretch?.bounds;
+		const preview = content.preview ? (stretch ?? content.preview) : null;
+		if (preview) {
+			restore ??= surface.saveView();
+			if (!isSameBounds(preview, previewed)) surface.frame(preview);
+		} else {
+			restore?.();
+			restore = undefined;
+			showFrame(stretch ?? content.frame, content.view, content.position);
+		}
+		previewed = preview ?? null;
+		const focus = content.focus;
+		if (focus && focus !== focused) surface.frame(focus);
+		focused = focus;
+	}
+
+	return positionCamera;
 }

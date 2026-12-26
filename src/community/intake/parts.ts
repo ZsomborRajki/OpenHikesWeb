@@ -74,7 +74,7 @@ async function sanitize(
 					date: draft.day ?? '0001-01-01',
 					notes: draft.notes
 				},
-				env.now(),
+				draft.created_at,
 				reserve
 			).data;
 		}

@@ -20,7 +20,7 @@
 
 import type { ScreenPoint } from '../line-hit.ts';
 import { nudgeFor, stepFor } from '../map-keys.ts';
-import type { MapMarker, MarkerStep } from '../map-surface.ts';
+import type { Insets, MapMarker, MarkerStep } from '../map-surface.ts';
 import { markerChanges } from '../marker-diff.ts';
 
 /** How a map makes, moves and takes away one pin. */
@@ -134,6 +134,29 @@ export class MapPins<Pin> {
 		if (shown !== undefined && id !== this.held) this.#hooks.update(shown.pin, shown.marker, false);
 	}
 
+	/**
+	 * Only places wholly inside the uncovered map join the tab order.
+	 * The list offers all results, including those outside the view.
+	 */
+	limitFocus(
+		container: HTMLElement,
+		covered: Insets,
+		project: (marker: MapMarker) => ScreenPoint
+	): void {
+		const { left, right, top, bottom } = covered;
+		const width = container.clientWidth - right;
+		const height = container.clientHeight - bottom;
+		const radius = 16; // Half the compact tap target.
+		for (const { marker, pin } of this.#shown.values()) {
+			if (!marker.action) continue;
+			const { x, y } = project(marker);
+			const visible =
+				x >= left + radius && x <= width - radius && y >= top + radius && y <= height - radius;
+			const element = this.#hooks.elementOf(pin);
+			const tabIndex = visible ? 0 : -1;
+			if (element.tabIndex !== tabIndex) element.tabIndex = tabIndex;
+		}
+	}
 	/** Takes every pin away. */
 	clear(): void {
 		this.show([]);
@@ -163,7 +186,7 @@ export class MapPins<Pin> {
  * `<prefix>-pin <prefix>-pin-<role>`.
  */
 export function pinElement(marker: MapMarker, prefix: string): HTMLElement {
-	const pin = document.createElement(marker.draggable ? 'button' : 'div');
+	const pin = document.createElement(marker.draggable || marker.action ? 'button' : 'div');
 	if (pin instanceof HTMLButtonElement) pin.type = 'button';
 	else pin.setAttribute('role', 'img');
 	labelPin(pin, marker, prefix);
@@ -184,6 +207,23 @@ export function labelPin(pin: HTMLElement, marker: MapMarker, prefix: string): v
 	if (marker.role === 'stop') pin.dataset.stopId = marker.id;
 	else delete pin.dataset.stopId;
 	pin.textContent = marker.glyph ?? '';
+	if (marker.action) {
+		const action = marker.action;
+		if (action.current) pin.setAttribute('aria-current', 'true');
+		else pin.removeAttribute('aria-current');
+		if (action.icon) {
+			const icon = document.createElement('img');
+			icon.alt = '';
+			icon.src = '/map/icons/carto-' + action.icon + '.svg';
+			icon.draggable = false;
+			pin.append(icon);
+		}
+		pin.setAttribute('aria-haspopup', 'dialog');
+		pin.onclick = () => {
+			pin.focus({ preventScroll: true });
+			action.open();
+		};
+	}
 }
 
 /** What the arrow keys on a pin that can be moved do, as `map-keys.ts` has them. */

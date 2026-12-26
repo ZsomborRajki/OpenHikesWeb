@@ -15,8 +15,13 @@
 		"src/community/submit/demo.ts",
 		"src/community/review/history.js",
 		"scripts/*.ts",
+		"scripts/drive/browser.ts",
+		"scripts/drive/*.test.ts",
+		"scripts/icloud/browser.ts",
+		"scripts/icloud/*.test.ts",
 		"src/**/*.test.ts",
 		"e2e/**/*.e2e.ts",
+		"e2e/support/library.ts",
 		"playwright.config.ts"
 	],
 	"vite": { "config": [] },

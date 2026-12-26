@@ -1,12 +1,15 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
+import { Measurements } from '#lib/general/formatting.ts';
 import { aHike, TRAIL_TEXT } from './hike.fixtures.ts';
 import { figureTiles, hikeSubtitle, placeKindName } from './hike-figures.ts';
 
 const LOCALE = 'en-US';
 
+const metric = new Measurements(LOCALE, 'metric', 'celsius');
 describe('hike figures', () => {
 	it('shows a walk’s figures as the app sent them, in reading order', () => {
-		expect(figureTiles(aHike(), LOCALE)).toEqual([
+		expect(figureTiles(aHike(), metric, en)).toEqual([
 			{ caption: 'Distance', value: '5.3 km' },
 			{ caption: 'Ascent', value: '202 m' },
 			{ caption: 'Descent', value: '202 m' },
@@ -18,7 +21,7 @@ describe('hike figures', () => {
 	});
 
 	it('shows a trail’s walking time as an estimate', () => {
-		const tiles = figureTiles(aHike({}, TRAIL_TEXT), LOCALE);
+		const tiles = figureTiles(aHike({}, TRAIL_TEXT), metric, en);
 
 		expect(tiles.at(-1)).toEqual({ caption: 'Walking Time', value: 'About 2 hr 23 min' });
 		expect(tiles.map((tile) => tile.caption)).not.toContain('Duration');
@@ -35,7 +38,7 @@ describe('hike figures', () => {
 			lowestMeters: null
 		};
 
-		expect(figureTiles({ ...hike, figures }, LOCALE)).toEqual([
+		expect(figureTiles({ ...hike, figures }, metric, en)).toEqual([
 			{ caption: 'Distance', value: '5.3 km' },
 			{ caption: 'Duration', value: '2 hr 10 min' },
 			{ caption: 'Moving Time', value: '2 hr' }
@@ -47,7 +50,7 @@ describe('hike figures', () => {
 		[{ kind: 'walk', recorded: false }, 'A walk · June 12, 2026'],
 		[{ kind: 'trail', recorded: false }, 'A trail · June 12, 2026']
 	] as const)('says what %j is, and its day', (kind, expected) => {
-		expect(hikeSubtitle(aHike(kind), LOCALE)).toBe(expected);
+		expect(hikeSubtitle(aHike(kind), LOCALE, en)).toBe(expected);
 	});
 
 	it('names a kind of place, and calls one it does not know a place', () => {

@@ -53,13 +53,20 @@ export function edgeCache(dependencies: CacheDependencies, namespace: string, na
 			return null;
 		},
 		keep(entry: Entry, seconds: number) {
+			dependencies.waitUntil(this.save(entry, seconds));
+		},
+		async save(entry: Entry, seconds: number) {
 			const headers = new Headers({ 'cache-control': `max-age=${String(seconds)}` });
 			if ('picture' in entry) headers.set('content-type', entry.picture.mime);
 			const response = new Response('picture' in entry ? entry.picture.bytes : entry.text, {
 				status: entry.status,
 				headers
 			});
-			dependencies.waitUntil(dependencies.cache.put(key, response).catch(() => undefined));
+			try {
+				await dependencies.cache.put(key, response);
+			} catch {
+				/* The current reader can still use the answer. */
+			}
 		}
 	};
 }

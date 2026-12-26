@@ -254,6 +254,7 @@ describe('Moderated intake', () => {
 			{ notes: 'a'.repeat(4097) },
 			{ day: '2023-02-29' },
 			{ email: 'me@example.org\nBCC: joe' },
+			{ email: 'me@example.org\u0000' },
 			{ routeDigest: 'x' },
 			{ photos: Array.from({ length: 37 }, () => photo) },
 			{ photos: [{ ...photo, coordinate: { ...pin, latitude: 91 } }] },
@@ -318,6 +319,7 @@ describe('Moderated intake', () => {
 		expect(await sweep()).toBe(0);
 		expect(all('submissions')).toHaveLength(1);
 		clock.time++;
+		expect((await reserve()).status).toBe(409);
 		expect(await (await finish()).json()).toEqual({ state: 'notShared' });
 		const erase = env.files.erasePrefix.bind(env.files);
 		env.files.erasePrefix = () => Promise.reject(new Error());

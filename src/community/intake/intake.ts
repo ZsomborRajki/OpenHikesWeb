@@ -68,7 +68,8 @@ async function reserve(env: Intake, id: string, key: string, network: string, re
 	);
 	const [same] = await rows(
 		env.db,
-		`SELECT 1 FROM submissions WHERE id=? AND ${columns.map((k) => k + ' IS ?').join(' AND ')}`,
+		`SELECT 1 FROM submissions WHERE id=? AND ${columns.map((k) => k + ' IS ?').join(' AND ')}
+ AND (created_at+86400>unixepoch() OR EXISTS (SELECT 1 FROM notices WHERE submission_id=id))`,
 		id,
 		...values
 	);

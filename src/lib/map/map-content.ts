@@ -3,6 +3,7 @@ import {
 	NO_INTERACTION,
 	type MapInteraction,
 	type MapLine,
+	type MapPosition,
 	type MapMarker
 } from './map-surface.ts';
 
@@ -21,6 +22,10 @@ export interface MapContent {
 	readonly frame: Bounds | null;
 	/** Keep this camera when a fragment temporarily replaces the list. */
 	readonly view?: object;
+	/** Opening position for a view without a saved camera. */
+	readonly position?: MapPosition | undefined;
+	/** One camera request, independent of the screen’s opening frame. */
+	readonly focus?: Bounds | null | undefined;
 	/** Temporarily frame one subject, restoring the reader's view on return. */
 	readonly preview?: Bounds | null;
 	/** What a press, a press on a line and a marker moved are reported to, while this is shown. */

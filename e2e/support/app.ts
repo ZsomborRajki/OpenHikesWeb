@@ -26,6 +26,11 @@ export const test = base.extend<{ shutNetwork: undefined }>({
 			);
 			// Routed after, so it is asked first.
 			await serveTileServer(context);
+			await context.route('**/api/photos', (r) => r.fulfill({ json: { photos: [] } }));
+			await context.route('**/api/places/*', (r) =>
+				r.fulfill({ json: { article: null, photo: null } })
+			);
+			await context.route('**/api/search/square', (route) => route.fulfill({ json: [] }));
 			await context.route('**/api/weather', (route) =>
 				route.fulfill({ status: 503, json: { problem: 'unavailable' } })
 			);

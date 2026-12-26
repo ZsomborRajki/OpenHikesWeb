@@ -1,3 +1,4 @@
+import de from '../src/lib/general/catalogs/de.json' with { type: 'json' };
 import { expect, openHike, test, TRAIL, WALK } from './support/app.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 import { barSegments } from './support/trail.ts';
@@ -21,10 +22,10 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 		]);
 		// One name a row, read as the app's VoiceOver reads it.
 		await expect(rows.first()).toHaveAccessibleName(
-			'Gravel, Gravel and compacted hardcore, 17%, 898 m'
+			'Gravel, Gravel and compacted hardcore, 17%, 898 metres'
 		);
 		await expect(rows.last()).toHaveAccessibleName(
-			'Unknown, Mapped trail, untagged surface, 4%, 210 m'
+			'Unknown, Mapped trail, untagged surface, 4%, 210 metres'
 		);
 		await expect(
 			trail.getByText('Surfaces from OpenStreetMap, which describes 34% of this route.')
@@ -46,7 +47,7 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 			'Unknown Mapped trail, untagged difficulty 31% 1.6 km'
 		]);
 		await expect(rows.first()).toHaveAccessibleName(
-			'Mountain Hiking, Steeper path, surefootedness helpful, 6%, 323 m'
+			'Mountain Hiking, Steeper path, surefootedness helpful, 6%, 323 metres'
 		);
 		await expect(
 			trail.getByText(
@@ -92,7 +93,11 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 
 		await expect(page.getByRole('radio', { name: 'Elevation' })).toBeChecked();
 		await expect(page.getByRole('region', { name: 'Trail' })).toHaveCount(0);
+		const chart = page.getByRole('slider', { name: 'Position along the hike' });
+		await chart.press('Home');
+		await expect(chart).toHaveAttribute('aria-valuetext', /6% grade · Reading surface…$/);
 		release();
+		await expect(chart).toHaveAttribute('aria-valuetext', /6% grade · Ground$/);
 
 		await expect(page.getByRole('region', { name: 'Trail' })).toBeVisible();
 	});
@@ -102,6 +107,10 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 		await openHike(page, WALK);
 
 		await page.getByRole('radio', { name: 'Difficulty' }).click();
+
+		const chart = page.getByRole('slider', { name: 'Position along the hike' });
+		await chart.press('Home');
+		await expect(chart).toHaveAttribute('aria-valuetext', /6% grade · Surface unavailable$/);
 
 		// The caption says the answer is in, and that there is nothing to show of it.
 		await expect(page.getByRole('status')).toContainText(
@@ -113,16 +122,13 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 	test.describe('in a German browser', () => {
 		test.use({ locale: 'de-DE' });
 
-		test('reads the shares out in the English of the page, with the figures as German writes them', async ({
-			page
-		}) => {
+		test('reads shares with German names, percentages and conjunctions', async ({ page }) => {
 			await openHike(page, WALK);
-
-			const trail = page.getByRole('region', { name: 'Trail' });
+			const trail = page.getByRole('region', { name: de.trail, exact: true });
 			await expect(
-				trail.getByRole('img', { name: 'Difficulty breakdown' })
+				trail.getByRole('img', { name: de.difficultyBreakdown })
 			).toHaveAccessibleDescription(
-				/^6\s%\sMountain Hiking, 1\s%\sHiking, 63\s%\sNot mapped, and 31\s%\sUnknown$/
+				`6 % ${de.mountainHiking}, 1 % ${de.hiking}, 63 % ${de.unmapped} und 31 % ${de.unknown}`
 			);
 		});
 	});

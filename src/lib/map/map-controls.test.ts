@@ -6,6 +6,10 @@ import type { MapLine, MapMarker } from './map-surface.ts';
 
 describe('map controls', () => {
 	it('measures a round length at the scale of the map', () => {
+		expect(mapScale(1, 'us').meters).toBeCloseTo(60.96);
+		expect(mapScale(1, 'uk').meters).toBeCloseTo(91.44);
+		expect(mapScale(10, 'us').meters).toBeCloseTo(804.672);
+		expect(mapScale(40, 'uk').meters).toBeCloseTo(3218.688);
 		expect(mapScale(1)).toEqual({ meters: 100, pixels: 100 });
 		expect(mapScale(4)).toEqual({ meters: 200, pixels: 50 });
 		expect(mapScale(0.08)).toEqual({ meters: 5, pixels: 62.5 });
@@ -54,7 +58,16 @@ describe('map controls', () => {
 				...EMPTY_MAP_CONTENT,
 				frame: { south: 0, west: 0, north: 10, east: 10 },
 				lines: [line, { ...line, role: 'alternative', pieces: [[near, far]] }],
-				markers: [marker, { ...marker, role: 'via', coordinate: far }]
+				markers: [
+					marker,
+					{ ...marker, role: 'via', coordinate: far },
+					{
+						...marker,
+						role: 'place',
+						coordinate: far,
+						action: { icon: 'hut', open: () => undefined }
+					}
+				]
 			})
 		).toEqual({ south: 1, west: 2, north: 3, east: 4 });
 		expect(trailBounds(EMPTY_MAP_CONTENT)).toBeNull();

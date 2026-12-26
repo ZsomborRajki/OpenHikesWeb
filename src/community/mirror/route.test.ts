@@ -35,9 +35,17 @@ describe('Community route conversion', () => {
 				{ ...fix, longitude: 12, elevation: 0, timestamp: 20 },
 				{ ...fix, longitude: 12, elevation: -9999, timestamp: 1e11 }
 			],
-			[{ ...place, latitude: 90 }, place, place]
+			[
+				{ ...place, latitude: 90 },
+				place,
+				place,
+				{ id: '12345678-1234-1234-1234-1234567890ac', ...fix, name: 'Plain' }
+			]
 		);
-		expect(hike.places).toEqual([{ ...fix, name: 'Place', note: 'hi', kind: 'water' }]);
+		expect(hike.places).toEqual([
+			{ ...fix, name: 'Place', note: 'hi', kind: 'water' },
+			{ ...fix, name: 'Plain', note: null, kind: 'pin' }
+		]);
 		expect(hike.route.map((p) => p.elevation)).toEqual([400, 400, 400, 0, 0]);
 		expect(hike.route.map((p) => p.seconds)).toEqual([0, 5, 5, 10, 10]);
 		expect(hike.route[3]?.startsSegment).toBe(true);

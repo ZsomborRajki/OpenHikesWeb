@@ -81,4 +81,13 @@ describe('Community edge visibility', () => {
 		expect(await visibleFile(edge, route)).toBeNull();
 		expect(deadlines).toEqual([start + 60, start + 600]);
 	});
+	it('returns null instead of throwing when a concurrent takedown leaves an empty read', async () => {
+		const { edge, db, objects, photo } = await prepared();
+		edge.read = () => {
+			db.exec('DELETE FROM hikes');
+			objects.clear();
+			return Promise.resolve(new Uint8Array());
+		};
+		expect(await visibleFile(edge, photo)).toBeNull();
+	});
 });

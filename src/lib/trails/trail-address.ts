@@ -33,7 +33,7 @@ export function readTrailAddress(fragment: string): TrailAddress | null {
 
 // With no list to return to, start the map around the trail's last
 // known middle. Even a vanished route leaves a place to explore.
-export function nearbyFrame({ coordinate: { latitude, longitude } }: TrailAddress): Bounds {
+export function nearbyFrame({ latitude, longitude }: Coordinate): Bounds {
 	const middle = Math.max(-LATITUDE_LIMIT + 0.08, Math.min(LATITUDE_LIMIT - 0.08, latitude));
 	return {
 		south: middle - 0.08,

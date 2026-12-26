@@ -19,7 +19,7 @@ for (const input of ['keyboard', 'pointer'] as const) {
 		};
 
 		const scale = page.getByRole('img', { name: /^Map scale,/ });
-		const dot = page.getByRole('img', { name: 'My Location, accurate to 75 m' });
+		const dot = page.getByRole('img', { name: 'My Location, accurate to 75 metres' });
 		const start = pin(page, 'Start and finish');
 		await expect(start).toBeInViewport();
 		const original = await hikeWidth(page);
@@ -33,6 +33,7 @@ for (const input of ['keyboard', 'pointer'] as const) {
 		await expect(scale).toHaveText(label);
 		await expect(dot).toHaveCount(0);
 		await press('My Location');
+		await expect(dot).toHaveText('75 m accuracy');
 		await expect(dot).toBeInViewport();
 		await expect(start).not.toBeInViewport();
 		await context.setGeolocation({ latitude: 41, longitude: 9, accuracy: 20 });
@@ -68,7 +69,9 @@ test('explains a refusal, returns focus on dismissal and lets the reader retry',
 	// WebKit caches the refusal for the lifetime of the document.
 	if (browserName === 'webkit') await page.reload();
 	await locate.press('Enter');
-	await expect(page.getByRole('img', { name: 'My Location, accurate to 15 m' })).toBeInViewport();
+	await expect(
+		page.getByRole('img', { name: 'My Location, accurate to 15 metres' })
+	).toBeInViewport();
 });
 
 test('fits a newly drawn stop and never puts a stop down through a button', async ({ page }) => {

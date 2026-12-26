@@ -1,6 +1,6 @@
 <!--
 	The stops of the trail being drawn, in order: the iOS app's route
-	section (TrailStopRow.swift), where the map is the only way to add one.
+	section (TrailStopRow.swift).
 
 	Each row leads with its pin's number, then what the stop is called and
 	the line that tells it from the others (`stop-line.ts`), and ends in the
@@ -21,16 +21,22 @@
 	nowhere: the focus goes on to the button that does the next thing there.
 -->
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Repeat from '@lucide/svelte/icons/repeat';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import X from '@lucide/svelte/icons/x';
+	import Search from '@lucide/svelte/icons/search';
+	import type { Snippet } from 'svelte';
+	import { isFull, placementOf, type StopPlacement } from './stop-placement.ts';
+	import type { StopChoice } from './stop-places.ts';
 	import { tick } from 'svelte';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import IconButton from '#lib/design/IconButton.svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+
 	import { stopDetail, stopHeading } from './stop-line.ts';
 	import {
 		hasRetryableLegs,
@@ -46,17 +52,30 @@
 	} from './trail-draft.ts';
 	import { noticeOf, type TrailLeg } from './trail-leg.ts';
 	import type { TrailMaker } from './trail-maker.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+	const units = useUnits();
 
 	interface Props {
 		maker: TrailMaker;
-		/** What a pointer does to the map, in the reader's words: "Click", or "Tap" on a touch screen. */
-		press: 'Click' | 'Tap';
+		touch: boolean;
+		search: Snippet<[string, (choice: StopChoice) => void, () => void]>;
+		onSearch: () => void;
 	}
 
-	let { maker, press }: Props = $props();
+	let { maker, touch, search, onSearch }: Props = $props();
 
 	const id = $props.id();
 
+	let target = $state.raw<{ placement: StopPlacement; title: string }>();
+	function choose(choice: StopChoice) {
+		if (!target) return;
+		maker.chooseStop(choice, target.placement);
+		onSearch();
+		void focusAfterwards(id + '-start', id + '-end', id + '-add');
+	}
 	let section = $state<HTMLElement>();
 
 	const draft = $derived(maker.draft);
@@ -73,7 +92,7 @@
 	/** What a leg has to say, or `null` for nothing. */
 	function noticeTextOf(leg: TrailLeg | undefined): string | null {
 		const said = leg === undefined ? null : noticeOf(leg.snap);
-		return said === null ? null : noticeText(said);
+		return said === null ? null : noticeText(t, said);
 	}
 
 	/** Whether a leg has something wrong to say, which its row's glyph shows. */
@@ -83,7 +102,7 @@
 	}
 
 	function openFieldTitle(slot: Extract<StopSlot, { kind: 'open' }>): string {
-		return slot.role === 'start' ? 'Choose Start' : 'Choose Destination';
+		return slot.role === 'start' ? t.chooseStart : t.chooseDestination;
 	}
 
 	function buttonId(job: 'up' | 'down' | 'remove', stopId: string): string {
@@ -131,23 +150,22 @@
 		maker.retryRefusedLegs();
 		void focusAfterwards(`${id}-try-again`);
 	}
-
-	function takeWayLabel(way: { readonly distanceMeters: number }): string {
-		return `Take the ${formatDistance(way.distanceMeters)} Way`;
-	}
 </script>
 
-{#snippet ways(leg: TrailLeg | undefined, legIndex: number, into: string)}
+{#snippet ways(leg: TrailLeg | undefined, legIndex: number, into: string | null)}
 	{#if leg !== undefined && leg.alternatives.length > 0}
 		<span class="ways">
 			{#each leg.alternatives as way, alternative (alternative)}
+				{@const distance = units.format.roadDistance(way.distanceMeters)}
 				<button
 					type="button"
 					class="way"
-					aria-label="{takeWayLabel(way)} {into}"
+					aria-label={into === null
+						? fill(t.takeWayBack, { distance })
+						: fill(t.takeWayTo, { distance, stop: into })}
 					onclick={() => maker.chooseAlternative(legIndex, alternative)}
 				>
-					{takeWayLabel(way)}
+					{fill(t.takeWay, { distance })}
 				</button>
 			{/each}
 		</span>
@@ -165,31 +183,54 @@
 	{/if}
 {/snippet}
 
-<section class="route" aria-label="Stops" tabindex="-1" bind:this={section}>
+<section class="route" aria-label={t.stops} tabindex="-1" bind:this={section}>
 	<GroupedList ordered>
 		{#each maker.slots as slot (slot.kind === 'stop' ? slot.id : slot.role)}
 			{#if slot.kind === 'open'}
-				<li class="row open">
-					<span class="dot hollow" aria-hidden="true"></span>
-					<span class="words">
-						<span class="heading">{openFieldTitle(slot)}</span>
-						<span class="detail">{press} the map to put it there.</span>
+				<li>
+					<button
+						type="button"
+						class="row action"
+						aria-describedby="{id}-{slot.role}-hint"
+						aria-haspopup="dialog"
+						id="{id}-{slot.role}"
+						onclick={(event) => {
+							event.currentTarget.focus({ preventScroll: true });
+							target = {
+								title: openFieldTitle(slot),
+								placement: { kind: 'field', role: slot.role }
+							};
+						}}
+					>
+						<span class="dot hollow" aria-hidden="true"></span>
+						<span class="words">
+							<span class="heading">{openFieldTitle(slot)}</span>
+						</span><Search aria-hidden="true" size={18} />
+					</button>
+					<span class="hidden" id="{id}-{slot.role}-hint">
+						{touch ? t.searchTap : t.searchClick}
 					</span>
 				</li>
 			{:else}
 				{@const stop = draft.stops[slot.index]}
 				{@const role = roleOf(draft, slot.index)}
-				{@const title = roleTitle(role)}
+				{@const title = roleTitle(t, role)}
 				{@const leg = legInto(draft, slot.index)}
 				{#if stop}
-					{@const detail = stopDetail(stop, role, maker.distancesAlongLine[slot.index] ?? 0)}
+					{@const detail = stopDetail(
+						t,
+						stop,
+						role,
+						maker.distancesAlongLine[slot.index] ?? 0,
+						units.format
+					)}
 					<li class="row" data-stop-id={stop.id}>
 						<span class="dot" aria-hidden="true">{slot.index + 1}</span>
 						<span class="words">
-							<span class="heading">{stopHeading(stop, role)}</span>
+							<span class="heading">{stopHeading(t, stop, role, units.format)}</span>
 							{#if detail !== null}<span class="detail">{detail}</span>{/if}
 							{@render legNotice(leg)}
-							{@render ways(leg, slot.index - 1, `to ${title}`)}
+							{@render ways(leg, slot.index - 1, title)}
 						</span>
 						{@render legMark(leg)}
 						<span class="buttons">
@@ -197,7 +238,7 @@
 								compact
 								id={buttonId('up', stop.id)}
 								icon={ChevronUp}
-								label="Move {title} Up"
+								label={fill(t.moveUp, { stop: title })}
 								disabled={slot.index === 0}
 								onclick={() => reorder(slot.index, -1)}
 							/>
@@ -205,7 +246,7 @@
 								compact
 								id={buttonId('down', stop.id)}
 								icon={ChevronDown}
-								label="Move {title} Down"
+								label={fill(t.moveDown, { stop: title })}
 								disabled={slot.index === count - 1}
 								onclick={() => reorder(slot.index, 1)}
 							/>
@@ -214,7 +255,7 @@
 								id={buttonId('remove', stop.id)}
 								tone="destructive"
 								icon={X}
-								label="Remove {title}"
+								label={fill(t.removeStop, { stop: title })}
 								onclick={() => remove(slot.index)}
 							/>
 						</span>
@@ -224,16 +265,43 @@
 		{/each}
 	</GroupedList>
 
+	{#if !isFull(draft)}
+		<GroupedList>
+			<li>
+				<button
+					type="button"
+					class="row action"
+					id="{id}-add"
+					aria-haspopup="dialog"
+					onclick={(event) => {
+						event.currentTarget.focus({ preventScroll: true });
+						target = { title: t.addStop, placement: placementOf(draft) };
+					}}
+				>
+					<span class="dot glyph"><Search aria-hidden="true" size={18} /></span><span
+						class="heading"
+					>
+						{t.addStop}
+					</span>
+				</button>
+			</li>
+		</GroupedList>
+	{/if}
+	{#if target}
+		{@render search(target.title, choose, () => (target = undefined))}
+	{/if}
 	{#if draft.returnsToStart || offersReturnToStart(draft) || hasRetryableLegs(draft)}
 		<GroupedList>
 			{#if draft.returnsToStart}
 				<li class="row">
 					<span class="dot glyph" aria-hidden="true"><Repeat size={14} /></span>
 					<span class="words">
-						<span class="heading">Back to Start</span>
-						<span class="detail">The whole loop, {formatDistance(lineMeters(draft))}</span>
+						<span class="heading">{t.backToStart}</span>
+						<span class="detail">
+							{fill(t.wholeLoop, { distance: units.format.roadDistance(lineMeters(draft)) })}
+						</span>
 						{@render legNotice(wayBack)}
-						{@render ways(wayBack, draft.legs.length - 1, 'Back to Start')}
+						{@render ways(wayBack, draft.legs.length - 1, null)}
 					</span>
 					{@render legMark(wayBack)}
 					<span class="buttons">
@@ -242,7 +310,7 @@
 							id="{id}-remove-way-back"
 							tone="destructive"
 							icon={X}
-							label="Remove the Way Back"
+							label={t.removeWayBack}
 							onclick={() => returnToStart(false)}
 						/>
 					</span>
@@ -257,16 +325,16 @@
 						onclick={() => returnToStart(true)}
 					>
 						<span class="dot glyph" aria-hidden="true"><Repeat size={14} /></span>
-						<span class="heading">Back to Start</span>
+						<span class="heading">{t.backToStart}</span>
 					</button>
-					<span class="hidden" id="{id}-hint">Ends the route where it starts</span>
+					<span class="hidden" id="{id}-hint">{t.loopHint}</span>
 				</li>
 			{/if}
 			{#if hasRetryableLegs(draft)}
 				<li>
 					<button type="button" class="row action" id="{id}-try-again" onclick={retry}>
 						<span class="dot glyph" aria-hidden="true"><RefreshCw size={14} /></span>
-						<span class="heading">Try Again</span>
+						<span class="heading">{t.tryAgain}</span>
 					</button>
 				</li>
 			{/if}
@@ -277,7 +345,7 @@
 	<p class="notice" class:warning={notice !== null && isWarning(notice)} role="status">
 		{#if notice !== null}
 			{#if isWarning(notice)}<TriangleAlert size={16} aria-hidden="true" />{/if}
-			<span>{noticeText(notice)}</span>
+			<span>{noticeText(t, notice)}</span>
 		{/if}
 	</p>
 </section>
@@ -298,8 +366,8 @@
 		text-align: start;
 	}
 
-	.open {
-		color: var(--secondary-label);
+	.action:focus-visible {
+		outline-offset: calc(-1 * var(--space-1));
 	}
 
 	.dot {

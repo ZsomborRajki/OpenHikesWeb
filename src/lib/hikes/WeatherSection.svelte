@@ -1,20 +1,24 @@
 <script lang="ts">
+	import LinkedText from '#lib/design/LinkedText.svelte';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import GroupedList from '#lib/design/GroupedList.svelte';
-	import {
-		formatDateTime,
-		formatPercent,
-		formatTemperature,
-		formatWeekday,
-		formatWind
-	} from '#lib/general/formatting.ts';
+	import { formatDateTime, formatPercent, formatWeekday } from '#lib/general/formatting.ts';
 	import type { RoutePoint } from './route.ts';
 	import {
+		conditionName,
 		validUntil,
 		forecastPoint,
 		localDay,
 		type Weather,
 		type ReadWeather
 	} from './weather.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
+	const units = useUnits();
 
 	let { route, readWeather }: { route: readonly RoutePoint[]; readWeather: ReadWeather } = $props();
 	let weather = $state.raw<Weather | null>(null);
@@ -67,29 +71,31 @@
 {#if weather?.days[0] && weather.issued + 1800000 > now && weather.days[0].day === localDay(weather.zone, now)}
 	{@const today = weather.days[0]}
 	<section aria-labelledby={heading}>
-		<h2 id={heading}>Weather</h2>
-		<p>Near the middle of the route · Local time ({weather.zone})</p>
+		<h2 id={heading}>{t.weather}</h2>
+		<p>{fill(t.weatherZone, { zone: weather.zone })}</p>
 		<p>
-			Forecast by <a href="https://open-meteo.com/">Open-Meteo</a> ·
-			<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Figures rounded.
-			Conditions can change with elevation.
+			<LinkedText text={t.forecastCredit}>
+				{#snippet source()}<a href="https://open-meteo.com/">
+						Open-Meteo
+					</a>{/snippet}{#snippet license()}<a href="https://creativecommons.org/licenses/by/4.0/">
+						CC BY 4.0
+					</a>{/snippet}
+			</LinkedText>
 		</p>
 		{#if weather.warnings === 'outside'}
-			<p>U.S. National Weather Service alerts don’t cover this area.</p>
+			<p>{t.alertsOutside}</p>
 		{:else if weather.warnings === 'unavailable'}
-			<p>We couldn’t check U.S. National Weather Service alerts.</p>
+			<p>{t.alertsFailed}</p>
 		{:else}
 			<p>
-				<a href="https://www.weather.gov/">U.S. National Weather Service</a> · Checked {formatDateTime(
-					new Date(weather.checked),
-					undefined,
-					weather.zone
-				)}
+				<a href="https://www.weather.gov/">U.S. National Weather Service</a> · {fill(t.checked, {
+					time: formatDateTime(new Date(weather.checked), units.locale, weather.zone)
+				})}
 			</p>
 			{#if now >= weather.checked + 300000 || weather.warnings.some((w) => validUntil(w) <= now)}
-				<p>Reload the page to check for current alerts.</p>
+				<p>{t.reloadAlerts}</p>
 			{:else if weather.warnings.length === 0}
-				<p>No alerts were reported for this point.</p>
+				<p>{t.noAlerts}</p>
 			{/if}
 			{#if now < weather.checked + 300000}
 				{#each weather.warnings.filter((w) => validUntil(w) > now) as warning, i (i)}
@@ -97,10 +103,14 @@
 						<h3>{warning.headline}</h3>
 						<p>{warning.issuer}</p>
 						{#if warning.ends}<p>
-								Hazard ends {formatDateTime(new Date(warning.ends), undefined, weather.zone)}
+								{fill(t.hazardEnds, {
+									time: formatDateTime(new Date(warning.ends), units.locale, weather.zone)
+								})}
 							</p>{/if}
 						<p>
-							Bulletin expires {formatDateTime(new Date(warning.expires), undefined, weather.zone)}
+							{fill(t.expires, {
+								time: formatDateTime(new Date(warning.expires), units.locale, weather.zone)
+							})}
 						</p>
 						<p>{warning.area}</p>
 						<p>{warning.description}</p>
@@ -109,39 +119,59 @@
 				{/each}
 			{/if}
 		{/if}
-		<p>Check local official warnings for the whole route before you set out.</p>
-		<h3>Today · {today.condition}</h3>
+		<p>{t.checkWarnings}</p>
+		<h3>{t.today} · {conditionName(t, today.condition)}</h3>
 		<p>
-			Low {formatTemperature(today.low)} · High {formatTemperature(today.high)} · Peak wind {formatWind(
-				today.wind
-			)}
+			{fill(t.temperatureRange, {
+				low: units.format.temperature(today.low),
+				high: units.format.temperature(today.high)
+			})} · {fill(t.peakWind, { wind: units.format.wind(today.wind) })}
 		</p>
-		<p>Sunrise {today.sunrise ?? 'unavailable'} · Sunset {today.sunset ?? 'unavailable'}</p>
+		<p>
+			{fill(t.sunTimes, {
+				rise: today.sunrise ?? t.unavailable,
+				set: today.sunset ?? t.unavailable
+			})}
+		</p>
 		<details>
-			<summary>Today by the hour</summary>
-			{#if weather.hours[0]?.time !== '00:00'}<p>Earlier hours are unavailable.</p>{/if}
+			<summary>{t.hourlyForecast}</summary>
+			{#if weather.hours[0]?.time !== '00:00'}<p>{t.earlierUnavailable}</p>{/if}
 			<GroupedList>
 				{#each weather.hours as hour, i (i)}
 					<li>
-						<strong>{hour.time} · {hour.condition}</strong>
-						<span>{formatTemperature(hour.temperature)} · Wind {formatWind(hour.wind)}</span>
+						<strong>{hour.time} · {conditionName(t, hour.condition)}</strong>
+						<span>
+							{units.format.temperature(hour.temperature)} · {fill(t.wind, {
+								wind: units.format.wind(hour.wind)
+							})}
+						</span>
 						{#if hour.chance !== null}<span>
-								Chance of precipitation {formatPercent(hour.chance / 100)}
+								{fill(t.precipitation, { chance: formatPercent(hour.chance / 100, units.locale) })}
 							</span>{/if}
 					</li>
 				{/each}
 			</GroupedList>
 		</details>
 		<details>
-			<summary>Seven-day forecast</summary>
+			<summary>{t.weeklyForecast}</summary>
 			<GroupedList>
 				{#each weather.days as day (day.day)}
 					<li>
-						<strong>{formatWeekday(day.day)} · {day.condition}</strong>
-						<span>Low {formatTemperature(day.low)} · High {formatTemperature(day.high)}</span>
-						<span>Peak wind {formatWind(day.wind)}</span>
+						<strong>
+							{formatWeekday(day.day, units.locale)} · {conditionName(t, day.condition)}
+						</strong>
 						<span>
-							Sunrise {day.sunrise ?? 'unavailable'} · Sunset {day.sunset ?? 'unavailable'}
+							{fill(t.temperatureRange, {
+								low: units.format.temperature(day.low),
+								high: units.format.temperature(day.high)
+							})}
+						</span>
+						<span>{fill(t.peakWind, { wind: units.format.wind(day.wind) })}</span>
+						<span>
+							{fill(t.sunTimes, {
+								rise: day.sunrise ?? t.unavailable,
+								set: day.sunset ?? t.unavailable
+							})}
 						</span>
 					</li>
 				{/each}

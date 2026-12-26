@@ -51,7 +51,9 @@ function target(value: unknown) {
 function contact(value: unknown) {
 	if (value === null) return null;
 	const email = text(value, 254);
-	check(email.length <= 254 && /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(email));
+	check(
+		email.length <= 254 && !/\p{C}/u.test(email) && /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(email)
+	);
 	return email;
 }
 function calendar(value: unknown) {

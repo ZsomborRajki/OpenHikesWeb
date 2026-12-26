@@ -8,6 +8,7 @@
 // /map/icons/ the first time a tile asks for it.
 //
 
+import { METERS_PER_FOOT } from '#lib/general/units.ts';
 import { HALO } from './carto-palette.ts';
 import cartoPoints from './carto-points.json' with { type: 'json' };
 import { nameIn } from './label-layers.ts';
@@ -33,15 +34,27 @@ const LAST_ZOOM = 19;
 const KIND: Expression = ['get', 'kind'];
 
 /** The points of one source. The extras' come first, so where both have a point Carto's reading wins. */
-export function pointLayer(source: 'basemap' | 'extras', language: string): StyleLayer {
+export function pointLayer(
+	source: 'basemap' | 'extras',
+	language: string,
+	locale: string
+): StyleLayer {
 	const elevation: Expression = [
 		'case',
 		['has', 'elevation'],
 		[
 			'concat',
 			'\n',
-			['number-format', ['round', ['get', 'elevation']], { locale: language }],
-			' m'
+			[
+				'case',
+				['==', ['global-state', 'elevationFeet'], true],
+				[
+					'number-format',
+					['round', ['/', ['get', 'elevation'], METERS_PER_FOOT]],
+					{ locale, unit: 'foot' }
+				],
+				['number-format', ['round', ['get', 'elevation']], { locale, unit: 'meter' }]
+			]
 		],
 		''
 	];

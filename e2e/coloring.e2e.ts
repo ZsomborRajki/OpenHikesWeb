@@ -2,6 +2,8 @@ import { chartBandColors, plainChartCasing, plainChartColor } from './support/ch
 import { expect, openHike, test, TRAIL, WALK, WALK_WITHOUT_HEIGHTS } from './support/app.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 import {
+	pin,
+	casing,
 	highlight,
 	hikeLine,
 	shadedCasing,
@@ -257,4 +259,54 @@ test.describe('the colors of a hike’s line', () => {
 			'No OpenStreetMap difficulty grades were found along this hike.'
 		);
 	});
+});
+
+test('follows the browser until a map appearance is chosen, resetting on reload', async ({
+	page
+}) => {
+	await page.emulateMedia({ colorScheme: 'dark' });
+	const darkWalk = {
+		...WALK,
+		text: JSON.stringify({ ...(JSON.parse(WALK.text) as object), tint: '#111122' })
+	};
+	await openHike(page, darkWalk);
+	const marker = pin(page, 'Start and finish');
+	const edge = casing(page);
+	await expect(edge).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+	await expect(marker).toHaveCSS('background-color', 'rgb(68, 238, 110)');
+	const colors = await stretchColors(page);
+	await page.emulateMedia({ colorScheme: 'light' });
+	await expect(edge).toHaveCSS('stroke', 'rgb(0, 0, 0)');
+	expect(await stretchColors(page)).not.toEqual(colors);
+	const modes = page.getByRole('button', { name: 'Map Modes' });
+	await modes.press('Enter');
+	const automatic = page.getByRole('switch', { name: 'Match device appearance' });
+	await expect(automatic).toBeChecked();
+	await automatic.press('Space');
+	await expect(automatic).not.toBeChecked();
+	const light = page.getByRole('radio', { name: 'OpenHikes', exact: true });
+	await light.focus();
+	await expect(light).toBeChecked();
+	await expect(light).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.getByRole('radio', { name: 'OpenHikes Dark', exact: true })).toBeChecked();
+	await page.keyboard.press('Escape');
+	await expect(modes).toBeFocused();
+	await expect(marker).toHaveCSS('background-color', 'rgb(68, 238, 110)');
+	expect(await stretchColors(page)).toEqual(colors);
+	await expect.poll(() => chartBandColors(page)).toEqual(colors);
+	await page.getByRole('radio', { name: 'None' }).click();
+	await expect(hikeLine(page)).toHaveCSS('stroke', 'rgb(17, 17, 34)');
+	await expect(edge).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await modes.press('Enter');
+	await page.getByRole('radio', { name: 'OpenHikes Dark', exact: true }).press('ArrowLeft');
+	await page.keyboard.press('Escape');
+	await expect(edge).toHaveCSS('stroke', 'rgb(0, 0, 0)');
+	await expect(marker).toHaveCSS('background-color', 'rgb(27, 127, 59)');
+	await expect(hikeLine(page)).toHaveCSS('stroke', 'rgb(17, 17, 34)');
+	await page.reload();
+	await expect(edge).toHaveCSS('stroke', 'rgb(255, 255, 255)');
+	await modes.press('Enter');
+	await expect(automatic).toBeChecked();
 });

@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import PlaceSection from '#lib/places/PlaceSection.svelte';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { editorMap } from '#lib/editor/editor-map-content.ts';
 	import EditorScreen from '#lib/editor/EditorScreen.svelte';
@@ -14,15 +16,40 @@
 	import type { CuratedTrail } from '#lib/trails/trail-cell-library.ts';
 	import TrailDetailScreen from '#lib/trails/TrailDetailScreen.svelte';
 
+	import { trailPhotos } from '#lib/places/photos/selection.ts';
+	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	interface Props {
 		address: TrailAddress | null;
+		comparing: boolean;
 		listed: CuratedTrail | undefined;
 		frame: Bounds | null;
 		back: () => void;
 	}
-	let { address, listed, frame, back }: Props = $props();
-	const { scene, createTrailDetail, editor, files, routeColoring, readWeather } = useApp();
+	let { comparing, address, listed, frame, back }: Props = $props();
+	const {
+		media,
+		createGallery,
+		createPlaces,
+		scene,
+		createTrailDetail,
+		editor,
+		files,
+		routeColoring,
+		readWeather
+	} = useApp();
+	const browser = createPlaces(0);
+	onDestroy(() => browser.stop());
 	const detail = createTrailDetail();
+	const gallery = createGallery();
+	$effect(() => {
+		const state = detail.state;
+		if (state.status !== 'shown' || editing || media.saveData()) return;
+		untrack(() => void gallery.search(trailPhotos(state.trail.route)));
+		return () => gallery.clear();
+	});
 	const line = $derived(detail.line);
 	const shades = $derived(
 		line
@@ -33,6 +60,7 @@
 				)
 			: []
 	);
+	const hike = $derived(line ? hikeMapContent(t, line, shades) : EMPTY_MAP_CONTENT);
 	const editing = $derived(
 		page.state.editingTrail === true && line !== null && detail.elevation !== 'loading'
 	);
@@ -68,11 +96,13 @@
 			scene.show({ ...EMPTY_MAP_CONTENT, frame });
 			return;
 		}
-		const hike = hikeMapContent(line, shades);
-		const content = editing ? editorMap(editor, hike.frame) : hike;
+
+		const content = editing
+			? editorMap(t, editor, hike.frame)
+			: gallery.withPins(t, browser.withPins(t, hike));
 		// A direct address has no previous list camera to preserve.
 		scene.show(
-			listed ? { ...content, frame, preview: hike.frame } : content,
+			comparing ? { ...content, frame, preview: hike.frame } : content,
 			editing ? editor : line
 		);
 	});
@@ -86,6 +116,7 @@
 	/>
 {:else}
 	<TrailDetailScreen
+		photoMeters={gallery.marked?.meters}
 		{readWeather}
 		{detail}
 		valid={address !== null}
@@ -97,8 +128,16 @@
 		{shades}
 		onColor={(coloring) => routeColoring.choose(coloring)}
 		onDownload={() => {
-			if (line) files.save(gpxFile(line));
+			if (line) files.save(gpxFile({ ...line, places: browser.waypoints(line.places) }));
 		}}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
-	/>
+	>
+		{#snippet photos()}<PhotoStrip {gallery} heading={t.trailPhotos} />{/snippet}
+		{#snippet places()}{#if line}<PlaceSection
+					{media}
+					{browser}
+					route={line.route}
+					area={scene.area}
+				/>{/if}{/snippet}
+	</TrailDetailScreen>
 {/if}

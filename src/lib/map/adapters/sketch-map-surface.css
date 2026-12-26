@@ -76,11 +76,6 @@
 	stroke-linecap: butt;
 }
 
-/* A line drawn in the route scale, edged in dark as on the real map, and in light on a dark sheet. */
-.sketch-casing-shaded {
-	stroke: var(--route-shaded-casing-color);
-}
-
 .sketch-stretch {
 	stroke-width: var(--route-width);
 }
@@ -126,14 +121,14 @@
 }
 
 .sketch-pin-finish {
-	background: var(--label);
+	background: var(--map-finish);
 }
 
 .sketch-pin-place {
 	width: 14px;
 	height: 14px;
 	border-width: 2px;
-	background: var(--secondary-label);
+	background: var(--map-place);
 }
 
 /* A stop of a trail being drawn: its number on it, and a button to grab or to move by the arrow keys. */

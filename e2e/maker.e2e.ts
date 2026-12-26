@@ -68,7 +68,7 @@ test.describe('the trail maker', () => {
 			/^3\s*Destination/
 		]);
 		await expect(page.getByRole('definition')).toHaveText(['3.4 km', '216 m', '166 m']);
-		await expect(page.getByText(/^About \d+ hr \d+ min$/)).toBeVisible();
+		await expect(page.getByText(/^About \d+ hrs? \d+ mins?$/)).toBeVisible();
 		await expect(page.getByRole('slider', { name: 'Position along the trail' })).toBeVisible();
 	});
 
@@ -364,7 +364,7 @@ test.describe('the trail maker', () => {
 		await expect(page).not.toHaveURL(new RegExp(`#${WALK_START}$`));
 		const fragment = fragmentOf(page);
 
-		await page.getByRole('link', { name: 'Shared Hikes' }).click();
+		await page.getByRole('link', { name: 'Trails' }).click();
 		await expect(page).not.toHaveURL(/\/make/);
 		await page.goBack();
 

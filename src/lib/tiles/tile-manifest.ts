@@ -18,6 +18,8 @@
 
 /** The tile server, with no slash at the end. The page's policy in `vite.config.ts` names it too. */
 export const TILE_SERVER = 'https://tiles.openhikes.app';
+/** The Standard raster layer, requested only for the OSM Carto choice. */
+export const CARTO_SERVER = 'https://tile.openstreetmap.org';
 
 /** The manifest's own format. Another version may mean anything, so it names nothing. */
 const MANIFEST_VERSION = 1;
@@ -47,6 +49,10 @@ const MAXIMUM_NAME_LENGTH = 64;
 const SQUARE_SETS = [
 	{ set: 'routing', generation: 1, zoom: 12 },
 	{ set: 'elevation', generation: 1, zoom: 12 },
+	// SquareArchive.swift advertises only the deepest of the four route levels.
+	{ set: 'routes', generation: 1, zoom: 11 },
+	// PlaceSquareGrid.swift and SquareArchive.swift file whole degrees at zoom 9.
+	{ set: 'places', generation: 1, zoom: 9 },
 	{ set: 'trails', generation: 1, zoom: 11 }
 ] as const;
 
@@ -147,7 +153,7 @@ export function squarePath(
 function isTileOf(set: SquareSet, { zoom, x, y }: SquareTile): boolean {
 	const side = 2 ** zoom;
 	return (
-		SQUARE_ZOOMS.get(set) === zoom &&
+		(set === 'routes' ? [7, 9, 10, 11].includes(zoom) : SQUARE_ZOOMS.get(set) === zoom) &&
 		Number.isInteger(x) &&
 		Number.isInteger(y) &&
 		x >= 0 &&

@@ -1,6 +1,6 @@
 <!--
 	A trail drawn on the map, stop by stop: the iOS app's New Trail screen
-	(TrailDraftView.swift), with the map as the only way to add a stop and a
+	(TrailDraftView.swift), with place search, map stops and a
 	GPX file as the way out.
 
 	In order: how to begin, while nothing is drawn; the stops, and under them
@@ -11,6 +11,17 @@
 	Start Over leaves the focus on how to begin again.
 -->
 <script lang="ts">
+	import LinkedText from '#lib/design/LinkedText.svelte';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import type { Locate } from '#lib/map/map-controls.ts';
+	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
+	import type { ReadNames } from '#lib/trails/name-search.ts';
+	import type { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+	import type { SharedPlace } from '#lib/hikes/share-document.ts';
+	import PlaceSection from '#lib/places/PlaceSection.svelte';
+	import StopSearch from './StopSearch.svelte';
+	import { legAtPlace } from './maker-map-content.ts';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import HistoryControls from '#lib/design/HistoryControls.svelte';
@@ -27,12 +38,25 @@
 	import MakerActions from './MakerActions.svelte';
 	import MakerFigures from './MakerFigures.svelte';
 	import MakerStops from './MakerStops.svelte';
-	import { isFull } from './stop-placement.ts';
+	import { isFull, placementOf, type StopPlacement } from './stop-placement.ts';
 	import { canBeSaved } from './trail-draft.ts';
 	import type { TrailMaker } from './trail-maker.svelte.ts';
 	import { trailColoringState, type TrailColoringState } from './trail-shading.ts';
 
+	import type { Media } from '#lib/places/photos/media.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	interface Props {
+		draw: boolean;
+		onDraw: (on: boolean) => void;
+		media: Media;
+		places: PlaceBrowser;
+		createPlaces: (count: number) => PlaceBrowser;
+		scene: MapScene;
+		locate: Locate;
+		readNames: ReadNames;
+		onSearch: () => void;
 		maker: TrailMaker;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -40,14 +64,31 @@
 		shades: readonly ShadedRun[];
 		/** Why the address's trail could not be drawn, or `null` when it could. */
 		linkProblem: DraftLinkProblem | null;
-		homeHref: string;
+		back: { href: string; label: string } | { onclick: () => void; label: string };
 		onColor: (coloring: RouteColoring) => void;
 		onSave: (file: TextFile) => void;
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { maker, coloring, shades, linkProblem, homeHref, onColor, onSave, onScrub }: Props =
-		$props();
+	let {
+		draw,
+		onDraw,
+		media,
+		places,
+		createPlaces,
+		scene,
+		locate,
+		readNames,
+		onSearch,
+		maker,
+		coloring,
+		shades,
+		linkProblem,
+		back,
+		onColor,
+		onSave,
+		onScrub
+	}: Props = $props();
 
 	/** A touch screen, whose reader taps the map, and has no keyboard to speak of. */
 	const touch = new MediaQuery('pointer: coarse');
@@ -58,39 +99,56 @@
 	const draft = $derived(maker.draft);
 	const hasLine = $derived(canBeSaved(draft));
 	const colorState = $derived(trailColoringState(coloring, shades, draft, maker.awaitsHeights));
-	const press = $derived(touch.current ? 'Tap' : 'Click');
 
 	function captionFor(chosen: RouteColoring, shown: TrailColoringState): string {
-		if (chosen === 'off') return 'The line is drawn in one color.';
+		if (chosen === 'off') return t.oneColor;
 		const steepness = chosen === 'elevation';
 		switch (shown) {
 			case 'colored':
-				return steepness
-					? 'Colors the line by how steep it is, uphill or down.'
-					: 'Colors the line by its OpenStreetMap difficulty grade.';
+				return steepness ? t.steepnessHint : t.gradeHint;
 			case 'finding':
-				return steepness ? 'Measuring how steep the line is…' : 'Finding the difficulty grades…';
+				return steepness ? t.measuringSteepness : t.findingGrades;
 			case 'noLine':
-				return 'Put down two stops, and their line is colored.';
+				return t.twoStops;
 			case 'straight':
-				return steepness
-					? 'Legs drawn straight aren’t colored: nobody walks them as they’re drawn.'
-					: 'Legs drawn straight follow no mapped path, so they have no difficulty grade.';
+				return steepness ? t.straightColor : t.straightGrades;
 			case 'uncolored':
-				return steepness
-					? 'The heights along this trail couldn’t be read, so its steepness can’t be shown.'
-					: 'No OpenStreetMap difficulty grades were found along this trail.';
+				return steepness ? t.noTrailHeights : t.noTrailGrades;
 		}
 	}
 
 	function linkProblemText(problem: DraftLinkProblem): string {
-		return problem === 'tooManyStops'
-			? 'The trail in this link has more stops than a trail can hold, so the map starts empty.'
-			: 'The trail in this link couldn’t be read, so the map starts empty.';
+		return problem === 'tooManyStops' ? t.tooManyStops : t.trailUnreadable;
 	}
 
-	function download(title: string): void {
-		const outcome = maker.download(title);
+	function placementText(placement: StopPlacement) {
+		switch (placement.kind) {
+			case 'field':
+				return placement.role === 'start' ? t.startHere : t.destinationHere;
+			case 'end':
+				return draft.returnsToStart ? t.beforeReturn : t.newDestinationHere;
+			case 'leg':
+				return fill(t.addBetween, {
+					first: placement.index + 1,
+					second: ((placement.index + 1) % draft.stops.length) + 1
+				});
+		}
+	}
+	const stop = $derived.by(() => {
+		const place = places.card;
+		if (!place || isFull(draft)) return { message: t.stopLimit, add: null };
+		const placement = placementOf(
+			draft,
+			legAtPlace(draft, scene.content.lines, place, scene.camera)
+		);
+		return {
+			message: placementText(placement),
+			add: () => maker.chooseStop({ ...place, symbol: place.kind.symbol }, placement)
+		};
+	});
+
+	function download(title: string, additional: readonly SharedPlace[]): void {
+		const outcome = maker.download(title, additional);
 		if (outcome.ok) onSave(outcome.file);
 	}
 
@@ -103,42 +161,78 @@
 </script>
 
 <Screen>
-	<ScreenHeader title="New Trail" back={{ href: homeHref, label: 'Shared Hikes' }} />
+	<ScreenHeader title={t.newTrail} {back} />
 
 	{#if linkProblem !== null && draft.stops.length === 0}
 		<p class="problem" role="alert">{linkProblemText(linkProblem)}</p>
 	{/if}
 
+	<div class="setting">
+		<div class="group"><Switch label={t.draw} on={draw} onChange={onDraw} /></div>
+		{#if draw}
+			<p class="footnote">
+				{t.drawHint}
+			</p>
+		{/if}
+		<div role="status" class="footnote">
+			{#if maker.tracing.problem === 'limit'}
+				{t.lineTooLong}
+			{:else if maker.tracing.problem === 'outside'}
+				{t.beyondMap}
+			{:else if maker.tracing.problem === 'short'}
+				{t.dragFarther}
+			{:else if maker.tracing.pending}
+				{t.findingDrawnPaths}
+			{:else if draft.legs.some((leg) => leg.drawing === 'unavailable')}
+				{t.dashedUnreadable}
+			{:else if draft.legs.some((leg) => leg.drawing === 'unchecked')}
+				{t.dashedStop}
+			{:else if draft.legs.some((leg) => leg.drawing === 'loose')}
+				{t.dashedHint}
+			{/if}
+		</div>
+	</div>
+
 	{#if draft.stops.length === 0}
 		<div class="how-to" tabindex="-1" bind:this={howTo}>
 			<p>
-				Zoom in to where you’ll walk, then {press.toLowerCase()} the map to add a stop. Each leg follows
-				the paths mapped in OpenStreetMap.
+				{touch.current ? t.tapAdd : t.clickAdd}
+				{t.legsHint}
 			</p>
 			{#if !touch.current}
 				<p class="keys">
-					With a keyboard, focus the map, move it with the arrow keys and zoom with + and −, then
-					press Enter to put a stop at the ring in its middle.
+					{t.keyboardStops}
 				</p>
 			{/if}
 		</div>
 	{:else if isFull(draft)}
 		<p class="tip">
-			This trail has {MAXIMUM_STOPS} stops, as many as its link can hold, so no more can be added.
+			{fill(t.fullTrail, { limit: MAXIMUM_STOPS })}
 		</p>
 	{:else}
 		<p class="tip">
-			Drag a stop to move it{touch.current
-				? ''
-				: ', or focus it and use the arrow keys to move it or Delete to remove it'}.
-			{press} the line to put a stop between two others. Where a fainter way runs beside a leg,
-			{press.toLowerCase()} it, or its button under the stop, to take it instead.
+			{#if touch.current}{draw ? t.drawDragStop : t.dragStop} {t.tapBetween}{:else}{draw
+					? t.drawDragStopKeys
+					: t.dragStopKeys}
+				{t.clickBetween}{/if}
 		</p>
 	{/if}
 
-	<HistoryControls model={maker} onRemove={(id) => stops?.removeStop(id)} />
+	<HistoryControls {t} model={maker} onRemove={(id) => stops?.removeStop(id)} />
 
-	<MakerStops bind:this={stops} {maker} {press} />
+	<MakerStops bind:this={stops} {maker} touch={touch.current} {onSearch}>
+		{#snippet search(title, onPick, onClose)}
+			<StopSearch
+				{title}
+				read={readNames}
+				center={scene.area?.center}
+				{locate}
+				{onPick}
+				{onClose}
+			/>
+		{/snippet}
+	</MakerStops>
+	<PlaceSection {media} browser={places} route={maker.routeCoordinates} area={scene.area} {stop} />
 
 	{#if hasLine}
 		<MakerFigures figures={maker.figures} isMeasuring={maker.isMeasuring} />
@@ -154,11 +248,13 @@
 				{onScrub}
 			/>
 			<p class="credit">
-				Elevation from <a
-					href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM"
-				>
-					Copernicus DEM
-				</a>.
+				<LinkedText text={t.elevationCredit}>
+					{#snippet source()}<a
+							href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM"
+						>
+							Copernicus DEM
+						</a>{/snippet}
+				</LinkedText>
 			</p>
 		</div>
 	{/if}
@@ -173,20 +269,22 @@
 	<div class="setting">
 		<div class="group">
 			<Switch
-				label="Follow Paths"
+				label={t.followPaths}
 				on={draft.followsPaths}
 				onChange={(on) => maker.setFollowsPaths(on)}
 			/>
 		</div>
 		<p class="footnote">
-			Legs run along paths mapped in OpenStreetMap. Turn this off to draw straight lines.
+			{t.followHint}
 		</p>
 	</div>
 
 	<MakerActions
+		{createPlaces}
+		{maker}
 		canDownload={hasLine}
 		canStartOver={draft.stops.length > 0}
-		defaultTitle={() => maker.defaultTitle()}
+		defaultTitle={() => maker.defaultTitle(t.defaultTrail, language.locale)}
 		onDownload={download}
 		onStartOver={() => void startOver()}
 	/>

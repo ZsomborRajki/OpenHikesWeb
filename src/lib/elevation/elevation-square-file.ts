@@ -52,10 +52,11 @@ const BYTE = 256;
 /** The square `file` holds, checked from its envelope to its last post. */
 export async function readElevationSquare(
 	file: Uint8Array,
-	inflate: Inflate
+	inflate: Inflate,
+	maximumBytes?: number
 ): Promise<ElevationSquareRead> {
 	try {
-		const body = await unpackedBody(file, MAGIC, FORMAT_VERSION, inflate);
+		const body = await unpackedBody(file, MAGIC, FORMAT_VERSION, inflate, maximumBytes);
 		return { ok: true, square: squareOf(new PackedReader(body)) };
 	} catch (error) {
 		if (!(error instanceof PackedFileError)) throw error;

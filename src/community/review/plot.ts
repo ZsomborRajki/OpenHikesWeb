@@ -78,19 +78,22 @@ export function map(hike: SharedHike | null, photos: Pins, parent?: Coordinate) 
 function profile(hike: SharedHike) {
 	const data = routeProfile(hike.route);
 	if (!data) return '<p>No height data</p>';
-	const start = hike.route.findIndex((point) => point.elevation !== undefined);
+	const breaks: boolean[] = [];
+	let broke = false;
+	for (const point of hike.route) {
+		if (point.startsSegment) broke = true;
+		if (point.elevation !== undefined) {
+			breaks.push(broke);
+			broke = false;
+		}
+	}
 	const width = Math.max(1, data.endMeters - data.startMeters);
 	const span = Math.max(1, data.maximumMeters - data.minimumMeters);
 	const d = data.samples
 		.map((p, i) => {
 			const x = ((p.distanceMeters - data.startMeters) * 600) / width;
 			const y = ((data.maximumMeters - p.elevationMeters) * 120) / span;
-			return (
-				(i === 0 || hike.route[start + i]?.startsSegment ? 'M' : 'L') +
-				x.toFixed(2) +
-				' ' +
-				y.toFixed(2)
-			);
+			return (i === 0 || breaks[i] ? 'M' : 'L') + x.toFixed(2) + ' ' + y.toFixed(2);
 		})
 		.join('');
 	return chart('Elevation by distance', d, 120);

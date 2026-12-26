@@ -1,8 +1,10 @@
+import { CARTO_SERVER, TILE_SERVER } from './src/lib/tiles/tile-manifest.ts';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import english from './src/lib/general/catalogs/en.json' with { type: 'json' };
 
 /**
  * The golden shared hikes, at /api/hikes/<id>, on `npm run dev`: what the
@@ -31,6 +33,18 @@ function goldenHikes(): Plugin {
 }
 
 export default defineConfig({
+	// Validate a fetched catalog without shipping the English text on every page.
+	define: {
+		__CATALOG_RETRY__: JSON.stringify({
+			languageFailed: english.languageFailed,
+			tryAgain: english.tryAgain
+		}),
+		__CATALOG_SCHEMA__: JSON.stringify(
+			Object.fromEntries(
+				Object.entries(english).map(([key, value]) => [key, typeof value === 'string'])
+			)
+		)
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {
@@ -49,8 +63,8 @@ export default defineConfig({
 					'default-src': ['self'],
 					'script-src': ['self'],
 					'worker-src': ['self'],
-					// The tile server, `TILE_SERVER` in src/lib/tiles/tile-manifest.ts.
-					'connect-src': ['self', 'https://tiles.openhikes.app'],
+					// MapLibre fetches raster tiles as bytes. Images and scripts stay local.
+					'connect-src': ['self', TILE_SERVER, CARTO_SERVER],
 					'img-src': ['self', 'data:', 'blob:'],
 					// Inline style attributes: the shell's, Svelte's and MapLibre's.
 					'style-src': ['self', 'unsafe-inline'],
@@ -69,7 +83,7 @@ export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
 		environment: 'node',
-		include: ['src/**/*.test.ts'],
+		include: ['src/**/*.test.ts', 'scripts/drive/*.test.ts', 'scripts/icloud/*.test.ts'],
 		coverage: {
 			provider: 'v8',
 			include: ['src/lib/**/*.ts', 'src/worker/**/*.ts', 'src/community/**/*.ts'],
@@ -94,6 +108,8 @@ export default defineConfig({
 				'src/worker/index.ts',
 				'src/lib/general/adapters/browser-file-saver.ts',
 				'src/lib/map/adapters/maplibre-map-surface.ts',
+				'src/lib/map/adapters/maplibre-icons.ts',
+				'src/lib/map/adapters/maplibre-hiking-routes.ts',
 				'src/lib/map/adapters/maplibre-pins.ts',
 				'src/lib/map/adapters/maplibre-route-layers.ts',
 				'src/lib/map/adapters/sketch-map-surface.ts'

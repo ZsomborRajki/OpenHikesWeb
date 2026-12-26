@@ -7,7 +7,7 @@ import type { WaitingFiles } from './parts.ts';
 export async function sweepWaiting(db: Catalog, files: WaitingFiles) {
 	await rows(
 		db,
-		`INSERT INTO decisions
+		`INSERT OR IGNORE INTO decisions
  SELECT id,'expire','system',unixepoch() FROM submissions
  WHERE created_at+86400<=unixepoch()
  AND NOT EXISTS (SELECT 1 FROM notices WHERE submission_id=id)
