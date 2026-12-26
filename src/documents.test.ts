@@ -107,6 +107,13 @@ function headings(html: string): string[] {
 	});
 }
 
+/** The part of a policy under one heading, up to its next peer. */
+function section(html: string, id: string): string {
+	const headings = [...html.matchAll(/<h2(\s[^>]*)?>/gi)];
+	const index = headings.findIndex(([, attributes = '']) => attribute(attributes, ID) === id);
+	return index < 0 ? '' : html.slice(headings[index]?.index, headings[index + 1]?.index);
+}
+
 /** The `datetime` of every `<time>` element, `''` for one with none, whatever else it carries. */
 function dates(html: string): string[] {
 	return [...html.matchAll(/<time(\s[^>]*)?>/gi)].map(
@@ -190,6 +197,14 @@ describe('the checks on the documents', () => {
 		]);
 	});
 
+	it('reads only the website section even when its headings have other attributes', () => {
+		const part = '<h2 id="web" class="part">Web</h2><p>Here</p>';
+		const html = `<h2 id="ios">App</h2>${part}<H2 lang="en">Next</H2>`;
+		expect(section(html, 'web')).toBe(part);
+		expect(section(html, 'android')).toBe('');
+		expect(section(part, 'web')).toBe(part);
+	});
+
 	it('finds every date, whatever else its tag carries', () => {
 		expect(
 			dates('<time datetime="2026-12-18"><time title="x" datetime="2027-01-01"><time>soon</time>')
@@ -253,7 +268,9 @@ describe('the documents both apps link', () => {
 			const parts = headings(page.html).filter((heading) => heading.startsWith('h2#'));
 			expect(parts, page.address).toEqual(['h2#ios', 'h2#android', 'h2#web']);
 			expect(siteLinks(page.html), page.address).toContain('#web');
-			const web = page.html.split('id="web">')[1]?.split('<h2')[0] ?? '';
+			const web = section(page.html, 'web');
+			const anchors = page.document === 'privacy' ? ['#links', '#android-links'] : ['#license'];
+			for (const anchor of anchors) expect(siteLinks(web), page.address).toContain(anchor);
 			const references =
 				page.document === 'privacy'
 					? ['tiles.openhikes.app', 'GPX', 'My Location']
