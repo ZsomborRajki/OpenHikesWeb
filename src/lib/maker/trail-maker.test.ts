@@ -56,8 +56,10 @@ describe('the trail maker', () => {
 		maker.addStop(spot(0));
 		maker.addStop(spot(1));
 		const stops = maker.draft.stops;
+		const origin = maker.dragOrigin;
 
 		await router.answer(ENDS(0, 1));
+		expect(maker.dragOrigin).toBe(origin);
 
 		expect(statuses(maker)).toEqual(['snapped']);
 		expect(maker.draft.stops).toBe(stops);

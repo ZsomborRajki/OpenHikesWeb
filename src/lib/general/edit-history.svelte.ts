@@ -11,6 +11,11 @@ export class EditHistory<T> {
 	#past = $state.raw<Entry<T> | null>(null);
 	#future = $state.raw<Entry<T> | null>(null);
 
+	/** An opaque identity shared across background updates to the same edit. */
+	get position(): object {
+		return this.#past ?? this;
+	}
+
 	get canUndo(): boolean {
 		return this.#past !== null;
 	}

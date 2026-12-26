@@ -166,23 +166,35 @@ test('routes a leg clicked onto the OpenHikes map along the paths under it', asy
 	const start = page.getByRole('button', { name: 'Stop 1, Start' });
 	const destination = page.getByRole('button', { name: 'Stop 2, Destination' });
 	await expect(destination).toBeVisible();
-	// The map may still frame them again inside the panel: wait until the pins stand still.
+	// MapLibre can reframe both pins while the first tiles draw. Keep the
+	// positions we saw stand still, before Start Over removes the pins.
+	const points: { x: number; y: number }[] = [];
 	let last = '';
 	await expect
-		.poll(async () => {
-			const boxes = JSON.stringify([await start.boundingBox(), await destination.boundingBox()]);
-			const isStill = boxes === last;
-			last = boxes;
-			return isStill;
-		})
+		.poll(
+			async () => {
+				const [from, to] = await Promise.all([start.boundingBox(), destination.boundingBox()]);
+				if (from === null || to === null) {
+					last = '';
+					return false;
+				}
+				const boxes = JSON.stringify([from, to]);
+				if (last !== boxes) {
+					last = boxes;
+					return false;
+				}
+				for (const box of [from, to]) {
+					points.push({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+				}
+				return true;
+			},
+			{ timeout: 20_000 }
+		)
 		.toBe(true);
-	const points = await Promise.all([start.boundingBox(), destination.boundingBox()]);
 	await page.getByRole('button', { name: 'Start Over' }).click();
 	await expect(start).toHaveCount(0);
 
-	for (const box of points) {
-		if (box !== null) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-	}
+	for (const { x, y } of points) await page.mouse.click(x, y);
 
 	await expect(destination).toBeVisible();
 	// The climb is measured once no leg is waiting for its path: distance, ascent and descent.
@@ -359,16 +371,27 @@ test('shows nearby waymarked trails and searches only after the camera settles a
 	const map = page.locator('canvas.maplibregl-canvas');
 	await map.press('ArrowRight');
 	const search = page.getByRole('button', { name: 'Search This Area' });
-	await expect(search).toBeVisible();
+	await expect(search).toBeEnabled({ timeout: 20_000 });
 	expect(searches).toHaveLength(asked);
-	// A wheel zoom begins before MapLibre has committed the new bounds.
+	// A trip back to the test process between checking the button and
+	// pressing it can outlast the zoom. Press on the very change to disabled.
 	await page.mouse.move(900, 300);
-	await page.mouse.wheel(0, 400);
-	await expect(search).toHaveAttribute('aria-disabled', 'true');
-	await search.evaluate((button: HTMLButtonElement) => {
-		button.click();
+	const attempt = await search.evaluateHandle((button: HTMLButtonElement) => {
+		const pressed = new Promise<void>((resolve) => {
+			const observer = new MutationObserver(() => {
+				if (button.getAttribute('aria-disabled') !== 'true') return;
+				observer.disconnect();
+				button.click();
+				resolve();
+			});
+			observer.observe(button, { attributes: true, attributeFilter: ['aria-disabled'] });
+		});
+		return { pressed };
 	});
-	await expect(search).toBeEnabled();
+	await page.mouse.wheel(0, 400);
+	await attempt.evaluate(({ pressed }) => pressed);
+	await attempt.dispose();
+	await expect(search).toBeEnabled({ timeout: 20_000 });
 	expect(searches).toHaveLength(asked);
 	await search.click();
 	await expect(row).toBeVisible({ timeout: 20000 });

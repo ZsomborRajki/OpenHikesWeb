@@ -33,7 +33,14 @@ export function mapLibrePins(
 				.setLngLat(lngLat(marker.coordinate))
 				.addTo(map);
 			if (marker.draggable) {
+				// MapLibre waits for movement before dragstart. Undo may have
+				// replaced the drawing between pressing the pin and moving it.
+				let down = pins.revision;
+				element.addEventListener('pointerdown', () => {
+					down = pins.revision;
+				});
 				pin.on('dragstart', () => {
+					if (down !== pins.revision) return;
 					pins.held = marker.id;
 					interaction().onMarkerTake?.(marker.id);
 				});

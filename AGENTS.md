@@ -854,14 +854,13 @@ links, in a distinct namespace. Never store the bearer key on the server.
   that need one**, which writes nothing but Android's links. The domain is
   registered there, and the tile server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
-- **The site keeps nothing but the hikes shared by link.** There is no
-  account, no library and no storage in the browser; a hike is the link's, for
-  as long as its sender shares it,
-  and a trail being drawn or a shared hike being edited lives in its page's
-  address, a fragment the server never sees, and nowhere else. A GPX file
-  being edited is read in the page and lives there alone, so it goes when the
-  page does; a file is never sent anywhere. The shared hike is never changed:
-  an edit leaves as a GPX file.
+- **A shared hike stays available until its sender stops sharing it.** There
+  is no account, library or persistent browser storage for edits. The address
+  holds the current stops of a drawing or the current edit of a shared hike
+  in a fragment the server never sees. Undo and Redo keep earlier versions
+  in page memory only. Reloading or closing the page discards this history
+  and any GPX file being edited. The page never uploads the file or changes
+  the shared hike. An edit leaves as a GPX file.
 
 ## Documentation
 

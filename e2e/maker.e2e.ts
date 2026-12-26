@@ -12,6 +12,7 @@ import {
 	pressLine,
 	pressMap,
 	stop,
+	takeMarker,
 	stops
 } from './support/map.ts';
 import { failTrailSquares, holdTrailSquares, mendTrailSquares } from './support/tiles.ts';
@@ -441,6 +442,29 @@ test.describe('the trail maker', () => {
 		await expect(stops(page)).toHaveCount(2);
 		await page.getByRole('button', { name: 'Move Start Down' }).press('Delete');
 		await expect(stops(page)).toHaveCount(1);
+	});
+
+	test('drops a pending drag when undo or redo restores a stop with the same id', async ({
+		page
+	}) => {
+		await openTrail(page, WALK_START_STRAIGHT);
+		const pin = stop(page, 'Stop 1, Start');
+		await pin.press('Shift+ArrowRight');
+		await expect.poll(() => fragmentOf(page)).not.toBe(WALK_START_STRAIGHT);
+		const moved = fragmentOf(page);
+		const before = await pin.boundingBox();
+		const release = await takeMarker(page, 'Stop 1, Start', { x: 40, y: 30 });
+		await expect.poll(() => pin.boundingBox()).not.toEqual(before);
+		await page.keyboard.press('Control+z');
+		await expect.poll(() => fragmentOf(page)).toBe(WALK_START_STRAIGHT);
+		await release();
+		await expect(page.getByRole('button', { name: 'Redo' })).toBeEnabled();
+		const drop = await takeMarker(page, 'Stop 1, Start', { x: 30, y: 20 });
+		await page.keyboard.press('Control+Shift+z');
+		await expect.poll(() => fragmentOf(page)).toBe(moved);
+		await drop();
+		await page.keyboard.press('Control+z');
+		await expect.poll(() => fragmentOf(page)).toBe(WALK_START_STRAIGHT);
 	});
 
 	test('puts a dragged pin back on Escape without spending an Undo', async ({ page }) => {

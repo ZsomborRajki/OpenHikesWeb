@@ -25,7 +25,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 			const { lines, markers, frame, interaction } = scene.content;
 			surface.setInteraction(interaction);
 			surface.setLines(lines);
-			surface.setMarkers(markers);
+			surface.setMarkers(markers, scene.content.dragOrigin);
 			const preview = scene.content.preview;
 			if (preview) {
 				restore ??= surface.saveView();

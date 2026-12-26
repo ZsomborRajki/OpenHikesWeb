@@ -215,9 +215,28 @@ describe('map pins', () => {
 		const field = document.createElement('input');
 		document.body.append(field);
 		field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-		field.remove();
 		expect(pins.held).toBe('1');
-		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+		field.type = 'checkbox';
+		field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		field.remove();
+		expect(pins.held).toBeNull();
+		expect(pin.dataset.at).toBe('12.8');
+	});
+
+	it('cancels a held pin on a new edit even if its marker is unchanged', () => {
+		const { pins, parent } = sheet();
+		const marker = stop('1', 12.8);
+		const edit = {};
+		pins.show([marker], edit);
+		const down = pins.revision;
+		const pin = parent.firstElementChild as HTMLElement;
+		pins.held = '1';
+		pin.dataset.at = '13.5';
+		pins.show([marker], edit);
+		expect(pins.held).toBe('1');
+		expect(pins.revision).toBe(down);
+		pins.show([marker], {});
+		expect(pins.revision).not.toBe(down);
 		expect(pins.held).toBeNull();
 		expect(pin.dataset.at).toBe('12.8');
 	});

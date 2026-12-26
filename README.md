@@ -68,11 +68,12 @@ to redo, or use Control in place of Command on Windows and Linux. Delete
 removes the focused stop. Escape cancels a drag or lets go of the line.
 Back and Forward still take you between pages.
 
-The site keeps nothing but the hikes shared by link. A link works for as long
-as the hiker shares it, and a trail being drawn or a hike being edited lives
-in the page's address alone: a reload keeps it, and sending the address sends
-it. A GPX file being edited never leaves the browser, and its edit goes when
-the page does.
+A shared link works for as long as the hiker shares it. The page’s address
+keeps the current stops of a drawing or the current edit of a shared hike.
+Reloading the page restores that version. Anyone you send the address to
+can open it too. Undo and Redo keep earlier versions only in the page’s
+memory. Reloading or closing the page clears that history and any GPX file
+being edited. The file never leaves the browser.
 
 The site also publishes the documents both OpenHikes apps, for iPhone and for
 Android, link to: the [privacy policy](https://openhikes.app/privacy/), the

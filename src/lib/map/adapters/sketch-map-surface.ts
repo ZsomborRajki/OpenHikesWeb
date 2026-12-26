@@ -238,8 +238,8 @@ class SketchMapSurface implements MapSurface {
 		this.#drawLines(this.#viewport());
 	}
 
-	setMarkers(markers: readonly MapMarker[]): void {
-		this.#pins.show(markers);
+	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void {
+		this.#pins.show(markers, dragOrigin);
 	}
 
 	setHighlight(coordinate: Coordinate | null): void {

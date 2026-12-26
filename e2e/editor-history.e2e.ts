@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, openHike, test, WALK } from './support/app.ts';
-import { marker, pressLine } from './support/map.ts';
+import { marker, pressLine, takeMarker } from './support/map.ts';
 
 async function openEditor(page: Page): Promise<void> {
 	await openHike(page, WALK);
@@ -43,6 +43,23 @@ test.describe('Edit Route history', () => {
 		await page.keyboard.press('Control+Shift+z');
 		await expect(page).toHaveURL(new RegExp(`/${WALK.id}/edit$`));
 		await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();
+	});
+
+	test('discards the pending handle drop when undo replaces its line', async ({ page }) => {
+		await openEditor(page);
+		const end = slider(page, 'End of route');
+		await end.press('PageDown');
+		await expect(page).toHaveURL(/#1\./);
+		const cut = fragmentOf(page);
+		const handle = marker(page, 'End handle on the map');
+		const before = await handle.boundingBox();
+		const drop = await takeMarker(page, 'End handle on the map', { x: 20, y: 25 });
+		await expect.poll(() => handle.boundingBox()).not.toEqual(before);
+		await page.keyboard.press('Control+z');
+		await expect(page).toHaveURL(new RegExp(`/${WALK.id}/edit$`));
+		await drop();
+		await page.getByRole('button', { name: 'Redo' }).click();
+		await expect.poll(() => fragmentOf(page)).toBe(cut);
 	});
 
 	test('releases a pull and a stretch with Escape without recording a change', async ({ page }) => {

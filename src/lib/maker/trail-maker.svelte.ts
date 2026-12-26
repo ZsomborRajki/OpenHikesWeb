@@ -230,6 +230,10 @@ export class TrailMaker {
 		return trailShades(this.#heighted, this.#draft.legs, coloring, trail);
 	}
 
+	get dragOrigin(): object {
+		return this.#history.position;
+	}
+
 	get canUndo(): boolean {
 		return this.#history.canUndo;
 	}
