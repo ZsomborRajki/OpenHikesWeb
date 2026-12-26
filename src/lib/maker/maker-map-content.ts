@@ -32,6 +32,8 @@ import {
 	type Bounds,
 	type Coordinate
 } from '#lib/general/geodesy.ts';
+import { linePointAt } from '#lib/map/line-hit.ts';
+import type { MapCamera } from '#lib/map/map-surface.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
 import type { MapInteraction, MapLine, MapMarker, ShadedStretch } from '#lib/map/map-surface.ts';
 import { roleOf, roleTitle, type TrailDraft } from './trail-draft.ts';
@@ -39,6 +41,7 @@ import { isDegraded, type TrailLeg } from './trail-leg.ts';
 
 /** What a press on the map asks of the drawing. */
 export interface MakerMapActions {
+	readonly onDraw?: MapInteraction['onDraw'];
 	/** A stop put down at `at`: into the leg at `onLeg` when the press was on one. */
 	readonly onAddStop: (at: Coordinate, onLeg?: number) => void;
 	readonly onMoveStop: (index: number, to: Coordinate) => void;
@@ -61,11 +64,11 @@ export function makerMapContent(
 	draft: TrailDraft,
 	stretches: readonly ShadedStretch[],
 	frame: Bounds | null,
-	actions: MakerMapActions
+	actions: MakerMapActions,
+	dragOrigin: object = draft
 ): MapContent {
 	const near = besideStops(draft);
-	const legsOf: Record<LegLine, number[]> = { route: [], routing: [], degraded: [] };
-	draft.legs.forEach((leg, index) => legsOf[legLine(leg)].push(index));
+	const legsOf = legGroups(draft);
 	const alternatives = alternativeLines(draft.legs, near);
 	const shaded = stretches.map((stretch) => ({
 		...stretch,
@@ -85,6 +88,7 @@ export function makerMapContent(
 	return {
 		lines: [...alternatives.map(({ line }) => line), ...routes],
 		markers: stopMarkers(draft, near),
+		dragOrigin,
 		frame,
 		interaction: interactionFor(draft, legsOf, alternatives, actions)
 	};
@@ -92,7 +96,12 @@ export function makerMapContent(
 
 /** What frames `draft`'s stops: with continuous longitudes, the short way across the antimeridian. */
 export function draftFrame(draft: TrailDraft): Bounds | null {
-	return boundsOf(continuousLongitudes(draft.stops));
+	return boundsOf(
+		continuousLongitudes([
+			...draft.stops,
+			...draft.legs.flatMap((leg) => (leg.drawing ? leg.coordinates : []))
+		])
+	);
 }
 
 /** Moves a coordinate by whole turns of longitude to the side of the world `draft`'s stops are on. */
@@ -172,6 +181,7 @@ function interactionFor(
 	actions: MakerMapActions
 ): MapInteraction {
 	return {
+		...(actions.onDraw ? { onDraw: actions.onDraw } : {}),
 		onMapPress: (at) => {
 			actions.onAddStop(onGlobe(at));
 		},
@@ -192,4 +202,29 @@ function interactionFor(
 		// A stop is no handle: its keys move it across the map.
 		onMarkerStep: null
 	};
+}
+
+function legGroups(draft: TrailDraft) {
+	const legsOf: Record<LegLine, number[]> = { route: [], routing: [], degraded: [] };
+	draft.legs.forEach((leg, index) => legsOf[legLine(leg)].push(index));
+
+	return legsOf;
+}
+
+// The place pin consumes the click. Test the ground at its center against
+// the same route pieces in the same paint order as a direct map press.
+export function legAtPlace(
+	draft: TrailDraft,
+	lines: readonly MapLine[],
+	place: Coordinate,
+	camera: MapCamera | undefined
+) {
+	if (!camera) return undefined;
+	const hit = linePointAt(
+		lines.filter((line) => line.role === 'route'),
+		camera.project(besideStops(draft)(place)),
+		(point) => camera.project(point)
+	);
+	if (!hit) return undefined;
+	return legGroups(draft)[hit.lineId as LegLine][hit.pieceIndex];
 }

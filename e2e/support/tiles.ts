@@ -10,6 +10,7 @@
 // as the server answers a square it does not hold.
 //
 
+import { packedFile, step, strings } from '../../src/lib/tiles/packed-bytes.fixtures.ts';
 import type { BrowserContext, Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,13 +22,22 @@ const TILE_SERVER = 'https://tiles.openhikes.app';
  */
 const ROUTING_ARCHIVE = 'routing-20261201-11';
 const ELEVATION_ARCHIVE = 'elevation-20261126-20';
+const PLACES_ARCHIVE = 'places-20261225';
+const ROUTES_ARCHIVE = 'routes-20261225';
+const WALKS_ARCHIVE = 'trails-20261225-20';
+export const DAY_HIKES = `${TILE_SERVER}/${WALKS_ARCHIVE}/**/*.bin`;
 const GOLDEN_FOLDERS: Readonly<Record<string, string>> = {
 	[ROUTING_ARCHIVE]: 'routing',
+	[PLACES_ARCHIVE]: 'places',
+	[WALKS_ARCHIVE]: 'trails',
 	[ELEVATION_ARCHIVE]: 'elevation'
 };
 const MANIFEST = {
 	version: 1,
 	revision: 1,
+	routes: [{ name: ROUTES_ARCHIVE, generation: 1, zoom: 11 }],
+	places: [{ name: PLACES_ARCHIVE, generation: 1, zoom: 9 }],
+	trails: [{ name: WALKS_ARCHIVE, generation: 1, zoom: 11 }],
 	routing: [{ name: ROUTING_ARCHIVE, generation: 1, zoom: 12 }],
 	elevation: [{ name: ELEVATION_ARCHIVE, generation: 1, zoom: 12 }]
 };
@@ -43,6 +53,7 @@ function goldenSquare(pathname: string): Buffer | null {
 	const [archive, ...tile] = SQUARE_PATH.exec(pathname)?.slice(1) ?? [];
 	const folder = archive === undefined ? undefined : GOLDEN_FOLDERS[archive];
 	if (folder === undefined) return null;
+	if (folder === 'trails') tile.shift();
 	const file = path.join(
 		import.meta.dirname,
 		`../../src/lib/${folder}/fixtures/${tile.join('-')}.bin`
@@ -91,4 +102,76 @@ export async function holdTrailSquares(page: Page): Promise<() => void> {
 	return () => {
 		released.resolve(undefined);
 	};
+}
+
+export function dayHikeRequests(page: Page): () => number {
+	let asks = 0;
+	page.on('request', (request) => {
+		if (request.url().startsWith(`${TILE_SERVER}/${WALKS_ARCHIVE}/`)) asks++;
+	});
+	return () => asks;
+}
+
+export async function answerDayHikes(
+	page: Page,
+	answer: 'wait' | 'fail' | 'partial' | 'empty'
+): Promise<() => void> {
+	const released = Promise.withResolvers<undefined>();
+	await page.route(DAY_HIKES, async (route) => {
+		if (answer === 'wait') await released.promise;
+		if (answer === 'wait' || (answer === 'partial' && route.request().url().endsWith('/557.bin')))
+			return route.fallback();
+		return route.fulfill({ status: answer === 'empty' ? NO_CONTENT : 500, headers: CROSS_ORIGIN });
+	});
+	return () => {
+		released.resolve(undefined);
+	};
+}
+
+export async function elevationResponse(page: Page, fail: boolean): Promise<() => void> {
+	const released = Promise.withResolvers<undefined>();
+	await page.route(`${TILE_SERVER}/${ELEVATION_ARCHIVE}/**/*.bin`, async (route) => {
+		await released.promise;
+		return fail ? route.fulfill({ status: 500, headers: CROSS_ORIGIN }) : route.fallback();
+	});
+	return () => released.resolve(undefined);
+}
+
+// A press at the middle of the filtered search hits two routes. Only
+// Mühlenweg is in the day-hike archive served by the regular fixture.
+export async function overlappingRoutes(page: Page) {
+	const body = packedFile(
+		'OHRS',
+		1,
+		Uint8Array.from([
+			100,
+			...strings(['name', 'network', 'Mühlenweg', 'lwn', 'Long Way', 'iwn']),
+			2,
+			...step(29768),
+			2,
+			0,
+			2,
+			1,
+			3,
+			...step(12345678),
+			2,
+			0,
+			4,
+			1,
+			5,
+			1,
+			4,
+			2,
+			0,
+			1,
+			2,
+			...step(4935),
+			...step(826),
+			0,
+			...step(2)
+		])
+	);
+	await page.route(TILE_SERVER + '/' + ROUTES_ARCHIVE + '/11/753/557.bin', (route) =>
+		route.fulfill({ headers: CROSS_ORIGIN, body: Buffer.from(body) })
+	);
 }

@@ -22,7 +22,7 @@ export default defineConfig({
 	use: {
 		baseURL: `http://localhost:${String(PORT)}`,
 		// The suites assert English copy and figures.
-		locale: 'en-US',
+		locale: 'en-CA',
 		trace: 'retain-on-failure'
 	},
 	projects: [

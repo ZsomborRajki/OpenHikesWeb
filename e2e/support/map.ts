@@ -48,7 +48,11 @@ export async function stretchColors(page: Page): Promise<string[]> {
 	);
 }
 
-/** The edge round a line drawn in the route scale, which is dark where a plain line's is not. */
+export function casing(page: Page): Locator {
+	return map(page).locator('path.sketch-casing');
+}
+
+/** The edge round a line drawn in the route scale. */
 export function shadedCasing(page: Page): Locator {
 	return map(page).locator('path.sketch-casing-shaded');
 }
@@ -256,4 +260,10 @@ export function mapSurface(page: Page): Locator {
 /** The ring that marks where Enter on the focused map puts a stop. */
 export function crosshair(page: Page): Locator {
 	return map(page).locator('.sketch-crosshair');
+}
+
+export async function pressFirstTrail(page: Page, touch: boolean): Promise<void> {
+	const { x, y } = await pointAlong(hikeLine(page).first(), 0.5);
+	if (touch) await page.touchscreen.tap(x, y);
+	else await page.mouse.click(x, y);
 }

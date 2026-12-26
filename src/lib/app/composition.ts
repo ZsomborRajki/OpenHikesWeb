@@ -8,25 +8,41 @@
 //
 
 import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
-import { readHeights } from '#lib/elevation/elevation-loader.ts';
+import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.ts';
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { domXmlParser } from '#lib/hikes/adapters/dom-xml-parser.ts';
+import { httpWeather } from '#lib/hikes/adapters/http-weather.ts';
+import type { ReadWeather } from '#lib/hikes/weather.ts';
 import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
+import { traceStroke } from '#lib/maker/trail-stroke-tracer.ts';
 import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
 import { browserLocation } from '#lib/map/adapters/browser-location.ts';
 import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
+import { PhotoSearch } from '#lib/places/photos/photo-search.svelte.ts';
+import { Gallery } from '#lib/places/photos/gallery.svelte.ts';
+import { HttpMedia } from '#lib/places/adapters/http-media.ts';
+import type { Media } from '#lib/places/photos/media.ts';
+import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+import { recoverStops } from '#lib/maker/recover-stops.ts';
+import { readPlaces } from '#lib/places/place-library.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
 import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
+import { httpNames, httpNameSquare } from '#lib/trails/adapters/http-names.ts';
+import type { ReadNames } from '#lib/trails/name-search.ts';
+import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
+import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
+import type { TrailAddress } from '#lib/trails/trail-address.ts';
+import { readTrails, type Answer } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /**
@@ -47,6 +63,15 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly photoSearch: PhotoSearch;
+	readonly media: Media;
+	readonly createGallery: () => Gallery;
+	readonly inspectRoute: (address: TrailAddress, signal: AbortSignal) => Promise<Answer>;
+	readonly createPlaces: (existing: number) => PlaceBrowser;
+	readonly createTrailDetail: () => TrailDetail;
+	readonly createTrailBrowser: () => TrailBrowser;
+	readonly readNames: ReadNames;
+	readonly readWeather: ReadWeather;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
@@ -75,7 +100,42 @@ export function composeApp(configuration: AppConfiguration): App {
 		now: () => Date.now(),
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
+	const media = new HttpMedia(
+		(url, options) => fetch(url, options),
+		() => Date.now()
+	);
 	return {
+		media,
+		photoSearch: new PhotoSearch(),
+		createGallery: () => new Gallery(media, trailTurns),
+		inspectRoute: (address, signal) =>
+			readTrails(address, squares, inflateRaw, signal, {
+				deadline: AbortSignal.timeout(30000),
+				pause: trailTurns(signal)
+			}),
+		createPlaces: (existing) =>
+			new PlaceBrowser((search, signal) => {
+				const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
+				return readPlaces(search, squares, inflateRaw, deadline, trailTurns(deadline));
+			}, existing),
+		createTrailDetail: () =>
+			new TrailDetail(
+				(address, signal) =>
+					readTrails(address, squares, inflateRaw, signal, {
+						deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS)
+					}),
+				heightReader(squares),
+				trailAnalysis(squares)
+			),
+		createTrailBrowser: () =>
+			new TrailBrowser((search, signal) =>
+				readTrails(search, squares, inflateRaw, signal, {
+					deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS),
+					pause: trailTurns(signal)
+				})
+			),
+		readNames: httpNames((url, options) => fetch(url, options)),
+		readWeather: httpWeather((url, options) => fetch(url, options)),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
@@ -84,7 +144,7 @@ export function composeApp(configuration: AppConfiguration): App {
 		locate: browserLocation,
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
-		createMapSurface: mapSurfaceFactory(configuration)
+		createMapSurface: mapSurfaceFactory(configuration, squares)
 	};
 }
 
@@ -104,6 +164,17 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 	});
 }
 
+function heightReader(squares: SquareSource): HeightReader {
+	return (coordinates, signal) => {
+		const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
+		return readHeights(
+			coordinates,
+			{ squares, inflate: inflateRaw },
+			signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+		);
+	};
+}
+
 /**
  * The trail maker, routing over the routing archive's squares and measuring
  * over the elevation archive's, both from the tile server, with the
@@ -113,14 +184,33 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
-		heights: (coordinates, signal) => {
-			const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
-			return readHeights(
-				coordinates,
-				{ squares, inflate: inflateRaw },
-				signal === undefined ? deadline : AbortSignal.any([signal, deadline])
-			);
+		trace: (stroke, signal) =>
+			traceStroke(
+				stroke,
+				{
+					index: (corridor, abort) => router.strokeIndex(corridor, abort),
+					pause: trailTurns(signal),
+					places: (line, abort) => {
+						const timeout = AbortSignal.any([abort, AbortSignal.timeout(6000)]);
+						return readPlaces(line, squares, inflateRaw, timeout, trailTurns(timeout));
+					}
+				},
+				signal
+			),
+		readStops: (points, signal) => {
+			const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+			// A stalled places tile must leave time for the names index.
+			const tiles = AbortSignal.any([deadline, AbortSignal.timeout(6000)]);
+			const pause = trailTurns(deadline);
+			const readSquare = httpNameSquare((url, options) => fetch(url, options));
+			return recoverStops(points, {
+				signal: deadline,
+				pause,
+				read: (search) => readPlaces(search, squares, inflateRaw, tiles, pause),
+				names: (id) => readSquare(id, deadline)
+			});
 		},
+		heights: heightReader(squares),
 		schedule: (task, delay) => {
 			const timer = setTimeout(task, delay);
 			return () => {
@@ -159,19 +249,51 @@ function routeEditor(squares: SquareSource, router: TrailLegRouter): RouteEditor
  * still the hike. Each is imported when the map starts, so a visitor
  * downloads only the one in use.
  */
-function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfaceFactory {
+function mapSurfaceFactory(
+	{ mapEngine, language }: AppConfiguration,
+	squares: SquareSource
+): MapSurfaceFactory {
 	const sketch: MapSurfaceFactory = async (container) => {
 		const { createSketchSurface } = await import('#lib/map/adapters/sketch-map-surface.ts');
-		return createSketchSurface(container, OPENING_BOUNDS);
+		return createSketchSurface(
+			container,
+			OPENING_BOUNDS,
+			mapEngine === 'sketch' ? { squares, inflate: inflateRaw } : undefined
+		);
 	};
 	if (mapEngine === 'sketch') return sketch;
-	const primaryLanguage = language.split('-')[0]?.toLowerCase() ?? 'en';
 	return async (container) => {
 		try {
 			const { createMapLibreSurface } = await import('#lib/map/adapters/maplibre-map-surface.ts');
-			return await createMapLibreSurface(container, OPENING_BOUNDS, primaryLanguage);
+			return await createMapLibreSurface(
+				container,
+				OPENING_BOUNDS,
+				language,
+				() => new Worker(new URL('./route-worker.ts', import.meta.url), { type: 'module' })
+			);
 		} catch {
 			return sketch(container);
 		}
+	};
+}
+
+// Give input, painting and a replacement search a turn during a dense
+// decode. MessageChannel schedules a new task without timer clamping.
+function trailTurns(signal: AbortSignal) {
+	const budget = 8;
+	let until = 0;
+	return () => {
+		signal.throwIfAborted();
+		if (performance.now() < until) return undefined;
+		return new Promise<void>((resolve) => {
+			const { port1, port2 } = new MessageChannel();
+			port1.onmessage = () => {
+				port1.close();
+				port2.close();
+				until = performance.now() + budget;
+				resolve();
+			};
+			port2.postMessage(null);
+		}).then(() => signal.throwIfAborted());
 	};
 }

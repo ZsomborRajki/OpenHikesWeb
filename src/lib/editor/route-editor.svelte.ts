@@ -82,13 +82,13 @@ import {
 	stepStretch,
 	stretchOnKeptLine,
 	takingOff,
-	undoing,
 	type EditSession,
 	type Grip,
 	type StepOutcome
 } from './edit-session.ts';
 import { endSpot, metersAt, nearestMeters, startSpot } from './measured-line.ts';
 import { wayBetween, type LegAsking, type Way } from './reroute.ts';
+import { RouteHistory } from './route-history.svelte.ts';
 import { routePath, type RouteStep } from './route-steps.ts';
 import type { CutHandle, Stretch } from './route-trim.ts';
 
@@ -108,6 +108,7 @@ export interface RouteEditorParts {
 
 /** Where the line on show came from. */
 export type EditSource =
+	| { readonly kind: 'trail' }
 	| { readonly kind: 'link'; readonly id: string }
 	| {
 			readonly kind: 'file';
@@ -154,6 +155,7 @@ const HOLD_REACH_METERS = 25;
 const PULL_REACH_METERS = 250;
 
 interface Opened {
+	readonly history: RouteHistory;
 	readonly line: EditableLine;
 	readonly source: EditSource;
 	readonly session: EditSession;
@@ -230,13 +232,12 @@ export class RouteEditor {
 	}
 
 	get canUndo(): boolean {
-		const session = this.session;
-		return (
-			session !== null &&
-			session.steps.length > 0 &&
-			!session.isSelectingStretch &&
-			this.canMakeSteps
-		);
+		const opened = this.#opened;
+		return this.#wholeLineSession() !== null && opened?.history.canUndo(opened.session) === true;
+	}
+
+	get canRedo(): boolean {
+		return this.#wholeLineSession() !== null && this.#opened?.history.canRedo === true;
 	}
 
 	/** Why the last step was not made, until it is dismissed. */
@@ -283,6 +284,22 @@ export class RouteEditor {
 
 	// MARK: Opening
 
+	#start(
+		line: EditableLine | null,
+		source: EditSource,
+		session = line && openedSession(line.route)
+	): void {
+		this.#open(
+			line === null || session === null
+				? null
+				: { history: new RouteHistory(), line, source, session }
+		);
+	}
+
+	openTrail(line: EditableLine): void {
+		this.#start(line, { kind: 'trail' });
+	}
+
 	/** Edits the shared hike behind link `id`, as far as the address's `fragment` had edited it. */
 	openHike(id: string, hike: SharedHike, fragment: string): LinkOpening {
 		const line = lineOfHike(hike);
@@ -290,7 +307,7 @@ export class RouteEditor {
 		const session = read.ok
 			? openedSession(line.route, read.steps, read.cuts ?? undefined)
 			: openedSession(line.route);
-		this.#open(session === null ? null : { line, source: { kind: 'link', id }, session });
+		this.#start(line, { kind: 'link', id }, session);
 		return read.ok ? { ok: true } : { ok: false, problem: read.problem };
 	}
 
@@ -348,14 +365,12 @@ export class RouteEditor {
 		}
 		const found = this.#fileLines[index];
 		const line = found === undefined ? null : lineOfGpx(found, name);
-		const session = line === null ? null : openedSession(line.route);
-		const source: EditSource = {
+		this.#start(line, {
 			kind: 'file',
 			name,
 			lineCount: this.#fileLines.length,
 			lineIndex: index
-		};
-		this.#open(line === null || session === null ? null : { line, source, session });
+		});
 	}
 
 	#open(opened: Opened | null): void {
@@ -415,7 +430,13 @@ export class RouteEditor {
 
 	/** Leaves the stretch alone, and gives the handles back to the cuts. */
 	endStretch(): void {
-		if (this.canMakeSteps) this.#change((session) => endingStretch(session) ?? session);
+		if (this.canMakeSteps) this.#change((session) => endingStretch(session) ?? session, false);
+	}
+
+	cancelStretch(): void {
+		if (this.session?.isSelectingStretch !== true) return;
+		this.#giveUpAsking();
+		this.endStretch();
 	}
 
 	/** Draws the stretch picked out straight from one handle to the other. */
@@ -486,14 +507,20 @@ export class RouteEditor {
 		if (session !== null) this.#settle(startingLoopAtCut(session));
 	}
 
-	/** Takes the last step back; a cut made a step when it was made is a cut again. */
 	undo(): void {
-		if (this.canUndo) this.#change((session) => undoing(session) ?? session);
+		if (this.canUndo)
+			this.#change((session) => this.#opened?.history.restore(session, 'undo') ?? session, false);
+	}
+
+	redo(): void {
+		if (this.canRedo)
+			this.#change((session) => this.#opened?.history.restore(session, 'redo') ?? session, false);
 	}
 
 	/** Start Over: every step and cut left out, the line as it was opened. */
 	startOver(): void {
-		if (this.canMakeSteps) this.#change(startingOver);
+		if (this.canMakeSteps && (this.hasChanges || (this.session?.steps.length ?? 0) > 0))
+			this.#change(startingOver);
 	}
 
 	dismissRefusal(): void {
@@ -608,11 +635,12 @@ export class RouteEditor {
 	// MARK: Changing the edit
 
 	/** One change to the edit. A handle moved while a way is out makes that way a new question. */
-	#change(change: (session: EditSession) => EditSession): void {
+	#change(change: (session: EditSession) => EditSession, record = true): void {
 		const opened = this.#opened;
 		if (opened === null) return;
 		const next = change(opened.session);
 		if (next === opened.session) return;
+		if (record && !next.isSelectingStretch) opened.history.record(opened.session);
 		this.#opened = { ...opened, session: next };
 		if (this.#asking !== null && this.#asking.ground !== next) this.#giveUpAsking();
 		if (this.#grip !== null && this.#grip.ground !== next) this.#grip = null;

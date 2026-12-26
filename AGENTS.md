@@ -105,6 +105,9 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   `src/lib`.
 - **The Worker** (`src/worker/`) sits in front of it on Cloudflare, for the
   paths that need a server:
+  - `/api/weather`: the forecast and official warnings for a route midpoint.
+  - `/api/photos` and `/api/places`: Commons photographs and Wikipedia extracts.
+  - `/api/search`: place and trail names from the OpenStreetMap index in D1.
   - `/api/hikes/<id>`: a shared hike's document, read from the bucket Android
     shares to or from CloudKit, and checked. The Android app saves and stops
     its links here too, with `PUT` and `DELETE` (_Sharing from Android_).
@@ -114,7 +117,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   Everything else, `/_app/`, `/map/`, the documents and the About page, is
   served as static files without it (`run_worker_first` in
   `wrangler.jsonc`). The Worker reads a hike through the same `hikes` domain
-  the page does, and imports nothing else of the page; `npm run lint` holds
+  the page does, and also uses its general geodesy; `npm run lint` holds
   it to that.
 
 ### Worker APIs
@@ -134,6 +137,95 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - Keep request URLs, search text and coordinates out of logs and analytics.
   Send private inputs in a POST body and use a keyed digest for private
   cache names as described in `edge-cache.ts`.
+
+### Wikimedia
+
+- Use same-origin JSON POST for both lookups to keep map squares and
+  language preferences out of URLs. Send `{"square":12345}` to
+  `/api/photos` with a single ID from `general/photo-square.ts`.
+  Each answer holds `photos` with camera coordinates and a Commons page
+  ID. Filter for the area or distance from the trail in the page. Never
+  send the line. A miss costs one geosearch and at most one batch of
+  file descriptions.
+- Send `{"languages":["de-DE","fr"]}` to `/api/places/Q42` for example.
+  The first two supported preferences and English select one article.
+  The `article` and the Wikidata P18 `photo` can each be null. Show
+  Wikipedia’s credit, article and license links alongside the extract.
+  Show every photo with its author, license and Commons page. When the
+  optional image lookup fails, a credited extract still returns with
+  `photo: null`, `photoIncomplete: true` and `retryAfterSeconds`.
+  Do not cache that partial result. An ineligible image is simply null.
+- Fetch the returned `thumbnail` and `image` paths as given. Only
+  `GET /api/photos/<ticket>/250` and `/960` (or HEAD) can read a picture.
+  Tickets bind the source revision and credit with `CACHE_KEY` for a day.
+  After each uncached JPEG download, one more Commons query verifies
+  both. On 409 (`photoChanged`), omit the picture. The edge keeps successful
+  lookups for six hours and JPEGs for a day. Keep no local copies.
+- Initialize the separate three-row table in `WEATHER_BUDGET` once with
+  `scripts/wikimedia-budget.sql`. All Wikimedia hosts share these anonymous
+  slots and counters. No queries or visitor details go in the table.
+  Queue image loads in the page, at most three at once, and honor
+  `Retry-After` on 429 and 503. An empty array or null is an answer.
+  A refusal is never cached as one.
+
+### Weather
+
+Shared hike and waymarked trail detail screens alone send a same-origin
+`POST /api/weather` with a JSON body containing `latitude` and `longitude`,
+rounded to hundredths of a degree. Use the point halfway along the route
+by distance, skipping gaps. Keep the forecast optional.
+
+Use [Open-Meteo’s free API](https://open-meteo.com/en/terms) only while the
+site remains noncommercial. The Worker requires a dedicated random
+`CACHE_KEY` secret for private forecast cache names. Initialize the
+`WEATHER_BUDGET` D1 binding with `scripts/weather-budget.sql` once.
+Reserve each outbound forecast call before sending it, even if it fails.
+Only aggregate counters go to D1. Never cache the U.S. National Weather
+Service warnings with the forecast. Cache successful checks separately for
+at most 30 seconds. Only check for them within Android’s
+coverage outlines, and distinguish failed checks from empty results.
+
+### Place and trail names
+
+Use a same-origin `POST /api/search` with `Content-Type: application/json` and a body such as
+`{"q":"Grossglock","near":{"latitude":47.3,"longitude":12.9}}`. Use the map
+center only for ranking. Round both degrees to tenths **before** sending, or
+omit `near`. Keep the body within 1 KiB, the name within 96 UTF-16 units and
+eight words, with at least two letters or digits after folding. The answer
+has `places` and `trails`, up to five each. Each carries its OSM `id` (type
+letter and digits), `kind`, local `name`, `latitude` and `longitude`. A trail
+also carries its numeric `relationId`, and its coordinate is the box center
+used by the trail library. Nothing is cached or sent to a search provider.
+
+When reopening a drawing, first match stops against the places archive.
+For remaining stops, POST only one quarter-degree area token per request
+to `/api/search/square` as `{"square":"q548x768"}`. Use the same private
+JSON checks and search budget. Match the public names locally. Bound both
+archive and name lookups to 16 squares each and signal incomplete recovery.
+Keep existing waypoints, but only offer additions within the iOS GPX
+import limit. If a drawing exceeds it, warn before exporting all stops.
+
+Rebuild alongside the tile archives from **the same planet and trail cells**.
+Use osmium-tool and Python with osmium 4.3.2. Work outside the checkout for
+data and SQL. Both filters retain geometry references, even on multipolygons.
+For a pilot use a country extract and the corresponding subset of cells.
+
+```sh
+python3 scripts/test-named-places.py
+sh scripts/filter-names.sh "$PLANET" "$WORK"
+python3 scripts/named-places.py "$WORK/named.osm.pbf" > "$WORK/places.jsonl"
+node scripts/search-index.ts "$WORK/places.jsonl" "$CELLS" "$WORK/sql"
+```
+
+Import the numbered files **once in order** into a new, empty, dated D1
+database. Check locally first with `npx wrangler d1 execute NAMES --local
+--file "$file"` per file. For a release, create the next database with
+`npx wrangler d1 create "openhikes-search-$DATE"` and run
+`npx wrangler d1 execute "openhikes-search-$DATE" --remote --file "$file"`
+per file. Start fresh after an uncertain import. Count distinct IDs since each alias has a row. Verify counts, multilingual
+prefixes and trail IDs against that release before switching the name and ID
+of `NAMES` in `wrangler.jsonc`. Keep the previous database through rollout for
+rollback, then remove it. Only CI deploys the binding change.
 
 ### The documents
 
@@ -193,7 +285,10 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 The page is one window-sized map with a glass panel over it. `AppShell` draws
 both and is the only code that measures the window. `panelLayout` decides the
 shape: a panel beside the map where there is room, a sheet with detents over
-it on a phone. Every route is a screen inside the panel, so the map outlives
+it on a phone. The shell keeps the preferred width in page memory, clamped
+for the current window. It reserves room for a previous trail list and
+the measured height of the elevation chart when they fit beside the
+panel. The chart keeps its focus as it moves. Every route is a screen inside the panel, so the map outlives
 navigation.
 
 ### Folders are product domains
@@ -201,20 +296,21 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder       | What it owns                                                                                      | May import                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                     |
-| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                     |
-| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                   |
-| `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                          |
-| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
-| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
-| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
-| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`                |
-| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
-| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
-| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
-| `app/`       | The composition root                                                                              | everything                                                  |
+| Folder       | What it owns                                                                                      | May import                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                                         |
+| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                                         |
+| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                                       |
+| `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                                              |
+| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                                              |
+| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                                              |
+| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`, `elevation`                              |
+| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                                    |
+| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`                       |
+| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails` |
+| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation`                     |
+| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                                      |
+| `app/`       | The composition root                                                                              | everything                                                                      |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -225,15 +321,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                                                                                  |
-| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                                       |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                                       |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                                            |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                                              |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                                      |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                                        |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                             | Must not touch                                                                                                            |
+| ----------- | ----------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                                  | Svelte, models, components, adapters, the browser's state                                                                 |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class                           | Components, adapters, the browser's state                                                                                 |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks                  | Adapters, the router                                                                                                      |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API                      | Models, components                                                                                                        |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once                            | Components                                                                                                                |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks                  | Adapters                                                                                                                  |
+| Worker      | `src/worker/*.ts` | Answers links, search, weather and Wikimedia. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `places`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -259,6 +355,7 @@ that picks its adapter.
 
 | Port               | Declared in                   | Adapters                                                     |
 | ------------------ | ----------------------------- | ------------------------------------------------------------ |
+| `Media`            | `places/photos/media.ts`      | `HttpMedia`                                                  |
 | `Locate`           | `map/map-controls.ts`         | `browserLocation`                                            |
 | `MapSurface`       | `map/map-surface.ts`          | `MapLibreMapSurface` (the OpenHikes map), `SketchMapSurface` |
 | `SharedHikeSource` | `hikes/shared-hike-source.ts` | `HttpSharedHikeSource`, `InMemorySharedHikeSource`           |
@@ -280,19 +377,21 @@ Screens describe the map; they never touch it.
 
 - A route builds one `MapContent` (lines, pins, a frame) with a pure function
   such as `hikeMapContent`, and hands it to `MapScene.show`.
-- `syncScene` carries the scene to the `MapSurface` in three effects, so a
+- `syncScene` carries the scene to the `MapSurface` in separate effects, so a
   scrub moves the dot and redraws no line, and a panel that changes size moves
   the insets and nothing else.
 - `MapSurface` is imperative on purpose, as the iOS app keeps MapKit behind
   `MapView.Coordinator`. Nothing reactive sits between a pointer event and the
   dot it moves.
-- **The map is the iOS app's OpenHikes map in its light colors**, drawn by
+- **The map is the iOS app's OpenHikes map in light and dark**, drawn by
   MapLibre GL JS from the owner's tile server, tiles.openhikes.app, and from
   nothing else:
   - `map/style/` ports the app's rules, OpenStreetMap Carto's look, into a
     style built in code. Each table cites the Swift file it is copied from,
-    and `openhikes-style.test.ts` checks the result against MapLibre's own
-    style specification.
+    and `openhikes-style.test.ts` checks both palettes against MapLibre's
+    style specification. `dark-palette.ts` replaces Carto colors by role,
+    with the app’s Oklab rule for unnamed colors. Carto icons take the
+    same palette, using their original alpha masks.
   - MapLibre takes only 512-pixel vector tiles, so its zoom is Carto's less
     one (`mapZoom`), and what first appears in an archive's tile shows one
     zoom later than on the phone.
@@ -303,9 +402,17 @@ Screens describe the map; they never touch it.
     rule (`tiles/tile-manifest.ts`).
 - **The map controls live with the map.** Both surfaces zoom about the
   uncovered middle and report the camera for the scale and the accuracy
-  circle. Fit to Trail frames the current line and pins. My Location asks
-  for one fix per press, kept only in the page and apart from the scene,
-  so it never enters a trail, a link or a GPX file.
+  circle. Fit to Trail frames the current line and pins. My Location on the map asks
+  for one fix per press, kept apart from the trail. Only My Location in
+  the stop search adds a fix to a trail, its link and the GPX track.
+- **Hiking Routes** is a local vector source under the hike. A dedicated
+  worker reads the routes archive through its own square source and tiles
+  the four degree grids on demand. MapLibre schedules those tiles. Each
+  camera settle retries the incomplete ones. Turning the layer off drops
+  the worker and its indexes. Strokes follow HikingRoutesStyle.swift and
+  Android’s light palette, including teal for local routes. A press goes
+  to a screen’s own lines and drawing first. Shift and an arrow pan in small
+  steps so Enter can reach a marked line too.
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
@@ -313,10 +420,12 @@ Screens describe the map; they never touch it.
   map's pins are too.
 - The hike's own color is data, carried in the document; the colors of pins,
   the dot, a line with no color of its own and the route scale are design
-  tokens, read by both adapters. The OpenHikes map is light in either scheme,
-  so what is drawn on it keeps the light colors (`--map-route-color`), as the
-  app draws a trail in the colors of the map it is on; the sketch follows the
-  scheme.
+  tokens, read by both adapters. Map Modes starts in Automatic on each
+  page load, following the browser until Light or Dark is chosen. The map
+  and route scale follow that choice while the panel follows the browser.
+  As in the app, a route has a black edge on light ground and a white one
+  on dark ground. Changing appearance updates paint, icons and line colors
+  in place, keeping the camera, markers, units and hiking route worker.
 - **A line can be shaded.** A `MapLine` can carry `stretches`, each in a
   step of the route scale (`route-shade.ts`, the app's `RouteShade`) rather
   than a color. The real map fades where two stretches meet, as the app does
@@ -346,6 +455,45 @@ Screens describe the map; they never touch it.
   no pin where nothing is. A marker that can be dragged is a button: a stop,
   a handle on a cut, or the spot a route is pulled through.
 
+### Places
+
+- A shared hike or a day hike can ask for places within 50 m, 500 m or 1 km of the walked line or in the visible area. The places archive files each OpenStreetMap element in every one-degree square its box touches. A search reads the squares together and keeps each element once. The golden squares under Thumsee and Haßloch come from the local tile build (`places/fixtures/README.md`).
+- The list and the map pins open the same card. Places added to a GPX download stay in memory while the hike is open and never change the link.
+
+### Waymarked trails
+
+- The map reports the uncovered rectangle to `MapScene` once the camera
+  settles, separately from the scale and location that follow every move.
+  `/` and `/trails` share one list that asks about its first usable rectangle
+  and then only on request. On `/` a change of position replaces the current
+  fragment with the last search and a separate `map=` center and zoom.
+  The center uses the same precision as a search. The camera in the
+  address opens once. Back from a planner uses the exact view and last
+  answer kept in page memory.
+  `trail-search.ts` splits a search at the date line and sets the app’s
+  limits. `TrailBrowser` cancels a superseded request or one left behind.
+- The trails archive files a waymarked day hike under the middle of its box,
+  so the page reads past the edges. It joins the lines that touch the
+  search area once per search, keeping their lengths, facts and packed
+  coordinates. Decoding and joining yield between relations so input can
+  interrupt a large search. Only the displayed page expands its lines
+  back into coordinates. Filters
+  and sorting run on that set before the page limit, without reading any
+  more squares. A failed square leaves a partial
+  answer, or no answer if every square failed.
+- The `#search=` fragment remembers the last requested rectangle, center,
+  filters and order. The search rounds the rectangle outward and its
+  center to thousandths of a degree. A link searches that same area on
+  another screen even when the map fits more around it.
+- A row and its line open the same detail. The fragment of
+  `#<relation>@<latitude>,<longitude>` on either path carries the relation and its
+  box center. A reload checks that cell first. On a miss it checks the cell
+  and its neighbors together in a single build of the archive. Only
+  a complete search can say a trail is gone. Heights and the trail graph
+  are read only for the open trail. Shallow navigation keeps the previous
+  results and camera in memory through the detail and Edit Route. An edit
+  of a waymarked trail lives only while the editor is open.
+
 ### The trail graph
 
 What a line runs on is OpenStreetMap's, read as the iOS app reads it.
@@ -355,7 +503,7 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   squares of the regions a line's points fall in, and merges them at the
   nodes they share (`trail-graph-loader.ts`).
 - A line is measured against the trails alone, in one walk that gives its
-  surfaces, its SAC grades and the stretches of each grade
+  surfaces, its SAC grades and the stretches of each surface and grade
   (`trail-breakdown.ts`).
 - A graph with a region missing measures nothing (`hikes/hike-trail.ts`).
 - The page measures the trail under the hike on show once each time it opens
@@ -392,14 +540,34 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   drawing has stood still. It is handed the router, a height reader, a
   scheduler, a clock and a maker of ids, as a domain module is handed
   anything ambient.
-- `/make` reads the drawing from the address's fragment (`draft-link.ts`)
+- Draw keeps the ink in the map adapter until lift. The app’s
+  `TrailStrokeMatcher` scores whole walks over the router’s walking index.
+  `trail-trace-plan.ts` cuts the chosen walk at named places, loop points
+  and every 8 km at most. Loose stretches keep their bends between stops,
+  dashed, even if the router could join their ends by another path.
+  Hold strokes in drawing order while matching. After a stop edit,
+  lift the strokes from the newest back to the first changed line. Only
+  those lifted can still take a match. Undo can resume a canceled match.
+- Undo and Redo keep drafts in memory for the open drawing. The router’s
+  answers stay with the drawing across changes, so going back to a leg that
+  has since been answered uses its route with the choice made at that step.
+  A new edit takes away Redo. A routing or elevation answer leaves it alone.
+- `/make` reads the drawing from the address's fragment (`drawing-link.ts`)
   once as it opens, and writes it back after every change, replacing the
   history entry, so a reload or a link sent on draws the trail again and the
   back button leaves the maker. It reads the address the browser shows
   (`page.shallow`), which is what Back brings the page back to. A drawing
-  holds no more stops than its link does. The drawing leaves as a GPX file:
+  holds no more stops than its link does. Stop-only links retain version 1
+  (`draft-link.ts`). Version 2 also holds the drawn legs, with up to 4096
+  interior points, and the coordinates of places used to name drawn stops.
+  The drawing leaves as a GPX file:
   the one way a trail made here reaches the app.
-- The map frames the stops a link opened with, once; the camera does not
+- Choosing a stop by name, coordinates or My Location fills the selected
+  field and frames the stops. The map’s place cards use the same screen
+  distance as a click on a leg. Only coordinates enter the fragment.
+  On reopening, look for matching names in place squares. Named places
+  become GPX waypoints, with room for optional places near the line.
+- The map frames the stops and drawn ways a link opened with, once; the camera does not
   chase every stop put down (`maker-map-content.ts`).
 - The line is colored as a hike's is, from what is there already
   (`trail-shading.ts`): by difficulty from whatever of the regions under it
@@ -411,8 +579,9 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
 
 - An edit is a value (`edit-session.ts`), as the app keeps it: the line the
   editor opened, the steps made on it in order, and two cuts. The edited line
-  is derived from them, never patched, so Undo leaves the last step out and
-  Start Over leaves out all of them. A step is made on the line the cuts
+  is derived from them, never patched. Each track keeps its own history of
+  steps and cuts, including Start Over. Picking a stretch previews a change
+  until a step is made. A step is made on the line the cuts
   leave, the cuts kept as a step of their own first. `RouteEditor` holds the
   edit and makes one change at a time: Follow Trails, Close Loop and a pull
   ask the trail maker's router, and an answer lands only on the edit it was
@@ -468,8 +637,11 @@ edit hears of it as it is taken and once more where it is let go.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
-- **Figures are formatted per locale** through `general/formatting.ts`, in
-  metric units. The figures a hike shows are the app's own, as the document
+- **Figures are formatted per locale** through `general/formatting.ts`.
+  Road distances, elevation, speed and wind follow the browser region’s road units.
+  Temperature follows its weather units independently. The Units controls
+  in the panel override either until reload. Links, files, measurements and
+  requests keep their original units. The figures a hike shows are the app's own, as the document
   carried them; what a document leaves out, and a line the editor changed,
   the web measures by the app's rules (see _The iOS app_).
 - **Styles are scoped to their component and name tokens**, never values.
@@ -552,13 +724,206 @@ edit hears of it as it is taken and once more where it is let go.
   `serveHike` and `openHike` (`e2e/support/app.ts`), and hand the page a
   GPX file through `e2e/support/files.ts`.
 - **Every browser test answers the tile server** with the golden squares of
-  both archives, and ground with nothing on it everywhere else
+  all three archives, and ground with nothing on it everywhere else
   (`e2e/support/tiles.ts`). A test that needs the trails' squares to fail,
   to come back or to wait says so with `failTrailSquares`,
   `mendTrailSquares` or `holdTrailSquares`, and no test names the server.
 - **The coverage floor** is in `vite.config.ts`, beside the list of files it
   leaves out: ports, plain values, wiring, and the adapters only a real
   browser can run. Anything with logic in it stays off that list.
+
+## Community design (offline only)
+
+The community has no live route, binding, scheduled job or deployment here.
+Production reads, uploads and data copies each need explicit approval. Even
+a dry run against production is a read. Use synthetic data and separate
+in-memory databases as in `src/community/migrations.test.ts`. A launch changes
+the documents in every language first, including the removal deadline.
+
+### The gate
+
+Keep the Workers under `src/community/` in this repository so they can use
+the same hike checks as the viewer. Give them separate entry points, routes
+and bindings. The site Worker, its private links and the apps' existing
+CloudKit paths stay as they are. Reserve the more specific upload route for
+intake. Never dispatch writes through the reader.
+
+| Worker                | Entry                             | D1 and private R2 bindings                     |
+| --------------------- | --------------------------------- | ---------------------------------------------- |
+| `openhikes-community` | `openhikes.app/api/community/v1/` | `PUBLISHED`, `PUBLISHED_FILES`                 |
+| Intake                | `…/v1/uploads/*`                  | `WAITING`, `WAITING_FILES`                     |
+| Review                | Separate Cloudflare Access host   | Both pairs                                     |
+| Mirror                | Schedule only, no HTTP route      | Published pair and a read-only CloudKit client |
+
+Each pair is a different database and bucket, with no public bucket URL,
+presigned reads or shared object namespace. Apply numbered SQL files in
+order from `src/community/published/` to PUBLISHED and `src/community/waiting/`
+to WAITING. No service binding from the reader to intake or review. Every
+file read, even a resized copy, starts with a live publication and its
+approved manifest. Never accept a storage key from a reader.
+
+- `hikes` mirrors CommunityHike. Keep the actual record name as `id`, even
+  for early listings, and the original submission name separately. Never
+  derive one from the other. iOS 1.8 could publish a submission several
+  times under random IDs for either type. Keep each independently, including
+  its files, lease and takedown. Only web submissions have unique references.
+  New web IDs use a reserved `web-` prefix and
+  random names. Refuse collisions. The R2 line contains the checked route,
+  notes and places. An outline may be absent. Count only the author's
+  photos, in manifest order.
+- `contributions` mirrors CommunityPhotoContribution. Each has its own
+  publication, credit, blocking ID and photos, and names one hike or an
+  OpenStreetMap relation (`osm:r/<decimal id>` in the apps). A photo manifest
+  is an array of immutable object references, digests and optional chosen
+  coordinates. Use fresh keys per publication generation for originals and variants
+  so a delayed cleanup cannot erase a restored mirror.
+  Never expose internal keys or submission names in the API.
+- `submissions` holds either CommunityHikeSubmission or CommunityPhotoSubmission.
+  The latter can supply only photos and their credit, day and target.
+  `notices` is CommunitySubmissionNotice, one per complete upload, ordered by
+  server time then ID. `decisions` keeps only ID, action, actor and time.
+  Times are Unix seconds in UTC and calendar days are YYYY-MM-DD.
+
+### Reading v1
+
+Browsing is anonymous on all three clients. Require no app identifier,
+device ID or account. Return opaque stable author IDs on hikes and photo
+sets for local blocking, derived separately from CloudKit creator IDs and
+web author credentials. Never index, filter or offer a lookup by author.
+Accept JSON and return JSON except for photo bytes. Treat user text as text.
+
+| Relative request                                     | Answer                                                                                             |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `POST near` with `latitude, longitude, radiusMeters` | Starts inside the radius, nearest first                                                            |
+| `POST search` with `title`                           | Literal title terms through FTS5, newest publication first                                         |
+| `GET hikes/{id}`                                     | Listing, `document` in openhikes.share v1 including notes and places, and first page of photo sets |
+| `POST outlines` with `ids`                           | Up to one page of live IDs and their outlines as latitude/longitude pairs or null                  |
+| `POST photos` with `listing`                         | Author's set then contributions newest first, including contributions to an OSM relation           |
+| `GET photos/{set}/{index}/{width}`                   | Approved zero-based slot as JPEG at 320 or 1280 pixels, resized once in private R2                 |
+
+A listing carries `id, title, authorID, authorName, hikeDate, distanceMeters,
+latitude, longitude, photoCount, publishedAt`. A photo set carries its public
+ID, author ID and credit, day and ordered photos with optional coordinates.
+Encode the set ID as an opaque base64url JSON tuple of kind (hike or
+contribution), publication ID and generation. Resolve only that kind and
+generation, even when both tables have the same record name.
+Pages return `items` and nullable `next`. Accept an optional opaque `cursor`
+bound to the query and a `limit` of 1–50 (default 20). Break ties by record
+name ascending and resume after the last sort key and name. Reject invalid
+coordinates, radii outside (0, 100000] meters and blank queries with 400.
+Use 404 for absent or withdrawn records and 429 per network or 503 on
+failure with `Retry-After`. Never log request bodies, search locations,
+credentials or cursors. Keep searches out of URLs and caches.
+
+Cover the spherical radius box with the half-degree start cells defined in
+the migration. Split longitude at the date line, include both boundary
+cells there, and take every longitude when the box reaches a pole. Query
+indexed cell ranges by latitude band, then use the site's great-circle
+distance to filter and sort **before** paging. Join title hits by search ID.
+Both paths enforce the same visibility check as a direct read.
+
+### One-way mirror and removal
+
+No CloudKit writes. Installed iOS versions keep their queue and see no
+web-only publications. A deletion must reach D1, originals, variants and
+the edge within **15 minutes**.
+
+- Serialize five-minute passes. Page CommunityHike and
+  CommunityPhotoContribution newest first. Only follow a published reference
+  to its submission. Never enumerate submissions, notices or HikeLink.
+  Queries can lag. Before deciding a record is gone, including after a
+  complete scan, look up its exact public ID. Only an explicit CloudKit
+  unknown-item for that publication confirms removal. Then delete it and
+  dependent sets immediately, including web sets whose parent expired earlier.
+- Renew `verified_until` to ten minutes from pass **start** only after direct
+  reads confirm both record change tags (`publication_revision` and
+  `submission_revision`), reference, title, count, ordered photo pins and
+  all asset checksums and availability. Recheck both revisions after copying.
+  A change needs a full validated swap. Missing assets, inconsistent counts,
+  timeouts and stale passes cannot renew. Reject expired leases at read time.
+  Independently delete expired rows every minute even during outages.
+  Web contributions to an expired mirror hike stay hidden by joining the
+  live parent on every path including photo reads. Retry direct parent
+  lookups until restored or confirmed gone. Never sweep web rows by absence.
+- Follow iOS `CommunityRoutePayload` (655b33a). Check 64 MiB and 500,000
+  input points before cleaning. Carry pauses across rejected points, check
+  heights and times, despike within runs and require two usable points.
+  Measure the whole line. Fit the public copy by `HikeLinkDocument.fitted`
+  and `HikeLinkLine.thinned` from the original cleaned route each try.
+  Reserve every run's endpoints, lone fixes and turn-back anchors. Stride
+  the rest, preserving breaks and aligned heights and times. Stop at the
+  anchor floor and refuse if retaining all runs is impossible. Validate
+  the encoded share through the site's reader (150,000 points, 512 KiB)
+  before publication. Test a 500,000-point recording, short runs, a
+  turn-back and an over-budget anchor set offline.
+- Decode every approved image and finish **both** sizes before visibility.
+  Readers never write variants. Stage create-only under a fresh random
+  lowercase hex generation absent from the permanent `generations` ledger.
+  Every R2 key is `<generation>/<slot>` with server-chosen relative slots
+  for the route, originals and variants. Reject absolute paths, traversal
+  and keys outside that prefix on write, read and removal. Never clean a
+  conflicting prefix as failed staging. The ledger spans both publication
+  types and survives takedowns and acknowledgments.
+- Compare the prior generation and both revisions on renewal or swap.
+  Use `UPDATE … RETURNING id` and check for exactly the requested ID.
+  An empty result lost the race. Never count D1 `meta.changes`, which
+  includes triggers, or use REPLACE. The generation allocation, manifest
+  swap and old generation's `removals` entry commit together.
+  Delete only the queued generation, including variants. Retry until gone,
+  then acknowledge by its never-reused queue ID. Sweep failed staging
+  prefixes after writers finish. Alert on delays and test the deadline
+  under load and upstream failure before enabling copies.
+- Cache only immutable bytes under generation keys. Check current D1
+  visibility and generation for every hit and again before serving a fill.
+  Purge on change. Bound even a delayed fill to the earlier of lease
+  expiry and 60 seconds from original validation. No stale serving or
+  downstream caching. Web takedowns must reach the edge within one minute.
+  In offline Worker tests pause resizing before commit and cache filling
+  before return, take down and drain, then resume. Assert no resurrection,
+  residual files or readable stale bytes. Also simulate an omitted page
+  result, an unchanged listing with changed pins and a missing asset.
+
+### Moderated web uploads
+
+Only the web submits here. Android browses and iOS keeps submitting to
+CloudKit. Require Turnstile and network limits for web intake. A local
+author credential proves continuity across uploads for blocking. Replacing
+it starts a new identity. A separate random bearer key per upload controls
+status and withdrawal. Derive the upload ID from that key as for Android
+links, in a distinct namespace. Never store the bearer key on the server.
+
+1. `PUT uploads/{id}` reserves the immutable manifest. Show the hiker the
+   exact credit, chosen notes and photos first. Check sizes, line, selected
+   pins and the app's 36-photo limit. Verify the key on every operation.
+   An identical retry returns missing slots and a changed manifest gets 409.
+2. `PUT uploads/{id}/parts/{slot}` writes only a declared, digest-checked
+   part, create-only. Match input to the declared route digest or photo
+   `rawDigest`. Decode and strip image metadata before storage. Write the
+   raw and sanitized digests as immutable R2 metadata with the sanitized
+   part. Bind both in `receipts` by upload and slot. Resume from that
+   metadata after a crash, verifying stored bytes. Review and publish
+   against the stored digest only. After 24 hours close unqueued IDs
+   with an expire decision, erase reservations, receipts and email and
+   retry prefix deletion until empty, including late parts.
+   `POST uploads/{id}/finish` validates the complete set and inserts one
+   notice. Retries return its state. `GET uploads/{id}` reports missing
+   slots or not shared, waiting or published, never a reason for refusal.
+   `DELETE uploads/{id}` withdraws, including a live publication. Intake
+   calls a private withdrawal-only entry point on the review Worker. It
+   verifies the upload key again and can remove only that web submission.
+   This entry point has no public route or permission to publish.
+3. The reviewer host verifies the Access token, issuer, audience, expiry and reviewer
+   authorization on **every** request. Claim a notice with a conditional
+   update where unclaimed and check the returned submission ID. Only the winner can
+   record the decision. A reviewer can correct the title and select photo
+   slots, never change the line or notes. Recheck the reviewed digests.
+4. Serialize publish and withdrawal per ID. Copy only approved files, then
+   commit the published manifest in one D1 batch. Recover an interrupted
+   publish by its stable ID before releasing a claim. Never acknowledge a
+   withdrawal while a publish can still land. Record the decision, discard
+   waiting files, submission and optional reply email, and keep the closed
+   ID against replay. Decline and withdrawal also erase waiting content.
+   A live takedown uses the same removal path as the mirror.
 
 ## Sharing from Android
 
@@ -638,17 +1003,16 @@ edit hears of it as it is taken and once more where it is let go.
   into the page it serves, because a messenger fetching a link runs no
   script, and renders nothing else.
 - **Cloudflare serves it: static assets, and a Worker in front of the paths
-  that need one**, which writes nothing but Android's links. The domain is
+  that need one**, which writes Android’s links and anonymous weather and Wikimedia budgets. The domain is
   registered there, and the tile server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
-- **The site keeps nothing but the hikes shared by link.** There is no
-  account, no library and no storage in the browser; a hike is the link's, for
-  as long as its sender shares it,
-  and a trail being drawn or a shared hike being edited lives in its page's
-  address, a fragment the server never sees, and nowhere else. A GPX file
-  being edited is read in the page and lives there alone, so it goes when the
-  page does; a file is never sent anywhere. The shared hike is never changed:
-  an edit leaves as a GPX file.
+- **A shared hike stays available until its sender stops sharing it.** There
+  is no account, library or persistent browser storage for edits. The address
+  holds the stops and lines of a drawing or the current edit of a shared hike
+  in a fragment the server never sees. Undo and Redo keep earlier versions
+  in page memory only. Reloading or closing the page discards this history
+  and any GPX file being edited. The page never uploads the file or changes
+  the shared hike. An edit leaves as a GPX file.
 
 ## Documentation
 

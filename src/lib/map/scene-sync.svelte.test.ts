@@ -9,6 +9,7 @@ import {
 	NO_INTERACTION,
 	type Insets,
 	type MapInteraction,
+	type MapArea,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -25,10 +26,26 @@ class RecordingSurface implements MapSurface {
 	interaction: MapInteraction | null = null;
 	readonly framed: Bounds[] = [];
 
+	saveView(): () => void {
+		this.calls.push('save');
+		return () => {
+			this.calls.push('restore');
+		};
+	}
+	moveTo(): void {
+		this.calls.push('moveTo');
+	}
 	zoomBy(): void {
 		this.calls.push('zoomBy');
 	}
 
+	report?: (area: MapArea | undefined) => void;
+	observeArea(report: (area: MapArea | undefined) => void): () => void {
+		this.report = report;
+		return () => {
+			delete this.report;
+		};
+	}
 	observeCamera(): () => void {
 		this.calls.push('observeCamera');
 		return () => undefined;
@@ -115,6 +132,54 @@ function synced(insets: () => Insets = () => NO_INSETS): {
 }
 
 describe('syncScene', () => {
+	it('moves to a requested photo only once, even as the screen updates', () => {
+		const { scene, surface, stop } = synced();
+		const focus = { ...FRAME, east: 0.1 };
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus, markers: [MARKER] })));
+		expect(surface.framed).toEqual([FRAME, focus]);
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus: { ...focus } })));
+		expect(surface.framed).toEqual([FRAME, focus, focus]);
+		stop();
+	});
+	it('updates pins without redrawing the same lines and draws them once on a new surface', () => {
+		const { scene, surface, stop } = synced();
+		const base = contentWith({ lines: [LINE] });
+		flushSync(() => scene.show(base));
+		flushSync(() => scene.show({ ...base, markers: [MARKER] }));
+		expect(surface.calls.filter((call) => call === 'setLines')).toHaveLength(1);
+		expect(surface.markers).toEqual([MARKER]);
+		stop();
+		const next = new RecordingSurface();
+		const detach = syncScene(scene, next, () => NO_INSETS);
+		flushSync();
+		expect(next.lines).toBe(base.lines);
+		detach();
+	});
+	it('frames a new view even when its bounds equal the previous search', () => {
+		const { scene, surface, stop } = synced();
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view: {} })));
+		flushSync(() => scene.show(contentWith({ preview: FRAME })));
+		const view = {};
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		expect(surface.framed).toEqual([FRAME, FRAME, FRAME]);
+		stop();
+	});
+	it('saves a named camera and restores it without reframing', () => {
+		const { scene, surface, stop } = synced();
+		const view = {};
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		flushSync(() => scene.show(contentWith({ frame: { ...FRAME, north: 2 } })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		expect(surface.calls.filter((call) => ['save', 'restore', 'frame'].includes(call))).toEqual([
+			'frame',
+			'save',
+			'frame',
+			'restore'
+		]);
+		stop();
+	});
 	it('tells a new surface where the insets are before anything is framed', () => {
 		const scene = new MapScene();
 		scene.show(contentWith({ frame: FRAME }));
@@ -225,6 +290,69 @@ describe('syncScene', () => {
 		expect(surface.framed).toHaveLength(2);
 	});
 
+	it('applies the underlying frame on return when the map mounted during a preview', () => {
+		const scene = new MapScene();
+		const surface = new RecordingSurface();
+		const preview = { ...FRAME, north: 0.1 };
+		scene.show(contentWith({ frame: FRAME, preview }));
+		const stop = syncScene(scene, surface, () => NO_INSETS);
+		flushSync();
+		scene.show(contentWith({ frame: FRAME }));
+		flushSync();
+		expect(surface.framed).toEqual([preview, FRAME]);
+		stop();
+	});
+	it('frames a preview once and returns to the previous camera on closing it', () => {
+		const { scene, surface } = synced();
+		for (const preview of [FRAME, { ...FRAME }, null]) {
+			scene.show(contentWith({ preview }));
+			flushSync();
+		}
+		expect(surface.framed).toEqual([FRAME]);
+		expect(surface.calls.filter((call) => call === 'save' || call === 'restore')).toEqual([
+			'save',
+			'restore'
+		]);
+	});
+	it('hears the uncovered area until the scene is disconnected', () => {
+		const { scene, surface, stop } = synced();
+		const area = { center: { latitude: 0, longitude: 10 }, bounds: FRAME };
+		surface.report?.(area);
+		expect(scene.area).toBe(area);
+		stop();
+		expect(surface.report).toBeUndefined();
+	});
+	it.each([false, true])(
+		'keeps a chart stretch through recoloring and clears it on a new subject (preview %s)',
+		(preview) => {
+			const { scene, surface } = synced();
+			const content = contentWith(preview ? { preview: FRAME } : { frame: FRAME });
+			const bounds = { ...FRAME, east: 0.2 };
+			flushSync(() => scene.show(content, LINE));
+			flushSync(() => scene.selectStretch({ bounds, startMeters: 40, endMeters: 100 }));
+			flushSync(() => scene.show({ ...content }, LINE));
+			expect(scene.stretch?.bounds).toEqual(bounds);
+			flushSync(() => scene.selectStretch());
+			expect(surface.framed).toEqual([FRAME, bounds, FRAME]);
+			flushSync(() => scene.selectStretch({ bounds, startMeters: 40, endMeters: 100 }));
+			flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+			expect(scene.stretch).toBeUndefined();
+		}
+	);
+	it('opens an address once and prefers the saved camera on return', () => {
+		const { scene, surface } = synced();
+		const view = {};
+		const position = { center: { latitude: 49, longitude: 8 }, zoom: 12 };
+		const list = contentWith({ view, position, frame: null });
+		flushSync(() => scene.show(list));
+		flushSync(() => scene.show({ ...list }));
+		flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+		flushSync(() => scene.show(list));
+		expect(surface.calls.filter((call) => ['moveTo', 'restore'].includes(call))).toEqual([
+			'moveTo',
+			'restore'
+		]);
+	});
 	it('moves the highlight without redrawing anything else', () => {
 		const { scene, surface } = synced();
 		const position = { latitude: 47.7, longitude: 12.8 };

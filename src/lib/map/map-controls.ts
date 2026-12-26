@@ -5,6 +5,7 @@ import {
 	type Bounds,
 	type Coordinate
 } from '#lib/general/geodesy.ts';
+import { distanceStep, type Road } from '#lib/general/units.ts';
 import type { MapContent } from './map-content.ts';
 
 export interface PositionFix extends Coordinate {
@@ -22,7 +23,8 @@ function* trailPoints({ lines, markers }: MapContent): Generator<Coordinate> {
 	for (const line of lines) {
 		if (line.role === 'route') for (const piece of line.pieces) yield* piece;
 	}
-	for (const marker of markers) if (marker.role !== 'via') yield marker.coordinate;
+	for (const marker of markers)
+		if (marker.role !== 'via' && !marker.action) yield marker.coordinate;
 }
 
 /** Frame even a coarse fix with room for its accuracy circle. */
@@ -39,9 +41,11 @@ export function locationBounds({ latitude, longitude, accuracy }: PositionFix): 
 }
 
 /** The longest round distance up to a hundred pixels, in steps of 1, 2 and 5. */
-export function mapScale(metersPerPixel: number): { meters: number; pixels: number } {
+export function mapScale(
+	metersPerPixel: number,
+	road: Road = 'metric'
+): { meters: number; pixels: number } {
 	const limit = metersPerPixel * 100;
-	const unit = 10 ** Math.floor(Math.log10(limit));
-	const meters = unit * (limit >= 5 * unit ? 5 : limit >= 2 * unit ? 2 : 1);
+	const meters = distanceStep(limit, road);
 	return { meters, pixels: meters / metersPerPixel };
 }

@@ -1,6 +1,6 @@
 <!--
 	A trail drawn on the map, stop by stop: the iOS app's New Trail screen
-	(TrailDraftView.swift), with the map as the only way to add a stop and a
+	(TrailDraftView.swift), with place search, map stops and a
 	GPX file as the way out.
 
 	In order: how to begin, while nothing is drawn; the stops, and under them
@@ -11,8 +11,17 @@
 	Start Over leaves the focus on how to begin again.
 -->
 <script lang="ts">
+	import type { Locate } from '#lib/map/map-controls.ts';
+	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
+	import type { ReadNames } from '#lib/trails/name-search.ts';
+	import type { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+	import type { SharedPlace } from '#lib/hikes/share-document.ts';
+	import PlaceSection from '#lib/places/PlaceSection.svelte';
+	import StopSearch from './StopSearch.svelte';
+	import { legAtPlace } from './maker-map-content.ts';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import HistoryControls from '#lib/design/HistoryControls.svelte';
 	import Screen from '#lib/design/Screen.svelte';
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import Switch from '#lib/design/Switch.svelte';
@@ -26,12 +35,22 @@
 	import MakerActions from './MakerActions.svelte';
 	import MakerFigures from './MakerFigures.svelte';
 	import MakerStops from './MakerStops.svelte';
-	import { isFull } from './stop-placement.ts';
+	import { isFull, placementOf, type StopPlacement } from './stop-placement.ts';
 	import { canBeSaved } from './trail-draft.ts';
 	import type { TrailMaker } from './trail-maker.svelte.ts';
 	import { trailColoringState, type TrailColoringState } from './trail-shading.ts';
 
+	import type { Media } from '#lib/places/photos/media.ts';
 	interface Props {
+		draw: boolean;
+		onDraw: (on: boolean) => void;
+		media: Media;
+		places: PlaceBrowser;
+		createPlaces: (count: number) => PlaceBrowser;
+		scene: MapScene;
+		locate: Locate;
+		readNames: ReadNames;
+		onSearch: () => void;
 		maker: TrailMaker;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -39,18 +58,36 @@
 		shades: readonly ShadedRun[];
 		/** Why the address's trail could not be drawn, or `null` when it could. */
 		linkProblem: DraftLinkProblem | null;
-		homeHref: string;
+		back: { href: string; label: string } | { onclick: () => void; label: string };
 		onColor: (coloring: RouteColoring) => void;
 		onSave: (file: TextFile) => void;
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { maker, coloring, shades, linkProblem, homeHref, onColor, onSave, onScrub }: Props =
-		$props();
+	let {
+		draw,
+		onDraw,
+		media,
+		places,
+		createPlaces,
+		scene,
+		locate,
+		readNames,
+		onSearch,
+		maker,
+		coloring,
+		shades,
+		linkProblem,
+		back,
+		onColor,
+		onSave,
+		onScrub
+	}: Props = $props();
 
 	/** A touch screen, whose reader taps the map, and has no keyboard to speak of. */
 	const touch = new MediaQuery('pointer: coarse');
 
+	let stops = $state<MakerStops>();
 	let howTo = $state<HTMLElement>();
 
 	const draft = $derived(maker.draft);
@@ -87,8 +124,40 @@
 			: 'The trail in this link couldn’t be read, so the map starts empty.';
 	}
 
-	function download(title: string): void {
-		const outcome = maker.download(title);
+	function placementText(placement: StopPlacement) {
+		switch (placement.kind) {
+			case 'field':
+				return placement.role === 'start' ? 'Start the trail here.' : 'Make this your destination.';
+			case 'end':
+				return draft.returnsToStart
+					? 'Add this stop before the way back.'
+					: 'Make this your new destination.';
+			case 'leg':
+				return (
+					'Add this stop between stops ' +
+					String(placement.index + 1) +
+					' and ' +
+					String(((placement.index + 1) % draft.stops.length) + 1) +
+					'.'
+				);
+		}
+	}
+	const stop = $derived.by(() => {
+		const place = places.card;
+		if (!place || isFull(draft))
+			return { message: 'This trail has reached its stop limit.', add: null };
+		const placement = placementOf(
+			draft,
+			legAtPlace(draft, scene.content.lines, place, scene.camera)
+		);
+		return {
+			message: placementText(placement),
+			add: () => maker.chooseStop({ ...place, symbol: place.kind.symbol }, placement)
+		};
+	});
+
+	function download(title: string, additional: readonly SharedPlace[]): void {
+		const outcome = maker.download(title, additional);
 		if (outcome.ok) onSave(outcome.file);
 	}
 
@@ -101,17 +170,44 @@
 </script>
 
 <Screen>
-	<ScreenHeader title="New Trail" back={{ href: homeHref, label: 'Shared Hikes' }} />
+	<ScreenHeader title="New Trail" {back} />
 
 	{#if linkProblem !== null && draft.stops.length === 0}
 		<p class="problem" role="alert">{linkProblemText(linkProblem)}</p>
 	{/if}
 
+	<div class="setting">
+		<div class="group"><Switch label="Draw" on={draw} onChange={onDraw} /></div>
+		{#if draw}
+			<p class="footnote">
+				Drag to draw. Use two fingers to move the map, or the wheel to zoom. Turn Draw off to move a
+				pin. You can still add stops with Enter.
+			</p>
+		{/if}
+		<div role="status" class="footnote">
+			{#if maker.tracing.problem === 'limit'}
+				The line won’t fit in the link. Try a shorter line or remove stops.
+			{:else if maker.tracing.problem === 'outside'}
+				The line goes beyond the map. Draw closer to the equator.
+			{:else if maker.tracing.problem === 'short'}
+				Drag farther to draw a line.
+			{:else if maker.tracing.pending}
+				Finding paths under the line…
+			{:else if draft.legs.some((leg) => leg.drawing === 'unavailable')}
+				Some paths couldn’t be read. The dashed line stays as drawn.
+			{:else if draft.legs.some((leg) => leg.drawing === 'unchecked')}
+				The dashed line includes a connection to a stop that may have no path.
+			{:else if draft.legs.some((leg) => leg.drawing === 'loose')}
+				Dashed stretches stay as drawn. Check for a path before you walk.
+			{/if}
+		</div>
+	</div>
+
 	{#if draft.stops.length === 0}
 		<div class="how-to" tabindex="-1" bind:this={howTo}>
 			<p>
-				Zoom in to where you’ll walk, then {press.toLowerCase()} the map to add a stop. Each leg follows
-				the paths mapped in OpenStreetMap.
+				Choose a stop below to search by name or coordinates. Zoom in to where you’ll walk, then {`${press.toLowerCase()} the map to add a stop.`}
+				Each leg follows the paths mapped in OpenStreetMap.
 			</p>
 			{#if !touch.current}
 				<p class="keys">
@@ -126,13 +222,29 @@
 		</p>
 	{:else}
 		<p class="tip">
-			Drag a stop to move it{touch.current ? '' : ', or focus it and use the arrow keys'}.
+			{draw ? 'Turn Draw off, then drag' : 'Drag'} a stop to move it{touch.current
+				? ''
+				: ', or focus it and use the arrow keys to move it or Delete to remove it'}.
 			{press} the line to put a stop between two others. Where a fainter way runs beside a leg,
 			{press.toLowerCase()} it, or its button under the stop, to take it instead.
 		</p>
 	{/if}
 
-	<MakerStops {maker} {press} />
+	<HistoryControls model={maker} onRemove={(id) => stops?.removeStop(id)} />
+
+	<MakerStops bind:this={stops} {maker} {press} {onSearch}>
+		{#snippet search(title, onPick, onClose)}
+			<StopSearch
+				{title}
+				read={readNames}
+				center={scene.area?.center}
+				{locate}
+				{onPick}
+				{onClose}
+			/>
+		{/snippet}
+	</MakerStops>
+	<PlaceSection {media} browser={places} route={maker.routeCoordinates} area={scene.area} {stop} />
 
 	{#if hasLine}
 		<MakerFigures figures={maker.figures} isMeasuring={maker.isMeasuring} />
@@ -173,11 +285,14 @@
 			/>
 		</div>
 		<p class="footnote">
-			Legs run along paths mapped in OpenStreetMap. Turn this off to draw straight lines.
+			Legs run along paths mapped in OpenStreetMap. Turn this off to connect stops with straight
+			lines. Lines you’ve drawn stay in place.
 		</p>
 	</div>
 
 	<MakerActions
+		{createPlaces}
+		{maker}
 		canDownload={hasLine}
 		canStartOver={draft.stops.length > 0}
 		defaultTitle={() => maker.defaultTitle()}

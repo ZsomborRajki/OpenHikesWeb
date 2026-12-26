@@ -1,8 +1,6 @@
 //
-// The one figure the viewer works out for itself. Every other figure a hike
-// shows is the iOS app's own, carried in the document, so the two never
-// disagree; the length is measured here only for a document that left it out,
-// and for the elevation profile, which needs a distance at every point.
+// The length of the actual line, for a document without a distance and
+// for measurements along the route, including the elevation profile.
 //
 
 import { distanceMeters } from '#lib/general/geodesy.ts';

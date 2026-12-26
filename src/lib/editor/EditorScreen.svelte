@@ -17,6 +17,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
+	import HistoryControls from '#lib/design/HistoryControls.svelte';
 	import Screen from '#lib/design/Screen.svelte';
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import type { TextFile } from '#lib/general/file-saver.ts';
@@ -29,10 +30,14 @@
 	import NotOnFoot from './NotOnFoot.svelte';
 	import type { EditRefusal, RouteEditor } from './route-editor.svelte.ts';
 	import TrimChart from './TrimChart.svelte';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		editor: RouteEditor;
-		back: { readonly href: string; readonly label: string };
+		back:
+			| { readonly href: string; readonly label: string }
+			| { readonly onclick: () => void; readonly label: string };
 		/** Why the address's edit could not be read, or `null` when it could. */
 		linkProblem?: EditLinkProblem | null;
 		onSave: (file: TextFile) => void;
@@ -94,6 +99,14 @@
 		await tick();
 		pullTip?.focus();
 	}
+	function escape(): void {
+		if (chart?.cancelDrag()) return;
+		if (editor.grip !== null) void letGo();
+		else if (session?.isSelectingStretch) {
+			editor.cancelStretch();
+			chart?.focusHandle('start');
+		}
+	}
 </script>
 
 {#if line !== null && session !== null && basis !== null}
@@ -129,6 +142,7 @@
 			onAllTaken={(handle) => chart?.focusHandle(handle)}
 		/>
 
+		<HistoryControls model={editor} onEscape={escape} />
 		<EditorSteps {editor} onBeganStretch={() => chart?.focusHandle('start')} />
 
 		{#if !session.isSelectingStretch}
@@ -150,7 +164,6 @@
 		<EditorActions
 			canStartOver={editor.canMakeSteps && (editor.hasChanges || session.steps.length > 0)}
 			title={line.title}
-			source={isFile ? 'file' : 'link'}
 			onDownload={download}
 			onStartOver={() => {
 				editor.startOver();
@@ -161,11 +174,13 @@
 			<h2 id="{id}-figures">Figures</h2>
 			{#if editor.figures !== null}
 				<HikeStatistics
-					tiles={figureTiles({ figures: editor.figures, route: editor.editedRoute })}
+					tiles={figureTiles({ figures: editor.figures, route: editor.editedRoute }, units.format)}
 				/>
 			{/if}
 			<p class="footnote">
-				{#if editor.figures === line.figures}
+				{#if editor.source?.kind === 'trail' && isAsOpened}
+					Worked out for the waymarked trail.
+				{:else if editor.figures === line.figures}
 					The hike’s own, as the app worked them out.
 				{:else if isFile && isAsOpened}
 					Worked out for the route in the file, as the app works them out.
@@ -176,7 +191,10 @@
 		</section>
 
 		<p class="footnote">
-			{#if isFile}
+			{#if editor.source?.kind === 'trail'}
+				This edit lasts until you leave the editor. Download GPX to keep it. The trail on
+				OpenStreetMap stays as it is.
+			{:else if isFile}
 				The file isn’t changed, and this edit lives only on this page: leave it, and it’s gone.
 				Download GPX keeps it.
 			{:else}

@@ -67,7 +67,11 @@ async function dragHandle(page: Page, name: string, by: number): Promise<void> {
 
 /** Takes the chart's handle named `name` and moves it `by` pixels across, holding it until the function it gives is called. */
 async function takeHandle(page: Page, name: string, by: number): Promise<() => Promise<void>> {
-	const box = await slider(page, name).boundingBox();
+	// On a phone, reaching Follow Trails can scroll the chart behind the
+	// sheet’s edge. Wait for the handle itself to receive pointer events.
+	const handle = slider(page, name);
+	await handle.hover();
+	const box = await handle.boundingBox();
 	if (box === null) throw new Error(`The handle ${name} is not on the chart.`);
 	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
 	await page.mouse.move(x, y);
@@ -124,7 +128,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(page).toHaveURL(new RegExp(`/${TRAIL.id}/edit#1\\.`));
 		await page.goBack();
 		await expect(page.getByRole('link', { name: WALK.title })).toBeVisible();
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 kilometres');
 	});
 
 	test('cuts the ends off by the keys, and says what is left', async ({ page }) => {
@@ -135,7 +139,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.keyboard.press('PageDown');
 		await page.keyboard.press('PageDown');
 
-		await expect(end).toHaveAttribute('aria-valuetext', '4.2 km');
+		await expect(end).toHaveAttribute('aria-valuetext', '4.2 kilometres');
 		await expect(strip(page, 'Distance')).toHaveText('4.2 km');
 		await expect(strip(page, 'Removed')).toHaveText('1.1 km');
 		await expect(figure(page, 'Distance')).toHaveText('4.2 km');
@@ -145,9 +149,9 @@ test.describe('Edit Route on a shared hike', () => {
 		const start = slider(page, 'Start of route');
 		await start.focus();
 		await page.keyboard.press('ArrowRight');
-		await expect(start).toHaveAttribute('aria-valuetext', '105 m');
+		await expect(start).toHaveAttribute('aria-valuetext', '105 metres');
 		await page.keyboard.press('Home');
-		await expect(start).toHaveAttribute('aria-valuetext', '0 m');
+		await expect(start).toHaveAttribute('aria-valuetext', '0 metres');
 		await expect(page).toHaveURL(/#1\./);
 	});
 
@@ -157,7 +161,7 @@ test.describe('Edit Route on a shared hike', () => {
 
 		await dragHandle(page, 'End of route', -80);
 
-		await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 km');
+		await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 kilometres');
 		await expect(strip(page, 'Removed')).not.toHaveText('0 m');
 		await expect(removedLine(page)).toHaveCount(1);
 		await expect(page).toHaveURL(/#1\./);
@@ -171,7 +175,7 @@ test.describe('Edit Route on a shared hike', () => {
 
 		await dragMarker(page, 'End handle on the map', { x: -30, y: 40 });
 
-		await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 km');
+		await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 kilometres');
 		await expect(removedLine(page)).toHaveCount(1);
 		const cut = await end.getAttribute('aria-valuenow');
 
@@ -219,8 +223,10 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.getByRole('button', { name: 'Undo' }).click();
 
 		await expect.poll(() => legPoints(page, 'solid')).toEqual(before);
-		await expect(page.getByRole('button', { name: 'Change a Stretch' })).toBeFocused();
-		await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+		await page.getByRole('button', { name: 'Redo' }).click();
+		await expect.poll(() => fragmentOf(page)).toBe(straightened);
 	});
 
 	test('takes a stretch picked out away, leaving a gap in the line', async ({ page }) => {
@@ -246,7 +252,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.getByRole('button', { name: 'Change a Stretch' }).click();
 		await page.getByRole('button', { name: 'Done' }).click();
 
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 kilometres');
 		await expect(page.getByRole('button', { name: 'Change a Stretch' })).toBeFocused();
 		expect(fragmentOf(page)).toBe(cut);
 	});
@@ -269,7 +275,7 @@ test.describe('Edit Route on a shared hike', () => {
 
 		await expect(page.getByRole('button', { name: 'Change a Stretch' })).toBeFocused();
 		await expect.poll(() => legPoints(page, 'solid')).not.toEqual(before);
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 	});
 
 	test('gives up a way still being found once a handle is taken in hand, on the chart or the map', async ({
@@ -355,9 +361,9 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.keyboard.press('PageUp');
 		await chooseFromWholeRoute(page, 'Start Loop Here');
 
-		await expect(start).toHaveAttribute('aria-valuetext', '0 m');
+		await expect(start).toHaveAttribute('aria-valuetext', '0 metres');
 		await expect(strip(page, 'Distance')).toHaveText('5.3 km');
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 	});
 
 	test('moves through the Whole Route menu by the keys, and closes it with Escape', async ({
@@ -409,13 +415,13 @@ test.describe('Edit Route on a shared hike', () => {
 
 		await chooseFromWholeRoute(page, 'Out and Back');
 
-		await expect(end).toHaveAttribute('aria-valuetext', '6.3 km');
+		await expect(end).toHaveAttribute('aria-valuetext', '6.3 kilometres');
 		await page.getByRole('button', { name: 'Undo' }).click();
-		await expect(end).toHaveAttribute('aria-valuetext', '3.2 km');
+		await expect(end).toHaveAttribute('aria-valuetext', '3.2 kilometres');
 
 		await chooseFromWholeRoute(page, 'Close Loop');
 
-		await expect(end).not.toHaveAttribute('aria-valuetext', '3.2 km');
+		await expect(end).not.toHaveAttribute('aria-valuetext', '3.2 kilometres');
 		await page.getByRole('button', { name: 'Whole Route' }).click();
 		await expect(page.getByRole('menuitem', { name: 'Start Loop Here' })).toBeVisible();
 	});
@@ -440,30 +446,6 @@ test.describe('Edit Route on a shared hike', () => {
 		release();
 		await expect(page.getByRole('status').filter({ hasText: 'Finding a path…' })).toHaveCount(0);
 		await expect(startOver).not.toHaveAttribute('aria-disabled', 'true');
-	});
-
-	test('starts over only once asked twice, and keeps the keyboard where it was', async ({
-		page
-	}) => {
-		await openEditor(page);
-		const startOver = page.getByRole('button', { name: 'Start Over' });
-		await expect(startOver).toHaveAttribute('aria-disabled', 'true');
-		await slider(page, 'End of route').focus();
-		await page.keyboard.press('PageDown');
-
-		await startOver.click();
-		const dialog = page.getByRole('dialog', { name: 'Start Over?' });
-		await expect(dialog).toContainText('The shared hike itself is never changed.');
-		await dialog.getByRole('button', { name: 'Keep Editing' }).click();
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
-
-		await startOver.click();
-		await dialog.getByRole('button', { name: 'Start Over' }).click();
-
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '5.3 km');
-		await expect(page).toHaveURL(new RegExp(`/${WALK.id}/edit$`));
-		await expect(startOver).toBeFocused();
-		await expect(startOver).toHaveAttribute('aria-disabled', 'true');
 	});
 
 	test('downloads the edited line as a GPX file, named as asked or for the hike', async ({
@@ -504,13 +486,13 @@ test.describe('Edit Route on a shared hike', () => {
 		await page.keyboard.press('PageDown');
 		await page.getByRole('button', { name: 'Change a Stretch' }).click();
 		await page.getByRole('button', { name: 'Straighten' }).click();
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		const fragment = fragmentOf(page);
 		const line = await legPoints(page, 'solid');
 
 		await page.reload();
 
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		expect(fragmentOf(page)).toBe(fragment);
 		await expect.poll(() => legPoints(page, 'solid')).toEqual(line);
 	});
@@ -526,12 +508,12 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
 		await page.goBack();
 
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 kilometres');
 		expect(fragmentOf(page)).toBe(fragment);
 		await page.goForward();
 		await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
 		await page.goBack();
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 kilometres');
 	});
 
 	test('opens another edit of the hike opened in the same tab, and the one before it on Back', async ({
@@ -542,20 +524,20 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(page).toHaveURL(/#1\./);
 		const cut = fragmentOf(page);
 		await slider(page, 'End of route').press('PageDown');
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.2 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.2 kilometres');
 
 		// What the address bar or a link does with a link to the same page: a new fragment, and no new page.
 		await page.evaluate((fragment) => {
 			location.hash = fragment;
 		}, cut);
 
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 kilometres');
 		await page.goBack();
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.2 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.2 kilometres');
 		await page.goForward();
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 kilometres');
 		await page.reload();
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '4.7 kilometres');
 	});
 
 	test('opens the hike as shared when its address holds an edit it cannot read', async ({
@@ -566,7 +548,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(page.getByRole('alert')).toHaveText(
 			'The edit in this link couldn’t be read, so the hike opens as it was shared.'
 		);
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '5.3 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '5.3 kilometres');
 		await expect(page).toHaveURL(new RegExp(`/${WALK.id}/edit$`));
 	});
 
@@ -581,7 +563,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await expect(pickedLine(page)).toHaveCount(1);
 		await dragMarker(page, 'Spot the line is pulled through', { x: 40, y: -40 });
 
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		await expect.poll(() => legPoints(page, 'solid')).not.toEqual(before);
 		await expect(spot).toBeVisible();
 
@@ -600,7 +582,7 @@ test.describe('Edit Route on a shared hike', () => {
 		await spot.focus();
 
 		await page.keyboard.press('Shift+ArrowRight');
-		await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		await expect(finding).toHaveCount(0);
 		await expect(spot).toBeFocused();
 		const once = fragmentOf(page);

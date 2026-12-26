@@ -1,14 +1,8 @@
-/*
- * The hike's pins and the scrub's dot on the map: ringed in white and lifted
- * off it, in the map's own green, which the scheme leaves light as it leaves
- * the map.
- */
-
 .maplibre-pin,
 .maplibre-dot {
 	border: 3px solid var(--pin-edge);
 	border-radius: 50%;
-	background: var(--map-route-color);
+	background: var(--route-color);
 	box-shadow: var(--pin-shadow);
 }
 
@@ -18,14 +12,14 @@
 }
 
 .maplibre-pin-finish {
-	background: var(--label);
+	background: var(--map-finish);
 }
 
 .maplibre-pin-place {
 	width: 14px;
 	height: 14px;
 	border-width: 2px;
-	background: var(--secondary-label);
+	background: var(--map-place);
 }
 
 /* A stop of a trail being drawn: its number on it, and a button to drag or to move by the arrow keys. */
@@ -35,7 +29,7 @@
 	width: 24px;
 	height: 24px;
 	border-width: 2.5px;
-	color: var(--map-on-route-color);
+	color: var(--on-route-color);
 	font: 700 12px/1 var(--font);
 	font-variant-numeric: tabular-nums;
 	cursor: grab;
@@ -50,7 +44,7 @@
 .maplibre-pin-via {
 	width: 22px;
 	height: 22px;
-	border: 4px solid var(--map-route-color);
+	border: 4px solid var(--route-color);
 	background: var(--pin-edge);
 	cursor: grab;
 }
@@ -87,7 +81,7 @@
 	width: 20px;
 	height: 20px;
 	transform: translate(-50%, -50%);
-	border: 3px solid var(--map-route-color);
+	border: 3px solid var(--route-color);
 	border-radius: 50%;
 	box-shadow:
 		0 0 0 2px var(--pin-edge),

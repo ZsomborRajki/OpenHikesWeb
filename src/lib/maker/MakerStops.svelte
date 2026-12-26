@@ -1,6 +1,6 @@
 <!--
 	The stops of the trail being drawn, in order: the iOS app's route
-	section (TrailStopRow.swift), where the map is the only way to add one.
+	section (TrailStopRow.swift).
 
 	Each row leads with its pin's number, then what the stop is called and
 	the line that tells it from the others (`stop-line.ts`), and ends in the
@@ -27,10 +27,14 @@
 	import Repeat from '@lucide/svelte/icons/repeat';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import X from '@lucide/svelte/icons/x';
+	import Search from '@lucide/svelte/icons/search';
+	import type { Snippet } from 'svelte';
+	import { isFull, placementOf, type StopPlacement } from './stop-placement.ts';
+	import type { StopChoice } from './stop-places.ts';
 	import { tick } from 'svelte';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import IconButton from '#lib/design/IconButton.svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+
 	import { stopDetail, stopHeading } from './stop-line.ts';
 	import {
 		hasRetryableLegs,
@@ -46,17 +50,28 @@
 	} from './trail-draft.ts';
 	import { noticeOf, type TrailLeg } from './trail-leg.ts';
 	import type { TrailMaker } from './trail-maker.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		maker: TrailMaker;
 		/** What a pointer does to the map, in the reader's words: "Click", or "Tap" on a touch screen. */
 		press: 'Click' | 'Tap';
+		search: Snippet<[string, (choice: StopChoice) => void, () => void]>;
+		onSearch: () => void;
 	}
 
-	let { maker, press }: Props = $props();
+	let { maker, press, search, onSearch }: Props = $props();
 
 	const id = $props.id();
 
+	let target = $state.raw<{ placement: StopPlacement; title: string }>();
+	function choose(choice: StopChoice) {
+		if (!target) return;
+		maker.chooseStop(choice, target.placement);
+		onSearch();
+		void focusAfterwards(id + '-start', id + '-end', id + '-add');
+	}
 	let section = $state<HTMLElement>();
 
 	const draft = $derived(maker.draft);
@@ -108,6 +123,11 @@
 		void focusAfterwards(buttonId(onward, stop.id), buttonId(back, stop.id));
 	}
 
+	export function removeStop(stopId: string): void {
+		const index = draft.stops.findIndex((stop) => stop.id === stopId);
+		if (index >= 0) remove(index);
+	}
+
 	/** Takes a stop out, and puts the focus on the Remove button of the row that took its place. */
 	function remove(index: number): void {
 		maker.removeStop(index);
@@ -128,7 +148,7 @@
 	}
 
 	function takeWayLabel(way: { readonly distanceMeters: number }): string {
-		return `Take the ${formatDistance(way.distanceMeters)} Way`;
+		return `Take the ${units.format.roadDistance(way.distanceMeters)} Way`;
 	}
 </script>
 
@@ -164,11 +184,28 @@
 	<GroupedList ordered>
 		{#each maker.slots as slot (slot.kind === 'stop' ? slot.id : slot.role)}
 			{#if slot.kind === 'open'}
-				<li class="row open">
-					<span class="dot hollow" aria-hidden="true"></span>
-					<span class="words">
-						<span class="heading">{openFieldTitle(slot)}</span>
-						<span class="detail">{press} the map to put it there.</span>
+				<li>
+					<button
+						type="button"
+						class="row action"
+						aria-describedby="{id}-{slot.role}-hint"
+						aria-haspopup="dialog"
+						id="{id}-{slot.role}"
+						onclick={(event) => {
+							event.currentTarget.focus({ preventScroll: true });
+							target = {
+								title: openFieldTitle(slot),
+								placement: { kind: 'field', role: slot.role }
+							};
+						}}
+					>
+						<span class="dot hollow" aria-hidden="true"></span>
+						<span class="words">
+							<span class="heading">{openFieldTitle(slot)}</span>
+						</span><Search aria-hidden="true" size={18} />
+					</button>
+					<span class="hidden" id="{id}-{slot.role}-hint">
+						Search or {press.toLowerCase()} the map.
 					</span>
 				</li>
 			{:else}
@@ -177,11 +214,16 @@
 				{@const title = roleTitle(role)}
 				{@const leg = legInto(draft, slot.index)}
 				{#if stop}
-					{@const detail = stopDetail(stop, role, maker.distancesAlongLine[slot.index] ?? 0)}
-					<li class="row">
+					{@const detail = stopDetail(
+						stop,
+						role,
+						maker.distancesAlongLine[slot.index] ?? 0,
+						units.format
+					)}
+					<li class="row" data-stop-id={stop.id}>
 						<span class="dot" aria-hidden="true">{slot.index + 1}</span>
 						<span class="words">
-							<span class="heading">{stopHeading(stop, role)}</span>
+							<span class="heading">{stopHeading(stop, role, units.format)}</span>
 							{#if detail !== null}<span class="detail">{detail}</span>{/if}
 							{@render legNotice(leg)}
 							{@render ways(leg, slot.index - 1, `to ${title}`)}
@@ -219,6 +261,31 @@
 		{/each}
 	</GroupedList>
 
+	{#if !isFull(draft)}
+		<GroupedList>
+			<li>
+				<button
+					type="button"
+					class="row action"
+					id="{id}-add"
+					aria-haspopup="dialog"
+					onclick={(event) => {
+						event.currentTarget.focus({ preventScroll: true });
+						target = { title: 'Add Stop', placement: placementOf(draft) };
+					}}
+				>
+					<span class="dot glyph"><Search aria-hidden="true" size={18} /></span><span
+						class="heading"
+					>
+						Add Stop
+					</span>
+				</button>
+			</li>
+		</GroupedList>
+	{/if}
+	{#if target}
+		{@render search(target.title, choose, () => (target = undefined))}
+	{/if}
 	{#if draft.returnsToStart || offersReturnToStart(draft) || hasRetryableLegs(draft)}
 		<GroupedList>
 			{#if draft.returnsToStart}
@@ -226,7 +293,9 @@
 					<span class="dot glyph" aria-hidden="true"><Repeat size={14} /></span>
 					<span class="words">
 						<span class="heading">Back to Start</span>
-						<span class="detail">The whole loop, {formatDistance(lineMeters(draft))}</span>
+						<span class="detail">
+							The whole loop, {units.format.roadDistance(lineMeters(draft))}
+						</span>
 						{@render legNotice(wayBack)}
 						{@render ways(wayBack, draft.legs.length - 1, 'Back to Start')}
 					</span>
@@ -293,8 +362,8 @@
 		text-align: start;
 	}
 
-	.open {
-		color: var(--secondary-label);
+	.action:focus-visible {
+		outline-offset: calc(-1 * var(--space-1));
 	}
 
 	.dot {

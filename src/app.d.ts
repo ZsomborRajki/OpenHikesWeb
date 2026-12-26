@@ -5,7 +5,12 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			trailId?: number;
+			fromMap?: boolean;
+			fromTrails?: boolean;
+			editingTrail?: boolean;
+		}
 		// interface Platform {}
 	}
 }

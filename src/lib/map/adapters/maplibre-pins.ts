@@ -33,13 +33,25 @@ export function mapLibrePins(
 				.setLngLat(lngLat(marker.coordinate))
 				.addTo(map);
 			if (marker.draggable) {
+				// MapLibre waits for movement before dragstart. Undo may have
+				// replaced the drawing between pressing the pin and moving it.
+				let down = pins.revision;
+				element.addEventListener('pointerdown', () => {
+					down = pins.revision;
+				});
 				pin.on('dragstart', () => {
+					if (down !== pins.revision) return;
 					pins.held = marker.id;
 					interaction().onMarkerTake?.(marker.id);
 				});
+				pin.on('drag', () => {
+					if (pins.held !== marker.id) pins.settle(marker.id);
+				});
 				pin.on('dragend', () => {
-					pins.held = null;
-					interaction().onMarkerMove?.(marker.id, coordinateOf(pin.getLngLat()));
+					if (pins.held === marker.id && pins.pinOf(marker.id) === pin) {
+						pins.held = null;
+						interaction().onMarkerMove?.(marker.id, coordinateOf(pin.getLngLat()));
+					}
 					pins.settle(marker.id);
 				});
 				moveOnKeys(element, {

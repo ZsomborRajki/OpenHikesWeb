@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+
 	import {
 		locationBounds,
 		mapScale,
@@ -10,6 +10,8 @@
 	} from './map-controls.ts';
 	import type { MapScene } from './map-scene.svelte.ts';
 	import type { Insets, MapCamera, MapSurface } from './map-surface.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		scene: MapScene;
@@ -33,25 +35,39 @@
 	let fix = $state.raw<PositionFix>();
 	let locationButton = $state<HTMLButtonElement>();
 	const point = $derived(camera && fix ? camera.project(fix) : undefined);
-	const accuracy = $derived(fix && formatDistance(fix.accuracy));
-	const scale = $derived(camera && mapScale(camera.metersPerPixel));
+	const accuracy = $derived(fix && units.format.distance(fix.accuracy));
+	const scale = $derived(camera && mapScale(camera.metersPerPixel, units.format.road));
 	// Only format a label when the rounded distance changes, even during a pan.
 	const meters = $derived(scale?.meters);
-	const scaleLabel = $derived(meters === undefined ? '' : formatDistance(meters));
-	const hasTrail = $derived(scene.content.markers.length > 0 || scene.content.lines.length > 0);
+	const spokenAccuracy = $derived(fix && units.format.distance(fix.accuracy, 'long'));
+	const spokenScale = $derived(meters === undefined ? '' : units.format.distance(meters, 'long'));
+	const scaleLabel = $derived(meters === undefined ? '' : units.format.distance(meters));
+	const hasTrail = $derived(
+		scene.content.markers.some((marker) => !marker.action) || scene.content.lines.length > 0
+	);
 	let mounted = false;
 	onMount(() => {
 		mounted = true;
+		surface.routes?.listen((routes, at) => {
+			// Edits can include an unsaved file. Keep their map dedicated to editing.
+			if (!scene.content.dragOrigin) scene.showRoutes({ routes, at });
+		});
 		const stop = surface.observeCamera((value) => {
 			camera = value;
+			scene.setCamera(value);
 		});
 		return () => {
 			mounted = false;
+			scene.setCamera(undefined);
 			stop();
 		};
 	});
 
 	function fit(): void {
+		if (scene.stretch) {
+			scene.selectStretch();
+			return;
+		}
 		const bounds = trailBounds(scene.content);
 		if (bounds) surface.frame(bounds);
 	}
@@ -87,7 +103,7 @@
 	<div
 		class="location"
 		role="img"
-		aria-label="My Location, accurate to {accuracy}"
+		aria-label="My Location, accurate to {spokenAccuracy}"
 		style:left="{point.x}px"
 		style:top="{point.y}px"
 		style:--diameter="{(2 * fix.accuracy) / camera.metersPerPixel}px"
@@ -139,8 +155,23 @@
 			</button>
 		</div>
 	</div>
+	<button
+		class="modes glass"
+		type="button"
+		aria-label="Map Modes"
+		title="Map Modes"
+		aria-haspopup="dialog"
+		onclick={(event) => {
+			event.currentTarget.focus({ preventScroll: true });
+			scene.showRoutes({ layer: surface.routes });
+		}}
+	>
+		<svg aria-hidden="true" viewBox="0 0 24 24">
+			<path d="M2 7 12 2l10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5" />
+		</svg>
+	</button>
 	{#if scale}
-		<div class="scale glass" role="img" aria-label="Map scale, {scaleLabel}">
+		<div class="scale glass" role="img" aria-label="Map scale, {spokenScale}">
 			{scaleLabel}
 			<div class="bar" style:width="{scale.pixels}px"></div>
 		</div>
@@ -156,7 +187,7 @@
 				<button type="button" onclick={dismiss}>Dismiss</button>
 			</div>
 		{:else if accuracy}
-			<span class="announcement">Location shown, accurate to {accuracy}.</span>
+			<span class="announcement">Location shown, accurate to {spokenAccuracy}.</span>
 		{/if}
 	</div>
 </div>
@@ -193,6 +224,7 @@
 		touch-action: manipulation;
 	}
 
+	.modes,
 	.buttons button {
 		display: grid;
 		place-items: center;
@@ -208,6 +240,12 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 		fill: none;
+	}
+
+	.modes {
+		position: absolute;
+		bottom: calc(var(--tap-target) + var(--space-2));
+		left: var(--space-3);
 	}
 
 	.scale,

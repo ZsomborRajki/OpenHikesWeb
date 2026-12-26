@@ -37,12 +37,28 @@
 		"CLOUDKIT_CONTAINER": "iCloud.tappium.com.OpenHikes",
 		"CLOUDKIT_ENVIRONMENT": "production"
 	},
+	"d1_databases": [
+		{
+			"binding": "WEATHER_BUDGET",
+			"database_name": "openhikes-weather-budget",
+			"database_id": "c0515ba4-feeb-41b6-a01c-74905e25b14d"
+		},
+		{
+			"binding": "NAMES",
+			"database_name": "openhikes-search-20261225",
+			"database_id": "6dbd6b13-8996-43c0-a4f9-079b7bceac55"
+		}
+	],
 	// The hikes shared from Android, an object a link (src/worker/link-store.ts).
 	// Private: only the Worker reads or writes it.
 	"r2_buckets": [{ "binding": "HIKE_LINKS", "bucket_name": "openhikes-links" }],
 	// What one network may write in a minute; what a save and a stop each take
 	// of it is in src/worker/link-writer.ts. Counted by each Cloudflare location.
 	"ratelimits": [
+		{ "name": "PHOTO_READS", "namespace_id": "1059", "simple": { "limit": 120, "period": 60 } },
+		{ "name": "PLACE_READS", "namespace_id": "1159", "simple": { "limit": 30, "period": 60 } },
+		{ "name": "WEATHER_READS", "namespace_id": "1061", "simple": { "limit": 30, "period": 60 } },
+		{ "name": "SEARCH_READS", "namespace_id": "1054", "simple": { "limit": 120, "period": 60 } },
 		// Page previews and API reads share a budget independent of saves and stops.
 		{ "name": "LINK_READS", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } },
 		{

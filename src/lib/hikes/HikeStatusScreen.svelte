@@ -15,36 +15,37 @@
 	import type { LoadProblem } from './shared-hike-source.ts';
 
 	interface Props {
+		homeHref: string;
 		status: 'loading' | LoadProblem;
 		/** Asks for the hike again, after it could not be had. */
 		onRetry: () => void;
 	}
 
-	let { status, onRetry }: Props = $props();
+	let { homeHref, status, onRetry }: Props = $props();
 </script>
 
 <Screen>
 	{#if status === 'loading'}
-		<ScreenHeader title="Opening Hike" />
+		<ScreenHeader back={{ href: homeHref, label: 'Trails' }} title="Opening Hike" />
 		<div role="status">
 			<EmptyState icon={LoaderCircle} title="Getting the Hike">
 				It will appear here in a moment.
 			</EmptyState>
 		</div>
 	{:else if status === 'notFound'}
-		<ScreenHeader title="Hike Not Found" />
+		<ScreenHeader back={{ href: homeHref, label: 'Trails' }} title="Hike Not Found" />
 		<EmptyState icon={MapPinOff} title="This Link Doesn’t Open a Hike">
 			The person who shared it may have stopped sharing it, or the link may be cut short. Ask them
 			to share it again.
 		</EmptyState>
 	{:else if status === 'unreadable'}
-		<ScreenHeader title="Hike Can’t Be Shown" />
+		<ScreenHeader back={{ href: homeHref, label: 'Trails' }} title="Hike Can’t Be Shown" />
 		<EmptyState icon={FileX} title="This Hike Can’t Be Read Here">
 			It was shared in a form this page doesn’t know. Ask the person who shared it to share it again
 			from the latest OpenHikes.
 		</EmptyState>
 	{:else}
-		<ScreenHeader title="Hike Not Loaded" />
+		<ScreenHeader back={{ href: homeHref, label: 'Trails' }} title="Hike Not Loaded" />
 		<EmptyState icon={WifiOff} title="The Hike Couldn’t Be Loaded">
 			Check the connection, then try again.
 		</EmptyState>
