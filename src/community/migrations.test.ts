@@ -41,7 +41,7 @@ describe('Community migrations', () => {
 		for (const table of ['submissions', 'notices', 'decisions', 'receipts']) {
 			expect(() => reader.prepare(`SELECT * FROM ${table}`)).toThrow('no such table');
 		}
-		for (const table of ['hikes', 'hike_titles', 'contributions', 'removals']) {
+		for (const table of ['hikes', 'hike_titles', 'contributions', 'removals', 'generations']) {
 			expect(() => intake.prepare(`SELECT * FROM ${table}`)).toThrow('no such table');
 		}
 	});
@@ -134,10 +134,10 @@ describe('Community migrations', () => {
 		const db = migrate('waiting');
 		const send = db.prepare(`INSERT INTO submissions
 			(id, kind, created_at, author_id, author_name, listing, photos)
-			VALUES ('two', 'photos', 2, 'b', 'Ben', 'osm:r/42', ?)`);
+			VALUES ('two', 'photos', 2, 'b', 'Ben', 'osm:r/42', ?) RETURNING id`);
 		expect(() => send.run('[]')).toThrow();
 		expect(() => send.run(JSON.stringify(Array.from({ length: 37 }, () => 'photo')))).toThrow();
-		expect(send.run('["photo"]').changes).toBe(1);
+		expect(send.all('["photo"]')).toEqual([{ id: 'two' }]);
 	});
 
 	it('gives the claim to one reviewer and prevents resubmission after cleanup', () => {
@@ -146,9 +146,9 @@ describe('Community migrations', () => {
 		db.exec("INSERT INTO receipts VALUES ('one',-1,'digest','digest')");
 		db.exec("INSERT INTO notices (submission_id, queued_at) VALUES ('one', 2)");
 		const claim = db.prepare(`UPDATE notices SET claimed_by = ?, claimed_at = 3
-			WHERE submission_id = 'one' AND claimed_by IS NULL`);
-		expect(claim.run('first').changes).toBe(1);
-		expect(claim.run('second').changes).toBe(0);
+			WHERE submission_id = 'one' AND claimed_by IS NULL RETURNING submission_id`);
+		expect(claim.all('first')).toEqual([{ submission_id: 'one' }]);
+		expect(claim.all('second')).toEqual([]);
 		db.exec("INSERT INTO decisions VALUES ('one','decline','first',4)");
 		expect(() => db.exec("INSERT INTO decisions VALUES ('one','publish','second',5)")).toThrow();
 		db.exec("DELETE FROM submissions WHERE id = 'one'");
@@ -164,9 +164,9 @@ describe('Community migrations', () => {
 			generation, publication_revision, submission_revision)
 			SELECT ?, source, submission_id, title, author_id, author_name, published_at,
 			distance_meters, latitude, longitude, route_key, photos, verified_until,
-			'g3', publication_revision, submission_revision FROM hikes WHERE id = ?`);
+			'g3', publication_revision, submission_revision FROM hikes WHERE id = ? RETURNING id`);
 		expect(() => duplicate.run('legacy-id', 'legacy-id')).toThrow('existing publication');
-		expect(duplicate.run('other', 'legacy-id').changes).toBe(1);
+		expect(duplicate.all('other', 'legacy-id')).toEqual([{ id: 'other' }]);
 		expect(() => duplicate.run('duplicate', 'web-id')).toThrow('existing publication');
 		const contribute = db.prepare(`INSERT OR REPLACE INTO contributions
 			(id, source, submission_id, hike_id, author_id, author_name, published_at,
@@ -209,19 +209,26 @@ describe('Community migrations', () => {
 			photos, verified_until, generation, publication_revision, submission_revision)
 			VALUES ('p', 'cloudkit', 's', 'legacy-id', 'c', 'Chris', 3, '["photo"]', 1000, 'g3', 'p1', 's1')`);
 		const renew = db.prepare(`UPDATE hikes SET verified_until = 1500
-			WHERE id='legacy-id' AND generation=? AND publication_revision=? AND submission_revision=?`);
-		expect(renew.run('g1', 'p1', 'wrong').changes).toBe(0);
-		expect(renew.run('g1', 'p1', 's1').changes).toBe(1);
-		db.exec(`UPDATE hikes SET generation='g4', route_key='new', submission_revision='s2'
-			WHERE id='legacy-id' AND generation='g1'`);
-		expect(renew.run('g1', 'p1', 's1').changes).toBe(0);
+			WHERE id='legacy-id' AND generation=? AND publication_revision=? AND submission_revision=? RETURNING id`);
+		expect(renew.all('g1', 'p1', 'wrong')).toEqual([]);
+		expect(renew.all('g1', 'p1', 's1')).toEqual([{ id: 'legacy-id' }]);
+		const swap = db.prepare(`UPDATE hikes SET generation=?, route_key='new', submission_revision=?
+			WHERE id='legacy-id' AND generation=? AND publication_revision='p1' AND submission_revision=? RETURNING id`);
+		expect(swap.all('g4', 's2', 'g1', 's1')).toEqual([{ id: 'legacy-id' }]);
+		expect(swap.all('g4', 's2', 'g1', 's1')).toEqual([]);
+		expect(() => swap.all('g1', 's3', 'g4', 's2')).toThrow('used generation');
+		expect(renew.all('g1', 'p1', 's1')).toEqual([]);
 		expect(db.prepare('SELECT generation FROM removals').all()).toEqual([{ generation: 'g1' }]);
-		const ack = db.prepare('DELETE FROM removals WHERE id = ?');
-		expect(ack.run(1).changes).toBe(1);
+		const ack = db.prepare('DELETE FROM removals WHERE id = ? RETURNING id');
+		expect(ack.all(1)).toEqual([{ id: 1 }]);
 		expect(() => db.exec('UPDATE contributions SET photos=\'["new"]\'')).toThrow('generation');
-		db.exec(`UPDATE contributions SET generation='g5', photos='["new"]', submission_revision='s2'
-			WHERE id='p' AND generation='g3'`);
-		expect(ack.run(1).changes).toBe(0);
+		expect(() => swap.all('g1', 's3', 'g4', 's2')).toThrow('used generation');
+		const update =
+			db.prepare(`UPDATE OR REPLACE contributions SET generation=?, photos='["new"]', submission_revision=?
+			WHERE id='p' AND generation=? AND publication_revision='p1' AND submission_revision=? RETURNING id`);
+		expect(update.all('g5', 's2', 'g3', 's1')).toEqual([{ id: 'p' }]);
+		expect(() => update.all('g3', 's3', 'g5', 's2')).toThrow('used generation');
+		expect(ack.all(1)).toEqual([]);
 		expect(db.prepare('SELECT generation, photos FROM removals').all()).toEqual([
 			{ generation: 'g3', photos: '["photo"]' }
 		]);
@@ -250,5 +257,28 @@ describe('Community migrations', () => {
 		db.exec("DELETE FROM submissions WHERE id='two'");
 		expect(db.prepare('SELECT * FROM receipts').all()).toEqual([]);
 		expect(db.prepare('SELECT email FROM submissions').all()).toEqual([]);
+	});
+
+	it('never reallocates a prefix after removal, even across publication types', () => {
+		const db = migrate('published');
+		const hike = db.prepare(`INSERT OR REPLACE INTO hikes
+			(id,source,submission_id,title,author_id,author_name,published_at,
+			distance_meters,latitude,longitude,route_key,photos,generation)
+			VALUES ('h','web','s','New','c','Chris',3,1,1,1,'file','[]',?) RETURNING id`);
+		const set = db.prepare(`INSERT OR IGNORE INTO contributions
+			(id,source,submission_id,osm_relation,author_id,author_name,published_at,photos,generation)
+			VALUES ('p','web','t',42,'c','Chris',3,'["photo"]',?) RETURNING id`);
+		expect(hike.all('a')).toEqual([{ id: 'h' }]);
+		expect(() => set.all('a')).toThrow('used generation');
+		expect(set.all('b')).toEqual([{ id: 'p' }]);
+		db.exec('DELETE FROM hikes; DELETE FROM contributions; DELETE FROM removals;');
+		expect(() => db.exec("UPDATE generations SET generation = 'c'")).toThrow('permanent');
+		expect(() => db.exec('DELETE FROM generations')).toThrow('permanent');
+		for (const generation of ['a', 'b']) {
+			expect(() => hike.all(generation)).toThrow('used generation');
+			expect(() => set.all(generation)).toThrow('used generation');
+		}
+		expect(hike.all('c')).toEqual([{ id: 'h' }]);
+		expect(set.all('d')).toEqual([{ id: 'p' }]);
 	});
 });

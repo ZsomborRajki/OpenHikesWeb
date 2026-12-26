@@ -12,7 +12,7 @@ CREATE TABLE contributions (
     photos TEXT NOT NULL CHECK (json_type(photos) = 'array'),
     photo_count INTEGER GENERATED ALWAYS AS (json_array_length(photos)) STORED
         CHECK (photo_count BETWEEN 1 AND 36),
-    generation TEXT NOT NULL CHECK (length(generation) > 0),
+    generation TEXT NOT NULL CHECK (length(generation) > 0 AND generation NOT GLOB '*[^a-z0-9]*'),
     publication_revision TEXT CHECK (length(publication_revision) > 0),
     submission_revision TEXT CHECK (length(submission_revision) > 0),
     verified_until INTEGER,
@@ -86,4 +86,12 @@ END;
 CREATE TRIGGER retire_contribution AFTER UPDATE OF generation ON contributions BEGIN
     INSERT INTO removals(generation, publication_id, photos)
     VALUES (old.generation, old.id, old.photos);
+END;
+
+CREATE TRIGGER allocate_contributions AFTER INSERT ON contributions BEGIN
+    INSERT INTO generations VALUES (new.generation);
+END;
+
+CREATE TRIGGER reallocate_contributions AFTER UPDATE OF generation ON contributions BEGIN
+    INSERT INTO generations VALUES (new.generation);
 END;

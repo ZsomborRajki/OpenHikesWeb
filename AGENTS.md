@@ -657,10 +657,18 @@ the edge within **15 minutes**.
   before publication. Test a 500,000-point recording, short runs, a
   turn-back and an over-budget anchor set offline.
 - Decode every approved image and finish **both** sizes before visibility.
-  Readers never write variants. Create files under a fresh never-reused
-  generation prefix. Compare the prior generation and both revisions on
-  renewal or swap. Require one affected row. Never use REPLACE. The
-  manifest change and old generation's `removals` entry commit together.
+  Readers never write variants. Stage create-only under a fresh random
+  lowercase hex generation absent from the permanent `generations` ledger.
+  Every R2 key is `<generation>/<slot>` with server-chosen relative slots
+  for the route, originals and variants. Reject absolute paths, traversal
+  and keys outside that prefix on write, read and removal. Never clean a
+  conflicting prefix as failed staging. The ledger spans both publication
+  types and survives takedowns and acknowledgments.
+- Compare the prior generation and both revisions on renewal or swap.
+  Use `UPDATE … RETURNING id` and check for exactly the requested ID.
+  An empty result lost the race. Never count D1 `meta.changes`, which
+  includes triggers, or use REPLACE. The generation allocation, manifest
+  swap and old generation's `removals` entry commit together.
   Delete only the queued generation, including variants. Retry until gone,
   then acknowledge by its never-reused queue ID. Sweep failed staging
   prefixes after writers finish. Alert on delays and test the deadline
@@ -706,7 +714,7 @@ links, in a distinct namespace. Never store the bearer key on the server.
    This entry point has no public route or permission to publish.
 3. The reviewer host verifies the Access token, issuer, audience, expiry and reviewer
    authorization on **every** request. Claim a notice with a conditional
-   update where unclaimed and require one changed row. Only the winner can
+   update where unclaimed and check the returned submission ID. Only the winner can
    record the decision. A reviewer can correct the title and select photo
    slots, never change the line or notes. Recheck the reviewed digests.
 4. Serialize publish and withdrawal per ID. Copy only approved files, then

@@ -1,3 +1,23 @@
+-- One namespace for both publication types. Even a delayed drainer that
+-- already acknowledged a deletion can still hold an old prefix.
+CREATE TABLE generations (
+    generation TEXT PRIMARY KEY CHECK (length(generation) > 0 AND generation NOT GLOB '*[^a-z0-9]*')
+) STRICT, WITHOUT ROWID;
+
+-- A caller's OR REPLACE or OR IGNORE can override a trigger's INSERT.
+CREATE TRIGGER fresh_generation BEFORE INSERT ON generations
+WHEN EXISTS (SELECT 1 FROM generations WHERE generation = new.generation) BEGIN
+    SELECT raise(ABORT, 'used generation');
+END;
+
+CREATE TRIGGER immutable_generation BEFORE UPDATE ON generations BEGIN
+    SELECT raise(ABORT, 'permanent generation');
+END;
+
+CREATE TRIGGER permanent_generation BEFORE DELETE ON generations BEGIN
+    SELECT raise(ABORT, 'permanent generation');
+END;
+
 -- A stable integer rowid joins the search index. Clients keep the record name.
 CREATE TABLE hikes (
     search_id INTEGER PRIMARY KEY,
@@ -22,7 +42,7 @@ CREATE TABLE hikes (
     photos TEXT NOT NULL CHECK (json_type(photos) = 'array'),
     photo_count INTEGER GENERATED ALWAYS AS (json_array_length(photos)) STORED
         CHECK (photo_count <= 36),
-    generation TEXT NOT NULL CHECK (length(generation) > 0),
+    generation TEXT NOT NULL CHECK (length(generation) > 0 AND generation NOT GLOB '*[^a-z0-9]*'),
     publication_revision TEXT CHECK (length(publication_revision) > 0),
     submission_revision TEXT CHECK (length(submission_revision) > 0),
     verified_until INTEGER,
@@ -73,4 +93,12 @@ END;
 CREATE TRIGGER change_title AFTER UPDATE OF title, search_id ON hikes BEGIN
     INSERT INTO hike_titles(hike_titles, rowid, title) VALUES ('delete', old.search_id, old.title);
     INSERT INTO hike_titles(rowid, title) VALUES (new.search_id, new.title);
+END;
+
+CREATE TRIGGER allocate_hikes AFTER INSERT ON hikes BEGIN
+    INSERT INTO generations VALUES (new.generation);
+END;
+
+CREATE TRIGGER reallocate_hikes AFTER UPDATE OF generation ON hikes BEGIN
+    INSERT INTO generations VALUES (new.generation);
 END;
