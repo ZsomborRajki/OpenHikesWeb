@@ -21,7 +21,7 @@
 		/** The name the file gets when it is given none. */
 		title: string;
 		/** What the edit was opened from, which Start Over gives back. */
-		source: 'link' | 'file';
+		source: 'link' | 'file' | 'trail';
 		onDownload: (title: string) => void;
 		onStartOver: () => void;
 	}
@@ -78,9 +78,11 @@
 <Dialog
 	bind:open={confirming}
 	title="Start Over?"
-	message={source === 'link'
-		? 'Everything cut off or changed comes back, and the route is as it was shared. The shared hike itself is never changed.'
-		: 'Everything cut off or changed comes back, and the route is as it was in the file. The file itself is never changed.'}
+	message={source === 'trail'
+		? 'Everything cut off or changed comes back, and the route follows the original waymarked trail.'
+		: source === 'link'
+			? 'Everything cut off or changed comes back, and the route is as it was shared. The shared hike itself is never changed.'
+			: 'Everything cut off or changed comes back, and the route is as it was in the file. The file itself is never changed.'}
 >
 	<div class="choices">
 		<ActionButton onclick={() => (confirming = false)}>Keep Editing</ActionButton>

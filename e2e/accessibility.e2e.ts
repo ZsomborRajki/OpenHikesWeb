@@ -57,7 +57,25 @@ test.describe('accessibility', () => {
 			release();
 		});
 	}
-	test('waymarked trails, preview, moved map and zoom limit', async ({ page }) => {
+	for (const [answer, title] of [
+		['wait', 'Opening Trail…'],
+		['empty', 'Trail Not Found'],
+		['fail', 'Trail Unavailable']
+	] as const) {
+		test('waymarked trail link: ' + answer, async ({ page }) => {
+			const release = await answerDayHikes(page, answer);
+			await page.goto('/trails#29768@49.35,8.27');
+			await expect(page.getByRole('heading', { name: title })).toBeVisible();
+			expect(await violations(page)).toEqual([]);
+			release();
+		});
+	}
+	test('an invalid trail address', async ({ page }) => {
+		await page.goto('/trails#0@90,190');
+		await expect(page.getByRole('heading', { name: 'Invalid Trail Link' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
+	test('waymarked trails, detail, moved map and zoom limit', async ({ page }) => {
 		await page.goto('/trails');
 		const row = page.getByRole('listitem').first().getByRole('button');
 		await expect(row).toBeVisible();
@@ -65,7 +83,13 @@ test.describe('accessibility', () => {
 		await row.click();
 		await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
+		await page.getByRole('button', { name: 'Edit Route' }).click();
+		await expect(page.getByRole('slider', { name: 'Start of route' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
 		await page.goBack();
+		await expect(page.getByRole('heading', { name: 'On the Trail' })).toBeVisible();
+		await page.goBack();
+		await expect(row).toBeFocused();
 		const zoom = page.getByRole('button', { name: 'Zoom out' });
 		await zoom.click();
 		await expect(page.getByRole('button', { name: 'Search This Area' })).toBeVisible();

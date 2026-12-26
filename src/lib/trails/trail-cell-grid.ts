@@ -1,7 +1,7 @@
 // TrailCellGrid.swift and DegreeGrid.swift. Each day hike is filed once,
 // at its box's center, so the search has to read past its own edges.
 
-import type { Bounds } from '#lib/general/geodesy.ts';
+import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import type { SquareTile } from '#lib/tiles/tile-manifest.ts';
 
 // TrailCellGrid's longest diagonal and half of it with the app's slack
@@ -60,4 +60,17 @@ function isOrdered({ south, west, north, east }: Bounds): boolean {
 		south >= -90 &&
 		north <= 90
 	);
+}
+
+// A small edit or rounding the link's hint can put a middle over a
+// cell edge. Check the eight neighbors too, wrapping only longitude.
+export function nearbyCells({ latitude, longitude }: Coordinate): SquareTile[] {
+	const center = row(latitude);
+	const column = Math.floor((longitude + 180) * CELLS_PER_DEGREE);
+	const tiles: SquareTile[] = [];
+	for (let y = Math.max(0, center - 1); y <= Math.min(ROWS - 1, center + 1); y++) {
+		for (let x = column - 1; x <= column + 1; x++)
+			tiles.push({ zoom: 11, x: (x + COLUMNS) % COLUMNS, y });
+	}
+	return tiles;
 }

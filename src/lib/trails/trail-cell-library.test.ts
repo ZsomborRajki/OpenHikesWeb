@@ -51,6 +51,17 @@ function alongEquator(file: Uint8Array, longitude = 0) {
 }
 
 describe('day hikes from the squares', () => {
+	it('finds a particular relation across a cell edge even if other trails are nearer', async () => {
+		const source = new InMemorySquareSource({ ...golden, 'trails/11/751/557': 'unavailable' });
+		const address = { relationId: 29768, coordinate: { latitude: 49.35, longitude: 8.2499 } };
+		expect(await readTrails(address, source, inflateRaw)).toMatchObject({
+			status: 'partial',
+			trails: [{ name: 'Mühlenweg' }]
+		});
+		expect(await readTrails({ ...address, relationId: 9999999 }, source, inflateRaw)).toMatchObject(
+			{ status: 'partial', trails: [] }
+		);
+	});
 	it('offers the nearest three by box center with their lines and facts', async () => {
 		const answer = await readTrails(search, new InMemorySquareSource(golden), inflateRaw);
 		expect(answer).toMatchObject({

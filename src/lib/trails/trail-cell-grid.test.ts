@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { trailCells } from './trail-cell-grid.ts';
+import { trailCells, nearbyCells } from './trail-cell-grid.ts';
 
 const middle = { south: 0, west: 0, north: 0, east: 0 };
 
 describe('the day hike grid', () => {
+	it('looks around a middle past the date line and up to the last row', () => {
+		const tiles = nearbyCells({ latitude: 90, longitude: 180 });
+		expect(tiles.map((tile) => tile.x)).toEqual([1439, 0, 1, 1439, 0, 1]);
+		expect(tiles.map((tile) => tile.y)).toEqual([718, 718, 718, 719, 719, 719]);
+		expect(nearbyCells({ latitude: 0, longitude: 0 })).toHaveLength(9);
+	});
 	it('reads past all four edges in south to north order', () => {
 		expect(trailCells([middle])).toEqual([
 			{ zoom: 11, x: 719, y: 359 },

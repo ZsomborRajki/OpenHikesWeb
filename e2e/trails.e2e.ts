@@ -21,6 +21,7 @@ test('a keyboard search uses the new map only on request, and opens and returns 
 	const before = await scale.innerText();
 	await row.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Trails', exact: true })).toBeFocused();
 	await expect(hikeLine(page)).toHaveCount(1);
 	await expect(scale).not.toHaveText(before);
 	await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toHaveAttribute(
@@ -79,5 +80,68 @@ test('an incomplete list can ask again', async ({ page }) => {
 	await page.unroute(DAY_HIKES);
 	await page.getByRole('button', { name: 'Try Again' }).click();
 	await expect(page.getByText(/Some trails may/)).toHaveCount(0);
+	await expect(page.getByRole('listitem').first()).toBeVisible();
+});
+
+test('only an opened trail reads heights and paths, downloads and opens in Edit Route', async ({
+	page
+}) => {
+	const measurements: string[] = [];
+	page.on('request', (request) => {
+		if (/\/(routing|elevation)-/.test(request.url())) measurements.push(request.url());
+	});
+	await page.goto('/trails');
+	const row = page.getByRole('button', { name: /Mühlenweg/ }).first();
+	await expect(row).toBeVisible();
+	expect(measurements).toEqual([]);
+	await row.press('Enter');
+	await expect(page).toHaveURL(/\/trails#29768@/);
+	const chart = page.getByRole('slider', { name: 'Position along the trail' });
+	await expect(chart).toBeVisible();
+	expect(measurements.some((url) => url.includes('/routing-'))).toBe(true);
+	await page.reload();
+	await expect(chart).toBeVisible();
+	await chart.press('ArrowRight');
+	await page.getByRole('radio', { name: 'Difficulty' }).click();
+	await expect(page.getByRole('radio', { name: 'Difficulty' })).toBeChecked();
+	await page.getByRole('radio', { name: 'Elevation' }).click();
+	await expect(page.getByRole('img', { name: 'Steepness colors' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'On the Trail' })).toBeVisible();
+	await expect(page.getByText('Gemeinde Haßloch')).toBeVisible();
+	for (const name of [
+		'Distance',
+		'Walking Time',
+		'Highest Point',
+		'Lowest Point',
+		'Ascent',
+		'Descent'
+	])
+		await expect(page.getByText(name, { exact: true })).toBeVisible();
+	const download = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download GPX' }).click();
+	expect((await download).suggestedFilename()).toBe('Mühlenweg.gpx');
+	await page.getByRole('button', { name: 'Edit Route' }).press('Enter');
+	const end = page.getByRole('slider', { name: 'End of route' });
+	await end.press('PageDown');
+	await expect(page.getByRole('button', { name: 'Start Over' })).toBeEnabled();
+	await page.getByRole('button', { name: 'Mühlenweg', exact: true }).click();
+	await expect(chart).toBeVisible();
+	await page.getByRole('button', { name: 'Trails', exact: true }).click();
+	await expect(row).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Search This Area' })).toHaveCount(0);
+});
+
+test('a trail link can retry, distinguish a missing relation and return to the map', async ({
+	page
+}) => {
+	await answerDayHikes(page, 'fail');
+	await page.goto('/trails#29768@49.35,8.27');
+	await expect(page.getByRole('heading', { name: 'Trail Unavailable' })).toBeVisible();
+	await page.unroute(DAY_HIKES);
+	await page.getByRole('button', { name: 'Try Again' }).click();
+	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+	await page.goto('/trails#9999999@49.35,8.27');
+	await expect(page.getByRole('heading', { name: 'Trail Not Found' })).toBeVisible();
+	await page.getByRole('button', { name: 'Trails', exact: true }).click();
 	await expect(page.getByRole('listitem').first()).toBeVisible();
 });

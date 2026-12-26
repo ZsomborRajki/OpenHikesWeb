@@ -108,6 +108,7 @@ export interface RouteEditorParts {
 
 /** Where the line on show came from. */
 export type EditSource =
+	| { readonly kind: 'trail' }
 	| { readonly kind: 'link'; readonly id: string }
 	| {
 			readonly kind: 'file';
@@ -282,6 +283,11 @@ export class RouteEditor {
 	}
 
 	// MARK: Opening
+
+	openTrail(line: EditableLine): void {
+		const session = openedSession(line.route);
+		this.#open(session === null ? null : { line, source: { kind: 'trail' }, session });
+	}
 
 	/** Edits the shared hike behind link `id`, as far as the address's `fragment` had edited it. */
 	openHike(id: string, hike: SharedHike, fragment: string): LinkOpening {
