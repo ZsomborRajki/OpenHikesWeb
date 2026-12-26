@@ -15,6 +15,7 @@
 	const units = useUnits();
 
 	interface Props {
+		photoMeters?: number | undefined;
 		hike: Pick<SharedHike, 'route' | 'figures'> & { readonly tint: string | null };
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -27,7 +28,16 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, coloring, shades, trail, readingHeights = false, onColor, onScrub }: Props = $props();
+	let {
+		photoMeters,
+		hike,
+		coloring,
+		shades,
+		trail,
+		readingHeights = false,
+		onColor,
+		onScrub
+	}: Props = $props();
 
 	const profile = $derived(routeProfile(hike.route));
 	const outcome = $derived(coloringOutcome(coloring, shades, trail));
@@ -39,6 +49,7 @@
 	<ElevationChart
 		route={hike.route}
 		{trail}
+		{photoMeters}
 		{profile}
 		{shades}
 		color={hike.tint ?? 'var(--route-color)'}

@@ -355,6 +355,7 @@ that picks its adapter.
 
 | Port               | Declared in                   | Adapters                                                     |
 | ------------------ | ----------------------------- | ------------------------------------------------------------ |
+| `Media`            | `places/photos/media.ts`      | `HttpMedia`                                                  |
 | `Locate`           | `map/map-controls.ts`         | `browserLocation`                                            |
 | `MapSurface`       | `map/map-surface.ts`          | `MapLibreMapSurface` (the OpenHikes map), `SketchMapSurface` |
 | `SharedHikeSource` | `hikes/shared-hike-source.ts` | `HttpSharedHikeSource`, `InMemorySharedHikeSource`           |

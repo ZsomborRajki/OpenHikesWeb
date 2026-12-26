@@ -113,9 +113,10 @@
 <p>Az androidos apphoz Android 15-ös vagy újabb rendszerű telefon kell. A Wear OS-apphoz egy ehhez a telefonhoz párosított, Wear OS 5.1-es vagy újabb rendszerű óra kell, mindkettőn pedig Google Play-szolgáltatások, amelyeken keresztül a kettő kommunikál.</p>
 
 <h3>Szükségem van fiókra?</h3>
-<p>Nem. Nincs hová bejelentkezni, és a túrái a telefonján maradnak, hacsak meg nem oszt egyet linkkel.</p>
+<p>Nem. Google-fiók csak a választható Google Drive-szinkronizáláshoz kell. Bejelentkezés nélkül is tárolhatja a túráit a telefonján.</p>
 
 <h3>Hogyan vihetem át a túráimat egy új telefonra?</h3>
+<p>A befejezett túrák és bejárások szinkronizálásához mindkét telefonon válassza a <em>Beállítások</em> → <em>Biztonsági mentés</em> menüben a <em>Google Drive csatlakoztatása</em> lehetőséget ugyanazzal a Google-fiókkal. A szinkronizáláshoz nyissa meg az appot mindkét telefonon. A fotók átviteléhez még a Drive csatlakoztatása előtt állítsa vissza a fájlba mentett biztonsági másolatot az új telefonon.</p>
 <p>Az Android ezt nem teszi meg magától: az automatikus biztonsági mentése és a készülékek közötti átvitel ki van kapcsolva az OpenHikes számára, hogy a könyvtára soha ne töltődjön fel magától. Használja a Beállítások → Biztonsági mentés alatt a <em>Könyvtár mentése</em> lehetőséget, amely minden túrát a bejárásaival, helyeivel és fotóival együtt egyetlen .zip-fájlba ír egy Ön által választott helyre, például egy mappába, egy USB-meghajtóra vagy egy felhőtárhely-appba, majd az új telefonon a <em>Könyvtár visszaállítása</em> lehetőséget. A könyvtárban már meglévő túra változatlan marad, így ugyanannak a mentésnek a kétszeri visszaállítása semmit sem ad hozzá.</p>
 
 <h3>Hogyan tölthetek be egy GPX-fájlt, vagy vihetek ki egy túrát?</h3>
@@ -135,9 +136,10 @@
 
 <h3>Törölhetem az adataimat?</h3>
 <p>Egy túra törlésével a túra törlődik, a Health Connectben lévő munkamenetével együtt, ha oda mentésre került, és az útvonalával együtt azon az órán, amelyre elküldte, amint az óra legközelebb kapcsolatba kerül a telefonnal. Az app eltávolítása törli az appban lévő könyvtárat, de azt nem, ami máshol van: a biztonsági mentés vagy az exportált fájl ott marad, ahová mentette; a <em>Mentés a Fotókba is</em> által készített másolatok a <code>Pictures/OpenHikes</code> mappában és minden olyan fotómentésben, amely átvette őket, megmaradnak, amíg ott nem törli őket; a Health Connectbe mentett munkamenetek ott maradnak, ahol átnézheti vagy törölheti őket; az órára küldött útvonalak pedig az órán maradnak, amíg az órán el nem távolítja őket. A szerverem csak azokat a túráit tárolja, amelyeket linkkel megosztott, ezért állítsa le ezeket a linkeket, mielőtt eltávolítja az appot.</p>
+<p>A leválasztás vagy az app eltávolítása után a Drive-ban lévő példány megmarad. A törléshez kövesse az adatvédelmi tájékoztató <a href="/hu/privacy/#android-drive">Google Drive-ra vonatkozó útmutatását</a>.</p>
 
 <h2>Adatvédelem és feltételek</h2>
-<p>Az <a href="/hu/privacy/">Adatvédelmi szabályzat</a> pontosan leírja, mit és hová küld az app, beleértve azt az egy esetet is, amikor bármi eljut hozzám: a közösséggel való megosztást. A közösséggel csak az iPhone-ra, iPadre és Apple Watchra készült app tud megosztani. A <a href="/hu/terms/">Használati feltételek</a> az app és a megosztási funkció használatára vonatkoznak.</p>
+<p>Az <a href="/hu/privacy/">Adatvédelmi szabályzat</a> leírja, mit és hová küldenek az appok. A közösséggel csak az iPhone-ra, iPadre és Apple Watchra készült app tud megosztani. A <a href="/hu/terms/">Használati feltételek</a> az app és a megosztási funkció használatára vonatkoznak.</p>
 
 <h2>A forráskód</h2>
 <p>Az OpenHikes nyílt forráskódú, az MIT-licenc alatt. Ha tudni szeretné, valójában mit csinál, ahelyett hogy egy szabályzat szavára hagyatkozna, <a href="https://github.com/ZsomborRajki/OpenHikes">az egész elolvasható</a>. Az androidos app kódja <a href="https://github.com/ZsomborRajki/OpenHikesAndroid">saját tárházban</a> található, ugyanazzal a licenccel.</p>

@@ -41,6 +41,7 @@
 	const units = useUnits();
 
 	interface Props {
+		photoMeters?: number | undefined;
 		profile: RouteProfile;
 		route?: readonly RoutePoint[];
 		trail?: TrailMeasurement;
@@ -57,7 +58,16 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { profile: whole, route, trail, shades, color, subject = 'hike', onScrub }: Props = $props();
+	let {
+		photoMeters,
+		profile: whole,
+		route,
+		trail,
+		shades,
+		color,
+		subject = 'hike',
+		onScrub
+	}: Props = $props();
 
 	const layout = useMapLayout();
 	const docked = $derived(!!route && layout.docked);
@@ -86,7 +96,15 @@
 	const KEY_STEP = 0.02;
 
 	let width = $state(0);
-	let scrubbed = $state.raw<ProfileSample | null>(null);
+	let manual = $state.raw<ProfileSample | null>(null);
+	const scrubbed = $derived(
+		manual ??
+			(photoMeters === undefined ||
+			photoMeters < profile.startMeters ||
+			photoMeters > profile.endMeters
+				? null
+				: sampleAt(profile, photoMeters))
+	);
 
 	const size = $derived({ width, height: HEIGHT });
 	const length = $derived(profile.endMeters - profile.startMeters);
@@ -129,8 +147,8 @@
 
 	function scrubTo(distanceMeters: number): void {
 		const clamped = Math.min(Math.max(distanceMeters, profile.startMeters), profile.endMeters);
-		scrubbed = sampleAt(profile, clamped);
-		onScrub(scrubbed.coordinate);
+		manual = sampleAt(profile, clamped);
+		onScrub(manual.coordinate);
 	}
 
 	let plot = $state<HTMLDivElement>();
@@ -160,7 +178,7 @@
 		const part = profileStretch(profile, from, to);
 		const bounds = boundsOf(part.samples.map((sample) => sample.coordinate));
 		if (!bounds) return;
-		scrubbed = null;
+		manual = null;
 		layout.scene.selectStretch({
 			bounds,
 			startMeters: part.startMeters,
@@ -171,7 +189,7 @@
 	function endScrub(): void {
 		anchor = undefined;
 		pointer = undefined;
-		scrubbed = null;
+		manual = null;
 		onScrub(null);
 	}
 

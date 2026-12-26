@@ -61,6 +61,14 @@ walking time and trail surface, color the line by steepness or difficulty,
 or choose **Edit Route**. Use **Download GPX** to keep an edit before
 leaving the editor. Back returns to the list and the map you were looking at.
 
+Open a trail or choose **Search This Area** in the trails list to see
+nearby photos from Wikimedia Commons when available. Point at a photo or
+tab to it to find its numbered pin and its position on the elevation chart.
+Open a photo and swipe or use the arrow keys to browse. Pinch, scroll or
+use **+** and **−** to zoom. **Show on Map** takes you to the pin. Press
+Escape to return to the photo you opened. Place cards can also show a
+Wikipedia extract. If your browser requests less data, photos stay off.
+
 Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make):
 
 - **Choose Start**, **Choose Destination** and **Add Stop** let you search by

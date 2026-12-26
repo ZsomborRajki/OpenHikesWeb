@@ -17,7 +17,7 @@
 		navigate
 	}: { place: Place | undefined; navigate?: (fragment: string, id?: number) => Promise<void> } =
 		$props();
-	const { scene, readNames } = useApp();
+	const { scene, photoSearch, media, readNames } = useApp();
 	const id = $props.id();
 	let field: ReturnType<typeof NameField>;
 
@@ -39,7 +39,9 @@
 
 	function nearby(center: Place) {
 		const area = searchArea({ center, bounds: nearbyFrame(center) });
-		void go(searchFragment(area, ALL_TRAILS));
+		const fragment = searchFragment(area, ALL_TRAILS);
+		if (!media.saveData()) photoSearch.request(fragment);
+		void go(fragment);
 	}
 </script>
 

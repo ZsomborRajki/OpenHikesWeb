@@ -10,6 +10,8 @@
 	import { formatList } from '#lib/general/formatting.ts';
 
 	interface Props {
+		photos: import('svelte').Snippet;
+		searchPhotos: () => void;
 		find: import('svelte').Snippet;
 		previewing: boolean;
 		browser: TrailBrowser;
@@ -20,7 +22,19 @@
 		point: (id: number | undefined) => void;
 		home: string;
 	}
-	let { find, previewing, fromLink, browser, write, restore, open, point, home }: Props = $props();
+	let {
+		photos,
+		searchPhotos,
+		find,
+		previewing,
+		fromLink,
+		browser,
+		write,
+		restore,
+		open,
+		point,
+		home
+	}: Props = $props();
 	let status = $state<HTMLDivElement>();
 	let awaitingRow = $state(false);
 	// The status holds focus while the list loads. Leave a reader who
@@ -52,6 +66,7 @@
 		if (retry) void browser.retry();
 		else {
 			void browser.search();
+			searchPhotos();
 			write();
 		}
 		await tick();
@@ -135,6 +150,7 @@
 				{/if}
 			{/if}
 		</div>
+		{@render photos()}
 		{#if browser.trails.length}
 			<TrailRows {browser} {open} {point} />
 		{/if}

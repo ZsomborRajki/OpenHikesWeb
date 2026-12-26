@@ -129,6 +129,16 @@ function synced(insets: () => Insets = () => NO_INSETS): {
 }
 
 describe('syncScene', () => {
+	it('moves to a requested photo only once, even as the screen updates', () => {
+		const { scene, surface, stop } = synced();
+		const focus = { ...FRAME, east: 0.1 };
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus, markers: [MARKER] })));
+		expect(surface.framed).toEqual([FRAME, focus]);
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus: { ...focus } })));
+		expect(surface.framed).toEqual([FRAME, focus, focus]);
+		stop();
+	});
 	it('updates pins without redrawing the same lines and draws them once on a new surface', () => {
 		const { scene, surface, stop } = synced();
 		const base = contentWith({ lines: [LINE] });
