@@ -1,3 +1,5 @@
+import { linkIdOf, documentDigest } from '#lib/hikes/link-id.ts';
+import { linkKeyOf } from './link-key.ts';
 import { isLinkId } from '#lib/hikes/share-document.ts';
 import type { Endpoint, Runtime } from './api.ts';
 import type { RateLimiter } from './budget.ts';
@@ -47,11 +49,26 @@ export function openHikes(runtime: Runtime<HikeBindings>): Endpoint {
 	return hikeApi(hikeDependencies(runtime));
 }
 
+// Only the key holder can ask for fresh status. Never serve a cached
+// viewer document or consult CloudKit after an administrative withdrawal.
+async function status(id: string, request: Request, dependencies: HikeDependencies) {
+	const key = linkKeyOf(request.headers);
+	if (key === null || (await linkIdOf(key, dependencies.digest)) !== id)
+		return { status: 403, problem: 'forbidden' };
+	const stored = await lookUpStoredLink(id, dependencies.links);
+	if (!stored.found && stored.problem === 'unavailable')
+		return { status: 503, problem: stored.problem, retryAfterSeconds: stored.retryAfterSeconds };
+	const digest = stored.found ? await documentDigest(stored.text, dependencies.digest) : null;
+	return { status: 200, body: { linkId: id, digest } };
+}
 export function hikeApi(dependencies: HikeDependencies): Endpoint {
 	return {
 		limiter: dependencies.reads,
 		write: (id, request) => writeLink(id, request, dependencies),
-		async read(id) {
+		async read(id, request) {
+			const suffix = '/status';
+			if (request.method === 'GET' && id.endsWith(suffix))
+				return status(id.slice(0, -suffix.length), request, dependencies);
 			const answer = isLinkId(id)
 				? await readHike(id, dependencies)
 				: ({ status: 'notFound' } as const);

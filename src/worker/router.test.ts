@@ -1,3 +1,5 @@
+import { documentDigest } from '#lib/hikes/link-id.ts';
+import { lookUpStoredLink } from './link-store.ts';
 import { describe, expect, it } from 'vitest';
 import { WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
 import type { Lookup } from './cloudkit-lookup.ts';
@@ -138,6 +140,62 @@ describe('the Worker’s routes', () => {
 		expect(response.headers.get('allow')).toBe('GET, HEAD, PUT, DELETE');
 	});
 
+	it('reads fresh owner status after a takedown while ordinary viewers keep the cached document', async () => {
+		const links = new MemoryBucket();
+		const cache = new MemoryCache();
+		const writes: Promise<unknown>[] = [];
+		const worker = {
+			...workerAnswering(FOUND),
+			links,
+			cache,
+			waitUntil: (work: Promise<unknown>) => writes.push(work),
+			lookUp: (id: string) => lookUpStoredLink(id, links)
+		};
+		const headers = { authorization: 'Bearer ' + LINK_KEY };
+		const url = 'https://openhikes.app/api/hikes/' + LINK_ID;
+		const status = () => route(new Request(url + '/status', { headers }), worker);
+		const saved = await route(
+			new Request(url, {
+				method: 'PUT',
+				body: WALK_TEXT,
+				headers: {
+					...headers,
+					'content-length': String(new TextEncoder().encode(WALK_TEXT).length)
+				}
+			}),
+			worker
+		);
+		expect(saved.status).toBe(201);
+		const viewer = await route(new Request(url), worker);
+		expect(viewer.status).toBe(200);
+		const digest = await documentDigest(await viewer.text(), sha256);
+		await Promise.all(writes);
+		expect(cache.stored.size).toBe(1);
+		expect(await (await status()).json()).toEqual({ linkId: LINK_ID, digest });
+		links.objects.set(LINK_ID, '');
+		const stopped = await status();
+		expect(stopped.headers.get('cache-control')).toBe('no-store');
+		expect(await stopped.json()).toEqual({ linkId: LINK_ID, digest: null });
+		expect(links.objects.get(LINK_ID)).toBe('');
+		expect((await route(new Request(url), worker)).status).toBe(200);
+		expect(cache.stored.size).toBe(1);
+	});
+	it('checks the owner and read budget before consulting the link bucket alone', async () => {
+		const links = new MemoryBucket();
+		links.isOutOfReach = true;
+		const worker = { ...workerAnswering(FOUND), links, limiter: new CountingLimiter(3) };
+		const path = '/api/hikes/' + LINK_ID + '/status';
+		const check = (key: string) => {
+			const request = get(path);
+			request.headers.set('authorization', 'Bearer ' + key);
+			return route(request, worker);
+		};
+		expect((await route(get(path), worker)).status).toBe(403);
+		expect((await check('0'.repeat(64))).status).toBe(403);
+		expect((await check(LINK_KEY)).status).toBe(503);
+		expect((await check(LINK_KEY)).status).toBe(429);
+		expect(worker.lookups).toEqual([]);
+	});
 	it('saves a hike an app shares, and stops it', async () => {
 		const worker = workerAnswering(FOUND);
 		const headers = { authorization: `Bearer ${LINK_KEY}` };

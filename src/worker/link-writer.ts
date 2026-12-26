@@ -12,7 +12,8 @@
 
 import { MAXIMUM_DOCUMENT_BYTES, parseShareDocument } from '#lib/hikes/share-document.ts';
 import { spend, type Failure, type RateLimiter } from './budget.ts';
-import { linkIdOf, linkKeyOf, type Digest } from './link-key.ts';
+import { linkIdOf, type Digest } from '#lib/hikes/link-id.ts';
+import { linkKeyOf } from './link-key.ts';
 import {
 	saveLink,
 	stopLink,

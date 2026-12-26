@@ -24,7 +24,7 @@ export interface ShareLine {
 }
 
 /** The most points a line may hold. A 512 KiB document holds fewer anyway. */
-const MAXIMUM_POINTS = 150_000;
+export const MAXIMUM_POINTS = 150_000;
 
 const DECIMETERS_PER_METER = 10;
 /** Lower than the Dead Sea's shore, higher than Everest: a height outside is no height. */

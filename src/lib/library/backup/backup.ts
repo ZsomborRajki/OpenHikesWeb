@@ -2,7 +2,14 @@ import { checkJson, recordJson, smallJson } from './json.ts';
 import * as z from 'zod/mini';
 import { gpxDocument } from '#lib/hikes/gpx/gpx-writer.ts';
 import { ZipWriter } from '../gpx-archive.ts';
-import type { HikeLibrary, Problem, Removed, Result, Version } from '../hike-library.ts';
+import type {
+	HikeLibrary,
+	LinkSnapshot,
+	Problem,
+	Removed,
+	Result,
+	Version
+} from '../hike-library.ts';
 import { validHike } from '../records.ts';
 import { androidHikes } from './android.ts';
 import {
@@ -59,6 +66,13 @@ const multipart = z.strictObject({
 	hikeCount: z.int(),
 	part: partSchema
 });
+const protectedManifest = z.strictObject({
+	format: z.literal(format),
+	version: z.literal(3),
+	hikeCount: z.int(),
+	part: z.optional(partSchema)
+});
+const keyPath = 'withdrawals.bin';
 const androidManifest = z.strictObject({
 	format: z.literal('openhikes-library'),
 	version: z.literal(1),
@@ -82,7 +96,8 @@ async function writeHikes(
 	library: HikeLibrary,
 	selected: readonly Version[],
 	addresses: ReadonlyMap<string, string>,
-	limit: number
+	limit: number,
+	links?: LinkSnapshot
 ) {
 	const zip = new ZipWriter();
 	let count = 0;
@@ -96,7 +111,9 @@ async function writeHikes(
 		// Reserve the manifest and both ZIP headers. A single hike may
 		// exceed the preferred part size, but never split its two files.
 		const bytes = new Blob([record, gpx]).size;
-		if (count && zip.bytes + bytes + 512 > limit) break;
+		const keyBytes = links?.bytes(count + 1) ?? 0;
+		const keyMember = keyBytes ? keyBytes + 76 + 2 * keyPath.length : 0;
+		if (count && (keyBytes > maxEntry || zip.bytes + bytes + 512 + keyMember > limit)) break;
 		const base = 'hikes/' + String(++count);
 		fits(zip.add(base + '.json', record) <= maxEntry);
 		fits(zip.add(base + '.gpx', gpx) <= maxEntry);
@@ -104,25 +121,47 @@ async function writeHikes(
 	return { zip, count };
 }
 
+async function addKeys(
+	links: LinkSnapshot | undefined,
+	zip: ZipWriter,
+	count: number,
+	passphrase: string
+) {
+	if (!links) return false;
+	const bytes = value(await links.seal(count, passphrase));
+	if (!bytes) return false;
+	fits(zip.add(keyPath, bytes) <= maxEntry);
+	return true;
+}
+async function linkSnapshot(library: HikeLibrary, selected: readonly Version[]) {
+	if (library.linkSnapshot)
+		return value(await library.linkSnapshot(selected.slice(0, maxHikes).map((r) => r.id)));
+}
+function backupVersion(keys: boolean, part?: Part) {
+	if (keys) return 3;
+	return part ? 2 : 1;
+}
 async function snapshot(
 	library: HikeLibrary,
 	chosen: Selection,
 	newId: () => string,
-	limit: number
+	options: { limit: number; passphrase: string }
 ): Promise<BackupResult> {
 	const rows = value(await library.list());
 	const previous = chosen && 'previous' in chosen ? chosen.previous : null;
 	const selected = selection(rows, chosen && 'remaining' in chosen ? chosen.remaining : chosen);
 	const addresses = new Map(rows.map((row) => [row.id, row.address]));
-	const { zip, count } = await writeHikes(library, selected, addresses, limit);
+	const links = await linkSnapshot(library, selected);
+	const { zip, count } = await writeHikes(library, selected, addresses, options.limit, links);
 	const part = previous
 		? { ...previous, number: previous.number + 1, first: previous.total - selected.length + 1 }
 		: count < selected.length
 			? { set: newId(), number: 1, first: 1, total: selected.length }
 			: undefined;
+	const keys = await addKeys(links, zip, count, options.passphrase);
 	zip.add(
 		'library.json',
-		JSON.stringify({ format, version: part ? 2 : 1, hikeCount: count, part }),
+		JSON.stringify({ format, version: backupVersion(keys, part), hikeCount: count, part }),
 		true
 	);
 	fits(zip.bytes <= maxBytes);
@@ -143,8 +182,8 @@ async function snapshot(
 	};
 }
 
-async function webRows(zip: Zip, count: number) {
-	requireValid(zip.paths.length === 2 * count + 1);
+async function webRows(zip: Zip, count: number, protectedKeys: boolean) {
+	requireValid(zip.paths.length === 2 * count + (protectedKeys ? 2 : 1));
 	const rows: Removed[] = [];
 	for (let i = 1; i <= count; i++) {
 		const path = 'hikes/' + String(i);
@@ -157,25 +196,30 @@ async function webRows(zip: Zip, count: number) {
 	return rows;
 }
 
-async function readBackup(file: Blob, unpack: Unpack, newId: () => string) {
+async function readBackup(file: Blob, unpack: Unpack, newId: () => string, passphrase: string) {
 	const zip = await entries(file, unpack);
 	requireValid(zip.paths[0] === 'library.json');
 	const header = z
-		.union([manifest, multipart, androidManifest])
+		.union([manifest, multipart, protectedManifest, androidManifest])
 		.parse(smallJson(await zip.read('library.json')));
 	const { hikeCount } = header;
 	requireValid(hikeCount >= 0);
 	fits(hikeCount <= maxHikes);
 	const android = header.format !== format;
-	const part = header.version === 2 ? header.part : undefined;
+	const part = header.version !== 1 ? header.part : undefined;
 	if (part) checkPart(part, hikeCount);
 	const rows = android
 		? (await androidHikes(zip, hikeCount)).map((hike) => ({ address: newId(), hike }))
-		: await webRows(zip, hikeCount);
+		: await webRows(zip, hikeCount, header.version === 3);
 	requireValid(new Set(rows.map((row) => row.address)).size === rows.length);
 	requireValid(new Set(rows.map((row) => row.hike.id)).size === rows.length);
 	requireValid(rows.every(({ hike }) => validHike(hike)));
-	return { rows, android, part };
+	const links =
+		header.version === 3
+			? { bytes: await zip.take(keyPath), passphrase, owners: rows.map((row) => row.hike.id) }
+			: undefined;
+	requireValid(!links || rows.length > 0);
+	return { rows, android, part, links };
 }
 
 function checkPart({ number, first, total }: Part, count: number) {
@@ -218,7 +262,8 @@ async function restore(
 			kept.push(row.hike.title);
 		}
 	}
-	if (backup.rows.length) value(await library.restore(add, keep));
+	requireValid(!backup.links || !!library.linkSnapshot);
+	if (backup.rows.length) value(await library.restore(add, keep, backup.links));
 	return {
 		status: 'restored',
 		added: add.length,
@@ -244,12 +289,16 @@ export async function transfer(
 	file: TransferInput,
 	unpack: Unpack,
 	newId: () => string,
-	limit = maxBytes
+	options: { limit?: number; passphrase?: string } = {}
 ): Promise<BackupResult> {
 	try {
+		const passphrase = options.passphrase ?? '';
 		return file instanceof Blob
-			? await restore(library, () => readBackup(file, unpack, newId), newId)
-			: await snapshot(library, file, newId, limit);
+			? await restore(library, () => readBackup(file, unpack, newId, passphrase), newId)
+			: await snapshot(library, file, newId, {
+					limit: options.limit ?? maxBytes,
+					passphrase
+				});
 	} catch (error) {
 		if (error instanceof StorageError) return { status: 'failed', problem: error.problem };
 		if (error instanceof Error && error.message === 'large')

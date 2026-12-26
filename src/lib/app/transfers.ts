@@ -4,7 +4,7 @@ import { persist, savedTint } from './save-local.ts';
 
 // Parsing, inflating, validating and writing a library all happen off
 // the main thread. The window receives just the result or a Blob handle.
-export async function backup(file: TransferInput): Promise<BackupResult> {
+export async function backup(file: TransferInput, passphrase: string): Promise<BackupResult> {
 	const worker = new Worker(new URL('./backup-worker.ts', import.meta.url), { type: 'module' });
 	try {
 		return await new Promise<BackupResult>((resolve) => {
@@ -14,7 +14,7 @@ export async function backup(file: TransferInput): Promise<BackupResult> {
 				if (data === 'persist') persist();
 				else resolve(data);
 			};
-			worker.postMessage(file);
+			worker.postMessage({ file, passphrase });
 		});
 	} finally {
 		worker.terminate();

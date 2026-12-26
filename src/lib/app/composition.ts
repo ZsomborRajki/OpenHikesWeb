@@ -7,6 +7,8 @@
 // every other module to that.
 //
 
+import { linkCode } from '#lib/library/adapters/link-code.ts';
+import type { Sharing } from '#lib/library/sharing.ts';
 import { Backups } from '#lib/library/backup/backups.svelte.ts';
 import { backup, importWorker } from './transfers.ts';
 import { droppedFiles } from '#lib/library/adapters/dropped-files.ts';
@@ -74,6 +76,7 @@ export interface AppConfiguration {
 export interface App {
 	readonly importer: ImportGpx;
 	readonly backups: Backups;
+	readonly sharing: Sharing;
 	readonly library: HikeLibrary;
 	readonly makeCopy: ReturnType<typeof saveLocal>;
 	readonly actions: LibraryActions;
@@ -106,9 +109,18 @@ function localLibrary() {
 	const files = new BrowserFileSaver();
 	const pause = trailTurns(new AbortController().signal);
 	const makeCopy = saveLocal(library, pause);
+	const sharing: Sharing = {
+		subscribe: (listener) => library.subscribe(listener),
+		links: (owner) => library.sharing.links(owner),
+		publish: (version, body) => library.sharing.publish(version, body),
+		stop: (owner, id) => library.sharing.stop(owner, id),
+		code: linkCode,
+		url: (id) => location.origin + '/' + id
+	};
 
 	return {
 		files,
+		sharing,
 		library,
 		makeCopy,
 		backups: new Backups(backup, files),

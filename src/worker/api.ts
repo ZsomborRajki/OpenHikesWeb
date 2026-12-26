@@ -1,6 +1,6 @@
 import { spend, type Failure, type RateLimiter } from './budget.ts';
 import { isPictureType, type Picture, type CacheDependencies } from './edge-cache.ts';
-import type { Digest } from './link-key.ts';
+import type { Digest } from '#lib/hikes/link-id.ts';
 
 export interface Runtime<Bindings> extends CacheDependencies {
 	readonly fetch: (request: Request) => Promise<Response>;
