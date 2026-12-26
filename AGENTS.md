@@ -117,6 +117,21 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   the page does, and imports nothing else of the page; `npm run lint` holds
   it to that.
 
+### Worker APIs
+
+- Each name under `/api/` has a module and one entry in the table in
+  `router.ts`. Only the requested module opens its bindings. It takes a
+  `Runtime` with its bindings, fetch, clock and cache. Keep a missing secret
+  local to the service that needs it.
+- Give each service a limiter with its own namespace in `wrangler.jsonc`.
+  `budget.ts` counts by network. Link previews spend the same budget as
+  document reads, so neither can use up the budget for stopping a link.
+- `api.ts` writes failures as a status and a JSON `problem`, with
+  `Retry-After` for temporary failures. Only `edge-cache.ts` keeps results,
+  by the endpoint's own key and lifetime. Keep no refusals. An absent or
+  unreadable hike is a lookup result and lives at the edge for one minute.
+- Keep request URLs, search text and coordinates out of logs and analytics.
+
 ### The documents
 
 - **The privacy policy, the terms and the support page are plain HTML in
