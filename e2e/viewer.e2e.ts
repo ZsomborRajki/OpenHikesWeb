@@ -74,7 +74,7 @@ test.describe('a shared hike', () => {
 		await chart.focus();
 		await chart.press('End');
 
-		await expect(chart).toHaveAttribute('aria-valuetext', '5.3 km · 528 m');
+		await expect(chart).toHaveAttribute('aria-valuetext', '5.3 kilometres · 528 metres');
 		await expect(highlight(page)).toBeVisible();
 
 		await chart.blur();

@@ -60,11 +60,11 @@
 	const bands = $derived(chartBands(shades, profile.startMeters, profile.endMeters));
 	const legibility = $derived(tintLegibility(color));
 	const marker = $derived(scrubbed === null ? null : chartPoint(profile, size, scrubbed));
-	const readout = $derived(
-		scrubbed === null
-			? `${units.format.elevation(profile.minimumMeters)} to ${units.format.elevation(profile.maximumMeters)}`
-			: `${units.format.distance(scrubbed.distanceMeters - profile.startMeters)} · ${units.format.elevation(scrubbed.elevationMeters)}`
-	);
+	function readout(width: 'long' | 'short') {
+		return scrubbed === null
+			? `${units.format.elevation(profile.minimumMeters, width)} to ${units.format.elevation(profile.maximumMeters, width)}`
+			: `${units.format.roadDistance(scrubbed.distanceMeters - profile.startMeters, width)} · ${units.format.elevation(scrubbed.elevationMeters, width)}`;
+	}
 
 	/** A band's color: its step of the scale, or the hike's own where nothing colors the line. */
 	function bandColor({ shade }: ChartBand): string {
@@ -109,7 +109,7 @@
 <figure class="chart">
 	<figcaption>
 		<span class="caption">Elevation</span>
-		<span class="readout">{readout}</span>
+		<span class="readout">{readout('short')}</span>
 	</figcaption>
 	<div
 		class="plot"
@@ -122,7 +122,7 @@
 		aria-valuenow={Math.round(
 			(scrubbed?.distanceMeters ?? profile.startMeters) - profile.startMeters
 		)}
-		aria-valuetext={readout}
+		aria-valuetext={readout('long')}
 		onpointerdown={scrubToPointer}
 		onpointermove={scrubToPointer}
 		onpointerleave={endScrub}
@@ -185,6 +185,8 @@
 <style>
 	.chart {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-width: 0;
 		gap: var(--space-2);
 		margin: 0;
 		padding: var(--space-3) var(--space-4) var(--space-4);
@@ -194,6 +196,7 @@
 
 	figcaption {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--space-3);
@@ -230,6 +233,7 @@
 
 	svg {
 		display: block;
+		width: 100%;
 		overflow: visible;
 	}
 

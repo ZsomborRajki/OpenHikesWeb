@@ -28,7 +28,7 @@ export function figureTiles(
 	const meters = (value: number) => format.elevation(value);
 	const time = (value: number) => formatDuration(value, format.locale);
 	return [
-		{ caption: 'Distance', value: format.distance(distance) },
+		{ caption: 'Distance', value: format.roadDistance(distance) },
 		...tile('Ascent', figures.ascentMeters, meters),
 		...tile('Descent', figures.descentMeters, meters),
 		...tile('Highest Point', figures.highestMeters, meters),

@@ -26,7 +26,7 @@
 	<dl>
 		<div>
 			<dt class="hidden">Distance</dt>
-			<dd>{units.format.distance(figures.distanceMeters)}</dd>
+			<dd>{units.format.roadDistance(figures.distanceMeters)}</dd>
 		</div>
 		{#if figures.climb !== null}
 			<div>

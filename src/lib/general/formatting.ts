@@ -11,6 +11,7 @@ import {
 	type Temperature
 } from './units.ts';
 
+type Width = 'long' | 'short';
 const METERS_PER_KILOMETER = 1000;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
@@ -18,17 +19,23 @@ const MINUTES_PER_HOUR = 60;
 const WHOLE_KILOMETERS_FROM = 100;
 
 /** "850 m" below a kilometer, "12.4 km" above. */
-export function formatDistance(meters: number, locale?: string): string {
+export function formatDistance(meters: number, locale?: string, width: Width = 'short'): string {
 	// The unit is chosen by the figure that is written, so 999.6 m is "1 km" and never "1,000 m".
 	const wholeMeters = Math.round(meters);
-	if (wholeMeters < METERS_PER_KILOMETER) return formatUnit(wholeMeters, 'meter', 0, locale);
+	if (wholeMeters < METERS_PER_KILOMETER) return formatUnit(wholeMeters, 'meter', 0, locale, width);
 	const kilometers = meters / METERS_PER_KILOMETER;
-	return formatUnit(kilometers, 'kilometer', kilometers < WHOLE_KILOMETERS_FROM ? 1 : 0, locale);
+	return formatUnit(
+		kilometers,
+		'kilometer',
+		kilometers < WHOLE_KILOMETERS_FROM ? 1 : 0,
+		locale,
+		width
+	);
 }
 
 /** A height or a climb, in whole meters: "1,240 m". */
-export function formatElevation(meters: number, locale?: string): string {
-	return formatUnit(Math.round(meters), 'meter', 0, locale);
+export function formatElevation(meters: number, locale?: string, width: Width = 'short'): string {
+	return formatUnit(Math.round(meters), 'meter', 0, locale, width);
 }
 
 /** "45 min" below an hour, "2 hr 5 min" above, and "2 hr" on the hour. */
@@ -98,12 +105,13 @@ function formatUnit(
 		| 'celsius'
 		| 'kilometer-per-hour',
 	fractionDigits: number,
-	locale: string | undefined
+	locale: string | undefined,
+	unitDisplay: Width = 'short'
 ): string {
 	return new Intl.NumberFormat(locale, {
 		style: 'unit',
 		unit,
-		unitDisplay: 'short',
+		unitDisplay,
 		maximumFractionDigits: fractionDigits
 	}).format(value);
 }
@@ -125,6 +133,20 @@ export function formatWeekday(day: string, locale?: string) {
 	}).format(Date.parse(day));
 }
 
+// Probed with Foundation's .road usage, as in TrailWidgetMetric.swift.
+const SHORT_ROADS = {
+	metric: { unit: 'meter', meters: 1 },
+	us: { unit: 'foot', meters: METERS_PER_FOOT },
+	uk: { unit: 'yard', meters: METERS_PER_YARD }
+};
+
+function shortRoadRounding(value: number, metric: boolean): Intl.NumberFormatOptions {
+	return {
+		maximumFractionDigits: 0,
+		roundingIncrement: value < 10 ? 1 : value < (metric ? 300 : 100) ? 10 : 50
+	};
+}
+
 /** One screen's presentation only. The Worker always writes its metric preview. */
 export class Measurements {
 	readonly locale: string;
@@ -137,23 +159,34 @@ export class Measurements {
 		this.degrees = degrees;
 	}
 
-	distance(meters: number): string {
-		if (this.road === 'metric') return formatDistance(meters, this.locale);
-		const miles = meters / METERS_PER_MILE;
-		// Foundation's .road uses two significant digits from half a mile,
-		// and rounds short distances like a road sign.
-		if (miles >= 0.5)
-			return formatUnit(miles, 'mile', miles < 1 ? 2 : miles < 10 ? 1 : 0, this.locale);
-		const yards = this.road === 'uk';
-		const value = meters / (yards ? METERS_PER_YARD : METERS_PER_FOOT);
-		const step = value < 10 ? 1 : value < 100 ? 10 : 50;
-		return formatUnit(Math.round(value / step) * step, yards ? 'yard' : 'foot', 0, this.locale);
+	// Keep meter precision for edits, component lengths and location
+	// accuracy. Route totals use WidgetFormat.length's .road rounding.
+	distance(meters: number, width: Width = 'short'): string {
+		return this.road === 'metric'
+			? formatDistance(meters, this.locale, width)
+			: this.roadDistance(meters, width);
 	}
 
-	filterBound(kilometers: number): string {
-		return this.road === 'metric'
-			? formatUnit(kilometers, 'kilometer', 3, this.locale)
-			: formatUnit((kilometers * 1000) / METERS_PER_MILE, 'mile', 3, this.locale);
+	roadDistance(meters: number, width: Width = 'short'): string {
+		const metric = this.road === 'metric';
+		const long = meters / (metric ? METERS_PER_KILOMETER : METERS_PER_MILE);
+		const local = SHORT_ROADS[this.road];
+		const short = meters / local.meters;
+		const large = long >= (metric ? 0.9 : 0.5);
+		const unit = large ? (metric ? 'kilometer' : 'mile') : local.unit;
+		return new Intl.NumberFormat(this.locale, {
+			style: 'unit',
+			unit,
+			unitDisplay: width,
+			roundingMode: 'halfEven',
+			...(large
+				? { maximumFractionDigits: long < 1 ? 2 : long < 10 ? 1 : 0 }
+				: shortRoadRounding(short, metric))
+		}).format(large ? long : short);
+	}
+
+	filterBound(value: number): string {
+		return formatUnit(value, this.road === 'metric' ? 'kilometer' : 'mile', 3, this.locale);
 	}
 
 	axisDistance(meters: number, miles: boolean): string {
@@ -170,9 +203,9 @@ export class Measurements {
 			: formatUnit(meters / METERS_PER_FOOT, 'foot', 0, this.locale);
 	}
 
-	elevation(meters: number): string {
-		if (this.road === 'metric') return formatElevation(meters, this.locale);
-		return formatUnit(meters / METERS_PER_FOOT, 'foot', 0, this.locale);
+	elevation(meters: number, width: Width = 'short'): string {
+		if (this.road === 'metric') return formatElevation(meters, this.locale, width);
+		return formatUnit(meters / METERS_PER_FOOT, 'foot', 0, this.locale, width);
 	}
 
 	temperature(celsius: number): string {

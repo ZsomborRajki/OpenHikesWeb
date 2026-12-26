@@ -43,7 +43,7 @@ export function stopDetail(
 	const parts = [
 		saysRole ? title : null,
 		height === null ? null : format.elevation(height),
-		alongMeters > 0 ? format.distance(alongMeters) : null
+		alongMeters > 0 ? format.roadDistance(alongMeters) : null
 	].filter((part) => part !== null);
 	return parts.length === 0 ? null : parts.join(' · ');
 }

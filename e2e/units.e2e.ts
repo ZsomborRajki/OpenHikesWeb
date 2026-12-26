@@ -24,7 +24,7 @@ for (const locale of ['en-US', 'en-GB']) {
 			await expect(chart).toContainText('2,000 ft');
 			await expect(chart).toContainText(/\d mi/);
 			await chart.press('End');
-			await expect(chart).toHaveAttribute('aria-valuetext', '3.3 mi · 1,732 ft');
+			await expect(chart).toHaveAttribute('aria-valuetext', '3.3 miles · 1,732 feet');
 			await page.getByRole('button', { name: 'Places Around Trail' }).press('Enter');
 			await expect(
 				page.getByRole('radio', { name: us ? '150 ft' : '50 yd', exact: true })
@@ -59,10 +59,10 @@ test('choices follow navigation but reload takes the browser defaults', async ({
 	await page.getByRole('combobox', { name: 'Temperature' }).selectOption('fahrenheit');
 	await page.getByRole('link', { name: 'Edit Route' }).click();
 	const end = page.getByRole('slider', { name: 'End of route' });
-	await expect(end).toHaveAttribute('aria-valuetext', '3.3 mi');
+	await expect(end).toHaveAttribute('aria-valuetext', '3.3 miles');
 	await expect(page.getByText(/^Units ·/)).toContainText('°F');
 	await page.reload();
-	await expect(end).toHaveAttribute('aria-valuetext', '5.3 km');
+	await expect(end).toHaveAttribute('aria-valuetext', '5.3 kilometres');
 	await expect(page.getByText(/^Units ·/)).toContainText('°C');
 });
 
@@ -80,4 +80,27 @@ test('filter inputs use miles while trail links keep kilometers', async ({ page 
 	await roads.selectOption('auto');
 	await expect(filters).toContainText('5.633 km');
 	await expect(page).toHaveURL(/&min=5.633$/);
+});
+
+test('switching units preserves typed bounds and validation errors until Apply', async ({
+	page
+}) => {
+	await page.goto('/trails');
+	await page.getByText(/^Units ·/).click();
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	await page.getByText(/^Filter and Sort/).click();
+	await page.getByLabel('Minimum (km)').fill('1.001');
+	await page.getByLabel('Maximum (km)').fill('bad');
+	await roads.selectOption('us');
+	await expect(page.getByLabel('Minimum (mi)')).toHaveValue('0.622');
+	await expect(page.getByLabel('Maximum (mi)')).toHaveValue('bad');
+	const apply = page.getByRole('button', { name: 'Apply' });
+	await apply.click();
+	await expect(page.getByRole('alert')).toContainText('621,371.191 mi');
+	await page.getByLabel('Maximum (mi)').fill('621371.191');
+	await roads.selectOption('auto');
+	await expect(page.getByLabel('Minimum (km)')).toHaveValue('1.001');
+	await expect(page.getByLabel('Maximum (km)')).toHaveValue('999999.998');
+	await apply.click();
+	await expect(page).toHaveURL(/&min=1.001&max=999999.998$/);
 });

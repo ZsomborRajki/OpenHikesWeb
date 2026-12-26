@@ -33,27 +33,40 @@ function lengthInput(text: string | null) {
 		: NaN;
 }
 
-// Only the form accepts miles. The shared link keeps kilometers to three
-// decimal places. Preserve untouched bounds exactly through a round trip.
-export function filterLength(kilometers: number | null, miles: boolean) {
-	if (kilometers === null || !miles) return kilometers;
-	return Math.round((kilometers * 1_000_000) / METERS_PER_MILE) / 1000;
+// A draft retains what was typed, including mistakes, in the unit it
+// was typed in. Only the displayed string changes with the preference.
+interface LengthDraft {
+	readonly text: string;
+	readonly miles: boolean;
 }
 
-function kilometers(text: string | null, previous: number | null | undefined) {
-	const input = lengthInput(text);
-	if (input === null || previous === undefined) return input;
-	if (input === filterLength(previous, true)) return previous;
-	const meters = Math.round(input * METERS_PER_MILE);
-	return meters < 1_000_000_000 ? meters / 1000 : NaN;
+export const MAX_KILOMETERS = 999_999.999;
+const MAX_MILES = Math.floor((MAX_KILOMETERS * 1_000_000) / METERS_PER_MILE) / 1000;
+
+export function lengthDraft(kilometers: number | null): LengthDraft {
+	return { text: kilometers === null ? '' : String(kilometers), miles: false };
+}
+
+function kilometers({ text, miles }: LengthDraft) {
+	const input = lengthInput(text.trim());
+	if (input === null || !miles) return input;
+	return input <= MAX_MILES ? Math.round(input * METERS_PER_MILE) / 1000 : NaN;
+}
+
+export function shownLength(draft: LengthDraft, miles: boolean) {
+	const value = kilometers(draft);
+	if (miles === draft.miles || value === null || Number.isNaN(value)) return draft.text;
+	return String(
+		miles ? Math.min(MAX_MILES, Math.round((value * 1_000_000) / METERS_PER_MILE) / 1000) : value
+	);
 }
 
 export function readFilters(
 	params: URLSearchParams,
-	previousInMiles?: TrailFilters
+	drafts?: { min: LengthDraft; max: LengthDraft }
 ): TrailFilters | 'length' | 'range' | 'invalid' {
-	const minimum = kilometers(params.get('min'), previousInMiles?.minimum);
-	const maximum = kilometers(params.get('max'), previousInMiles?.maximum);
+	const minimum = drafts ? kilometers(drafts.min) : lengthInput(params.get('min'));
+	const maximum = drafts ? kilometers(drafts.max) : lengthInput(params.get('max'));
 	if (Number.isNaN(minimum) || Number.isNaN(maximum)) return 'length';
 	if (minimum !== null && maximum !== null && minimum > maximum) return 'range';
 	return choices(params, minimum, maximum);

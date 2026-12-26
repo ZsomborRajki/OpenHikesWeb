@@ -4,7 +4,7 @@
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 
-	import { phone, website } from './place-facts.ts';
+	import { phone, website, placeElevation } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
@@ -36,9 +36,8 @@
 		['description', 'Description']
 	] as const;
 	function display(key: string, value: string) {
-		if (key === 'ele' && Number.isFinite(Number(value)))
-			return units.format.elevation(Number(value));
-		return value;
+		const elevation = key === 'ele' ? placeElevation(value) : null;
+		return elevation === null ? value : units.format.elevation(elevation);
 	}
 </script>
 

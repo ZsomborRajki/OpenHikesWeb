@@ -5,6 +5,7 @@ import { Measurements } from './formatting.ts';
 describe('regional units', () => {
 	it.each([
 		['en-US', 'us', 'fahrenheit'],
+		['en-US-u-rg-419zzzz', 'us', 'fahrenheit'],
 		['en', 'us', 'fahrenheit'],
 		['en-GB', 'uk', 'celsius'],
 		['de-DE', 'metric', 'celsius'],
@@ -44,7 +45,7 @@ describe('regional units', () => {
 		]);
 		expect(uk.elevation(721)).toBe('2,365 ft');
 		expect(us.elevation(-200)).toBe('-656 ft');
-		expect(us.filterBound(5.633)).toBe('3.5 mi');
+		expect(us.filterBound(3.5)).toBe('3.5 mi');
 		expect(us.wind(17)).toBe('11 mph');
 		expect(us.temperature(1)).toBe('34°F');
 		expect(uk.temperature(1)).toBe('1°C');
@@ -59,6 +60,11 @@ describe('regional units', () => {
 		expect(metric.filterBound(5.633)).toBe('5.633 km');
 		expect(metric.wind(17)).toBe('17 km/h');
 		expect(metric.elevation(721)).toBe('721 m');
+		expect(metric.roadDistance(333)).toBe('350 m');
+		expect(metric.roadDistance(15208)).toBe('15 km');
+		expect(metric.roadDistance(905)).toBe('0.9 km');
+		expect(metric.roadDistance(125)).toBe('120 m');
+		expect(metric.distance(333, 'long')).toBe('333 meters');
 		expect(metric.distance(5257)).toBe('5.3 km');
 		expect(metric.axisDistance(1500, false)).toBe('1.5 km');
 		expect(metric.axisDistance(500, false)).toBe('500 m');

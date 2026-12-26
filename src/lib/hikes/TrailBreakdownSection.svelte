@@ -54,7 +54,7 @@
 	/** A legend row, as one name: “Gravel, Gravel and compacted hardcore, 17%, 898 m”. */
 	function rowName(share: TrailBreakdown<Category>['shares'][number]): string {
 		const { name, summary }: Presentation = categories[share.category];
-		return `${name}, ${summary}, ${formatPercent(share.fraction)}, ${units.format.distance(share.meters)}`;
+		return `${name}, ${summary}, ${formatPercent(share.fraction)}, ${units.format.distance(share.meters, 'long')}`;
 	}
 
 	const description = $derived(

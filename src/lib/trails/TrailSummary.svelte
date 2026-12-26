@@ -16,7 +16,7 @@
 <span class="text">
 	<strong>{trail.name}</strong>
 	<span class="facts">
-		{units.format.distance(trail.lengthMeters)}
+		{units.format.roadDistance(trail.lengthMeters)}
 		{#if mark}
 			· <Waymark {mark} />{/if}
 	</span>

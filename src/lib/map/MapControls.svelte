@@ -39,6 +39,8 @@
 	const scale = $derived(camera && mapScale(camera.metersPerPixel, units.format.road));
 	// Only format a label when the rounded distance changes, even during a pan.
 	const meters = $derived(scale?.meters);
+	const spokenAccuracy = $derived(fix && units.format.distance(fix.accuracy, 'long'));
+	const spokenScale = $derived(meters === undefined ? '' : units.format.distance(meters, 'long'));
 	const scaleLabel = $derived(meters === undefined ? '' : units.format.distance(meters));
 	const hasTrail = $derived(scene.content.markers.length > 0 || scene.content.lines.length > 0);
 	let mounted = false;
@@ -93,7 +95,7 @@
 	<div
 		class="location"
 		role="img"
-		aria-label="My Location, accurate to {accuracy}"
+		aria-label="My Location, accurate to {spokenAccuracy}"
 		style:left="{point.x}px"
 		style:top="{point.y}px"
 		style:--diameter="{(2 * fix.accuracy) / camera.metersPerPixel}px"
@@ -163,7 +165,7 @@
 		</button>
 	{/if}
 	{#if scale}
-		<div class="scale glass" role="img" aria-label="Map scale, {scaleLabel}">
+		<div class="scale glass" role="img" aria-label="Map scale, {spokenScale}">
 			{scaleLabel}
 			<div class="bar" style:width="{scale.pixels}px"></div>
 		</div>
@@ -179,7 +181,7 @@
 				<button type="button" onclick={dismiss}>Dismiss</button>
 			</div>
 		{:else if accuracy}
-			<span class="announcement">Location shown, accurate to {accuracy}.</span>
+			<span class="announcement">Location shown, accurate to {spokenAccuracy}.</span>
 		{/if}
 	</div>
 </div>

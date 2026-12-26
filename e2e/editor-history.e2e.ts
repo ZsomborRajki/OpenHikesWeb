@@ -30,7 +30,7 @@ test.describe('Edit Route history', () => {
 		const cut = fragmentOf(page);
 		await startOver.click();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
-		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '5.3 km');
+		await expect(slider(page, 'End of route')).toHaveAttribute('aria-valuetext', '5.3 kilometres');
 		await expect(page).toHaveURL(new RegExp(`/${WALK.id}/edit$`));
 		await expect(startOver).toBeFocused();
 		await expect(startOver).toHaveAttribute('aria-disabled', 'true');

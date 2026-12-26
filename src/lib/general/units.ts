@@ -17,7 +17,7 @@ export function regionalUnits(language: string): { road: Road; temperature: Temp
 			.split('-x-')[0]
 			?.split('-u-')[1]
 			?.split(/-[a-z0-9]-/)[0] ?? '';
-	const override = /(?:^|-)rg-([a-z]{2}|\d{3})zzzz(?:-|$)/.exec(extensions)?.[1];
+	const override = /(?:^|-)rg-([a-z]{2})zzzz(?:-|$)/.exec(extensions)?.[1];
 	const region = override?.toUpperCase() ?? locale.maximize().region ?? '';
 	const system = /(?:^|-)ms-(metric|ussystem|uksystem)(?:-|$)/.exec(extensions)?.[1];
 	const temperature = /(?:^|-)mu-(celsius|fahrenhe)(?:-|$)/.exec(extensions)?.[1];

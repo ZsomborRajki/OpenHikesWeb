@@ -6,6 +6,7 @@
 	a change to the map never runs this component again.
 -->
 <script lang="ts">
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { onMount } from 'svelte';
 	import MapControls from './MapControls.svelte';
 	import type { Locate } from './map-controls.ts';
@@ -27,6 +28,11 @@
 
 	let container = $state<HTMLDivElement>();
 	let ready = $state.raw<MapSurface>();
+	const units = useUnits();
+	const feet = $derived(units.format.road !== 'metric');
+	$effect(() => {
+		ready?.setElevationFeet?.(feet);
+	});
 	// Leave the buttons clear of a framed line and the keyboard's markers.
 	const columnWidth = 56;
 	const controlWidth = $derived(shortMap ? 2 * columnWidth : columnWidth);

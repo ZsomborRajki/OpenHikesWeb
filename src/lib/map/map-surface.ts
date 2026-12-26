@@ -185,6 +185,8 @@ export interface RouteLayer {
 }
 
 export interface MapSurface {
+	/** Only maps with basemap point labels need this. */
+	setElevationFeet?(feet: boolean): void;
 	readonly routes?: RouteLayer;
 	/** Report the uncovered map now and when settled, and undefined as movement begins. */
 	observeArea(report: (area: MapArea | undefined) => void): () => void;

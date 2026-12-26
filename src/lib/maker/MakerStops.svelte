@@ -135,7 +135,7 @@
 	}
 
 	function takeWayLabel(way: { readonly distanceMeters: number }): string {
-		return `Take the ${units.format.distance(way.distanceMeters)} Way`;
+		return `Take the ${units.format.roadDistance(way.distanceMeters)} Way`;
 	}
 </script>
 
@@ -238,7 +238,9 @@
 					<span class="dot glyph" aria-hidden="true"><Repeat size={14} /></span>
 					<span class="words">
 						<span class="heading">Back to Start</span>
-						<span class="detail">The whole loop, {units.format.distance(lineMeters(draft))}</span>
+						<span class="detail">
+							The whole loop, {units.format.roadDistance(lineMeters(draft))}
+						</span>
 						{@render legNotice(wayBack)}
 						{@render ways(wayBack, draft.legs.length - 1, 'Back to Start')}
 					</span>

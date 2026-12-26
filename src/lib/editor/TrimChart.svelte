@@ -194,7 +194,7 @@
 				aria-valuemin={0}
 				aria-valuemax={Math.round(total)}
 				aria-valuenow={Math.round(metersOf(handle))}
-				aria-valuetext={units.format.distance(metersOf(handle))}
+				aria-valuetext={units.format.distance(metersOf(handle), 'long')}
 				onpointerdown={(event) => {
 					take(handle, event);
 				}}

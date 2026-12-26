@@ -37,7 +37,7 @@ describe('stop line', () => {
 	});
 
 	it('says nothing twice: no height the heading gave, and no role the heading is', () => {
-		expect(stopDetail(stop('', 1420), MIDDLE, 900, metric)).toBe('900 m');
+		expect(stopDetail(stop('', 1420), MIDDLE, 900, metric)).toBe('0.9 km');
 		expect(stopDetail(stop('', 1420), START, 0, metric)).toBe('1,420 m');
 		expect(stopDetail(stop('Kühroint', 1420), MIDDLE, 0, metric)).toBe('1,420 m');
 	});

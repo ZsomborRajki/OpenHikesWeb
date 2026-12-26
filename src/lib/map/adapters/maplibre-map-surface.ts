@@ -208,6 +208,14 @@ class MapLibreMapSurface implements MapSurface {
 		});
 	}
 
+	// A replacement style cannot accept state until style.load.
+	#feet?: boolean;
+	#changingStyle = false;
+	setElevationFeet(feet: boolean): void {
+		this.#feet = feet;
+		if (!this.#changingStyle) this.#map.setGlobalStateProperty('elevationFeet', feet);
+	}
+
 	saveView(): () => void {
 		const map = this.#map;
 		const center = map.getCenter();
@@ -466,8 +474,11 @@ class MapLibreMapSurface implements MapSurface {
 		const fresh = await readArchives();
 		if (JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
 		this.routes.changingStyle();
+		this.#changingStyle = true;
 		this.#archives = fresh;
 		this.#map.once('style.load', () => {
+			this.#changingStyle = false;
+			if (this.#feet !== undefined) this.setElevationFeet(this.#feet);
 			addRouteLayers(this.#map, this.#token);
 			this.routes.install();
 			this.#drawLines();

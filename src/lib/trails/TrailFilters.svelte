@@ -6,8 +6,10 @@
 	import { COLORS } from './curated-trail-facts.ts';
 	import {
 		ALL_TRAILS,
+		MAX_KILOMETERS,
 		NETWORKS,
-		filterLength,
+		lengthDraft,
+		shownLength,
 		readFilters,
 		type TrailFilters
 	} from './trail-filters.ts';
@@ -20,10 +22,12 @@
 	let problem = $state<'range' | 'length' | 'invalid'>();
 	let expanded = $state(false);
 	let summary = $state<HTMLElement>();
+	let min = $derived(lengthDraft(expanded ? filters.minimum : null));
+	let max = $derived(lengthDraft(expanded ? filters.maximum : null));
 	const miles = $derived(units.format.road !== 'metric');
 	const symbol = $derived(miles ? 'mi' : 'km');
 	function lengthLabel(value: number) {
-		return units.format.filterBound(value);
+		return units.format.filterBound(Number(shownLength(lengthDraft(value), miles)));
 	}
 	const active = $derived(descriptions(filters));
 
@@ -49,7 +53,7 @@
 		const params = new SvelteURLSearchParams();
 		for (const [name, value] of new FormData(form))
 			if (typeof value === 'string') params.set(name, value.trim());
-		const next = readFilters(params, miles ? filters : undefined);
+		const next = readFilters(params, { min, max });
 		if (typeof next !== 'string') apply(next);
 		else problem = next;
 	}
@@ -72,28 +76,32 @@
 					submit(e.currentTarget);
 				}}
 			>
-				{#key miles}
-					<label>
-						Minimum ({symbol})<input
-							name="min"
-							inputmode="decimal"
-							value={filterLength(filters.minimum, miles) ?? ''}
-						/>
-					</label>
-					<label>
-						Maximum ({symbol})<input
-							name="max"
-							inputmode="decimal"
-							value={filterLength(filters.maximum, miles) ?? ''}
-						/>
-					</label>
-				{/key}
+				<label>
+					Minimum ({symbol})<input
+						name="min"
+						inputmode="decimal"
+						value={shownLength(min, miles)}
+						oninput={(event) => {
+							min = { text: event.currentTarget.value, miles };
+						}}
+					/>
+				</label>
+				<label>
+					Maximum ({symbol})<input
+						name="max"
+						inputmode="decimal"
+						value={shownLength(max, miles)}
+						oninput={(event) => {
+							max = { text: event.currentTarget.value, miles };
+						}}
+					/>
+				</label>
 				{#if problem}
 					<p role="alert">
 						{#if problem === 'range'}Minimum length must be at most the maximum.
 						{:else}Enter a nonnegative length with up to six digits and three decimal places, or
 							leave it blank.
-							{#if miles}The limit is {lengthLabel(999999.999)}.{/if}
+							{#if miles}The limit is {lengthLabel(MAX_KILOMETERS)}.{/if}
 						{/if}
 					</p>
 				{/if}
