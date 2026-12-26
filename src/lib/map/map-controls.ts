@@ -1,7 +1,7 @@
 import {
 	boundsOf,
 	EARTH_RADIUS_METERS,
-	MERCATOR_LATITUDE_LIMIT,
+	LATITUDE_LIMIT,
 	type Bounds,
 	type Coordinate
 } from '#lib/general/geodesy.ts';
@@ -27,12 +27,12 @@ function* trailPoints({ lines, markers }: MapContent): Generator<Coordinate> {
 
 /** Frame even a coarse fix with room for its accuracy circle. */
 export function locationBounds({ latitude, longitude, accuracy }: PositionFix): Bounds | null {
-	if (Math.abs(latitude) > MERCATOR_LATITUDE_LIMIT) return null;
+	if (Math.abs(latitude) > LATITUDE_LIMIT) return null;
 	const radius = ((accuracy / EARTH_RADIUS_METERS) * 180) / Math.PI;
 	const halfWidth = Math.min(180, radius / Math.cos((latitude * Math.PI) / 180));
 	return {
-		south: Math.max(-MERCATOR_LATITUDE_LIMIT, latitude - radius),
-		north: Math.min(MERCATOR_LATITUDE_LIMIT, latitude + radius),
+		south: Math.max(-LATITUDE_LIMIT, latitude - radius),
+		north: Math.min(LATITUDE_LIMIT, latitude + radius),
 		west: longitude - halfWidth,
 		east: longitude + halfWidth
 	};

@@ -128,12 +128,17 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   They are served at `/privacy/`, `/de/privacy/` and so on, and share
   `static/documents/`: one stylesheet and the icon.
 - **They are the source of truth for both apps**, one page per document.
-  The privacy policy and the terms each say what applies to the iPhone, iPad
-  and Apple Watch app and what to the Android and Wear OS app, in a part of
-  its own with an `id` (`#ios`, `#android`), and what applies to both after
-  those parts; the support page answers the Android app in a section of its
-  own (`#android`). The Android parts say only what the Android repository
+  The privacy policy and the terms each have separate parts for iPhone,
+  iPad and Apple Watch (`#ios`), Android and Wear OS (`#android`) and the
+  website (`#web`), followed by sections common to both apps. The support
+  page answers the Android app in a section of its own (`#android`).
+  The Android parts say only what the Android repository
   itself says, in its `docs/privacy-policy.md`, `docs/terms.md` and README.
+- **A website feature that adds a request or keeps data updates the website’s
+  part of the privacy policy in the same pull request**, in every language,
+  before it ships. Say what is sent, to whom and what is passed on, what
+  stays in the browser or on the server and how it is removed. Update the
+  website’s credits in the terms with any new source.
 - **The iOS app's page is `static/about/`**, at `/about/`: the App Store
   listing's marketing URL, in English only, with its pictures in
   `static/about/images/`. It loads nothing from anywhere else and runs no
@@ -185,6 +190,7 @@ dependencies between folders point one way:
 | `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
 | `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
+| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`                |
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
@@ -199,15 +205,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                | Must not touch                                                                                        |
-| ----------- | ----------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                             |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                             |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                                  |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                                    |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                            |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                              |
-| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                | Must not touch                                                                                                  |
+| ----------- | ----------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                     | Svelte, models, components, adapters, the browser's state                                                       |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class              | Components, adapters, the browser's state                                                                       |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks     | Adapters, the router                                                                                            |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API         | Models, components                                                                                              |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once               | Components                                                                                                      |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks     | Adapters                                                                                                        |
+| Worker      | `src/worker/*.ts` | Answers a link and its document; `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -507,6 +513,7 @@ edit hears of it as it is taken and once more where it is let go.
   `src/lib/elevation/fixtures/*.bin` are the elevation archive's squares
   under the golden hikes and the points the app's reading was checked at,
   every post further away made one with no height.
+  `src/lib/trails/fixtures/*.bin` are whole squares of waymarked day hikes.
   `scripts/square-fixtures.ts` writes them from the live server, and the
   READMEs beside them say which archive, and whose data it is.
 - **A suite that tests effects or the DOM starts with

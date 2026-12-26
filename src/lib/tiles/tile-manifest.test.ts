@@ -13,6 +13,7 @@ const MANIFEST = {
 		{ name: 'extras-20261201-00', generation: 3, minimumZoom: 4 },
 		{ name: 'extras-20261124-16', generation: 2, minimumZoom: 6 }
 	],
+	trails: [{ name: 'trails-20261124-16', generation: 1, zoom: 11 }],
 	routes: [{ name: 'routes-20261124-16', generation: 1, zoom: 11 }],
 	routing: [
 		{ name: 'routing-20261208-00', generation: 2, zoom: 12 },
@@ -111,7 +112,8 @@ describe('tile manifest', () => {
 			revision: 14,
 			archives: new Map([
 				['routing', 'routing-20261201-11'],
-				['elevation', 'elevation-20261126-20']
+				['elevation', 'elevation-20261126-20'],
+				['trails', 'trails-20261124-16']
 			])
 		});
 	});
