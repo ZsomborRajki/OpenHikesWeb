@@ -69,7 +69,9 @@ export const MAXIMUM_GPX_BYTES = 32 * 1024 * 1024;
 const MAXIMUM_POINTS = 500_000;
 const MAXIMUM_TRACKS = 50;
 /** As many places as a share document holds. */
-export const MAXIMUM_PLACES = 500;
+const MAXIMUM_PLACES = 500;
+// GPXImport.swift on iOS 1.8 reads only the first 200 waypoints.
+export const IOS_WAYPOINTS = 200;
 /** A description's bound, and a place note's (TextBound.notes; HikeLinkDocument.swift:350). */
 const NOTES_CHARACTERS = 4096;
 const PLACE_NOTE_CHARACTERS = 1024;

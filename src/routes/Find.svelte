@@ -18,7 +18,7 @@
 		navigate
 	}: { place: Place | undefined; navigate?: (fragment: string, id?: number) => Promise<void> } =
 		$props();
-	const { scene, readNames, library } = useApp();
+	const { scene, photoSearch, media, readNames, library } = useApp();
 	// A visit that never uses search need not open or migrate the library.
 	const list = new LibraryList(library);
 	let asked = $state(false);
@@ -55,7 +55,9 @@
 
 	function nearby(center: Place) {
 		const area = searchArea({ center, bounds: nearbyFrame(center) });
-		void go(searchFragment(area, ALL_TRAILS));
+		const fragment = searchFragment(area, ALL_TRAILS);
+		if (!media.saveData()) photoSearch.request(fragment);
+		void go(fragment);
 	}
 </script>
 

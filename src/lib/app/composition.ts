@@ -27,18 +27,24 @@ import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
+import { PhotoSearch } from '#lib/places/photos/photo-search.svelte.ts';
+import { Gallery } from '#lib/places/photos/gallery.svelte.ts';
+import { HttpMedia } from '#lib/places/adapters/http-media.ts';
+import type { Media } from '#lib/places/photos/media.ts';
 import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+import { recoverStops } from '#lib/maker/recover-stops.ts';
 import { readPlaces } from '#lib/places/place-library.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
 import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
-import { httpNames } from '#lib/trails/adapters/http-names.ts';
+import { httpNames, httpNameSquare } from '#lib/trails/adapters/http-names.ts';
 import type { ReadNames } from '#lib/trails/name-search.ts';
 import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
-import { readTrails } from '#lib/trails/trail-cell-library.ts';
+import type { TrailAddress } from '#lib/trails/trail-address.ts';
+import { readTrails, type Answer } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /**
@@ -61,6 +67,10 @@ export interface AppConfiguration {
 export interface App {
 	readonly library: HikeLibrary;
 	readonly actions: LibraryActions;
+	readonly photoSearch: PhotoSearch;
+	readonly media: Media;
+	readonly createGallery: () => Gallery;
+	readonly inspectRoute: (address: TrailAddress, signal: AbortSignal) => Promise<Answer>;
 	readonly createPlaces: (existing: number) => PlaceBrowser;
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
@@ -96,6 +106,10 @@ export function composeApp(configuration: AppConfiguration): App {
 	});
 	const library = new IndexedDBHikeLibrary();
 	const files = new BrowserFileSaver();
+	const media = new HttpMedia(
+		(url, options) => fetch(url, options),
+		() => Date.now()
+	);
 	return {
 		library,
 		actions: new LibraryActions(
@@ -105,6 +119,14 @@ export function composeApp(configuration: AppConfiguration): App {
 			() => Date.now(),
 			schedule
 		),
+		media,
+		photoSearch: new PhotoSearch(),
+		createGallery: () => new Gallery(media, trailTurns),
+		inspectRoute: (address, signal) =>
+			readTrails(address, squares, inflateRaw, signal, {
+				deadline: AbortSignal.timeout(30000),
+				pause: trailTurns(signal)
+			}),
 		createPlaces: (existing) =>
 			new PlaceBrowser((search, signal) => {
 				const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
@@ -136,7 +158,7 @@ export function composeApp(configuration: AppConfiguration): App {
 		locate: browserLocation,
 		scene: new MapScene(),
 		files,
-		createMapSurface: mapSurfaceFactory(configuration)
+		createMapSurface: mapSurfaceFactory(configuration, squares)
 	};
 }
 
@@ -176,6 +198,19 @@ function heightReader(squares: SquareSource): HeightReader {
 function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
+		readStops: (points, signal) => {
+			const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+			// A stalled places tile must leave time for the names index.
+			const tiles = AbortSignal.any([deadline, AbortSignal.timeout(6000)]);
+			const pause = trailTurns(deadline);
+			const readSquare = httpNameSquare((url, options) => fetch(url, options));
+			return recoverStops(points, {
+				signal: deadline,
+				pause,
+				read: (search) => readPlaces(search, squares, inflateRaw, tiles, pause),
+				names: (id) => readSquare(id, deadline)
+			});
+		},
 		heights: heightReader(squares),
 		schedule,
 		now: () => new Date(),
@@ -210,17 +245,28 @@ function routeEditor(squares: SquareSource, router: TrailLegRouter): RouteEditor
  * still the hike. Each is imported when the map starts, so a visitor
  * downloads only the one in use.
  */
-function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfaceFactory {
+function mapSurfaceFactory(
+	{ mapEngine, language }: AppConfiguration,
+	squares: SquareSource
+): MapSurfaceFactory {
 	const sketch: MapSurfaceFactory = async (container) => {
 		const { createSketchSurface } = await import('#lib/map/adapters/sketch-map-surface.ts');
-		return createSketchSurface(container, OPENING_BOUNDS);
+		return createSketchSurface(
+			container,
+			OPENING_BOUNDS,
+			mapEngine === 'sketch' ? { squares, inflate: inflateRaw } : undefined
+		);
 	};
 	if (mapEngine === 'sketch') return sketch;
-	const primaryLanguage = language.split('-')[0]?.toLowerCase() ?? 'en';
 	return async (container) => {
 		try {
 			const { createMapLibreSurface } = await import('#lib/map/adapters/maplibre-map-surface.ts');
-			return await createMapLibreSurface(container, OPENING_BOUNDS, primaryLanguage);
+			return await createMapLibreSurface(
+				container,
+				OPENING_BOUNDS,
+				language,
+				() => new Worker(new URL('./route-worker.ts', import.meta.url), { type: 'module' })
+			);
 		} catch {
 			return sketch(container);
 		}

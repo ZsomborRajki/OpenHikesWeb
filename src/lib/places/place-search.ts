@@ -142,7 +142,7 @@ function append(trees: Branch[], branch: Branch) {
 
 // Lower bound on the haversine distance to any point inside this box.
 // Minimize each term separately, using the poleward edge for cosine.
-function bound(box: Bounds, place: Place): number {
+function bound(box: Bounds, place: Coordinate): number {
 	const { north, south, east, west } = box;
 	const x = longitudeNear(place.longitude, (west + east) / 2);
 	const dx = Math.max(0, west - x, x - east);
@@ -158,10 +158,10 @@ function bound(box: Bounds, place: Place): number {
 	);
 }
 function visit(
-	place: Place,
+	place: Coordinate,
 	steps: Step[],
 	branch: Branch,
-	best: { off: number; meters: number | null }
+	best: { off: number; meters: number | null; pin: Coordinate }
 ) {
 	const scale = Math.cos(place.latitude * radians);
 	for (const { from, to, dx, dy, length, along } of steps.slice(branch.first, branch.end)) {
@@ -170,7 +170,8 @@ function visit(
 		const square = (dx * scale) ** 2 + dy ** 2;
 		const ratio = square === 0 ? 0 : (x * dx * scale ** 2 + y * dy) / square;
 		const fraction = Math.min(1, Math.max(0, ratio));
-		const distance = distanceMeters(place, interpolate(from, to, fraction));
+		const pin = interpolate(from, to, fraction);
+		const distance = distanceMeters(place, pin);
 		const meters = along + fraction * length;
 		if (
 			distance < best.off ||
@@ -178,17 +179,17 @@ function visit(
 		) {
 			best.off = distance;
 			best.meters = meters;
+			best.pin = pin;
 		}
 	}
 }
 
-async function nearest(
-	place: Place,
-	steps: Step[],
-	root: Branch,
-	pause?: Pause
-): Promise<Measure | null> {
-	const best: { off: number; meters: number | null } = { off: REACH, meters: null };
+async function nearest(place: Coordinate, steps: Step[], root: Branch, pause?: Pause) {
+	const best: { off: number; meters: number | null; pin: Coordinate } = {
+		off: REACH,
+		meters: null,
+		pin: place
+	};
 	const stack = [root];
 	let checks = 0;
 	while (stack.length) {
@@ -204,13 +205,10 @@ async function nearest(
 			else stack.push(a, b);
 		} else visit(place, steps, branch, best);
 	}
-	return best.meters === null ? null : { meters: best.meters, off: best.off };
+	return best.meters === null ? null : { meters: best.meters, off: best.off, pin: best.pin };
 }
 
-export async function corridor(
-	route: readonly RoutePoint[],
-	pause?: Pause
-): Promise<Search | null> {
+export async function corridor(route: readonly RoutePoint[], pause?: Pause) {
 	const tiles = new Map<number, SquareTile>();
 	const steps: Step[] = [];
 	const trees: Branch[] = [];
@@ -241,6 +239,54 @@ export async function corridor(
 	const root = trees.length ? trees.reduce(join) : null;
 	return {
 		tiles: [...tiles.values()],
-		measure: (place) => (root ? nearest(place, steps, root, pause) : null)
+		measure: (place: Coordinate) => (root ? nearest(place, steps, root, pause) : null)
 	};
+}
+
+// A link holds six decimal places. A square truncates the box center,
+// so rounding the same center into a link can differ by one unit.
+const UNIT = 0.000001;
+export function stopSearch(stops: readonly Coordinate[]) {
+	// Give each stop's own square priority over its rounding neighbors.
+	const tiles = new Map<number, SquareTile>();
+	const points = new Set<string>();
+	for (const padding of [0, UNIT]) {
+		for (const { latitude, longitude } of stops) {
+			cells(
+				{
+					north: latitude + padding,
+					south: latitude - padding,
+					west: longitude - padding,
+					east: longitude + padding
+				},
+				(x, y) => {
+					tiles.set(y * 360 + x, { zoom: 9, x, y });
+					return true;
+				}
+			);
+			if (!padding) continue;
+			for (const dy of [-1, 0, 1])
+				for (const dx of [-1, 0, 1])
+					points.add(positionKey(latitude + dy * UNIT, longitude + dx * UNIT));
+		}
+	}
+	return {
+		partial: tiles.size > MAX_SQUARES,
+		tiles: [...tiles.values()].slice(0, MAX_SQUARES),
+		measure: (place: Place) =>
+			points.has(positionKey(place.latitude, place.longitude)) ? { meters: 0, off: null } : null
+	};
+}
+function positionKey(latitude: number, longitude: number) {
+	return (
+		String(Math.round(latitude / UNIT)) +
+		',' +
+		String((Math.round(longitude / UNIT) + 540000000) % 360000000)
+	);
+}
+export function samePosition(a: Coordinate, b: Coordinate) {
+	return (
+		Math.abs(a.latitude - b.latitude) <= UNIT + 1e-12 &&
+		Math.abs(longitudeNear(a.longitude, b.longitude) - b.longitude) <= UNIT + 1e-12
+	);
 }

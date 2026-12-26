@@ -26,6 +26,9 @@ import {
 	type Bounds,
 	type Coordinate
 } from '#lib/general/geodesy.ts';
+import type { SquareSource } from '#lib/tiles/square-source.ts';
+import type { Inflate } from '#lib/tiles/packed-bytes.ts';
+import { readRouteSquare } from '../routes/route-square.ts';
 import { withBreathingRoom } from '../framing.ts';
 import { linePointAt, type ScreenPoint } from '../line-hit.ts';
 import { movedBy, nudged, nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
@@ -38,7 +41,8 @@ import {
 	type MapArea,
 	type MapLine,
 	type MapMarker,
-	type MapSurface
+	type MapSurface,
+	type RoutePress
 } from '../map-surface.ts';
 import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
 import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
@@ -67,8 +71,49 @@ interface Drag {
 	moved: boolean;
 }
 
-export function createSketchSurface(container: HTMLElement, opening: Bounds): Promise<MapSurface> {
-	return Promise.resolve(new SketchMapSurface(container, opening));
+interface SketchSource {
+	squares: SquareSource;
+	inflate: Inflate;
+}
+// Only the explicit sketch build reads the test server's stand-in for a
+// MapLibre hit. The production fallback still draws on a blank sheet.
+class SketchRoutes {
+	enabled = true;
+	listener?: RoutePress;
+	source: SketchSource;
+	#asking?: AbortController;
+	constructor(source: SketchSource) {
+		this.source = source;
+	}
+	listen(listener: RoutePress) {
+		this.listener = listener;
+	}
+	setEnabled(enabled: boolean) {
+		this.enabled = enabled;
+		this.#asking?.abort();
+	}
+	async press(at: Coordinate) {
+		if (!this.enabled) return;
+		this.#asking?.abort();
+		this.#asking = new AbortController();
+		const { signal } = this.#asking;
+		const tile = {
+			zoom: 11,
+			x: Math.floor((at.longitude + 180) * 4),
+			y: Math.floor((at.latitude + 90) * 4)
+		};
+		const answer = await this.source.squares.square('routes', tile, signal);
+		if (answer.status !== 'found') return;
+		const [way] = await readRouteSquare(answer.file, this.source.inflate).catch(() => []);
+		if (way && !signal.aborted) this.listener?.(way.routes, at);
+	}
+}
+export function createSketchSurface(
+	container: HTMLElement,
+	opening: Bounds,
+	source?: SketchSource
+): Promise<MapSurface> {
+	return Promise.resolve(new SketchMapSurface(container, opening, source));
 }
 
 class SketchMapSurface implements MapSurface {
@@ -107,7 +152,9 @@ class SketchMapSurface implements MapSurface {
 	#zoom = 0;
 	#report: ((camera: MapCamera) => void) | null = null;
 
-	constructor(container: HTMLElement, opening: Bounds) {
+	readonly routes?: SketchRoutes;
+	constructor(container: HTMLElement, opening: Bounds, source?: SketchSource) {
+		if (source) this.routes = new SketchRoutes(source);
 		this.#shown = opening;
 		this.#drawing.setAttribute('aria-hidden', 'true');
 		this.#dot.setAttribute('role', 'img');
@@ -278,6 +325,7 @@ class SketchMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
+		this.routes?.setEnabled(false);
 		this.#resizes.disconnect();
 		cancelAnimationFrame(this.#lineFrame);
 		this.#sheet.remove();
@@ -419,7 +467,8 @@ class SketchMapSurface implements MapSurface {
 					);
 		const pressedAt = unproject(point, viewport);
 		if (onLine !== null) onLinePress?.(onLine, pressedAt);
-		else onMapPress?.(pressedAt);
+		else if (onMapPress) onMapPress(pressedAt);
+		else if (onLinePress) void this.routes?.press(pressedAt);
 	}
 
 	#uncoveredMiddle(): ScreenPoint {

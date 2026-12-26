@@ -6,6 +6,7 @@
 	a change to the map never runs this component again.
 -->
 <script lang="ts">
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { onMount } from 'svelte';
 	import MapControls from './MapControls.svelte';
 	import type { Locate } from './map-controls.ts';
@@ -14,6 +15,7 @@
 	import { syncScene } from './scene-sync.svelte.ts';
 
 	interface Props {
+		dark: boolean;
 		scene: MapScene;
 		locate: Locate;
 		covered: boolean;
@@ -23,10 +25,18 @@
 		insets: Insets;
 	}
 
-	let { locate, shortMap, covered, scene, createSurface, insets }: Props = $props();
+	let { dark, locate, shortMap, covered, scene, createSurface, insets }: Props = $props();
 
 	let container = $state<HTMLDivElement>();
 	let ready = $state.raw<MapSurface>();
+	const units = useUnits();
+	$effect(() => {
+		ready?.setDark?.(dark);
+	});
+	const feet = $derived(units.format.road !== 'metric');
+	$effect(() => {
+		ready?.setElevationFeet?.(feet);
+	});
 	// Leave the buttons clear of a framed line and the keyboard's markers.
 	const columnWidth = 56;
 	const controlWidth = $derived(shortMap ? 2 * columnWidth : columnWidth);
@@ -64,7 +74,7 @@
 </script>
 
 <section class="map" aria-label="Map" style:--map-control-width="{controlWidth}px">
-	<div class="surface" bind:this={container}></div>
+	<div data-dark-map={dark} class="surface" bind:this={container}></div>
 	{#if ready}
 		<MapControls {shortMap} surface={ready} {scene} {locate} {insets} {covered} />
 	{/if}
@@ -104,8 +114,21 @@
 		pointer-events: none;
 	}
 
+	/* A stop put down on a place must still take a drag. */
+	.surface :global(button[data-stop-id]),
 	.surface :global(button[aria-haspopup='dialog']:focus-visible) {
 		z-index: 1;
+	}
+
+	.surface :global(button[aria-haspopup='dialog']:not(:has(img))) {
+		background: var(--map-route-color);
+		color: var(--map-on-route-color);
+		font: var(--text-subheadline-strong);
+	}
+
+	.surface :global(button[aria-haspopup='dialog'][aria-current='true']) {
+		z-index: 2;
+		outline: var(--map-dot-edge) solid var(--map-emphasis);
 	}
 
 	.failure {

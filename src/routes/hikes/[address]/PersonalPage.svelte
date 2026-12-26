@@ -19,7 +19,7 @@
 	import EditorScreen from '#lib/editor/EditorScreen.svelte';
 	import { editorMap, openingFrame } from '#lib/editor/editor-map-content.ts';
 	let { address }: { address: string } = $props();
-	const { library, actions, editor, scene, routeColoring, files, createPlaces } = useApp();
+	const { library, actions, editor, scene, routeColoring, files, media, createPlaces } = useApp();
 	const model = new PersonalHike(
 		library,
 		untrack(() => address)
@@ -113,7 +113,12 @@
 		onScrub={(point) => scene.highlightAt(point)}
 		onDownload={() => files.save(gpxFile({ ...hike, places: browser.waypoints(hike.places) }))}
 	>
-		{#snippet places()}<PlaceSection {browser} route={hike.route} area={scene.area} />{/snippet}
+		{#snippet places()}<PlaceSection
+				{media}
+				{browser}
+				route={hike.route}
+				area={scene.area}
+			/>{/snippet}
 		<HikeTools
 			{model}
 			{hike}

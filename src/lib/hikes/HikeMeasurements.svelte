@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import ElevationChart from './ElevationChart.svelte';
 	import { figureTiles } from './hike-figures.ts';
@@ -11,7 +12,10 @@
 	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
 
+	const units = useUnits();
+
 	interface Props {
+		photoMeters?: number | undefined;
 		hike: Pick<SharedHike, 'route' | 'figures'> & { readonly tint: string | null };
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -24,16 +28,28 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, coloring, shades, trail, readingHeights = false, onColor, onScrub }: Props = $props();
+	let {
+		photoMeters,
+		hike,
+		coloring,
+		shades,
+		trail,
+		readingHeights = false,
+		onColor,
+		onScrub
+	}: Props = $props();
 
 	const profile = $derived(routeProfile(hike.route));
 	const outcome = $derived(coloringOutcome(coloring, shades, trail));
 </script>
 
-<HikeStatistics tiles={figureTiles(hike)} />
+<HikeStatistics tiles={figureTiles(hike, units.format)} />
 
 {#if profile !== null}
 	<ElevationChart
+		route={hike.route}
+		{trail}
+		{photoMeters}
 		{profile}
 		{shades}
 		color={hike.tint ?? 'var(--route-color)'}

@@ -30,6 +30,8 @@
 	import NotOnFoot from './NotOnFoot.svelte';
 	import type { EditRefusal, RouteEditor } from './route-editor.svelte.ts';
 	import TrimChart from './TrimChart.svelte';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		editor: RouteEditor;
@@ -172,7 +174,7 @@
 			<h2 id="{id}-figures">Figures</h2>
 			{#if editor.figures !== null}
 				<HikeStatistics
-					tiles={figureTiles({ figures: editor.figures, route: editor.editedRoute })}
+					tiles={figureTiles({ figures: editor.figures, route: editor.editedRoute }, units.format)}
 				/>
 			{/if}
 			<p class="footnote">

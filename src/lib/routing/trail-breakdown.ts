@@ -81,6 +81,8 @@ interface TrailCategoryRun<Category> {
 export interface TrailAnalysis {
 	readonly surface: TrailBreakdown<TrailSurface> | null;
 	readonly difficulty: TrailBreakdown<TrailDifficulty> | null;
+	/** End distances of successive surfaces for the elevation chart. */
+	readonly surfaceRuns: readonly { readonly category: TrailSurface; readonly end: number }[];
 	/** Every stretch of one SAC grade, in order: the stretches the line is colored by. */
 	readonly difficultyRuns: readonly TrailCategoryRun<SacGrade>[];
 }
@@ -113,6 +115,8 @@ export function analyzeTrail(route: readonly TrailRoutePoint[], graph: TrailGrap
 	if (index.edges.length === 0) return NOTHING_MEASURED;
 	const surfaceMeters = new Map<TrailSurface, number>();
 	const difficultyMeters = new Map<TrailDifficulty, number>();
+	const surfaceRuns: { category: TrailSurface; end: number }[] = [];
+	let traveled = 0;
 	const runs = new RunBuilder<TrailDifficulty>();
 	// What each edge is, read off its tags the first time a sample lands on it.
 	const surfaces: (TrailSurface | undefined)[] = [];
@@ -127,16 +131,38 @@ export function analyzeTrail(route: readonly TrailRoutePoint[], graph: TrailGrap
 		}
 		surfaceMeters.set(surface, (surfaceMeters.get(surface) ?? 0) + sample.meters);
 		difficultyMeters.set(difficulty, (difficultyMeters.get(difficulty) ?? 0) + sample.meters);
+		traveled += sample.meters;
+		const last = surfaceRuns.at(-1);
+		if (last?.category === surface) last.end = traveled;
+		else surfaceRuns.push({ category: surface, end: traveled });
 		runs.add(difficulty, sample);
 	});
 	return {
 		surface: breakdownOf(surfaceMeters, SURFACES),
 		difficulty: breakdownOf(difficultyMeters, DIFFICULTIES),
+		surfaceRuns,
 		difficultyRuns: runs.finish().filter(isGraded)
 	};
 }
 
-const NOTHING_MEASURED: TrailAnalysis = { surface: null, difficulty: null, difficultyRuns: [] };
+const NOTHING_MEASURED: TrailAnalysis = {
+	surface: null,
+	difficulty: null,
+	surfaceRuns: [],
+	difficultyRuns: []
+};
+
+/** Ends accumulate fractions of legs. Roundoff at the last point still reads the last surface. */
+export function surfaceAt(runs: TrailAnalysis['surfaceRuns'], meters: number) {
+	let low = 0;
+	let high = runs.length - 1;
+	while (low < high) {
+		const middle = Math.floor((low + high) / 2);
+		if ((runs[middle]?.end ?? 0) < meters) low = middle + 1;
+		else high = middle;
+	}
+	return runs[low]?.category;
+}
 
 function isGraded(run: TrailCategoryRun<TrailDifficulty>): run is TrailCategoryRun<SacGrade> {
 	return isSurveyed(run.category);

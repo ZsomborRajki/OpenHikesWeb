@@ -11,10 +11,12 @@
 	import Car from '@lucide/svelte/icons/car';
 	import { tick } from 'svelte';
 	import GroupedList from '#lib/design/GroupedList.svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+
 	import { carriedEndAt, type EditSession } from './edit-session.ts';
 	import EditorRow from './EditorRow.svelte';
 	import type { CutHandle } from './route-trim.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		session: EditSession;
@@ -56,7 +58,7 @@
 			{#each offers as offer (offer.handle)}
 				<EditorRow
 					id="{id}-{offer.handle}"
-					label="Remove {formatDistance(offer.meters)} at the {offer.handle === 'start'
+					label="Remove {units.format.distance(offer.meters)} at the {offer.handle === 'start'
 						? 'Start'
 						: 'End'}"
 					icon={Car}

@@ -129,6 +129,16 @@ function synced(insets: () => Insets = () => NO_INSETS): {
 }
 
 describe('syncScene', () => {
+	it('moves to a requested photo only once, even as the screen updates', () => {
+		const { scene, surface, stop } = synced();
+		const focus = { ...FRAME, east: 0.1 };
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus, markers: [MARKER] })));
+		expect(surface.framed).toEqual([FRAME, focus]);
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus: { ...focus } })));
+		expect(surface.framed).toEqual([FRAME, focus, focus]);
+		stop();
+	});
 	it('updates pins without redrawing the same lines and draws them once on a new surface', () => {
 		const { scene, surface, stop } = synced();
 		const base = contentWith({ lines: [LINE] });
@@ -309,6 +319,23 @@ describe('syncScene', () => {
 		stop();
 		expect(surface.report).toBeUndefined();
 	});
+	it.each([false, true])(
+		'keeps a chart stretch through recoloring and clears it on a new subject (preview %s)',
+		(preview) => {
+			const { scene, surface } = synced();
+			const content = contentWith(preview ? { preview: FRAME } : { frame: FRAME });
+			const bounds = { ...FRAME, east: 0.2 };
+			flushSync(() => scene.show(content, LINE));
+			flushSync(() => scene.selectStretch({ bounds, startMeters: 40, endMeters: 100 }));
+			flushSync(() => scene.show({ ...content }, LINE));
+			expect(scene.stretch?.bounds).toEqual(bounds);
+			flushSync(() => scene.selectStretch());
+			expect(surface.framed).toEqual([FRAME, bounds, FRAME]);
+			flushSync(() => scene.selectStretch({ bounds, startMeters: 40, endMeters: 100 }));
+			flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+			expect(scene.stretch).toBeUndefined();
+		}
+	);
 	it('moves the highlight without redrawing anything else', () => {
 		const { scene, surface } = synced();
 		const position = { latitude: 47.7, longitude: 12.8 };
