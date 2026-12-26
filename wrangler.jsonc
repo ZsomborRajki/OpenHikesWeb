@@ -43,6 +43,8 @@
 	// What one network may write in a minute; what a save and a stop each take
 	// of it is in src/worker/link-writer.ts. Counted by each Cloudflare location.
 	"ratelimits": [
+		// Page previews and API reads share a budget independent of saves and stops.
+		{ "name": "LINK_READS", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } },
 		{
 			"name": "LINK_WRITES",
 			"namespace_id": "1001",
@@ -56,6 +58,8 @@
 	"routes": [{ "pattern": "openhikes.app", "custom_domain": true }],
 	// Only openhikes.app serves the site; a second address would split the
 	// cache and the links.
+	// Request URLs can contain search terms or coordinates.
+	"observability": { "enabled": false },
 	"workers_dev": false,
 	"preview_urls": false
 }

@@ -11,6 +11,7 @@
 //
 
 import { MAXIMUM_DOCUMENT_BYTES, parseShareDocument } from '#lib/hikes/share-document.ts';
+import { spend, type Failure, type RateLimiter } from './budget.ts';
 import { linkIdOf, linkKeyOf, type Digest } from './link-key.ts';
 import {
 	saveLink,
@@ -20,11 +21,6 @@ import {
 	type SaveOutcome
 } from './link-store.ts';
 
-/** Cloudflare's rate limiter, or a suite's stand-in. */
-export interface RateLimiter {
-	limit(options: { key: string; delta: number }): Promise<{ success: boolean }>;
-}
-
 export interface WriterDependencies {
 	readonly links: LinkBucket;
 	readonly limiter: RateLimiter;
@@ -32,11 +28,7 @@ export interface WriterDependencies {
 }
 
 /** What a write came to: a status, why it was refused, and when to try again. */
-export interface WriteAnswer {
-	readonly status: number;
-	readonly problem?: string;
-	readonly retryAfterSeconds?: number;
-}
+type WriteAnswer = Failure | { readonly status: number };
 
 /**
  * What each write takes of the limit in `wrangler.jsonc`, which is 60 a
@@ -46,7 +38,6 @@ export interface WriteAnswer {
  */
 const SAVE_COST = 6;
 const STOP_COST = 1;
-const LIMIT_SECONDS = 60;
 
 const SAVED: Record<SaveOutcome, WriteAnswer> = {
 	created: { status: 201 },
@@ -66,11 +57,8 @@ export async function writeLink(
 		return { status: 403, problem: 'forbidden' };
 	}
 	const isStop = request.method === 'DELETE';
-	const { success } = await dependencies.limiter.limit({
-		key: networkOf(request.headers.get('cf-connecting-ip') ?? ''),
-		delta: isStop ? STOP_COST : SAVE_COST
-	});
-	if (!success) return { status: 429, problem: 'tooMany', retryAfterSeconds: LIMIT_SECONDS };
+	const refusal = await spend(request, dependencies.limiter, isStop ? STOP_COST : SAVE_COST);
+	if (refusal !== null) return refusal;
 	try {
 		if (!isStop) return await save(id, request, dependencies.links);
 		await stopLink(id, dependencies.links);
@@ -93,17 +81,4 @@ async function save(id: string, request: Request, links: LinkBucket): Promise<Wr
 		return { status: 413, problem: 'tooLarge' };
 	}
 	return SAVED[await saveLink(id, document, links)];
-}
-
-/**
- * The network an address counts against: an IPv4 address itself, and the
- * first half of an IPv6 one, since the rest is the subscriber's to choose.
- */
-function networkOf(address: string): string {
-	if (!address.includes(':')) return address;
-	const [front = '', back] = address.split('::');
-	const head = front === '' ? [] : front.split(':');
-	const tail = back === undefined || back === '' ? [] : back.split(':');
-	const zeros = new Array<string>(Math.max(0, 8 - head.length - tail.length)).fill('0');
-	return [...head, ...zeros, ...tail].slice(0, 4).join(':');
 }
