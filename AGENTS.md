@@ -210,7 +210,7 @@ dependencies between folders point one way:
 | `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
 | `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
-| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`                |
+| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`   |
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
@@ -357,9 +357,14 @@ Screens describe the map; they never touch it.
   so the page reads past the edges, sorts the routes that touch the visible
   map and joins only the lines it needs. A failed square leaves a partial
   answer, or no answer if every square failed.
-- A row on the list and its line open the same preview. A shallow history
-  entry identifies the selection while the list stays in memory. The map
-  keeps the camera it should return to when the preview closes.
+- A row and its line open the same detail. The fragment of
+  `/trails#<relation>@<latitude>,<longitude>` carries the relation and its
+  box center. A reload checks that cell first. On a miss it checks the cell
+  and its neighbors together in a single build of the archive. Only
+  a complete search can say a trail is gone. Heights and the trail graph
+  are read only for the open trail. Shallow navigation keeps the previous
+  results and camera in memory through the detail and Edit Route. An edit
+  of a waymarked trail lives only while the editor is open.
 
 ### The trail graph
 

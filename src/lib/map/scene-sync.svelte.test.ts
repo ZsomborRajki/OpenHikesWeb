@@ -239,6 +239,18 @@ describe('syncScene', () => {
 		expect(surface.framed).toHaveLength(2);
 	});
 
+	it('applies the underlying frame on return when the map mounted during a preview', () => {
+		const scene = new MapScene();
+		const surface = new RecordingSurface();
+		const preview = { ...FRAME, north: 0.1 };
+		scene.show(contentWith({ frame: FRAME, preview }));
+		const stop = syncScene(scene, surface, () => NO_INSETS);
+		flushSync();
+		scene.show(contentWith({ frame: FRAME }));
+		flushSync();
+		expect(surface.framed).toEqual([preview, FRAME]);
+		stop();
+	});
 	it('frames a preview once and returns to the previous camera on closing it', () => {
 		const { scene, surface } = synced();
 		for (const preview of [FRAME, { ...FRAME }, null]) {

@@ -7,21 +7,17 @@ export function trailMap(
 	trails: readonly CuratedTrail[],
 	highlight: number | undefined,
 	frame: Bounds | null,
-	open: ((id: number) => void) | null
+	open: (id: number) => void
 ): MapContent {
 	return {
 		frame,
 		markers: [],
-		preview: open === null ? boundsOf(continuousLongitudes(trails[0]?.route ?? [])) : null,
-		interaction:
-			open === null
-				? NO_INTERACTION
-				: {
-						...NO_INTERACTION,
-						onLinePress: ({ lineId }) => {
-							open(Number(lineId));
-						}
-					},
+		interaction: {
+			...NO_INTERACTION,
+			onLinePress: ({ lineId }) => {
+				open(Number(lineId));
+			}
+		},
 		lines: trails.map(({ route, relationId }): MapLine => ({
 			id: String(relationId),
 			pieces: [continuousLongitudes(route)],
@@ -29,8 +25,8 @@ export function trailMap(
 			color: null,
 			stretches: [],
 			pattern: 'solid',
-			emphasized: open !== null && highlight === relationId,
-			pressable: open !== null
+			emphasized: highlight === relationId,
+			pressable: true
 		}))
 	};
 }
