@@ -221,7 +221,41 @@ test('a roll of 720 photos loads just the selected visible slot and releases it 
 	await expect(page.getByRole('img', { name: /Photo .* by Guest/ })).toHaveCount(0);
 });
 
-test('Back restores the published companion row and the original search under its waymarked detail', async ({
+for (const list of [
+	'/trails?community',
+	'/trails?community#search=49.22,8.21,49.38,8.41,49.3,8.31'
+]) {
+	test(
+		'Back and Forward restore the published companion row and its search on ' + list,
+		async ({ context, page, isMobile }) => {
+			test.skip(isMobile, 'The comparison column needs a wide window.');
+			await page.setViewportSize({ width: 1680, height: 960 });
+			await preview(context);
+			await page.goto(list);
+			await expect(row(page)).toBeVisible();
+			const way = page.getByRole('button', { name: /Mühlenweg/ }).first();
+			await way.press('Enter');
+			const panel = page.getByRole('complementary', { name: 'Trail results' });
+			const launched = panel.getByRole('button', { name: /Orchard/ });
+			await expect(launched).toBeVisible();
+			await launched.press('Enter');
+			await expect(page.getByRole('heading', { name: title })).toBeVisible();
+			await page.goBack();
+			await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+			await expect(launched).toBeFocused();
+			await page.goForward();
+			await expect(page.getByRole('heading', { name: title })).toBeVisible();
+			await page.goBack();
+			await expect(launched).toBeFocused();
+			await page.goBack();
+			await expect(page).toHaveURL(list);
+			await expect(row(page)).toBeVisible();
+			await expect(way).toBeVisible();
+		}
+	);
+}
+
+test('Trails from a saved companion hike returns to the list beneath the detail', async ({
 	context,
 	page,
 	isMobile
@@ -231,21 +265,19 @@ test('Back restores the published companion row and the original search under it
 	await preview(context);
 	const list = '/trails?community#search=49.22,8.21,49.38,8.41,49.3,8.31';
 	await page.goto(list);
-	await expect(row(page)).toBeVisible();
-	const way = page.getByRole('button', { name: /Mühlenweg/ }).first();
-	await way.press('Enter');
+	await page
+		.getByRole('button', { name: /Mühlenweg/ })
+		.first()
+		.press('Enter');
 	const panel = page.getByRole('complementary', { name: 'Trail results' });
-	const launched = panel.getByRole('button', { name: /Orchard/ });
-	await expect(launched).toBeVisible();
-	await launched.press('Enter');
-	await expect(page.getByRole('heading', { name: title })).toBeVisible();
-	await page.goBack();
-	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
-	await expect(launched).toBeFocused();
-	await page.goBack();
+	await panel.getByRole('button', { name: /Orchard/ }).press('Enter');
+	await page.getByRole('button', { name: 'Add to My Hikes' }).click();
+	await page.getByRole('link', { name: 'Open in My Hikes' }).press('Enter');
+	await page.getByRole('link', { name: 'My Hikes', exact: true }).press('Enter');
+	await page.getByRole('link', { name: 'Trails', exact: true }).press('Enter');
 	await expect(page).toHaveURL(list);
 	await expect(row(page)).toBeVisible();
-	await expect(way).toBeVisible();
+	await expect(panel).toHaveCount(0);
 });
 
 test('Back after reloading the saved copy reopens the local published reader and list', async ({

@@ -6,7 +6,7 @@
 
 	let { personal = false, children }: { personal?: boolean; children: Snippet } = $props();
 	const { visit } = useReturn();
-	const trails = visit ? visit.path + visit.hash : resolve('/');
+	const trails = visit ? visit.path + (visit.listHash ?? visit.hash) : resolve('/');
 </script>
 
 <svelte:head><title>{personal ? 'My Hikes' : 'Trails'} · OpenHikes</title></svelte:head>

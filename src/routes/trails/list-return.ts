@@ -17,6 +17,7 @@ interface Visit {
 	path: string;
 	hash: string;
 	listHash?: string;
+	searched?: string;
 	place: Place | undefined;
 	launcher: string;
 	restoreControl: () => void;

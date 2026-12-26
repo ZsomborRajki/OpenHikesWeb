@@ -78,7 +78,7 @@
 	const list = $derived(readList(hash));
 	const shared = $derived(list?.shared);
 	if (prior && !cached) {
-		const link = untrack(() => shared ?? readList(prior.listHash ?? '')?.shared);
+		const link = untrack(() => shared ?? readList(prior.searched ?? '')?.shared);
 		if (link) browser.restore(link.area, link.filters);
 	}
 	const detail = $derived(!list);
@@ -112,7 +112,9 @@
 			bareView,
 			place,
 			launcher,
-			...(detail && { listHash: lastList })
+			// A bare URL can have an automatic opening search. Keep the two
+			// separate when the result is evicted during Forward navigation.
+			...(detail && { listHash: lastList, searched: browser.fragment })
 		};
 		memory.browser = browser;
 		visitKey.trails = memory.visit;
@@ -203,7 +205,7 @@
 	// before restoring its launcher, which may have since been withdrawn.
 	$effect(() => {
 		const id = companionFocus;
-		if (!id || browser.nearby?.status === 'loading') return;
+		if (!id || browser.status === 'looking' || browser.nearby?.status === 'loading') return;
 		companionFocus = undefined;
 		if (address) void tick().then(() => document.getElementById(id)?.focus());
 	});
