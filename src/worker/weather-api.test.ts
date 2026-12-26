@@ -234,13 +234,13 @@ describe('weather at the middle of a route', () => {
 
 	it('does not share outstanding provider IO across requests or issue concurrent identical alert checks', async () => {
 		const { runtime, pending, asked } = worker();
-		const started = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<undefined>();
 		const release = Promise.withResolvers<Response>();
 		const send = runtime.fetch;
 		runtime.fetch = (request) => {
 			if (!request.url.startsWith('https://api.weather.gov/')) return send(request);
 			asked.push(request);
-			started.resolve();
+			started.resolve(undefined);
 			return release.promise;
 		};
 		const first = route(post(us), runtime);
