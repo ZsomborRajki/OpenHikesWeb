@@ -1,6 +1,7 @@
 /* The sketch map: a ruled sheet, the hike, and nothing else. */
 
 .sketch-map {
+	touch-action: none;
 	position: absolute;
 	inset: 0;
 	overflow: hidden;

@@ -26,7 +26,10 @@ const LOOP_METERS = 50;
  *
  * A shared hike is to be looked at: nothing on it can be pressed or moved.
  */
-export function hikeMapContent(hike: SharedHike, stretches: readonly ShadedStretch[]): MapContent {
+export function hikeMapContent(
+	hike: Pick<SharedHike, 'route' | 'places'> & { readonly tint: string | null },
+	stretches: readonly ShadedStretch[]
+): MapContent {
 	const route = continuousLongitudes(hike.route);
 	const places = besideRoute(hike.places, route);
 	return {

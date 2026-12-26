@@ -11,8 +11,17 @@
 
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
+import type { MapArea } from './map-surface.ts';
 
 export class MapScene {
+	#area = $state.raw<MapArea>();
+	get area(): MapArea | undefined {
+		return this.#area;
+	}
+	settled(area: MapArea | undefined): void {
+		this.#area = area;
+	}
+
 	#content = $state.raw<MapContent>(EMPTY_MAP_CONTENT);
 	#highlight = $state.raw<Coordinate | null>(null);
 	/** What the content shows, which no effect reads: only `show` compares it. */

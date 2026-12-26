@@ -11,11 +11,20 @@
 	interface Props {
 		title: string;
 		subtitle?: string;
+		focusBack?: boolean;
 		/** Where the screen came from. Left out on the first screen. */
-		back?: { readonly href: string; readonly label: string };
+		back?:
+			| { readonly href: string; readonly label: string }
+			| { readonly onclick: () => void; readonly label: string };
 	}
 
-	let { title, subtitle, back }: Props = $props();
+	let { title, subtitle, back, focusBack }: Props = $props();
+	let button = $state<HTMLButtonElement>();
+	let link = $state<HTMLAnchorElement>();
+	$effect(() => {
+		if (focusBack !== false) button?.focus();
+		if (focusBack) link?.focus();
+	});
 </script>
 
 <svelte:head>
@@ -23,13 +32,18 @@
 </svelte:head>
 
 <header class="header">
-	{#if back}
-		<a class="back" href={back.href}>
+	{#if back && 'onclick' in back}
+		<button type="button" class="back" onclick={back.onclick} bind:this={button}>
+			<ChevronLeft size={20} aria-hidden="true" />
+			<span>{back.label}</span>
+		</button>
+	{:else if back}
+		<a class="back" href={back.href} bind:this={link}>
 			<ChevronLeft size={20} aria-hidden="true" />
 			<span>{back.label}</span>
 		</a>
 	{/if}
-	<h1>{title}</h1>
+	<h1 aria-live={back && 'onclick' in back ? 'polite' : undefined}>{title}</h1>
 	{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
 </header>
 
@@ -55,6 +69,10 @@
 	h1 {
 		font: var(--text-large-title);
 		letter-spacing: -0.02em;
+		overflow-wrap: anywhere;
+	}
+
+	.back span {
 		overflow-wrap: anywhere;
 	}
 

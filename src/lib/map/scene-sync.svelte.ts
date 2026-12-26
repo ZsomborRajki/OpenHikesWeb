@@ -6,12 +6,14 @@ import type { Insets, MapSurface } from './map-surface.ts';
  * Keeps `surface` showing what `scene` describes, until the returned function
  * is called.
  *
- * Three effects, so each kind of change reaches the engine alone: a scrub
+ * Separate effects, so each kind of change reaches the engine alone: a scrub
  * moves the dot and redraws no line, and a panel that changes size moves the
  * insets and nothing else.
  */
 export function syncScene(scene: MapScene, surface: MapSurface, insets: () => Insets): () => void {
 	let framed: Bounds | null = null;
+	let restore: (() => void) | undefined;
+	let previewed: Bounds | null = null;
 
 	return $effect.root(() => {
 		// Declared first, so the first frame is taken inside the insets.
@@ -23,14 +25,32 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 			const { lines, markers, frame, interaction } = scene.content;
 			surface.setInteraction(interaction);
 			surface.setLines(lines);
-			surface.setMarkers(markers);
-			if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
-			framed = frame;
+			surface.setMarkers(markers, scene.content.dragOrigin);
+			const preview = scene.content.preview;
+			if (preview) {
+				restore ??= surface.saveView();
+				if (!isSameBounds(preview, previewed)) surface.frame(preview);
+			} else {
+				restore?.();
+				restore = undefined;
+				if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
+				// A preview can reach a newly mounted surface before its
+				// underlying map. Remember only a frame actually applied.
+				framed = frame;
+			}
+			previewed = preview ?? null;
 		});
 
 		$effect(() => {
 			surface.setHighlight(scene.highlight);
 		});
+
+		// Subscribe after the opening frame, so the first area is already inside the panel.
+		$effect(() =>
+			surface.observeArea((area) => {
+				scene.settled(area);
+			})
+		);
 	});
 }
 

@@ -17,23 +17,23 @@
 	interface Props {
 		/** Where a trail is made. */
 		makeHref: string;
+		trailsHref: string;
 		/** Where a GPX file is edited. */
 		editHref: string;
 	}
 
-	let { makeHref, editHref }: Props = $props();
+	let { trailsHref, makeHref, editHref }: Props = $props();
 </script>
 
 <Screen>
 	<ScreenHeader title="Shared Hikes" />
+	<ActionButton variant="prominent" icon={Route} href={trailsHref}>Browse Trails</ActionButton>
 	<EmptyState icon={Mountain} title="Hikes From OpenHikes Open Here">
 		Share a hike from the OpenHikes app, and its link shows the line on the map, the figures and the
 		elevation to anyone you send it to.
 	</EmptyState>
 	<ActionRow>
-		<ActionButton variant="prominent" icon={Smartphone} href={APP_STORE_URL}>
-			Get OpenHikes
-		</ActionButton>
+		<ActionButton icon={Smartphone} href={APP_STORE_URL}>Get OpenHikes</ActionButton>
 		<ActionButton icon={Route} href={makeHref}>Make a Trail</ActionButton>
 		<ActionButton icon={FilePen} href={editHref}>Edit a GPX File</ActionButton>
 	</ActionRow>

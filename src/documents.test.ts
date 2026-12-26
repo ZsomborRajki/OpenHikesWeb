@@ -238,6 +238,18 @@ describe('the checks on the documents', () => {
 });
 
 describe('the documents both apps link', () => {
+	it('publishes only the screenshots the About page shows', () => {
+		const about = path.join(STATIC, 'about');
+		const page = readFileSync(path.join(about, 'index.html'), 'utf8');
+		const shown = [...page.matchAll(/<img\s+src="\/about\/images\/([^"]+\.webp)"/g)].map(
+			(match) => match[1]
+		);
+		const published = readdirSync(path.join(about, 'images')).filter((name) =>
+			name.endsWith('.webp')
+		);
+		expect(new Set(shown)).toEqual(new Set(published));
+	});
+
 	it('publishes every document in every language the apps link, and in no other', () => {
 		const missing = PAGES.filter((page) => fileAt(page.address) === null).map(
 			(page) => page.address

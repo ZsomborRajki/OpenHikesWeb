@@ -20,9 +20,10 @@ import type { SquareSource } from '#lib/tiles/square-source.ts';
 import { assemble } from './curated-trail-decoding.ts';
 import { trailFacts } from './curated-trail-facts.ts';
 import { readTrailCell, type TrailRelation } from './trail-cell-file.ts';
-import { MAXIMUM_SPAN_METERS, trailCells } from './trail-cell-grid.ts';
+import type { TrailAddress } from './trail-address.ts';
+import { MAXIMUM_SPAN_METERS, trailCells, nearbyCells, centerCell } from './trail-cell-grid.ts';
 
-interface Search {
+export interface Search {
 	readonly boxes: readonly Bounds[];
 	readonly center: Coordinate;
 	readonly limit: number;
@@ -35,7 +36,7 @@ interface Candidate {
 	readonly distance: number;
 }
 
-interface CuratedTrail {
+export interface CuratedTrail {
 	readonly relationId: number;
 	readonly name: string;
 	readonly box: Bounds;
@@ -44,19 +45,57 @@ interface CuratedTrail {
 	readonly facts: ReturnType<typeof trailFacts>;
 }
 
-type Answer =
+export type Answer =
 	| { readonly status: 'whole' | 'partial'; readonly trails: readonly CuratedTrail[] }
 	| { readonly status: 'unavailable' };
 
+// A deadline ends transport only. Decode the cells already in hand
+// unless the reader has left or superseded the search.
+function transportSignal(signal?: AbortSignal, deadline?: AbortSignal): AbortSignal | undefined {
+	return deadline && signal ? AbortSignal.any([signal, deadline]) : (deadline ?? signal);
+}
+
+function requestFor(search: Search | TrailAddress) {
+	return 'boxes' in search
+		? { tiles: trailCells(search.boxes), limit: search.limit }
+		: { tiles: nearbyCells(search.coordinate), limit: 1 };
+}
+
 export async function readTrails(
-	search: Search,
+	search: Search | TrailAddress,
 	squares: SquareSource,
 	inflate: Inflate,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	deadline?: AbortSignal
 ): Promise<Answer> {
-	const tiles = trailCells(search.boxes);
+	// A hit in the hinted cell stands on its own. Absence needs all
+	// nine cells in one batch so a change of archive cannot hide a move.
+	const transport = transportSignal(signal, deadline);
+	if ('relationId' in search) {
+		const outcome = await squares.square('trails', centerCell(search.coordinate), transport);
+		if (signal?.aborted === true) return { status: 'unavailable' };
+		if (outcome.status === 'found') {
+			const cell = await readTrailCell(outcome.file, inflate);
+			if (cell.ok) {
+				const matches = cell.relations.flatMap((relation) => candidate(relation, search) ?? []);
+				const trails = nearest(matches, 1);
+				if (trails.length > 0) return { status: 'whole', trails };
+			}
+		}
+	}
+	return readBatch(search, squares, inflate, signal, transport);
+}
+
+async function readBatch(
+	search: Search | TrailAddress,
+	squares: SquareSource,
+	inflate: Inflate,
+	signal?: AbortSignal,
+	transport?: AbortSignal
+): Promise<Answer> {
+	const { tiles, limit } = requestFor(search);
 	if (tiles.length === 0) return { status: 'unavailable' };
-	const outcomes = await squares.squares('trails', tiles, signal);
+	const outcomes = await squares.squares('trails', tiles, transport);
 	let read = 0;
 	const candidates: Candidate[] = [];
 	for (const outcome of outcomes) {
@@ -75,13 +114,25 @@ export async function readTrails(
 	if (signal?.aborted === true || read === 0) return { status: 'unavailable' };
 	return {
 		status: read === tiles.length ? 'whole' : 'partial',
-		trails: nearest(candidates, search.limit)
+		trails: nearest(candidates, limit)
 	};
 }
 
-function candidate(relation: TrailRelation, search: Search): Candidate | null {
+function candidate(relation: TrailRelation, search: Search | TrailAddress): Candidate | null {
+	if ('relationId' in search) {
+		if (search.relationId !== relation.id) return null;
+		const location = trailLocation(relation);
+		return location && { relation, ...location, distance: 0 };
+	}
 	if (!relation.ways.some((way) => search.boxes.some((box) => touches(way.points, box))))
 		return null;
+	const location = trailLocation(relation);
+	if (!location) return null;
+	return { relation, ...location, distance: distanceMeters(search.center, location.coordinate) };
+}
+
+// A link must find the same route as a map search.
+function trailLocation(relation: TrailRelation) {
 	const box = boundsOf(pointsOf(relation));
 	if (box === null) return null;
 	const { south, west, north, east } = box;
@@ -95,7 +146,7 @@ function candidate(relation: TrailRelation, search: Search): Candidate | null {
 		latitude: (south + north) / 2,
 		longitude: middle === 180 ? -180 : middle
 	};
-	return { relation, box, coordinate, distance: distanceMeters(search.center, coordinate) };
+	return { box, coordinate };
 }
 
 function* pointsOf(relation: TrailRelation): Generator<Coordinate> {
@@ -116,9 +167,10 @@ function touches(points: readonly Coordinate[], box: Bounds): boolean {
 		)
 			return true;
 		if (previous !== undefined) {
-			const step = longitude - previous.longitude;
-			if (Math.abs(step) < 180 && clips(previous, step, latitude - previous.latitude, box))
-				return true;
+			const step = longitudeNear(longitude, previous.longitude) - previous.longitude;
+			const start = longitudeNear(previous.longitude, (box.west + box.east) / 2);
+			const from = start === previous.longitude ? previous : { ...previous, longitude: start };
+			if (clips(from, step, latitude - previous.latitude, box)) return true;
 		}
 		previous = point;
 	}

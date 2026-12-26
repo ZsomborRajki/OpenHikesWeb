@@ -72,6 +72,8 @@ export interface MapLine {
 	readonly stretches: readonly ShadedStretch[];
 	/** Whether a press on it is reported, through `MapInteraction.onLinePress`. */
 	readonly pressable: boolean;
+	/** The line singled out by a row under the pointer or keyboard focus. */
+	readonly emphasized?: boolean;
 }
 
 /**
@@ -166,9 +168,19 @@ export interface MapCamera {
 	project(at: Coordinate): { x: number; y: number };
 }
 
+/** The uncovered rectangle, with longitudes continuous across the date line. */
+export interface MapArea {
+	readonly center: Coordinate;
+	readonly bounds: Bounds;
+}
+
 export interface MapSurface {
+	/** Report the uncovered map now and when settled, and undefined as movement begins. */
+	observeArea(report: (area: MapArea | undefined) => void): () => void;
 	/** Zoom about the middle of the visible map. */
 	zoomBy(step: 1 | -1): void;
+	/** Return to this view after the reader closes a preview. */
+	saveView(): () => void;
 	/** Report the camera now and on every change until the caller stops listening. */
 	observeCamera(report: (camera: MapCamera) => void): () => void;
 	/**
@@ -183,7 +195,7 @@ export interface MapSurface {
 	 * left under the pointer until it is let go, and then put where its
 	 * marker is.
 	 */
-	setMarkers(markers: readonly MapMarker[]): void;
+	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void;
 	/** Moves the highlight dot, or takes it away. */
 	setHighlight(coordinate: Coordinate | null): void;
 	/**
