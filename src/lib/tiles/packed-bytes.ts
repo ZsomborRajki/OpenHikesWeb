@@ -66,7 +66,8 @@ export async function unpackedBody(
 	file: Uint8Array,
 	magic: string,
 	version: number,
-	inflate: Inflate
+	inflate: Inflate,
+	maximumBytes = MAXIMUM_BODY_BYTES
 ): Promise<Uint8Array> {
 	const envelope = new PackedReader(file);
 	const letters = envelope.readBytes(magic.length);
@@ -76,12 +77,22 @@ export async function unpackedBody(
 	if (envelope.readByte() !== version) throw new PackedFileError('unsupportedVersion');
 	const method = envelope.readByte();
 	if (method !== STORED && method !== DEFLATE) throw new PackedFileError('unsupportedMethod');
-	const length = envelope.readCount(MAXIMUM_BODY_BYTES);
+	const length = envelope.readCount(Math.min(maximumBytes, MAXIMUM_BODY_BYTES));
 	const packed = envelope.remainder;
+	// The inflater may copy its input even when the declared output is tiny.
+	if (packed.length > maximumBytes) throw new PackedFileError('corrupt');
 	if (method === STORED) {
 		if (packed.length !== length) throw new PackedFileError('truncated');
 		return packed;
 	}
+	return inflatedBody(packed, length, inflate);
+}
+
+async function inflatedBody(
+	packed: Uint8Array,
+	length: number,
+	inflate: Inflate
+): Promise<Uint8Array> {
 	// The writer packs only a body that packing makes smaller, so never an empty one.
 	if (length === 0 || packed.length === 0) throw new PackedFileError('corrupt');
 	let body: Uint8Array;
@@ -166,8 +177,9 @@ export class PackedReader {
 	}
 
 	/** A count, then each string as its length and its UTF-8. */
-	readStrings(): string[] {
+	readStrings(maximum = Number.MAX_SAFE_INTEGER): string[] {
 		const count = this.readCount();
+		if (count > maximum) throw new PackedFileError('corrupt');
 		const strings: string[] = [];
 		for (let index = 0; index < count; index += 1) strings.push(this.readString());
 		return strings;

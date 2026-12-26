@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { InMemorySquareSource, squareKey } from '#lib/tiles/adapters/in-memory-square-source.ts';
-import { packedFile, step, strings } from '#lib/tiles/packed-bytes.fixtures.ts';
+import { envelope, packedFile, step, strings } from '#lib/tiles/packed-bytes.fixtures.ts';
 import { CELLS, goldenCellFile } from './trail-cell.fixtures.ts';
 import { trailCells } from './trail-cell-grid.ts';
 import { readTrails } from './trail-cell-library.ts';
@@ -83,6 +83,23 @@ describe('day hikes from the squares', () => {
 			...golden,
 			'trails/11/753/556': 'unavailable',
 			'trails/11/754/557': Uint8Array.of(0)
+		});
+		expect(await readTrails({ ...search, limit: 1 }, source, inflateRaw)).toMatchObject({
+			status: 'partial',
+			trails: [{ relationId: 3223968 }]
+		});
+	});
+
+	it('marks a page partial even when only the oversized cell failed', async () => {
+		const source = new InMemorySquareSource({
+			...golden,
+			'trails/11/753/556': envelope({
+				magic: 'OHTC',
+				version: 1,
+				method: 1,
+				length: 1_048_577,
+				payload: [1]
+			})
 		});
 		expect(await readTrails({ ...search, limit: 1 }, source, inflateRaw)).toMatchObject({
 			status: 'partial',
