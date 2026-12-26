@@ -355,7 +355,10 @@ Screens describe the map; they never touch it.
   limits. `TrailBrowser` cancels a superseded request or one left behind.
 - The trails archive files a waymarked day hike under the middle of its box,
   so the page reads past the edges. It joins the lines that touch the
-  search area once per search, keeping their lengths and facts. Filters
+  search area once per search, keeping their lengths, facts and packed
+  coordinates. Decoding and joining yield between relations so input can
+  interrupt a large search. Only the displayed page expands its lines
+  back into coordinates. Filters
   and sorting run on that set before the page limit, without reading any
   more squares. A failed square leaves a partial
   answer, or no answer if every square failed.

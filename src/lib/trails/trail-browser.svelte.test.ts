@@ -80,6 +80,20 @@ describe('browsing trails', () => {
 		await browser.retry();
 		expect(reads).toEqual([reads[0], reads[0]]);
 	});
+	it('recovers an unfinished opening search and drops the displaced answer', async () => {
+		const reads: AbortSignal[] = [];
+		const browser = new TrailBrowser((_, signal) => {
+			reads.push(signal);
+			return Promise.resolve({ status: 'whole', trails: [] });
+		});
+		browser.settle(near);
+		const back = browser.remember();
+		browser.restore(closer, { ...ALL_TRAILS, loops: true });
+		back();
+		expect(reads.map((s) => s.aborted)).toEqual([true, true, false]);
+		expect(browser.moved).toBe(false);
+		expect(browser.filters).toEqual(ALL_TRAILS);
+	});
 	it('reports failure and stops a retry when leaving', async () => {
 		const failed = Promise.reject<Answer>(new Error());
 		const browser = new TrailBrowser(() => failed);

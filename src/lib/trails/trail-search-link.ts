@@ -39,7 +39,7 @@ export function searchFragment({ center, bounds }: MapArea, filters: TrailFilter
 	return '#search=' + rectangle + (fields.size ? '&' + fields.toString() : '');
 }
 
-function withinMap({
+export function withinMap({
 	bounds: { south, north, east, west },
 	center: { latitude, longitude }
 }: MapArea): boolean {

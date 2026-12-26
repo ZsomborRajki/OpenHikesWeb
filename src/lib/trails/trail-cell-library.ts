@@ -16,7 +16,7 @@ import type { Inflate } from '#lib/tiles/packed-bytes.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
 import { assemble } from './curated-trail-decoding.ts';
 import { trailFacts } from './curated-trail-facts.ts';
-import { readTrailCell, type TrailRelation } from './trail-cell-file.ts';
+import { readTrailCell, type TrailRelation, type Pause } from './trail-cell-file.ts';
 import type { TrailAddress } from './trail-address.ts';
 import { MAXIMUM_SPAN_METERS, trailCells, nearbyCells, centerCell } from './trail-cell-grid.ts';
 
@@ -50,11 +50,11 @@ export async function readTrails(
 	squares: SquareSource,
 	inflate: Inflate,
 	signal?: AbortSignal,
-	deadline?: AbortSignal
+	options: { deadline?: AbortSignal; pause?: Pause } = {}
 ): Promise<Answer> {
 	// A hit in the hinted cell stands on its own. Absence needs all
 	// nine cells in one batch so a change of archive cannot hide a move.
-	const transport = transportSignal(signal, deadline);
+	const transport = transportSignal(signal, options.deadline);
 	if ('relationId' in search) {
 		const outcome = await squares.square('trails', centerCell(search.coordinate), transport);
 		if (signal?.aborted === true) return { status: 'unavailable' };
@@ -62,13 +62,13 @@ export async function readTrails(
 			const cell = await readTrailCell(outcome.file, inflate);
 			if (cell.ok) {
 				const found = new Map<number, CuratedTrail>();
-				collect(cell.relations, search, found);
+				await collect(cell.relations, search, found);
 				const trails = [...found.values()];
 				if (trails.length > 0) return { status: 'whole', trails };
 			}
 		}
 	}
-	return readBatch(search, squares, inflate, signal, transport);
+	return readBatch(search, squares, inflate, { signal, transport, pause: options.pause });
 }
 
 function tilesFor(search: Search | TrailAddress) {
@@ -79,8 +79,15 @@ async function readBatch(
 	search: Search | TrailAddress,
 	squares: SquareSource,
 	inflate: Inflate,
-	signal?: AbortSignal,
-	transport?: AbortSignal
+	{
+		signal,
+		transport,
+		pause
+	}: {
+		signal: AbortSignal | undefined;
+		transport: AbortSignal | undefined;
+		pause: Pause | undefined;
+	}
 ): Promise<Answer> {
 	const tiles = tilesFor(search);
 	if (tiles.length === 0) return { status: 'unavailable' };
@@ -91,9 +98,9 @@ async function readBatch(
 		if (signal?.aborted === true) return { status: 'unavailable' };
 		if (outcome.status === 'unavailable') continue;
 		if (outcome.status === 'found') {
-			const cell = await readTrailCell(outcome.file, inflate);
+			const cell = await readTrailCell(outcome.file, inflate, pause);
 			if (!cell.ok) continue;
-			collect(cell.relations, search, found);
+			await collect(cell.relations, search, found, pause);
 		}
 		read += 1;
 	}
@@ -109,12 +116,15 @@ function matches(relation: TrailRelation, search: Search | TrailAddress): boolea
 	return relation.ways.some((way) => search.boxes.some((box) => touches(way.points, box)));
 }
 
-function collect(
+async function collect(
 	relations: readonly TrailRelation[],
 	search: Search | TrailAddress,
-	found: Map<number, CuratedTrail>
-): void {
+	found: Map<number, CuratedTrail>,
+	pause?: Pause
+): Promise<void> {
 	for (const relation of relations) {
+		const turn = pause?.();
+		if (turn) await turn;
 		const { id, tags } = relation;
 		if (found.has(id) || !matches(relation, search)) continue;
 		const name = boundedTitle(tags.get('name'));
@@ -122,15 +132,35 @@ function collect(
 		const location = trailLocation(relation);
 		if (!location) continue;
 		const line = assemble(relation);
-		if (line)
-			found.set(id, {
-				relationId: id,
-				name,
-				...location,
-				...line,
-				facts: trailFacts(tags, line.route)
-			});
+		if (!line) continue;
+		const trail = {
+			relationId: id,
+			name,
+			...location,
+			...line,
+			facts: trailFacts(tags, line.route)
+		};
+		found.set(id, 'boxes' in search ? compact(trail) : trail);
 	}
+}
+
+// A large search can contain millions of positions. Keep the two doubles
+// per point, and expand them into objects only for the visible page.
+function compact({ route, ...summary }: CuratedTrail): CuratedTrail {
+	const points = new Float64Array(route.length * 2);
+	route.forEach(({ latitude, longitude }, i) => {
+		points[2 * i] = latitude;
+		points[2 * i + 1] = longitude;
+	});
+	return {
+		...summary,
+		get route() {
+			const line: Coordinate[] = [];
+			for (let i = 0; i < points.length; i += 2)
+				line.push({ latitude: points[i] ?? 0, longitude: points[i + 1] ?? 0 });
+			return line;
+		}
+	};
 }
 
 // A link must find the same route as a map search.

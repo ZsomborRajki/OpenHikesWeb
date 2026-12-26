@@ -28,6 +28,8 @@
 			: { south: 49.22, north: 49.38, west: 8.21, east: 8.41 };
 	});
 	let frame = $state.raw(initial);
+	const bareView = {};
+	let returnToBare: (() => void) | undefined;
 	let lastList = '';
 	function write(): void {
 		const fragment = browser.fragment;
@@ -38,6 +40,7 @@
 	}
 	$effect(() => {
 		if (detail || hash === lastList) return;
+		if (!lastList && !returnToBare) returnToBare = untrack(() => browser.remember());
 		lastList = hash;
 		const link = shared;
 		untrack(() => {
@@ -47,7 +50,9 @@
 				frame = link.area.bounds;
 				browser.restore(link.area, link.filters);
 			} else {
-				browser.choose(ALL_TRAILS);
+				frame = initial;
+				if (returnToBare) returnToBare();
+				else browser.choose(ALL_TRAILS);
 			}
 		});
 	});
@@ -84,7 +89,10 @@
 		};
 	});
 	$effect(() => {
-		if (!detail) scene.show(trailMap(browser.trails, highlight, frame, open));
+		if (!detail) {
+			const content = trailMap(browser.trails, highlight, frame, open);
+			scene.show(frame === initial ? { ...content, view: bareView } : content);
+		}
 	});
 	onDestroy(() => {
 		browser.stop();

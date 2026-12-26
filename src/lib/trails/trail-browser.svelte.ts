@@ -1,7 +1,7 @@
 import type { MapArea } from '#lib/map/map-surface.ts';
 import type { Answer, Search } from './trail-cell-library.ts';
 import { ALL_TRAILS, trailPage, type TrailFilters } from './trail-filters.ts';
-import { searchArea, searchFragment } from './trail-search-link.ts';
+import { searchArea, searchFragment, withinMap } from './trail-search-link.ts';
 import { sameArea, trailSearch } from './trail-search.ts';
 
 type Read = (search: Search, signal: AbortSignal) => Promise<Answer>;
@@ -51,7 +51,9 @@ export class TrailBrowser {
 	}
 
 	get tooWide() {
-		return this.#area !== undefined && !trailSearch(searchArea(this.#area));
+		if (!this.#area) return false;
+		const area = searchArea(this.#area);
+		return !withinMap(area) || !trailSearch(area);
 	}
 
 	get moving() {
@@ -73,9 +75,29 @@ export class TrailBrowser {
 		if (!this.#asked) void this.search();
 	}
 
+	// A bare URL carries no rectangle to recover when Back returns to it.
+	// Keep only that one opening answer and cancel unfinished work on departure.
+	remember(): () => void {
+		const asked = this.#asked;
+		const rectangle = this.#rectangle;
+		const answer = this.#answer;
+		return () => {
+			this.stop();
+			this.#asked = asked;
+			this.#rectangle = rectangle;
+			this.#answer = answer;
+			this.choose(ALL_TRAILS);
+			if (rectangle && !answer) void this.retry();
+		};
+	}
+
 	restore(area: MapArea, filters: TrailFilters): void {
 		this.choose(filters);
-		if (this.#rectangle && sameArea(area, this.#rectangle)) return;
+		if (this.#rectangle && sameArea(area, this.#rectangle)) {
+			// The same squares support a different center for ordering.
+			this.#rectangle = area;
+			return;
+		}
 		this.#asked = area;
 		this.#rectangle = area;
 		void this.retry();

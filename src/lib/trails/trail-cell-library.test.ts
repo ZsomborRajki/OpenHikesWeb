@@ -57,6 +57,13 @@ function page(answer: Answer, limit = 1) {
 }
 
 describe('day hikes from the squares', () => {
+	it('can yield during decoding and assembly without changing the result', async () => {
+		const source = new InMemorySquareSource(golden);
+		const pause = vi.fn(() => Promise.resolve());
+		const answer = await readTrails(search, source, inflateRaw, undefined, { pause });
+		expect(page(answer)).toMatchObject({ status: 'whole', trails: [{ relationId: 3223968 }] });
+		expect(pause.mock.calls.length).toBeGreaterThan(1);
+	});
 	it('opens a hit in the hinted cell without asking about its neighbors', async () => {
 		const source = new InMemorySquareSource(golden);
 		const batch = vi.spyOn(source, 'squares');
@@ -137,7 +144,9 @@ describe('day hikes from the squares', () => {
 		});
 		const deadline = new AbortController();
 		const reader = new AbortController();
-		const answer = readTrails(search, source, inflateRaw, reader.signal, deadline.signal);
+		const answer = readTrails(search, source, inflateRaw, reader.signal, {
+			deadline: deadline.signal
+		});
 		await held.promise;
 		deadline.abort();
 		expect(page(await answer)).toMatchObject({

@@ -75,10 +75,11 @@ export function trailPage(
 	filters: TrailFilters,
 	limit: number
 ) {
-	const ranked = trails
-		.filter((t) => matches(t, filters))
-		.map((trail) => ({ trail, distance: distanceMeters(center, trail.coordinate) }));
-	ranked.sort((a, b) => {
+	interface Entry {
+		trail: CuratedTrail;
+		distance: number;
+	}
+	function compare(a: Entry, b: Entry) {
 		const first = a.trail;
 		const second = b.trail;
 		if (filters.sort === 'length' && first.lengthMeters !== second.lengthMeters)
@@ -88,6 +89,21 @@ export function trailPage(
 			if (order) return order;
 		}
 		return a.distance - b.distance || first.relationId - second.relationId;
-	});
-	return { count: ranked.length, trails: ranked.slice(0, limit).map((entry) => entry.trail) };
+	}
+	// Keep only the best page. Most candidates lose to the last row
+	// without another comparison, even when comparing names.
+	const ranked: Entry[] = [];
+	let count = 0;
+	for (const trail of trails) {
+		if (!matches(trail, filters)) continue;
+		count++;
+		const entry = { trail, distance: distanceMeters(center, trail.coordinate) };
+		const last = ranked.at(-1);
+		if (last && ranked.length === limit && compare(entry, last) >= 0) continue;
+		const index = ranked.findIndex((other) => compare(entry, other) < 0);
+		if (index < 0) ranked.push(entry);
+		else ranked.splice(index, 0, entry);
+		if (ranked.length > limit) ranked.pop();
+	}
+	return { count, trails: ranked.map(({ trail }) => ({ ...trail })) };
 }

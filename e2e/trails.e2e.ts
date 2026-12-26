@@ -311,3 +311,56 @@ test('pasting another search in the same tab replaces the filters, and Back rest
 	await expect(page.getByText('by name', { exact: true })).toBeVisible();
 	expect(requests()).toBe(0);
 });
+
+test('Back from a pasted search restores the opening rows and panned camera at the bare address', async ({
+	page
+}) => {
+	await page.goto('/trails');
+	const rows = page.getByRole('listitem');
+	await expect(rows.first()).toBeVisible();
+	const original = await rows.allTextContents();
+	await mapSurface(page).press('ArrowRight');
+	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeVisible();
+	const before = await hikeLine(page).first().getAttribute('d');
+	await page.evaluate(() => {
+		location.hash = 'search=48.72,9.045,48.84,9.28,48.78,9.08';
+	});
+	await expect(page.getByText(/No waymarked trails/)).toBeVisible();
+	const asks = dayHikeRequests(page);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/trails$/);
+	await expect(rows).toHaveText(original);
+	await expect(hikeLine(page).first()).toHaveAttribute('d', before ?? '');
+	expect(asks()).toBe(0);
+});
+
+test('moving only the center of the same search ranks again and keeps it on Apply', async ({
+	page
+}) => {
+	await page.goto('/trails#search=49.25,8.25,49.5,8.5,49.35,8.27');
+	const first = page.getByRole('listitem').first();
+	await expect(first).toBeVisible();
+	const original = await first.innerText();
+	const asks = dayHikeRequests(page);
+	await page.evaluate(() => {
+		location.hash = 'search=49.25,8.25,49.5,8.5,49.45,8.49';
+	});
+	await expect(first).not.toHaveText(original, { useInnerText: true });
+	await page.getByText('Filter and Sort').press('Enter');
+	await page.getByRole('button', { name: 'Apply' }).press('Enter');
+	await expect(page).toHaveURL(/49.45,8.49$/);
+	const current = await first.innerText();
+	expect(asks()).toBe(0);
+	await page.reload();
+	await expect(first).toHaveText(current, { useInnerText: true });
+});
+
+test('a polar trail hint returns to a shareable search', async ({ page }) => {
+	await page.goto('/trails#1@86,0');
+	await page.getByRole('button', { name: 'Trails', exact: true }).click();
+	await page.getByText('Filter and Sort').press('Enter');
+	await page.getByRole('button', { name: 'Apply' }).press('Enter');
+	await expect(page).toHaveURL(/#search=/);
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Trails', exact: true })).toBeVisible();
+});
