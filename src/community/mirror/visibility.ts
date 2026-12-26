@@ -1,15 +1,17 @@
 // The edge is only a byte store. Even a cache hit requires a current
 // manifest and, for attached photos, a current parent. No client names a key.
+import { MAXIMUM_DOCUMENT_BYTES } from '#lib/hikes/share-document.ts';
 import { rows, type Catalog } from './catalog.ts';
 import { check, fields, list, string } from './checks.ts';
 import { checkedKey } from './files.ts';
 import type { Kind } from './publications.ts';
 
-interface Edge {
+export interface Edge {
 	db: Catalog;
 	now(): number;
-	match(key: string): Promise<{ data: Uint8Array; expires: number } | null>;
-	read(key: string): Promise<Uint8Array>;
+	digest(data: Uint8Array): Promise<string>;
+	match(key: string, limit: number): Promise<{ data: Uint8Array; expires: number } | null>;
+	read(key: string, limit: number): Promise<Uint8Array>;
 	put(key: string, bytes: Uint8Array, expires: number): Promise<void>;
 	forget(key: string): Promise<void>;
 }
@@ -40,10 +42,11 @@ async function current(db: Catalog, request: Request) {
 	const [row] = await rows<Visible>(db, query, request.id, request.generation);
 	if (!row) return null;
 	const { photo, generation } = request;
-	if (!photo)
-		return row.route_key
-			? { key: checkedKey(generation, row.route_key), expires: row.expires }
-			: null;
+	if (!photo) {
+		if (!row.route_key) return null;
+		check(row.route_key === generation + '/route.json');
+		return { key: checkedKey(generation, row.route_key), expires: row.expires, digest: null };
+	}
 	check(
 		Number.isInteger(photo.index) &&
 			photo.index >= 0 &&
@@ -52,15 +55,29 @@ async function current(db: Catalog, request: Request) {
 	const entry = list(JSON.parse(row.photos))[photo.index];
 	if (!entry) return null;
 	const variant = fields(fields(entry)[photo.width === 320 ? 'small' : 'large']);
-	return { key: checkedKey(generation, string(variant.key)), expires: row.expires };
+	const key = checkedKey(generation, string(variant.key));
+	check(key === generation + '/' + String(photo.index) + '-' + String(photo.width) + '.jpg');
+	return { key, expires: row.expires, digest: string(variant.digest) };
 }
 
-async function load(edge: Edge, item: { key: string; expires: number }, began: number) {
-	const cached = await edge.match(item.key);
-	const hit = cached && cached.expires > edge.now() ? cached : null;
+async function load(
+	edge: Edge,
+	item: { key: string; expires: number; digest: string | null },
+	began: number
+) {
+	const limit = item.digest === null ? MAXIMUM_DOCUMENT_BYTES : 16 * 1024 * 1024;
+	const cached = await edge.match(item.key, limit);
+	const hit = fresh(cached, edge.now());
 	const expires = Math.min(began + 60, item.expires, hit?.expires ?? Infinity);
-	const data = hit?.data ?? (await edge.read(item.key));
-	check(data.length > 0);
+	const data = hit?.data ?? (await edge.read(item.key, limit));
+	if (
+		!data.length ||
+		data.length > limit ||
+		(item.digest !== null && (await edge.digest(data)) !== item.digest)
+	) {
+		await edge.forget(item.key);
+		throw new Error('Invalid published file');
+	}
 	if (!hit && edge.now() < expires) await edge.put(item.key, data, expires);
 	return { data, expires };
 }
@@ -81,4 +98,8 @@ export async function visibleFile(edge: Edge, request: Request) {
 			'Content-Type': request.photo ? 'image/jpeg' : 'application/json'
 		}
 	});
+}
+
+function fresh(entry: { data: Uint8Array; expires: number } | null, now: number) {
+	return entry && entry.expires > now ? entry : null;
 }

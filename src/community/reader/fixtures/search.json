@@ -1,0 +1,17 @@
+{
+	"items": [
+		{
+			"id": "old",
+			"title": "Test trail",
+			"authorID": "263364a57bc3ed301eefaa086fadc4e598f742be30403692391752f13f813d4d",
+			"authorName": "Test",
+			"hikeDate": null,
+			"distanceMeters": 1111.950802335108,
+			"latitude": 45,
+			"longitude": 10,
+			"photoCount": 1,
+			"publishedAt": 1800000000
+		}
+	],
+	"next": null
+}

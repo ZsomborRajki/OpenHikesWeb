@@ -22,6 +22,7 @@ async function prepared() {
 	} as const;
 	const edge = {
 		db: env.db,
+		digest: env.digest.bind(env),
 		now: env.now.bind(env),
 		match: (key: string) => Promise.resolve(cache.get(key) ?? null),
 		read: (key: string) => Promise.resolve(objects.get(key) ?? new Uint8Array()),
