@@ -128,12 +128,17 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   They are served at `/privacy/`, `/de/privacy/` and so on, and share
   `static/documents/`: one stylesheet and the icon.
 - **They are the source of truth for both apps**, one page per document.
-  The privacy policy and the terms each say what applies to the iPhone, iPad
-  and Apple Watch app and what to the Android and Wear OS app, in a part of
-  its own with an `id` (`#ios`, `#android`), and what applies to both after
-  those parts; the support page answers the Android app in a section of its
-  own (`#android`). The Android parts say only what the Android repository
+  The privacy policy and the terms each have separate parts for iPhone,
+  iPad and Apple Watch (`#ios`), Android and Wear OS (`#android`) and the
+  website (`#web`), followed by sections common to both apps. The support
+  page answers the Android app in a section of its own (`#android`).
+  The Android parts say only what the Android repository
   itself says, in its `docs/privacy-policy.md`, `docs/terms.md` and README.
+- **A website feature that adds a request or keeps data updates the website’s
+  part of the privacy policy in the same pull request**, in every language,
+  before it ships. Say what is sent, to whom and what is passed on, what
+  stays in the browser or on the server and how it is removed. Update the
+  website’s credits in the terms with any new source.
 - **The iOS app's page is `static/about/`**, at `/about/`: the App Store
   listing's marketing URL, in English only, with its pictures in
   `static/about/images/`. It loads nothing from anywhere else and runs no
