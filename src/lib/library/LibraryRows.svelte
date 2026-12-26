@@ -35,15 +35,24 @@
 	let count = $derived(rows.length ? batch : 0);
 	$effect(() => {
 		const total = rows.length;
-		let frame = 0;
+		if (total <= batch) return;
+		// Yield to the browser between groups without waiting for a full
+		// frame of the map to be painted for every 32 links.
+		const { port1, port2 } = new MessageChannel();
 		let shown = batch;
-		function more() {
+		function stop() {
+			port1.onmessage = null;
+			port1.close();
+			port2.close();
+		}
+		port1.onmessage = () => {
 			shown += batch;
 			count = shown;
-			if (shown < total) frame = requestAnimationFrame(more);
-		}
-		if (total > batch) frame = requestAnimationFrame(more);
-		return () => cancelAnimationFrame(frame);
+			if (shown < total) port2.postMessage(null);
+			else stop();
+		};
+		port2.postMessage(null);
+		return stop;
 	});
 	// A returned row may be in a later batch. Stop once focus is
 	// restored or the reader has moved on.

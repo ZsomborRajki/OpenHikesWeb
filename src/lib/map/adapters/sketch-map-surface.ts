@@ -46,14 +46,8 @@ import {
 	type MapSurface
 } from '../map-surface.ts';
 import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
-import {
-	pathData,
-	project,
-	unproject,
-	viewportShowing,
-	type Viewport
-} from './sketch-projection.ts';
-import { SVG_NAMESPACE, path, routePaths } from './sketch-paths.ts';
+import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
+import { SketchLines } from './sketch-lines.ts';
 import './sketch-map-surface.css';
 
 /** How far a pin has to travel under a pointer before it is dragged rather than pressed. */
@@ -105,11 +99,14 @@ class SketchMapSurface implements MapSurface {
 			);
 		}
 	});
-	readonly #drawing = document.createElementNS(SVG_NAMESPACE, 'svg');
+	readonly #drawing = new SketchLines(this.#sheet);
 	readonly #pinLayer = element('div', 'sketch-pins');
 	readonly #dot = element('div', 'sketch-dot');
 	/** Where Enter puts a stop, shown while the sheet has the focus. */
 	readonly #crosshair = element('div', 'sketch-crosshair');
+	setDark() {
+		if (this.#drawing.usesCanvas) this.#drawing.draw(this.#lines, this.#viewport());
+	}
 	readonly #resizes = new ResizeObserver(() => {
 		this.#draw();
 	});
@@ -129,8 +126,6 @@ class SketchMapSurface implements MapSurface {
 		elementOf: (pin) => pin
 	});
 	#lines: readonly MapLine[] = [];
-	#lineFrame = 0;
-	#painted = 0;
 	#highlight: Coordinate | null = null;
 	#insets: Insets = NO_INSETS;
 	#interaction: MapInteraction = NO_INTERACTION;
@@ -143,14 +138,13 @@ class SketchMapSurface implements MapSurface {
 	constructor(container: HTMLElement, opening: Bounds, source?: SketchSource) {
 		if (source) this.routes = new SketchRoutes(source);
 		this.#shown = opening;
-		this.#drawing.setAttribute('aria-hidden', 'true');
 		this.#dot.setAttribute('role', 'img');
 
 		this.#dot.hidden = true;
 		this.#crosshair.setAttribute('aria-hidden', 'true');
 
 		this.#sheet.id = MAP_FOCUS_ID;
-		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, this.#note);
+		this.#sheet.append(this.#pinLayer, this.#dot, this.#crosshair, this.#note);
 		this.#sheet.addEventListener('click', (event) => {
 			this.#press(event);
 		});
@@ -283,7 +277,7 @@ class SketchMapSurface implements MapSurface {
 
 	setLines(lines: readonly MapLine[]): void {
 		this.#lines = lines;
-		this.#drawLines(this.#viewport());
+		this.#drawing.draw(this.#lines, this.#viewport());
 	}
 
 	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void {
@@ -328,7 +322,7 @@ class SketchMapSurface implements MapSurface {
 		this.#ink.destroy();
 		this.routes?.setEnabled(false);
 		this.#resizes.disconnect();
-		cancelAnimationFrame(this.#lineFrame);
+		this.#drawing.destroy();
 		this.#sheet.remove();
 	}
 
@@ -346,7 +340,7 @@ class SketchMapSurface implements MapSurface {
 		const viewport = this.#viewport();
 		this.#reportCamera(viewport);
 		this.#settle();
-		this.#drawLines(viewport);
+		this.#drawing.draw(this.#lines, viewport);
 		for (const marker of this.#pins.markers) {
 			const pin = this.#pins.pinOf(marker.id);
 			if (pin !== null && marker.id !== this.#drag?.id) place(pin, marker.coordinate, viewport);
@@ -356,48 +350,11 @@ class SketchMapSurface implements MapSurface {
 		placeAt(this.#crosshair, this.#uncoveredMiddle());
 	}
 
-	/**
-	 * Every way a route could take instead first, and what an edit cut off,
-	 * under every route; the stretch an edit works on over them all.
-	 */
 	#limitFocus(viewport: Viewport): void {
 		this.#pins.limitFocus(this.#sheet, this.#insets, (marker) =>
 			project(marker.coordinate, viewport)
 		);
 	}
-	#drawLines(viewport: Viewport): void {
-		cancelAnimationFrame(this.#lineFrame);
-		// Large libraries carry thousands of SVG paths. Paint them in groups,
-		// dropping any groups still queued for an obsolete viewport.
-		if (this.#lines.length > 100 && this.#lines.every((line) => line.role === 'route')) {
-			this.#drawing.replaceChildren();
-			this.#painted = 0;
-			const routes = this.#lines;
-			let start = 0;
-			const paint = () => {
-				const group = routes.slice(start, start + 40);
-				this.#drawing.append(...group.flatMap((line) => routePaths(line, viewport)));
-				start += group.length;
-				this.#painted = start;
-				if (start < routes.length) this.#lineFrame = requestAnimationFrame(paint);
-			};
-			this.#lineFrame = requestAnimationFrame(paint);
-			return;
-		}
-		this.#painted = this.#lines.length;
-		const plain = (role: 'alternative' | 'removed' | 'picked') =>
-			this.#lines
-				.filter((line) => line.role === role)
-				.map((line) => path(pathData(line.pieces, viewport), `sketch-${role}`));
-		const routes = this.#lines.filter((line) => line.role === 'route');
-		this.#drawing.replaceChildren(
-			...plain('alternative'),
-			...plain('removed'),
-			...routes.flatMap((line) => routePaths(line, viewport)),
-			...plain('picked')
-		);
-	}
-
 	#drawHighlight(viewport: Viewport): void {
 		this.#dot.hidden = this.#highlight === null;
 		if (this.#highlight !== null) place(this.#dot, this.#highlight, viewport);
@@ -463,9 +420,7 @@ class SketchMapSurface implements MapSurface {
 		const onLine =
 			onLinePress === null
 				? null
-				: linePointAt(this.#lines.slice(0, this.#painted), point, (coordinate) =>
-						project(coordinate, viewport)
-					);
+				: linePointAt(this.#drawing.visible, point, (coordinate) => project(coordinate, viewport));
 		const pressedAt = unproject(point, viewport);
 		if (onLine !== null) onLinePress?.(onLine, pressedAt);
 		else if (onMapPress) onMapPress(pressedAt);

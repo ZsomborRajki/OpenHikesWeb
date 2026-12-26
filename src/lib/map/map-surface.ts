@@ -203,7 +203,7 @@ export interface RouteLayer {
 }
 
 export interface MapSurface {
-	/** Only the vector map needs its paint updated beyond CSS. */
+	/** Refresh paint that does not follow CSS automatically. */
 	setDark?(dark: boolean): void;
 	setLanguage?(locale: string, text: Catalog): void;
 	/** Only maps with basemap point labels need this. */

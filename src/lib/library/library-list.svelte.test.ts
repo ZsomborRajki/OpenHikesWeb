@@ -4,6 +4,20 @@ import { LibraryList } from './library-list.svelte.ts';
 import { walk, value } from './library.fixtures.ts';
 import type { Result, Summary } from './hike-library.ts';
 describe('Library list', () => {
+	it('preserves the mounted snapshot on return until a revision changes', async () => {
+		const store = new InMemoryHikeLibrary();
+		const list = new LibraryList(store);
+		const row = value(await store.save(walk(), null));
+		await list.refresh();
+		const cached = list.rows;
+		await list.refresh();
+		expect(list.rows).toBe(cached);
+		const changed = value(await store.save({ ...walk(), title: 'Different' }, row.revision));
+		await list.refresh();
+		expect(list.rows).toEqual([changed]);
+		expect(list.rows).not.toBe(cached);
+	});
+
 	it('retains the filter and order while away and clears picks on a new question', () => {
 		const store = new InMemoryHikeLibrary();
 		const list = new LibraryList(store);
