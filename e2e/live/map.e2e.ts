@@ -464,6 +464,8 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 		);
 	await page.goto('/' + WALK_ID);
 	await expect(page.getByRole('img', { name: 'Start and finish' })).toBeVisible();
+	// The docked chart covers the nearest local route at the walk’s opening scale.
+	await page.getByRole('button', { name: 'Zoom out' }).click();
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
 	const point = await localRoute(page);
 	if (!point) throw new Error('No local hiking route on the map.');
