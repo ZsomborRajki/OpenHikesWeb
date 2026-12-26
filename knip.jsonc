@@ -13,6 +13,8 @@
 		"src/params.ts",
 		"src/worker/index.ts",
 		"scripts/*.ts",
+		"scripts/drive/browser.ts",
+		"scripts/drive/*.test.ts",
 		"scripts/icloud/browser.ts",
 		"scripts/icloud/*.test.ts",
 		"src/**/*.test.ts",

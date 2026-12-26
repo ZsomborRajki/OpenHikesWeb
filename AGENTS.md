@@ -1014,6 +1014,86 @@ links, in a distinct namespace. Never store the bearer key on the server.
   and any GPX file being edited. The page never uploads the file or changes
   the shared hike. An edit leaves as a GPX file.
 
+## Library proposal for Android and web
+
+**Blocked on [the two-client Drive test](scripts/drive/README.md) and agreement
+with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104).**
+Keep the probe in scripts alone. Never ship it, add a Google origin to the
+page or change the current storage promise for the experiment. A real pass
+would establish visibility only. The following is proposed behavior for
+review before implementation. Require Android fixes and passing
+[release regressions](scripts/drive/README.md#release-blockers) for
+place loss, link withdrawal and explicit restore before enabling sync.
+
+- A local library (IndexedDB on web) works offline without signing in.
+  Clearing site data or browser eviction loses that local copy. Sharing by
+  link also needs no sign-in. Optional Google backup starts off. Enabling
+  it would contact Google directly for portable hikes, walks and places.
+  Photos, drafts, journals and offline archives stay local. No OpenHikes
+  library server. iCloud remains separate. Cross-device Stop Sharing needs
+  backup of private withdrawal keys. Android's format 1 has no such
+  field. Keep keys out of public documents and agree on a private format
+  before promising recovery.
+- Deleting a hike must stop its links, whether the deletion started here
+  or arrived through sync. Keep the keys for pending withdrawals until
+  the server confirms the links have stopped. Never report success while
+  a key is missing or a retry is pending. Restoring a hike never reopens a
+  stopped link. Before sync ships, agree with Android on key recovery and
+  how to retry withdrawals across devices after a deletion.
+- Follow Android's `DriveHike` and `DriveHikeCodec`. Each finished
+  hike revision is an immutable gzip JSON file named
+  `openhikes-hike-v1-<id>` in appDataFolder. Group by hike ID within one
+  account. Keep per-account checkpoints. A writer increments its own
+  counter only for an actual change. Changed parts get the sum of the
+  resulting counters as their order and the SHA-256 digest of their
+  Android archive representation. Unchanged parts keep their stamps.
+- Discard a version only when another clock covers all its counters and
+  advances at least one. Merge the remaining clocks by maximum per writer.
+  For concurrent live edits, choose trail, custom name, style and
+  `autoFollowEnabled` separately by greatest order, breaking ties by
+  greatest digest. Auto-follow defaults to on. A rename and a style
+  change both survive. In the synthetic tie “Hill” wins over “Day one”.
+  Preview conflicts and keep a recoverable local copy before replacement.
+- Track each displayed place in `version.places` by its value digest
+  (the archive of an otherwise empty hike with the place’s ID and that
+  one place). Keep the previous mark for an unchanged digest, including
+  hidden alternatives. A new value gets the writer and its new tick.
+  In a merge consider all writes from the remaining live revisions,
+  including hidden alternatives. Drop a write only if a live revision’s
+  clock covers that tick but lacks that exact digest, writer and tick.
+  A concurrent deletion of the whole hike contributes only its clock.
+- Combine surviving writes of the same value. Per place ID show the
+  greatest digest. Record its first writer in lexical order and tick,
+  the remaining writers and ticks in `others`, and the other values
+  with their writes in descending digest order in `alternatives`.
+  In the live place examples this preserves an unseen edit when a device
+  removes the displayed value based on its earlier copy. Compacting a
+  whole-hike tombstone with a live revision can instead lose a place,
+  even with the same final clock as a direct merge. Editing or
+  removing the place after seeing the merge replaces or removes all
+  observed alternatives. Use the winning PLACES stamp only to order
+  the surviving IDs, appending missing IDs in lexical order.
+- Union walks by ID, sorted by start time then ID. Keep the winning
+  trail's own updated recording with its line. Any other differing walks
+  with the same ID block that hike. Recompute merged digests with the
+  maximum live order per part. Publish the result and checkpoint it before
+  retiring only observed superseded files. Never infer history from time
+  of day, file order or an absent row.
+- Only an explicit deletion of a previously synced hike creates a tombstone
+  (`hike: null`, no parts or place marks). It suppresses ancestors.
+  Concurrent deletions coalesce. A concurrent live edit survives and
+  includes the deletion in its merged clock. A later deletion covering
+  that merge wins. Replaying a stale backup cannot undo it. Explicit
+  restore is a fresh edit based on the tombstone. Preview imports
+  without checkpoints as new items.
+- Signing out pauses sync and leaves both copies intact. Deleting hidden
+  app data in Drive can remove the backup. Local copies stay on the device.
+  An empty, missing or unreadable folder, invalid record, partial listing or revoked grant
+  never means deletion. Preserve local hikes. Android can
+  republish a local copy after remote loss. For web, pause and confirm
+  the account and a merge or reseed before writing after disconnection.
+  This safeguard still needs agreement with Android.
+
 ## Documentation
 
 | File                | What it owns                                                  |
