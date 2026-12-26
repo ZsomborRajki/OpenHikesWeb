@@ -289,6 +289,7 @@ dependencies between folders point one way:
 | `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
 | `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
+| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                |
 | `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`   |
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
 | `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
@@ -304,15 +305,15 @@ through `#lib/`; relative imports stay inside a folder.
 The file name says what kind of module a file is, and the kind says what it
 may depend on:
 
-| Kind        | Name              | What it is                                                             | Must not touch                                                                                                  |
-| ----------- | ----------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Domain      | `*.ts`            | Pure functions, plain data, and ports                                  | Svelte, models, components, adapters, the browser's state                                                       |
-| Model       | `*.svelte.ts`     | Observable state over the domain, as a class                           | Components, adapters, the browser's state                                                                       |
-| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks                  | Adapters, the router                                                                                            |
-| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API                      | Models, components                                                                                              |
-| Composition | `app/*.ts`        | Builds the models from their adapters, once                            | Components                                                                                                      |
-| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks                  | Adapters                                                                                                        |
-| Worker      | `src/worker/*.ts` | Answers links, search, weather and Wikimedia. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
+| Kind        | Name              | What it is                                                             | Must not touch                                                                                                            |
+| ----------- | ----------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Domain      | `*.ts`            | Pure functions, plain data, and ports                                  | Svelte, models, components, adapters, the browser's state                                                                 |
+| Model       | `*.svelte.ts`     | Observable state over the domain, as a class                           | Components, adapters, the browser's state                                                                                 |
+| Component   | `*.svelte`        | What is drawn. Takes props, reports through callbacks                  | Adapters, the router                                                                                                      |
+| Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API                      | Models, components                                                                                                        |
+| Composition | `app/*.ts`        | Builds the models from their adapters, once                            | Components                                                                                                                |
+| Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks                  | Adapters                                                                                                                  |
+| Worker      | `src/worker/*.ts` | Answers links, search, weather and Wikimedia. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `places`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -424,6 +425,11 @@ Screens describe the map; they never touch it.
   does once the drop is reported, so a drop the screen does not take leaves
   no pin where nothing is. A marker that can be dragged is a button: a stop,
   a handle on a cut, or the spot a route is pulled through.
+
+### Places
+
+- A shared hike or a day hike can ask for places within 50 m, 500 m or 1 km of the walked line or in the visible area. The places archive files each OpenStreetMap element in every one-degree square its box touches. A search reads the squares together and keeps each element once. The golden squares under Thumsee and Haßloch come from the local tile build (`places/fixtures/README.md`).
+- The list and the map pins open the same card. Places added to a GPX download stay in memory while the hike is open and never change the link.
 
 ### Waymarked trails
 

@@ -24,11 +24,15 @@ import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
+import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+import { readPlaces } from '#lib/places/place-library.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
 import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
+import { httpNames } from '#lib/trails/adapters/http-names.ts';
+import type { ReadNames } from '#lib/trails/name-search.ts';
 import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
 import { readTrails } from '#lib/trails/trail-cell-library.ts';
@@ -52,8 +56,10 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly createPlaces: (existing: number) => PlaceBrowser;
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
+	readonly readNames: ReadNames;
 	readonly readWeather: ReadWeather;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
@@ -84,6 +90,11 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		createPlaces: (existing) =>
+			new PlaceBrowser((search, signal) => {
+				const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
+				return readPlaces(search, squares, inflateRaw, deadline, trailTurns(deadline));
+			}, existing),
 		createTrailDetail: () =>
 			new TrailDetail(
 				(address, signal) =>
@@ -100,6 +111,7 @@ export function composeApp(configuration: AppConfiguration): App {
 					pause: trailTurns(signal)
 				})
 			),
+		readNames: httpNames((url, options) => fetch(url, options)),
 		readWeather: httpWeather((url, options) => fetch(url, options)),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
