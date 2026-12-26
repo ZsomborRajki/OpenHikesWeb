@@ -6,13 +6,13 @@
 	import ActivityScreen from '#lib/library/activity/ActivityScreen.svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import LibraryPage from './LibraryPage.svelte';
+	import { useReturn } from '../trails/list-return.ts';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { libraryMap } from '#lib/library/library-map.ts';
-	import { LibraryList } from '#lib/library/library-list.svelte.ts';
-	import LibraryScreen from '#lib/library/LibraryScreen.svelte';
-	const { library, actions, scene, importer, backups } = useApp();
+	const { scene, importer, backups } = useApp();
+	const { library: list } = useReturn();
 	const units = useUnits();
-	const list = new LibraryList(library);
 	const view = $derived(page.url.searchParams.get('view'));
 	const activity = $derived(view === 'totals' || view === 'history' ? view : null);
 	let now = $state.raw(new Date());
@@ -21,7 +21,10 @@
 	});
 	$effect(() => {
 		if (!activity || !list.rows.length) return;
-		const timer = setTimeout(() => (now = new Date()), nextChange(list.rows, now, units.locale));
+		const timer = setTimeout(
+			() => (now = new Date()),
+			nextChange(list.rows, now, units.calendarLocale)
+		);
 		return () => clearTimeout(timer);
 	});
 	const entries = $derived(activity ? outings(list.rows, now.getTime()) : []);
@@ -60,6 +63,7 @@
 		if (!importer.busy && !backups.busy) return list.watch();
 	});
 	$effect(() => {
+		if (!activity) return;
 		scene.show(
 			libraryMap(visible, (address) => {
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- href appends the return screen to the resolved address
@@ -81,17 +85,5 @@
 		edit={resolve('/edit')}
 	/>
 {:else}
-	<LibraryScreen
-		totals={resolve('/hikes') + '?view=totals'}
-		history={resolve('/hikes') + '?view=history'}
-		{list}
-		{actions}
-		{importer}
-		{backups}
-		home={resolve('/')}
-		edit={resolve('/edit')}
-		trails={resolve('/trails')}
-		make={resolve('/make')}
-		{href}
-	/>
+	{#key page.state.listEntry}<LibraryPage />{/key}
 {/if}

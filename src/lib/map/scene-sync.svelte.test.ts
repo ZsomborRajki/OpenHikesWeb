@@ -26,11 +26,17 @@ class RecordingSurface implements MapSurface {
 	interaction: MapInteraction | null = null;
 	readonly framed: Bounds[] = [];
 
+	camera = 0;
 	saveView(): () => void {
+		const saved = this.camera;
 		this.calls.push('save');
 		return () => {
+			this.camera = saved;
 			this.calls.push('restore');
 		};
+	}
+	moveTo(): void {
+		this.calls.push('moveTo');
 	}
 	zoomBy(): void {
 		this.calls.push('zoomBy');
@@ -161,6 +167,32 @@ describe('syncScene', () => {
 		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
 		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
 		expect(surface.framed).toEqual([FRAME, FRAME, FRAME]);
+		stop();
+	});
+	it('inherits a named camera once and returns to each visit’s own pan', () => {
+		const { scene, surface, stop } = synced();
+		const place = {},
+			list = {},
+			a = {},
+			b = {};
+		const show = (visit: object, view: object) =>
+			flushSync(() => scene.show(contentWith({ frame: FRAME, visit, view })));
+		show(a, list);
+		surface.camera = 10;
+		show(a, place);
+		surface.camera = 100;
+		show(b, place);
+		expect(surface.camera).toBe(100);
+		surface.camera = 200;
+		show(b, list);
+		expect(surface.camera).toBe(10);
+		surface.camera = 20;
+		show(a, list);
+		expect(surface.camera).toBe(10);
+		show(a, place);
+		expect(surface.camera).toBe(100);
+		show(b, place);
+		expect(surface.camera).toBe(200);
 		stop();
 	});
 	it('saves a named camera and restores it without reframing', () => {
@@ -336,6 +368,20 @@ describe('syncScene', () => {
 			expect(scene.stretch).toBeUndefined();
 		}
 	);
+	it('opens an address once and prefers the saved camera on return', () => {
+		const { scene, surface } = synced();
+		const view = {};
+		const position = { center: { latitude: 49, longitude: 8 }, zoom: 12 };
+		const list = contentWith({ view, position, frame: null });
+		flushSync(() => scene.show(list));
+		flushSync(() => scene.show({ ...list }));
+		flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+		flushSync(() => scene.show(list));
+		expect(surface.calls.filter((call) => ['moveTo', 'restore'].includes(call))).toEqual([
+			'moveTo',
+			'restore'
+		]);
+	});
 	it('moves the highlight without redrawing anything else', () => {
 		const { scene, surface } = synced();
 		const position = { latitude: 47.7, longitude: 12.8 };

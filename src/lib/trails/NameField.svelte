@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import Search from '@lucide/svelte/icons/search';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import {
@@ -11,6 +13,9 @@
 	} from './name-search.ts';
 	import type { TrailAddress } from './trail-address.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	interface Option {
 		key: string;
 		name: string;
@@ -21,7 +26,13 @@
 	interface Props {
 		read: ReadNames;
 		center: Coordinate | undefined;
-		local?: { hikes: readonly LocalHike[]; start: () => void; open: (id: string) => void };
+		local?: {
+			privacyId: string;
+			notice: string | undefined;
+			hikes: readonly LocalHike[];
+			start: () => void;
+			open: (id: string, query: string) => void;
+		};
 		show: (place: Place) => void;
 		open?: (trail: TrailAddress) => void;
 	}
@@ -29,7 +40,8 @@
 	let { read, center, local, show, open }: Props = $props();
 	const id = $props.id();
 	let input: HTMLInputElement;
-	export function focus() {
+	export function focus(previous?: string) {
+		if (previous) text = previous;
 		input.focus();
 	}
 	let text = $state('');
@@ -38,18 +50,12 @@
 	let selected = $state<string>();
 	let answer = $state.raw<Awaited<ReturnType<ReadNames>>>();
 	let confirmed = $state(false);
-	const label = $derived(
-		local
-			? 'Search My Hikes, trails and places'
-			: open
-				? 'Search trails and places'
-				: 'Search for a place'
-	);
+	const label = $derived(local ? t.searchAll : open ? t.searchTrailsPlaces : t.searchPlace);
 	const query = $derived(open ? classifyName(text) : classifyStop(text));
 	const results = $derived(typeof answer === 'object' ? answer : undefined);
 	const groups = $derived([
 		{
-			title: 'My Hikes',
+			title: t.myHikes,
 			rows:
 				local && !(typeof query === 'object' && query.point)
 					? matchHikes(local.hikes, text)
@@ -58,12 +64,12 @@
 								key: 'hike-' + hike.id,
 								name: hike.name,
 								hint: '',
-								choose: () => local.open(hike.id)
+								choose: () => local.open(hike.id, text)
 							}))
 					: []
 		},
 		{
-			title: 'Trails',
+			title: t.trails,
 			rows:
 				(open ? results : undefined)?.trails.map((row) => ({
 					key: 'trail-' + row.id,
@@ -73,38 +79,38 @@
 				})) ?? []
 		},
 		{
-			title: 'Places',
+			title: t.places,
 			rows:
 				results?.places.map((row) => ({
 					key: 'place-' + row.id,
 					name: row.name,
-					hint: row.kind + ' · ' + location(row),
+					hint: kindName(row.kind) + ' · ' + location(row),
 					choose: () => show(row)
 				})) ?? []
 		},
 		{
-			title: 'Trail number',
+			title: t.trailNumber,
 			rows:
 				typeof query === 'object' && query.explicit && !confirmed
 					? [
 							{
 								key: 'number',
 								name: query.explicit,
-								hint: 'Search as a trail number',
+								hint: t.searchNumber,
 								choose: null
 							}
 						]
 					: []
 		},
 		{
-			title: 'Coordinates',
+			title: t.coordinates,
 			rows:
 				typeof query === 'object' && query.point
 					? [
 							{
 								key: 'coordinates',
 								name: text.trim(),
-								hint: open ? 'Show on map' : 'Use coordinates',
+								hint: open ? t.showOnMap : t.useCoordinates,
 								choose: () => show({ ...query.point, name: open ? text.trim() : '' })
 							}
 						]
@@ -115,6 +121,23 @@
 	const visible = $derived(expanded && !composing && rows.length > 0);
 	const active = $derived(visible ? rows.find((row) => optionId(row) === selected) : undefined);
 
+	function kindName(value: string) {
+		const kinds = [
+			'city',
+			'town',
+			'village',
+			'hamlet',
+			'peak',
+			'pass',
+			'hut',
+			'lake',
+			'valley',
+			'range',
+			'park'
+		] as const;
+		const key = kinds.find((kind) => kind === value);
+		return key ? t[key] : value;
+	}
 	function location(point: Coordinate) {
 		return point.latitude.toFixed(3) + ', ' + point.longitude.toFixed(3);
 	}
@@ -157,6 +180,24 @@
 		}
 		row.choose();
 		change('');
+	}
+
+	function startSearch() {
+		if (!local) return;
+		local.start();
+		revealSearch();
+	}
+
+	function revealSearch() {
+		if (!local) return;
+		const { privacyId } = local;
+		// Keep the notice beside the field once used, even over an open place preview.
+		void tick().then(() => {
+			if (document.activeElement === input && !selected) {
+				document.getElementById(privacyId)?.scrollIntoView({ block: 'nearest' });
+				input.scrollIntoView({ block: 'nearest' });
+			}
+		});
 	}
 
 	function shortcut(e: KeyboardEvent) {
@@ -225,6 +266,7 @@
 			spellcheck="false"
 			autocorrect="off"
 			aria-label={label}
+			aria-describedby={local?.privacyId}
 			placeholder={label}
 			role="combobox"
 			aria-keyshortcuts={open ? '/' : undefined}
@@ -232,8 +274,11 @@
 			aria-expanded={visible}
 			aria-controls={visible ? id : undefined}
 			aria-activedescendant={active ? selected : undefined}
-			onfocus={() => local?.start()}
-			oninput={(e) => change(e.currentTarget.value)}
+			onfocus={startSearch}
+			oninput={(e) => {
+				change(e.currentTarget.value);
+				revealSearch();
+			}}
 			oncompositionstart={() => {
 				composing = true;
 			}}
@@ -248,23 +293,23 @@
 			}}
 		/>
 	</label>
+	{#if local?.notice}<span class="privacy" id={local.privacyId}>{local.notice}</span>{/if}
 	<div role="status">
 		{#if expanded && !composing}
-			{#if query === 'outside'}Those coordinates are outside the map.
-			{:else if query === 'incomplete'}Enter latitude and longitude, like 47.63, 12.95.
-			{:else if query === 'long'}Use up to eight words and 96 characters.
-			{:else if query === 'short'}Type at least two letters or digits.
-			{:else if answer === 'offline'}We couldn’t connect. Check your connection and try again.
-			{:else if answer === 'unavailable'}Trail and place search is unavailable. Try again later.
-			{:else if answer === 'limited'}Too many searches. Try again in a minute.
-			{:else if visible}{rows.length}
-				{rows.length === 1 ? 'result' : 'results'}. Use the arrow keys to choose.
-			{:else if results}No matches. Try another name.
-			{:else}Searching…{/if}
+			{#if query === 'outside'}{t.coordinatesOutside}
+			{:else if query === 'incomplete'}{t.coordinatesHint}
+			{:else if query === 'long'}{t.nameLength}
+			{:else if query === 'short'}{t.nameMinimum}
+			{:else if answer === 'offline'}{t.searchConnection}
+			{:else if answer === 'unavailable'}{t.searchUnavailable}
+			{:else if answer === 'limited'}{t.tooManySearches}
+			{:else if visible}{language.count(t.searchCount, rows.length)}
+			{:else if results}{t.noMatches}
+			{:else}{t.searching}{/if}
 		{/if}
 	</div>
 	{#if visible}
-		<div role="listbox" aria-label="Search results" {id}>
+		<div role="listbox" aria-label={t.searchResults} {id}>
 			{#each groups as group (group.title)}
 				{#if group.rows.length}
 					<div role="group" aria-label={group.title}>
@@ -326,6 +371,7 @@
 		font: var(--text-footnote);
 	}
 
+	.privacy,
 	[role='status']:not(:empty),
 	strong {
 		display: block;

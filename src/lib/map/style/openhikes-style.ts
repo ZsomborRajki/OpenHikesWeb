@@ -32,9 +32,11 @@ export interface StyleOptions {
  * guidelines ask, and ESA WorldCover's to its CC BY 4.0 licence. MapLibre
  * writes a source's attribution into the page as HTML.
  */
+export const OSM_COPYRIGHT = 'https://www.openstreetmap.org/copyright';
+export const LAND_LICENSE = 'https://creativecommons.org/licenses/by/4.0/';
 const MAP_ATTRIBUTION = [
-	link('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors'),
-	`Landcover ${link('https://creativecommons.org/licenses/by/4.0/', '© ESA WorldCover (CC BY 4.0)')}`,
+	link(OSM_COPYRIGHT, '© OpenStreetMap contributors'),
+	`Landcover ${link(LAND_LICENSE, '© ESA WorldCover (CC BY 4.0)')}`,
 	'Icons © OpenStreetMap Carto'
 ].join(' · ');
 

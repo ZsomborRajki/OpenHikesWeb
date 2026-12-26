@@ -1,27 +1,34 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import Waymark from './Waymark.svelte';
 	import type { CuratedTrail } from './trail-cell-library.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	let { facts, relationId }: Pick<CuratedTrail, 'facts' | 'relationId'> = $props();
 </script>
 
 <section aria-labelledby="on-the-trail">
-	<h2 id="on-the-trail">On the Trail</h2>
+	<h2 id="on-the-trail">{t.onTrail}</h2>
 	<dl>
-		{#if facts.waymark}<dt>Waymark</dt>
+		{#if facts.waymark}<dt>{t.waymark}</dt>
 			<dd><Waymark mark={facts.waymark} /></dd>{/if}
-		{#if facts.shape}<dt>Route</dt>
-			<dd>{facts.shape === 'loop' ? 'Loop' : 'Point to point'}</dd>{/if}
-		{#if facts.origin}<dt>From</dt>
+		{#if facts.shape}<dt>{t.route}</dt>
+			<dd>{facts.shape === 'loop' ? t.loop : t.pointToPoint}</dd>{/if}
+		{#if facts.origin}<dt>{t.from}</dt>
 			<dd>{facts.origin}</dd>{/if}
-		{#if facts.via}<dt>Via</dt>
+		{#if facts.via}<dt>{t.via}</dt>
 			<dd>{facts.via}</dd>{/if}
-		{#if facts.destination}<dt>To</dt>
+		{#if facts.destination}<dt>{t.to}</dt>
 			<dd>{facts.destination}</dd>{/if}
-		{#if facts.maintainer}<dt>Maintained by</dt>
+		{#if facts.maintainer}<dt>{t.maintainedBy}</dt>
 			<dd>{facts.maintainer}</dd>{/if}
 	</dl>
-	<p>OpenStreetMap contributors mapped this route.</p>
-	<a href="https://www.openstreetmap.org/relation/{relationId}"> View on OpenStreetMap </a>
+	<p>{t.mappedBy}</p>
+	<a href="https://www.openstreetmap.org/relation/{relationId}">
+		{t.viewOsm}
+	</a>
 </section>
 
 <style>

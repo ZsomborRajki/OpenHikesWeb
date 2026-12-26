@@ -27,6 +27,8 @@ const BASEMAP_SCHEMA = 4;
 const EXTRAS_GENERATION = 2;
 /** The zooms a manifest may name, as the app takes them. */
 const MAXIMUM_ZOOM = 30;
+// Match the deepest saved vector tiles. MapLibre overzooms them for closer views.
+export const MAP_ZOOM = 15;
 /**
  * An archive's name goes into every tile's URL, so it is held to what a name
  * can be: lowercase letters and digits in runs joined by single hyphens.
@@ -106,7 +108,7 @@ export function archivesIn(manifest: unknown): TileArchives | null {
 	if (basemap === null) return null;
 	const extra = firstOf(extras, (entry) => isKnownGeneration(entry.generation), 'minimumZoom');
 	return {
-		basemap: { name: basemap.name, maximumZoom: basemap.zoom },
+		basemap: { name: basemap.name, maximumZoom: Math.min(MAP_ZOOM, basemap.zoom) },
 		extras: extra === null ? null : { name: extra.name, minimumZoom: extra.zoom }
 	};
 }
