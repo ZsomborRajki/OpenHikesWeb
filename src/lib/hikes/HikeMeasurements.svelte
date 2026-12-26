@@ -47,6 +47,8 @@
 
 {#if profile !== null}
 	<ElevationChart
+		route={hike.route}
+		{trail}
 		{photoMeters}
 		{profile}
 		{shades}

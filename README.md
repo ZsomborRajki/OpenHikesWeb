@@ -21,11 +21,19 @@ the hike without installing anything:
   how much is at each difficulty grade, as OpenStreetMap maps its trails.
 - **Its figures**: distance, climb, the highest and lowest points, and the
   time it took or should take.
-- **Its elevation**, to scrub along, with the place under the finger marked
-  on the map.
+- **Its elevation**. Move along the chart to read the distance, height,
+  grade and surface at the point marked on the map. Drag across a stretch
+  to zoom the chart and map together. On the keyboard, use the arrows
+  and press Enter at each end. Escape cancels a selection. **Reset Zoom**
+  and **Fit to Trail** bring back the full hike.
 - **The hiker's notes**, when they chose to share them.
 - **A GPX file** to take into another app.
 - **Edit Route**, to make the hike one's own: see below.
+
+In a wide window the chart spans the bottom of the map. Drag the right
+edge of the panel or focus it and use the arrow keys to change its width.
+Reloading restores the default. In the widest windows, opening a trail
+keeps the results beside it so you can select another directly.
 
 **Map Modes** lets you hide or show **Hiking Routes**, on by default.
 International routes are red, national blue, regional orange and local

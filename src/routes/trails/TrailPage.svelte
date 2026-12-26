@@ -19,11 +19,12 @@
 	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
 	interface Props {
 		address: TrailAddress | null;
+		comparing: boolean;
 		listed: CuratedTrail | undefined;
 		frame: Bounds | null;
 		back: () => void;
 	}
-	let { address, listed, frame, back }: Props = $props();
+	let { comparing, address, listed, frame, back }: Props = $props();
 	const {
 		media,
 		createGallery,
@@ -97,7 +98,7 @@
 			: gallery.withPins(browser.withPins(hike));
 		// A direct address has no previous list camera to preserve.
 		scene.show(
-			listed ? { ...content, frame, preview: hike.frame } : content,
+			comparing ? { ...content, frame, preview: hike.frame } : content,
 			editing ? editor : line
 		);
 	});

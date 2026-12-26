@@ -2,13 +2,12 @@
 	import { tick } from 'svelte';
 	import Search from '@lucide/svelte/icons/search';
 	import ActionButton from '#lib/design/ActionButton.svelte';
-	import GroupedList from '#lib/design/GroupedList.svelte';
+	import TrailRows from './TrailRows.svelte';
 	import Screen from '#lib/design/Screen.svelte';
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import type { TrailBrowser } from './trail-browser.svelte.ts';
 	import TrailFilters from './TrailFilters.svelte';
 	import { formatList } from '#lib/general/formatting.ts';
-	import TrailSummary from './TrailSummary.svelte';
 
 	interface Props {
 		photos: import('svelte').Snippet;
@@ -47,12 +46,6 @@
 		if (first && document.activeElement === status)
 			document.getElementById('trail-' + String(first.relationId))?.focus();
 	});
-	let hovered = $state<number>();
-	let focused = $state<number>();
-	$effect(() => {
-		const id = hovered ?? focused;
-		point(browser.trails.some((t) => t.relationId === id) ? id : undefined);
-	});
 	$effect(() => {
 		if (restore !== undefined) document.getElementById('trail-' + String(restore))?.focus();
 	});
@@ -69,7 +62,7 @@
 	}
 
 	async function search(retry = false): Promise<void> {
-		hovered = undefined;
+		point(undefined);
 		if (retry) void browser.retry();
 		else {
 			void browser.search();
@@ -107,7 +100,7 @@
 			<TrailFilters
 				filters={browser.filters}
 				choose={(filters) => {
-					hovered = undefined;
+					point(undefined);
 					browser.choose(filters);
 					write();
 				}}
@@ -159,33 +152,7 @@
 		</div>
 		{@render photos()}
 		{#if browser.trails.length}
-			<GroupedList>
-				{#each browser.trails as trail (trail.relationId)}
-					<li>
-						<button
-							type="button"
-							class="row"
-							id="trail-{trail.relationId}"
-							onpointerenter={() => {
-								hovered = trail.relationId;
-							}}
-							onpointerleave={() => {
-								hovered = undefined;
-							}}
-							onfocus={() => {
-								hovered = undefined;
-								focused = trail.relationId;
-							}}
-							onblur={() => {
-								focused = undefined;
-							}}
-							onclick={() => open(trail.relationId)}
-						>
-							<TrailSummary {trail} />
-						</button>
-					</li>
-				{/each}
-			</GroupedList>
+			<TrailRows {browser} {open} {point} />
 		{/if}
 	{/if}
 	<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
@@ -198,21 +165,6 @@
 		min-height: var(--tap-target);
 		font: var(--text-subheadline-strong);
 		text-decoration: underline;
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		text-align: left;
-		width: 100%;
-		padding: var(--space-3);
-	}
-
-	.row:hover,
-	.row:focus-visible {
-		background: var(--fill);
-		outline-offset: calc(-1 * var(--space-1));
 	}
 
 	[role='status'] {

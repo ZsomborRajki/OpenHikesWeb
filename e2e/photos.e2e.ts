@@ -202,3 +202,29 @@ for (const from of ['/', '/trails']) {
 		}
 	);
 }
+
+test('a photo outside a zoomed stretch does not move the chart marker to its edge', async ({
+	page
+}) => {
+	await servePhotos(page);
+	await page.goto(address);
+	const slider = page.getByRole('slider', { name: 'Position along the trail' });
+	const second = page
+		.getByRole('region', { name: 'Photos Along the Trail' })
+		.getByRole('button', { name: /Lake 2/ });
+	await second.focus();
+	const distance = Number(await slider.getAttribute('aria-valuenow'));
+	expect(distance).toBeGreaterThan(0);
+	await slider.press('Home');
+	await slider.press('Enter');
+	await slider.press('ArrowRight');
+	await slider.press('Enter');
+	const reset = page.getByRole('button', { name: 'Reset Zoom' });
+	await expect(reset).toBeVisible();
+	expect(Number(await slider.getAttribute('aria-valuemax'))).toBeLessThan(distance);
+	await second.focus();
+	await expect(slider).toHaveAttribute('aria-valuenow', '0');
+	await reset.press('Enter');
+	await second.focus();
+	await expect(slider).toHaveAttribute('aria-valuenow', String(distance));
+});

@@ -4,6 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { useApp } from '#lib/app/app-context.ts';
+	import { useCompanion } from '#lib/shell/companion.svelte.ts';
+	import TrailRows from '#lib/trails/TrailRows.svelte';
 	import TrailScreen from '#lib/trails/TrailScreen.svelte';
 	import { placeMap, trailMap } from '#lib/trails/trail-map.ts';
 	import { withinRadius } from '#lib/trails/trail-search.ts';
@@ -92,17 +94,26 @@
 	let restore = $state<number>();
 	function open(id: number): void {
 		const trail = browser.trails.find((t) => t.relationId === id);
-		if (!trail || detail) return;
+		if (!trail || id === address?.relationId) return;
 		restore = id;
 		highlight = undefined;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the relation's fragment to the resolved list
 		void goto(resolve('/trails') + trailFragment(trail), {
 			shallow: true,
 			// A reload can return to the search in the preceding history entry.
-			persistState: Boolean(shared),
+			replace: detail,
+			persistState: Boolean(shared) || (detail && !!lastList),
 			state: { trailId: id }
 		});
 	}
+	const companion = useCompanion();
+	const comparing = $derived(!!address && browser.trails.length > 0);
+	const listed = $derived(browser.trails.find((t) => t.relationId === address?.relationId));
+	$effect(() => {
+		if (!comparing || page.state.editingTrail) return;
+		companion(results);
+		return () => companion();
+	});
 	function back(): void {
 		if (address && page.state.trailId === address.relationId) history.back();
 		else void goto(resolve('/trails'), { shallow: true, replace: true });
@@ -137,18 +148,18 @@
 <!-- A pasted fragment can change without replacing the last shallow URL. -->
 <svelte:window
 	onhashchange={({ newURL }) => {
-		hash = new URL(newURL).hash;
+		// Back can deliver its event after the next shallow navigation.
+		if (newURL === window.location.href) hash = window.location.hash;
 	}}
 />
 
+{#snippet results()}
+	{#if address}<TrailRows {browser} {open} current={address.relationId} />{/if}
+{/snippet}
+
 {#if detail}
 	{#key hash}
-		<TrailPage
-			{address}
-			listed={browser.trails.find((t) => t.relationId === address?.relationId)}
-			{frame}
-			{back}
-		/>
+		<TrailPage {comparing} {address} {listed} {frame} {back} />
 	{/key}
 {:else}
 	<TrailScreen

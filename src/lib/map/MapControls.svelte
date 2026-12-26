@@ -64,6 +64,10 @@
 	});
 
 	function fit(): void {
+		if (scene.stretch) {
+			scene.selectStretch();
+			return;
+		}
 		const bounds = trailBounds(scene.content);
 		if (bounds) surface.frame(bounds);
 	}

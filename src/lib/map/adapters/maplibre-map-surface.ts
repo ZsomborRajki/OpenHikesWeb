@@ -218,14 +218,27 @@ class MapLibreMapSurface implements MapSurface {
 
 	saveView(): () => void {
 		const map = this.#map;
-		const center = map.getCenter();
+		const middle = this.#uncoveredMiddle();
+		const center = map.unproject([middle.x, middle.y]);
 		const zoom = map.getZoom();
 		const frame = this.#framed;
 		const moved = this.#readerMoved;
 		return () => {
 			this.#framed = frame;
 			this.#readerMoved = moved;
-			map.jumpTo({ center, zoom });
+			// Both the chart and the extra column can disappear on return.
+			if (frame && !moved) {
+				this.#fit(frame, false);
+				return;
+			}
+			const { x, y } = this.#uncoveredMiddle();
+			const { clientWidth, clientHeight } = map.getContainer();
+			map.easeTo({
+				center,
+				zoom,
+				offset: [x - clientWidth / 2, y - clientHeight / 2],
+				animate: false
+			});
 		};
 	}
 
@@ -341,7 +354,14 @@ class MapLibreMapSurface implements MapSurface {
 	 * sketch map does, unless the reader has moved the map to look elsewhere.
 	 */
 	setInsets(insets: Insets): void {
+		// A second column can arrive before the list camera is saved, or
+		// disappear after it is restored. Keep the point the reader panned
+		// to in the middle of the exposed map through either transition.
+		// Changing only a phone sheet detent leaves the map stationary.
+		const restore =
+			this.#readerMoved && (insets.left > 0 || this.#insets.left > 0) ? this.saveView() : undefined;
 		this.#insets = insets;
+		restore?.();
 		this.#limitFocus();
 		this.#placeCrosshair();
 		if (this.#framed === null || this.#readerMoved) {
@@ -352,7 +372,7 @@ class MapLibreMapSurface implements MapSurface {
 		}
 		// The window may have changed size with the layout, before MapLibre has looked.
 		this.#map.resize();
-		this.#fit(this.#framed);
+		this.#fit(this.#framed, false);
 	}
 
 	frame(bounds: Bounds): void {
@@ -361,11 +381,11 @@ class MapLibreMapSurface implements MapSurface {
 		this.#fit(bounds);
 	}
 
-	#fit(bounds: Bounds): void {
+	#fit(bounds: Bounds, animate = true): void {
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		this.#map.fitBounds(lngLatBounds(withBreathingRoom(bounds)), {
 			padding: framePadding(this.#coveredInsets(), this.#map.getContainer()),
-			animate: !reduceMotion,
+			animate: animate && !reduceMotion,
 			maxZoom: MAXIMUM_ZOOM - 2
 		});
 	}

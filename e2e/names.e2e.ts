@@ -1,5 +1,5 @@
 import { expect, test } from './support/app.ts';
-import { mapSurface, pin, stop } from './support/map.ts';
+import { hikeLine, mapSurface, pin, stop } from './support/map.ts';
 import { readDraftFragment } from '../src/lib/maker/draft-link.ts';
 
 const town = { name: 'Haßloch', kind: 'town', id: 'n42', latitude: 49.3, longitude: 8.31 };
@@ -236,4 +236,28 @@ test('a compact trail number is sent only after choosing to search it', async ({
 	await page.keyboard.press('Enter');
 	expect((await sent).postDataJSON()).toMatchObject({ q: 'E4' });
 	await expect(page.getByRole('listbox').getByRole('option', { name: /Mühlenweg/ })).toBeVisible();
+});
+
+test('a trail outside the current filters keeps the comparison and the panned list camera', async ({
+	page,
+	isMobile
+}) => {
+	test.skip(isMobile, 'The extra column needs a wide window.');
+	await page.setViewportSize({ width: 1680, height: 960 });
+	await page.route('**/api/search', (r) => r.fulfill({ json: names }));
+	await page.goto('/trails#search=49.22,8.21,49.38,8.41,49.3,8.31&max=10&sort=name');
+	const rows = page.getByRole('listitem');
+	await expect(rows).toHaveCount(7);
+	const original = await rows.allTextContents();
+	await mapSurface(page).press('ArrowRight');
+	const before = await hikeLine(page).first().getAttribute('d');
+	await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Mühle');
+	await page.getByRole('option', { name: /Mühlenweg/ }).click();
+	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+	const list = page.getByRole('complementary', { name: 'Trail results' });
+	await expect(list.getByRole('listitem')).toHaveText(original);
+	await expect(list.locator('[aria-current]')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(rows).toHaveText(original);
+	await expect(hikeLine(page).first()).toHaveAttribute('d', before ?? '');
 });

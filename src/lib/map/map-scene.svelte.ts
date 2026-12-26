@@ -9,11 +9,16 @@
 // nothing that reads the content should run again for it.
 //
 
-import type { Coordinate } from '#lib/general/geodesy.ts';
+import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
 import type { MarkedRoute } from './routes/route-square.ts';
 import type { MapArea, MapCamera, RouteLayer } from './map-surface.ts';
 
+interface Stretch {
+	readonly bounds: Bounds;
+	readonly startMeters: number;
+	readonly endMeters: number;
+}
 type RouteSheet = { layer: RouteLayer } | { routes: MarkedRoute[]; at: Coordinate };
 export class MapScene {
 	#camera = $state.raw<MapCamera>();
@@ -40,6 +45,15 @@ export class MapScene {
 		this.#area = area;
 	}
 
+	#stretch = $state.raw<Stretch>();
+	get stretch() {
+		return this.#stretch;
+	}
+	selectStretch(stretch?: Stretch) {
+		this.#stretch = stretch;
+		this.#highlight = null;
+	}
+
 	#content = $state.raw<MapContent>(EMPTY_MAP_CONTENT);
 	#highlight = $state.raw<Coordinate | null>(null);
 	/** What the content shows, which no effect reads: only `show` compares it. */
@@ -60,7 +74,7 @@ export class MapScene {
 	 * subject is a subject of its own.
 	 */
 	show(content: MapContent, subject: unknown = content): void {
-		if (subject !== this.#subject) this.#highlight = null;
+		if (subject !== this.#subject) this.selectStretch();
 		this.#subject = subject;
 		this.#content = content;
 	}

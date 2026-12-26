@@ -18,10 +18,23 @@
 -->
 <script lang="ts">
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
-	import type { Coordinate } from '#lib/general/geodesy.ts';
+	import { onDestroy } from 'svelte';
+	import { useMapLayout } from '#lib/map/map-layout.svelte.ts';
+	import { formatPercent } from '#lib/general/formatting.ts';
+	import { surfaceAt } from '#lib/routing/trail-breakdown.ts';
+	import { SURFACES } from './trail-legend.ts';
+	import { gradeReader } from './route-steepness.ts';
+	import type { RoutePoint } from './route.ts';
+	import type { TrailMeasurement } from './hike-trail.ts';
+	import { boundsOf, type Coordinate } from '#lib/general/geodesy.ts';
 	import { chartAxes, chartGeometry, chartPoint, distanceAtX } from './elevation-chart-geometry.ts';
 	import { chartBands, type ChartBand } from './elevation-chart-shade.ts';
-	import { sampleAt, type ProfileSample, type RouteProfile } from './route-profile.ts';
+	import {
+		profileStretch,
+		sampleAt,
+		type ProfileSample,
+		type RouteProfile
+	} from './route-profile.ts';
 	import type { ShadedRun } from './shaded-run.ts';
 	import { tintLegibility } from './tint-legibility.ts';
 
@@ -30,6 +43,8 @@
 	interface Props {
 		photoMeters?: number | undefined;
 		profile: RouteProfile;
+		route?: readonly RoutePoint[];
+		trail?: TrailMeasurement;
 		/** The stretches the map colors the line in, which the chart colors too. None for its own color. */
 		shades: readonly ShadedRun[];
 		/**
@@ -43,7 +58,36 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { photoMeters, profile, shades, color, subject = 'hike', onScrub }: Props = $props();
+	let {
+		photoMeters,
+		profile: whole,
+		route,
+		trail,
+		shades,
+		color,
+		subject = 'hike',
+		onScrub
+	}: Props = $props();
+
+	const layout = useMapLayout();
+	const docked = $derived(!!route && layout.docked);
+	let chartHeight = $state(0);
+	let figure = $state<HTMLElement>();
+	$effect(() => {
+		if (!docked && figure?.contains(document.activeElement))
+			document.activeElement?.scrollIntoView({ block: 'center' });
+	});
+	$effect(() => {
+		if (route) layout.measureChart(docked ? chartHeight : 0);
+	});
+	onDestroy(() => {
+		if (route) layout.measureChart(0);
+	});
+	const selection = $derived(route && layout.scene.stretch);
+	const profile = $derived(
+		selection ? profileStretch(whole, selection.startMeters, selection.endMeters) : whole
+	);
+	const gradeAt = $derived(route && gradeReader(route));
 
 	const gradientId = $props.id();
 
@@ -54,7 +98,12 @@
 	let width = $state(0);
 	let manual = $state.raw<ProfileSample | null>(null);
 	const scrubbed = $derived(
-		manual ?? (photoMeters === undefined ? null : sampleAt(profile, photoMeters))
+		manual ??
+			(photoMeters === undefined ||
+			photoMeters < profile.startMeters ||
+			photoMeters > profile.endMeters
+				? null
+				: sampleAt(profile, photoMeters))
 	);
 
 	const size = $derived({ width, height: HEIGHT });
@@ -64,10 +113,31 @@
 	const bands = $derived(chartBands(shades, profile.startMeters, profile.endMeters));
 	const legibility = $derived(tintLegibility(color));
 	const marker = $derived(scrubbed === null ? null : chartPoint(profile, size, scrubbed));
+	const conditions = $derived.by(() => {
+		if (!scrubbed || !gradeAt) return '';
+		const meters = scrubbed.distanceMeters;
+		const grade = gradeAt(meters);
+		const slope =
+			grade === null
+				? 'Grade unavailable'
+				: formatPercent(Math.abs(grade) < 0.005 ? 0 : grade, units.locale) + ' grade';
+		const surface =
+			trail?.status === 'measured' ? surfaceAt(trail.analysis.surfaceRuns, meters) : undefined;
+		const ground = surface
+			? SURFACES[surface].name
+			: trail?.status === 'measuring'
+				? 'Reading surface…'
+				: 'Surface unavailable';
+		return slope + ' · ' + ground;
+	});
 	function readout(width: 'long' | 'short') {
-		return scrubbed === null
-			? `${units.format.elevation(profile.minimumMeters, width)} to ${units.format.elevation(profile.maximumMeters, width)}`
-			: `${units.format.roadDistance(scrubbed.distanceMeters - profile.startMeters, width)} · ${units.format.elevation(scrubbed.elevationMeters, width)}`;
+		if (!scrubbed)
+			return `${units.format.elevation(profile.minimumMeters, width)} to ${units.format.elevation(profile.maximumMeters, width)}`;
+		// A zoomed stretch can be shorter than the rounding of a route total.
+		const distance = selection
+			? units.format.axisDistance(scrubbed.distanceMeters, axes.miles, width)
+			: units.format.roadDistance(scrubbed.distanceMeters, width);
+		return `${distance} · ${units.format.elevation(scrubbed.elevationMeters, width)}`;
 	}
 
 	/** A band's color: its step of the scale, or the hike's own where nothing colors the line. */
@@ -81,18 +151,85 @@
 		onScrub(manual.coordinate);
 	}
 
+	let plot = $state<HTMLDivElement>();
+	let anchor = $state<number>();
+	let pointer = $state<number>();
+	const anchorX = $derived(
+		anchor === undefined ? undefined : chartPoint(profile, size, sampleAt(profile, anchor)).x
+	);
+	const zoomable = $derived(!!route && length > 1);
+	function reset() {
+		endScrub();
+		layout.scene.selectStretch();
+		plot?.focus();
+	}
+	function select() {
+		const from = anchor;
+		const to = scrubbed?.distanceMeters;
+		anchor = undefined;
+		const dragging = pointer !== undefined;
+		pointer = undefined;
+		if (
+			from === undefined ||
+			to === undefined ||
+			Math.abs(from - to) < Math.max(1, (dragging ? 6 * length : 0) / width)
+		)
+			return;
+		const part = profileStretch(profile, from, to);
+		const bounds = boundsOf(part.samples.map((sample) => sample.coordinate));
+		if (!bounds) return;
+		manual = null;
+		layout.scene.selectStretch({
+			bounds,
+			startMeters: part.startMeters,
+			endMeters: part.endMeters
+		});
+	}
+
 	function endScrub(): void {
+		anchor = undefined;
+		pointer = undefined;
 		manual = null;
 		onScrub(null);
 	}
 
-	function scrubToPointer(event: PointerEvent & { currentTarget: HTMLElement }): void {
+	type Press = PointerEvent & { currentTarget: HTMLElement };
+	function scrubToPointer(event: Press): void {
+		if (!event.isPrimary || (anchor !== undefined && pointer === undefined)) return;
 		const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
 		scrubTo(distanceAtX(profile, size, x));
 	}
 
+	function start(event: Press) {
+		if (!event.isPrimary || event.button !== 0) return;
+		anchor = undefined;
+		scrubToPointer(event);
+		if (zoomable) {
+			event.currentTarget.focus({ preventScroll: true });
+			event.currentTarget.setPointerCapture(event.pointerId);
+			pointer = event.pointerId;
+			anchor = scrubbed?.distanceMeters;
+		}
+	}
+
+	function selectionKey(event: KeyboardEvent, from: number) {
+		if (event.key === 'Escape') {
+			if (anchor !== undefined) endScrub();
+			else if (selection) reset();
+			return true;
+		}
+		if (!zoomable || event.key !== 'Enter') return false;
+		event.preventDefault();
+		if (anchor !== undefined) select();
+		else {
+			scrubTo(from);
+			anchor = from;
+		}
+		return true;
+	}
 	function scrubByKey(event: KeyboardEvent): void {
 		const from = scrubbed?.distanceMeters ?? profile.startMeters;
+		if (selectionKey(event, from)) return;
 		const step = length * KEY_STEP;
 		// The keys a slider answers to: up is further along, as right is.
 		const destinations: Record<string, number> = {
@@ -106,14 +243,34 @@
 		const destination = destinations[event.key];
 		if (destination === undefined) return;
 		event.preventDefault();
+		if (zoomable && event.shiftKey) anchor ??= from;
 		scrubTo(destination);
 	}
 </script>
 
-<figure class="chart">
+<figure
+	bind:this={figure}
+	style:--plot-height="{HEIGHT}px"
+	class="chart"
+	class:docked
+	bind:offsetHeight={chartHeight}
+>
 	<figcaption>
 		<span class="caption">Elevation</span>
-		<span class="readout">{readout('short')}</span>
+		<span class="readout">
+			{readout('short')}{#if conditions}
+				· {conditions}{/if}
+		</span>
+		{#if zoomable || selection}
+			<span class="caption" id="{gradientId}-help">
+				{anchor !== undefined && pointer === undefined
+					? 'Move with the arrow keys, then press Enter to zoom. Escape cancels.'
+					: 'Drag to zoom or press Enter at each end.'}
+			</span>
+			{#if selection}
+				<button type="button" onclick={reset}>Reset Zoom</button>
+			{/if}
+		{/if}
 	</figcaption>
 	<div
 		class="plot"
@@ -121,15 +278,27 @@
 		role="slider"
 		tabindex="0"
 		aria-label="Position along the {subject}"
-		aria-valuemin={0}
-		aria-valuemax={Math.round(length)}
-		aria-valuenow={Math.round(
-			(scrubbed?.distanceMeters ?? profile.startMeters) - profile.startMeters
-		)}
-		aria-valuetext={readout('long')}
-		onpointerdown={scrubToPointer}
+		bind:this={plot}
+		aria-describedby={zoomable || selection ? gradientId + '-help' : undefined}
+		aria-valuemin={Math.round(profile.startMeters)}
+		aria-valuemax={Math.round(profile.endMeters)}
+		aria-valuenow={Math.round(scrubbed?.distanceMeters ?? profile.startMeters)}
+		aria-valuetext={readout('long') + (conditions ? ' · ' + conditions : '')}
+		onpointerdown={start}
+		onpointerup={(event) => {
+			if (pointer === event.pointerId) {
+				scrubToPointer(event);
+				select();
+			}
+		}}
+		onpointercancel={endScrub}
+		onlostpointercapture={(event) => {
+			if (pointer === event.pointerId) endScrub();
+		}}
 		onpointermove={scrubToPointer}
-		onpointerleave={endScrub}
+		onpointerleave={(event) => {
+			if (anchor === undefined && event.pointerType !== 'touch') endScrub();
+		}}
 		onkeydown={scrubByKey}
 		onblur={endScrub}
 	>
@@ -178,6 +347,15 @@
 				{/if}
 				<path class="line" d={geometry.line} style:stroke={color} />
 			{/if}
+			{#if marker && anchorX !== undefined}
+				<rect
+					class="selection"
+					x={Math.min(anchorX, marker.x)}
+					y="0"
+					width={Math.abs(anchorX - marker.x)}
+					height={HEIGHT}
+				/>
+			{/if}
 			{#if marker}
 				<line class="rule" x1={marker.x} y1="0" x2={marker.x} y2={HEIGHT} />
 				<circle class="dot" cx={marker.x} cy={marker.y} r="5" />
@@ -198,12 +376,52 @@
 		background: var(--group);
 	}
 
+	.docked {
+		position: fixed;
+		inset: auto var(--panel-margin) var(--panel-margin) var(--map-left);
+		background: var(--material);
+		backdrop-filter: var(--material-blur);
+		box-shadow: var(--shadow);
+
+		/* Reserve both caption lines even when the idle readout fits on one.
+		   Large text can scroll with the plot without changing map insets. */
+		font: var(--text-subheadline);
+		--caption-height: calc(1lh + var(--space-1) + var(--tap-target-compact));
+
+		height: calc(
+			var(--space-3) + var(--caption-height) + var(--space-2) + var(--plot-height) +
+				var(--space-5) + var(--space-4)
+		);
+		max-height: 50%;
+		overflow: auto;
+	}
+
+	.selection {
+		fill: var(--accent);
+		fill-opacity: 0.22;
+		stroke: var(--accent);
+	}
+
+	button {
+		color: var(--accent);
+		font: var(--text-subheadline-strong);
+		min-height: var(--tap-target-compact);
+		padding-inline: var(--space-2);
+		background: var(--fill);
+		border-radius: var(--radius-control);
+	}
+
 	figcaption {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: var(--space-3);
+		gap: var(--space-1) var(--space-3);
+	}
+
+	.docked figcaption {
+		min-height: var(--caption-height);
+		align-content: center;
 	}
 
 	.caption {
@@ -230,6 +448,7 @@
 		margin-bottom: var(--space-5);
 		border-radius: var(--space-1);
 		cursor: crosshair;
+		user-select: none;
 
 		/* A drag across the chart is a scrub, not a scroll of the panel. */
 		touch-action: none;

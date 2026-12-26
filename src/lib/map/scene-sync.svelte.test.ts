@@ -319,6 +319,23 @@ describe('syncScene', () => {
 		stop();
 		expect(surface.report).toBeUndefined();
 	});
+	it.each([false, true])(
+		'keeps a chart stretch through recoloring and clears it on a new subject (preview %s)',
+		(preview) => {
+			const { scene, surface } = synced();
+			const content = contentWith(preview ? { preview: FRAME } : { frame: FRAME });
+			const bounds = { ...FRAME, east: 0.2 };
+			flushSync(() => scene.show(content, LINE));
+			flushSync(() => scene.selectStretch({ bounds, startMeters: 40, endMeters: 100 }));
+			flushSync(() => scene.show({ ...content }, LINE));
+			expect(scene.stretch?.bounds).toEqual(bounds);
+			flushSync(() => scene.selectStretch());
+			expect(surface.framed).toEqual([FRAME, bounds, FRAME]);
+			flushSync(() => scene.selectStretch({ bounds, startMeters: 40, endMeters: 100 }));
+			flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+			expect(scene.stretch).toBeUndefined();
+		}
+	);
 	it('moves the highlight without redrawing anything else', () => {
 		const { scene, surface } = synced();
 		const position = { latitude: 47.7, longitude: 12.8 };
