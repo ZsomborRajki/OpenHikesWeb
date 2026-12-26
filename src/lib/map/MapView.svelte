@@ -6,6 +6,7 @@
 	a change to the map never runs this component again.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { onMount } from 'svelte';
 	import MapControls from './MapControls.svelte';
@@ -13,6 +14,9 @@
 	import type { MapScene } from './map-scene.svelte.ts';
 	import type { Insets, MapSurface, MapSurfaceFactory } from './map-surface.ts';
 	import { syncScene } from './scene-sync.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		dark: boolean;
@@ -32,6 +36,9 @@
 	const units = useUnits();
 	$effect(() => {
 		ready?.setDark?.(dark);
+	});
+	$effect(() => {
+		ready?.setLanguage?.(language.locale, t);
 	});
 	const feet = $derived(units.format.road !== 'metric');
 	$effect(() => {
@@ -73,14 +80,14 @@
 	});
 </script>
 
-<section class="map" aria-label="Map" style:--map-control-width="{controlWidth}px">
+<section class="map" aria-label={t.map} style:--map-control-width="{controlWidth}px">
 	<div data-dark-map={dark} class="surface" bind:this={container}></div>
 	{#if ready}
 		<MapControls {shortMap} surface={ready} {scene} {locate} {insets} {covered} />
 	{/if}
 	{#if failed}
 		<p class="failure" role="alert">
-			The map couldn’t load. Check the connection, then reload the page.
+			{t.mapLoadFailed}
 		</p>
 	{/if}
 </section>

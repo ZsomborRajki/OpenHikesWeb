@@ -1,3 +1,4 @@
+import { fill } from '#lib/general/catalog.ts';
 //
 // The trail being drawn on the web, and everything that answers for it: the
 // iOS app's `TrailDraftController` and `TrailDraftElevation` in one model
@@ -406,9 +407,13 @@ export class TrailMaker {
 	}
 
 	/** What the file is called when the hiker names it nothing: "Trail, Dec 3, 2026, 4:05 PM". */
-	defaultTitle(): string {
+	defaultTitle(template = 'Trail, {date}', displayLocale?: string): string {
 		const { now, locale, timeZone } = this.#parts;
-		return boundedTitle(`Trail, ${formatDateTime(now(), locale, timeZone)}`) ?? 'Trail';
+		return (
+			boundedTitle(
+				fill(template, { date: formatDateTime(now(), displayLocale ?? locale, timeZone) })
+			) ?? 'Trail'
+		);
 	}
 
 	/**

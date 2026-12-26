@@ -19,14 +19,12 @@
 import { MapDrawing } from './map-drawing.ts';
 import {
 	AJAXError,
-	AttributionControl,
 	LngLatBounds,
 	Map as MapLibreMap,
 	Marker,
 	setWorkerUrl,
 	type LngLatLike,
-	type MapMouseEvent,
-	type StyleSpecification
+	type MapMouseEvent
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -61,7 +59,14 @@ import {
 	type MapSurface
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
-import { MAP_ATTRIBUTION, openHikesStyle } from '../style/openhikes-style.ts';
+import type { Catalog } from '#lib/general/catalog.ts';
+import {
+	styleOf,
+	crosshairElement,
+	dotElement,
+	MapCredits,
+	updateLabels
+} from './maplibre-language.ts';
 import { loadIcons, installIcons } from './maplibre-icons.ts';
 import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
 import type { MapPins } from './map-pins.ts';
@@ -78,7 +83,6 @@ import './maplibre-map-surface.css';
 
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
 const MAXIMUM_PIXEL_RATIO = 2;
-const HIGHLIGHT_LABEL = 'Position on the hike';
 
 /**
  * Starts the map in `container`, showing `opening`. Rejects when the browser
@@ -116,8 +120,7 @@ export async function createMapLibreSurface(
 	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
 	// Reserve the full credit before any source tiles arrive. Otherwise the
 	// uncovered center shifts after opening an addressed camera.
-	const credits = new AttributionControl({ compact: true, customAttribution: MAP_ATTRIBUTION });
-	map.addControl(credits, 'top-right');
+
 	map.getCanvas().id = MAP_FOCUS_ID;
 	const recolor = installIcons(map, icons, dark);
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
@@ -127,15 +130,6 @@ export async function createMapLibreSurface(
 	addRouteLayers(map, tokenReader(map));
 	surface.routes.install();
 	return surface;
-}
-
-function styleOf(archives: TileArchives, language: string, dark: boolean): StyleSpecification {
-	return openHikesStyle({
-		tileServer: TILE_SERVER,
-		dark,
-		archives,
-		language
-	}) as unknown as StyleSpecification;
 }
 
 function styleLoaded(map: MapLibreMap): Promise<void> {
@@ -148,7 +142,7 @@ function styleLoaded(map: MapLibreMap): Promise<void> {
 class MapLibreMapSurface implements MapSurface {
 	readonly #map: MapLibreMap;
 	readonly #ink: MapDrawing;
-	readonly #dot: Marker;
+	readonly #dot = new Marker({ element: dotElement() });
 	/** Where Enter puts a stop, shown while the map has the focus and takes presses. */
 	readonly #crosshair = crosshairElement();
 	readonly #pins: MapPins<Marker>;
@@ -165,7 +159,9 @@ class MapLibreMapSurface implements MapSurface {
 	/** The hike's line, kept to draw into a style set anew. */
 	#lines: readonly MapLine[] = [];
 	#archives: TileArchives;
-	readonly #language: string;
+	#language: string;
+	readonly #credits = new MapCredits();
+
 	#hasReadManifestAgain = false;
 	/** The scale's token colors, which a fade mixes, or `null` if the tokens cannot be read. */
 	#palette: ShadePalette | null;
@@ -188,6 +184,8 @@ class MapLibreMapSurface implements MapSurface {
 			this.setInteraction(this.#interaction)
 		);
 		this.#map = map;
+		map.addControl(this.#credits, 'top-right');
+		map.on('drag', () => this.#credits.close());
 		const ground = ({ x, y }: ScreenPoint) => coordinateOf(map.unproject([x, y]));
 		this.#ink = new MapDrawing(map.getCanvasContainer(), {
 			ground,
@@ -206,7 +204,6 @@ class MapLibreMapSurface implements MapSurface {
 		this.#language = language;
 		this.#token = tokenReader(map);
 		this.#palette = shadePalette(this.#token);
-		this.#dot = new Marker({ element: dotElement() });
 		this.#pins = mapLibrePins(
 			map,
 			() => this.#interaction,
@@ -234,6 +231,15 @@ class MapLibreMapSurface implements MapSurface {
 		map.getCanvas().addEventListener('focus', () => {
 			this.#placeCrosshair();
 		});
+	}
+
+	setLanguage(locale: string, t: Catalog) {
+		this.#credits.translate(t);
+		this.#dot.getElement().setAttribute('aria-label', t.hikePosition);
+		this.#map.getCanvas().setAttribute('aria-label', t.map);
+		if (locale === this.#language) return;
+		this.#language = locale;
+		if (!this.#changingStyle) updateLabels(this.#map, this.#archives, locale);
 	}
 
 	// Repaint in place. A fresh style would discard the route worker,
@@ -565,9 +571,11 @@ class MapLibreMapSurface implements MapSurface {
 		this.#changingStyle = true;
 		this.#archives = fresh;
 		const dark = this.#dark;
+		const language = this.#language;
 		this.#map.once('style.load', () => {
 			this.#changingStyle = false;
 			if (dark !== this.#dark) this.#repaint();
+			if (language !== this.#language) updateLabels(this.#map, fresh, this.#language);
 			if (this.#feet !== undefined) this.setElevationFeet(this.#feet);
 			addRouteLayers(this.#map, this.#token);
 			this.routes.install();
@@ -585,21 +593,6 @@ async function readArchives(): Promise<TileArchives> {
 	} catch {
 		return DEFAULT_ARCHIVES;
 	}
-}
-
-function crosshairElement(): HTMLElement {
-	const crosshair = document.createElement('div');
-	crosshair.className = 'maplibre-crosshair';
-	crosshair.setAttribute('aria-hidden', 'true');
-	return crosshair;
-}
-
-function dotElement(): HTMLElement {
-	const dot = document.createElement('div');
-	dot.className = 'maplibre-dot';
-	dot.setAttribute('role', 'img');
-	dot.setAttribute('aria-label', HIGHLIGHT_LABEL);
-	return dot;
 }
 
 function lngLatBounds({ south, west, north, east }: Bounds): LngLatBounds {

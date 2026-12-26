@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import { aHike, TRAIL_TEXT } from './hike.fixtures.ts';
 import { hikeMapContent } from './hike-map-content.ts';
@@ -5,7 +6,7 @@ import { shadedRuns } from './route-shading.ts';
 
 describe('hike map content', () => {
 	it('draws the line in the hiker’s color, cut where they paused', () => {
-		const { lines } = hikeMapContent(aHike(), []);
+		const { lines } = hikeMapContent(en, aHike(), []);
 
 		expect(lines).toHaveLength(1);
 		expect(lines[0]?.color).toBe('#1B7F3B');
@@ -13,7 +14,7 @@ describe('hike map content', () => {
 	});
 
 	it('draws a line and pins that nothing can press or move', () => {
-		const content = hikeMapContent(aHike(), []);
+		const content = hikeMapContent(en, aHike(), []);
 
 		expect(content.lines.map((line) => [line.role, line.pattern, line.pressable])).toEqual([
 			['route', 'solid', false]
@@ -29,21 +30,23 @@ describe('hike map content', () => {
 	});
 
 	it('draws the line alone in its color when it is shaded by nothing', () => {
-		expect(hikeMapContent(aHike(), []).lines[0]?.stretches).toEqual([]);
+		expect(hikeMapContent(en, aHike(), []).lines[0]?.stretches).toEqual([]);
 	});
 
 	it('draws the stretches it is shaded in over the line', () => {
 		const hike = aHike();
 		const runs = shadedRuns(hike.route, 'elevation', null);
 
-		const [line] = hikeMapContent(hike, runs).lines;
+		const [line] = hikeMapContent(en, hike, runs).lines;
 
 		expect(line?.stretches).toBe(runs);
 		expect(line?.stretches.at(0)?.coordinates.at(0)).toEqual(line?.pieces.at(0)?.at(0));
 	});
 
 	it('marks a loop’s start and finish with one pin', () => {
-		const starts = hikeMapContent(aHike(), []).markers.filter((marker) => marker.role !== 'place');
+		const starts = hikeMapContent(en, aHike(), []).markers.filter(
+			(marker) => marker.role !== 'place'
+		);
 
 		expect(starts).toEqual([
 			{
@@ -59,7 +62,7 @@ describe('hike map content', () => {
 	});
 
 	it('marks a start and a finish apart with a pin each', () => {
-		const { markers } = hikeMapContent(aHike({}, TRAIL_TEXT), []);
+		const { markers } = hikeMapContent(en, aHike({}, TRAIL_TEXT), []);
 
 		expect(markers.map((marker) => [marker.role, marker.label])).toEqual([
 			['start', 'Start'],
@@ -69,7 +72,9 @@ describe('hike map content', () => {
 	});
 
 	it('pins each place with its kind', () => {
-		const places = hikeMapContent(aHike(), []).markers.filter((marker) => marker.role === 'place');
+		const places = hikeMapContent(en, aHike(), []).markers.filter(
+			(marker) => marker.role === 'place'
+		);
 
 		expect(places.map((place) => [place.label, place.symbol])).toEqual([
 			['Bench', 'viewpoint'],
@@ -82,7 +87,7 @@ describe('hike map content', () => {
 			places: [{ latitude: 48, longitude: 13, name: 'Far away', kind: 'summit', note: null }]
 		});
 
-		expect(hikeMapContent(hike, []).frame).toMatchObject({ north: 48, east: 13 });
+		expect(hikeMapContent(en, hike, []).frame).toMatchObject({ north: 48, east: 13 });
 	});
 
 	it('draws and frames a hike across the antimeridian the short way, its places beside it', () => {
@@ -98,7 +103,7 @@ describe('hike map content', () => {
 			]
 		});
 
-		const content = hikeMapContent(hike, []);
+		const content = hikeMapContent(en, hike, []);
 
 		expect(content.lines[0]?.pieces[0]?.map((point) => point.longitude)).toEqual([
 			179.99, 180.01, 180.02
@@ -113,6 +118,6 @@ describe('hike map content', () => {
 	});
 
 	it('has no end pins for a line with no points', () => {
-		expect(hikeMapContent(aHike({ route: [], places: [] }), []).markers).toEqual([]);
+		expect(hikeMapContent(en, aHike({ route: [], places: [] }), []).markers).toEqual([]);
 	});
 });
