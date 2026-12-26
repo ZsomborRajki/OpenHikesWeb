@@ -6,7 +6,9 @@ function way(role: string, ...longitudes: number[]) {
 }
 
 function line(...ways: ReturnType<typeof way>[]) {
-	return assemble({ id: 1, tags: new Map<string, string>(), ways }).map((point) => point.longitude);
+	return (assemble({ id: 1, tags: new Map<string, string>(), ways })?.route ?? []).map(
+		(point) => point.longitude
+	);
 }
 
 describe('joining the ways of a day hike', () => {

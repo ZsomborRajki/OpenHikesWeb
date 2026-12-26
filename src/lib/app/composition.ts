@@ -12,6 +12,8 @@ import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { domXmlParser } from '#lib/hikes/adapters/dom-xml-parser.ts';
+import { httpWeather } from '#lib/hikes/adapters/http-weather.ts';
+import type { ReadWeather } from '#lib/hikes/weather.ts';
 import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-source.ts';
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
@@ -25,11 +27,15 @@ import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
+import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+import { readPlaces } from '#lib/places/place-library.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
 import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
+import { httpNames } from '#lib/trails/adapters/http-names.ts';
+import type { ReadNames } from '#lib/trails/name-search.ts';
 import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
 import { readTrails } from '#lib/trails/trail-cell-library.ts';
@@ -55,8 +61,11 @@ export interface AppConfiguration {
 export interface App {
 	readonly library: HikeLibrary;
 	readonly actions: LibraryActions;
+	readonly createPlaces: (existing: number) => PlaceBrowser;
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
+	readonly readNames: ReadNames;
+	readonly readWeather: ReadWeather;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
@@ -90,17 +99,29 @@ export function composeApp(configuration: AppConfiguration): App {
 	return {
 		library,
 		actions: new LibraryActions(library, files, () => crypto.randomUUID()),
+		createPlaces: (existing) =>
+			new PlaceBrowser((search, signal) => {
+				const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
+				return readPlaces(search, squares, inflateRaw, deadline, trailTurns(deadline));
+			}, existing),
 		createTrailDetail: () =>
 			new TrailDetail(
 				(address, signal) =>
-					readTrails(address, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)),
+					readTrails(address, squares, inflateRaw, signal, {
+						deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS)
+					}),
 				heightReader(squares),
 				trailAnalysis(squares)
 			),
 		createTrailBrowser: () =>
 			new TrailBrowser((search, signal) =>
-				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
+				readTrails(search, squares, inflateRaw, signal, {
+					deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS),
+					pause: trailTurns(signal)
+				})
 			),
+		readNames: httpNames((url, options) => fetch(url, options)),
+		readWeather: httpWeather((url, options) => fetch(url, options)),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
@@ -202,5 +223,26 @@ function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfac
 		} catch {
 			return sketch(container);
 		}
+	};
+}
+
+// Give input, painting and a replacement search a turn during a dense
+// decode. MessageChannel schedules a new task without timer clamping.
+function trailTurns(signal: AbortSignal) {
+	const budget = 8;
+	let until = 0;
+	return () => {
+		signal.throwIfAborted();
+		if (performance.now() < until) return undefined;
+		return new Promise<void>((resolve) => {
+			const { port1, port2 } = new MessageChannel();
+			port1.onmessage = () => {
+				port1.close();
+				port2.close();
+				until = performance.now() + budget;
+				resolve();
+			};
+			port2.postMessage(null);
+		}).then(() => signal.throwIfAborted());
 	};
 }

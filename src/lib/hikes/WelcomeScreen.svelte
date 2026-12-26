@@ -15,6 +15,8 @@
 	import { APP_STORE_URL } from './app-store.ts';
 
 	interface Props {
+		find: import('svelte').Snippet;
+		previewing: boolean;
 		/** Where a trail is made. */
 		makeHref: string;
 		trailsHref: string;
@@ -23,26 +25,29 @@
 		editHref: string;
 	}
 
-	let { libraryHref, trailsHref, makeHref, editHref }: Props = $props();
+	let { find, previewing, libraryHref, trailsHref, makeHref, editHref }: Props = $props();
 </script>
 
 <Screen>
 	<ScreenHeader title="Shared Hikes" />
-	<ActionButton variant="prominent" icon={Route} href={trailsHref}>Browse Trails</ActionButton>
-	<ActionButton href={libraryHref}>My Hikes</ActionButton>
-	<EmptyState icon={Mountain} title="Hikes From OpenHikes Open Here">
-		Share a hike from the OpenHikes app, and its link shows the line on the map, the figures and the
-		elevation to anyone you send it to.
-	</EmptyState>
-	<ActionRow>
-		<ActionButton icon={Smartphone} href={APP_STORE_URL}>Get OpenHikes</ActionButton>
-		<ActionButton icon={Route} href={makeHref}>Make a Trail</ActionButton>
-		<ActionButton icon={FilePen} href={editHref}>Edit a GPX File</ActionButton>
-	</ActionRow>
-	<p class="make">
-		Or draw one here: click the map stop by stop, and download it as a GPX file to open with the
-		app. A GPX file of your own can be cut, reshaped and downloaded again too.
-	</p>
+	{@render find()}
+	{#if !previewing}
+		<ActionButton variant="prominent" icon={Route} href={trailsHref}>Browse Trails</ActionButton>
+		<ActionButton href={libraryHref}>My Hikes</ActionButton>
+		<EmptyState icon={Mountain} title="Hikes From OpenHikes Open Here">
+			Share a hike from the OpenHikes app, and its link shows the line on the map, the figures and
+			the elevation to anyone you send it to.
+		</EmptyState>
+		<ActionRow>
+			<ActionButton icon={Smartphone} href={APP_STORE_URL}>Get OpenHikes</ActionButton>
+			<ActionButton icon={Route} href={makeHref}>Make a Trail</ActionButton>
+			<ActionButton icon={FilePen} href={editHref}>Edit a GPX File</ActionButton>
+		</ActionRow>
+		<p class="make">
+			Or draw one here: click the map stop by stop, and download it as a GPX file to open with the
+			app. A GPX file of your own can be cut, reshaped and downloaded again too.
+		</p>
+	{/if}
 </Screen>
 
 <style>

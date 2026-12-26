@@ -43,6 +43,9 @@ export function boundedTitle(raw: string | null | undefined): string | null {
 export function boundedText(raw: string | null | undefined, characters: number): string | null {
 	const trimmed = trimmedAsTheAppTrims(raw ?? '');
 	if (trimmed === '') return null;
+	// Every UTF-16 unit accounts for at most one grapheme and three UTF-8
+	// bytes. Most trail names and credits already fit both limits.
+	if (trimmed.length <= characters) return trimmed;
 	const kept: string[] = [];
 	for (const { segment } of new Intl.Segmenter().segment(trimmed)) {
 		if (kept.length === characters) break;

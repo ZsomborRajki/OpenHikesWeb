@@ -1,0 +1,7 @@
+nwr/place=city,town,village,hamlet
+nwr/natural=peak,volcano,saddle,valley,mountain_range,water
+nwr/mountain_pass=yes
+nwr/tourism=alpine_hut,wilderness_hut
+nwr/water=lake
+nwr/boundary=national_park,protected_area
+nwr/leisure=nature_reserve

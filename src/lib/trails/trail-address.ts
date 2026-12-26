@@ -1,6 +1,6 @@
 // The archive has no lookup by id. Keep the middle of the relation
 // alongside it in the fragment, precise enough to find its cell again.
-import type { Coordinate, Bounds } from '#lib/general/geodesy.ts';
+import { LATITUDE_LIMIT, type Coordinate, type Bounds } from '#lib/general/geodesy.ts';
 
 export interface TrailAddress {
 	readonly relationId: number;
@@ -33,10 +33,11 @@ export function readTrailAddress(fragment: string): TrailAddress | null {
 
 // With no list to return to, start the map around the trail's last
 // known middle. Even a vanished route leaves a place to explore.
-export function nearbyFrame({ coordinate: { latitude, longitude } }: TrailAddress): Bounds {
+export function nearbyFrame({ latitude, longitude }: Coordinate): Bounds {
+	const middle = Math.max(-LATITUDE_LIMIT + 0.08, Math.min(LATITUDE_LIMIT - 0.08, latitude));
 	return {
-		south: Math.max(-90, latitude - 0.08),
-		north: Math.min(90, latitude + 0.08),
+		south: middle - 0.08,
+		north: middle + 0.08,
 		west: longitude - 0.1,
 		east: longitude + 0.1
 	};

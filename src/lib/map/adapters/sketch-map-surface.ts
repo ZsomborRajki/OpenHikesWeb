@@ -242,6 +242,7 @@ class SketchMapSurface implements MapSurface {
 
 	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void {
 		this.#pins.show(markers, dragOrigin);
+		this.#limitFocus(this.#viewport());
 	}
 
 	setHighlight(coordinate: Coordinate | null): void {
@@ -301,6 +302,7 @@ class SketchMapSurface implements MapSurface {
 			const pin = this.#pins.pinOf(marker.id);
 			if (pin !== null && marker.id !== this.#drag?.id) place(pin, marker.coordinate, viewport);
 		}
+		this.#limitFocus(viewport);
 		this.#drawHighlight(viewport);
 		placeAt(this.#crosshair, this.#uncoveredMiddle());
 	}
@@ -309,6 +311,11 @@ class SketchMapSurface implements MapSurface {
 	 * Every way a route could take instead first, and what an edit cut off,
 	 * under every route; the stretch an edit works on over them all.
 	 */
+	#limitFocus(viewport: Viewport): void {
+		this.#pins.limitFocus(this.#sheet, this.#insets, (marker) =>
+			project(marker.coordinate, viewport)
+		);
+	}
 	#drawLines(viewport: Viewport): void {
 		cancelAnimationFrame(this.#lineFrame);
 		// Large libraries carry thousands of SVG paths. Paint them in groups,

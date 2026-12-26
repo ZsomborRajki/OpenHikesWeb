@@ -148,6 +148,7 @@ class MapLibreMapSurface implements MapSurface {
 	/** Where Enter puts a stop, shown while the map has the focus and takes presses. */
 	readonly #crosshair = crosshairElement();
 	readonly #pins: MapPins<Marker>;
+	#hasPlaces = false;
 	#interaction: MapInteraction = NO_INTERACTION;
 	/** Whether a frame is already asked for the pointer's cursor over the lines. */
 	#isHovering = false;
@@ -179,6 +180,8 @@ class MapLibreMapSurface implements MapSurface {
 			() => this.#coveredInsets()
 		);
 		map.getContainer().append(this.#crosshair);
+		map.on('move', () => this.#limitFocus());
+		map.on('resize', () => this.#limitFocus());
 		map.on('error', ({ error }) => {
 			if (error instanceof AJAXError && error.status === 410) void this.#readManifestAgain();
 		});
@@ -301,9 +304,19 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void {
+		this.#hasPlaces = markers.some((marker) => marker.action !== undefined);
 		this.#pins.show(markers, dragOrigin);
+		this.#limitFocus();
 	}
 
+	#limitFocus(): void {
+		if (!this.#hasPlaces) return;
+		const map = this.#map;
+		const center = map.getCenter().lng;
+		this.#pins.limitFocus(map.getContainer(), this.#coveredInsets(), ({ coordinate }) =>
+			map.project([longitudeNear(coordinate.longitude, center), coordinate.latitude])
+		);
+	}
 	setHighlight(coordinate: Coordinate | null): void {
 		if (coordinate === null) this.#dot.remove();
 		else this.#dot.setLngLat(lngLat(coordinate)).addTo(this.#map);
@@ -316,6 +329,7 @@ class MapLibreMapSurface implements MapSurface {
 	 */
 	setInsets(insets: Insets): void {
 		this.#insets = insets;
+		this.#limitFocus();
 		this.#placeCrosshair();
 		if (this.#framed === null || this.#readerMoved) {
 			// The exposed center can change latitude without moving the camera.

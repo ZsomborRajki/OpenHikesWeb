@@ -1,0 +1,176 @@
+<script lang="ts">
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import ActionButton from '#lib/design/ActionButton.svelte';
+	import { formatList } from '#lib/general/formatting.ts';
+	import { COLORS } from './curated-trail-facts.ts';
+	import { ALL_TRAILS, NETWORKS, readFilters, type TrailFilters } from './trail-filters.ts';
+
+	let { filters, choose }: { filters: TrailFilters; choose: (filters: TrailFilters) => void } =
+		$props();
+	const names = { lwn: 'Local', rwn: 'Regional', nwn: 'National', iwn: 'International' };
+	let problem = $state<string>();
+	let expanded = $state(false);
+	let summary = $state<HTMLElement>();
+	const active = $derived(descriptions(filters));
+
+	function descriptions({ minimum, maximum, loops, network, color, sort }: TrailFilters) {
+		const parts = [];
+		if (minimum !== null) parts.push('at least ' + minimum.toLocaleString() + ' km');
+		if (maximum !== null) parts.push('up to ' + maximum.toLocaleString() + ' km');
+		if (loops) parts.push('loops only');
+		if (network) parts.push(names[network].toLowerCase() + ' network');
+		if (color) parts.push(color + ' waymarks');
+		if (sort !== 'distance') parts.push('by ' + sort);
+		return formatList(parts);
+	}
+
+	function apply(next: TrailFilters) {
+		problem = undefined;
+		expanded = false;
+		summary?.focus();
+		choose(next);
+	}
+
+	function submit(form: HTMLFormElement) {
+		const params = new SvelteURLSearchParams();
+		for (const [name, value] of new FormData(form))
+			if (typeof value === 'string') params.set(name, value.trim());
+		const next = readFilters(params);
+		if (typeof next !== 'string') apply(next);
+		else
+			problem =
+				next === 'range'
+					? 'Minimum length must be at most the maximum.'
+					: 'Enter a nonnegative length with up to six digits and three decimal places, or leave it blank.';
+	}
+</script>
+
+<details
+	bind:open={expanded}
+	ontoggle={() => {
+		problem = undefined;
+	}}
+>
+	<summary bind:this={summary}>
+		Filter and Sort{#if active}<span>{active}</span>{/if}
+	</summary>
+	{#if expanded}
+		{#key filters}
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					submit(e.currentTarget);
+				}}
+			>
+				<label>
+					Minimum (km)<input name="min" inputmode="decimal" value={filters.minimum ?? ''} />
+				</label>
+				<label>
+					Maximum (km)<input name="max" inputmode="decimal" value={filters.maximum ?? ''} />
+				</label>
+				{#if problem}<p role="alert">{problem}</p>{/if}
+				<label class="loop">
+					<input type="checkbox" name="loops" value="1" checked={filters.loops} /> Loops only
+				</label>
+				<label>
+					Network
+					<select name="network" value={filters.network ?? ''}>
+						<option value="">All</option>
+						{#each NETWORKS as network (network)}<option value={network}>
+								{names[network]}
+							</option>{/each}
+					</select>
+				</label>
+				<label>
+					Waymark color
+					<select name="color" value={filters.color ?? ''}>
+						<option value="">All</option>
+						{#each COLORS as color (color)}<option value={color}>
+								{color.charAt(0).toUpperCase() + color.slice(1)}
+							</option>{/each}
+					</select>
+				</label>
+				<label class="wide">
+					Sort by
+					<select name="sort" value={filters.sort}>
+						<option value="distance">Distance from map center</option>
+						<option value="length">Length</option>
+						<option value="name">Name</option>
+					</select>
+				</label>
+				<ActionButton onclick={() => apply(ALL_TRAILS)}>Reset</ActionButton>
+				<ActionButton variant="prominent" submit>Apply</ActionButton>
+			</form>
+		{/key}
+	{/if}
+</details>
+
+<style>
+	details {
+		background: var(--group);
+		border-radius: var(--radius-control);
+		padding-inline: var(--space-3);
+	}
+
+	summary {
+		cursor: pointer;
+		color: var(--accent);
+		font: var(--text-headline);
+		padding-block: var(--space-3);
+	}
+
+	span {
+		display: block;
+		color: var(--secondary-label);
+		font: var(--text-subheadline);
+	}
+
+	form {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-3);
+		padding-bottom: var(--space-3);
+	}
+
+	label {
+		display: grid;
+		gap: var(--space-1);
+		font: var(--text-subheadline-strong);
+	}
+
+	input:not([type='checkbox']),
+	select {
+		font: var(--text-body);
+		min-height: var(--tap-target);
+		color: var(--label);
+		background: var(--fill);
+		border: var(--map-rule) solid var(--secondary-label);
+		border-radius: var(--radius-control);
+		min-width: 0;
+		width: 100%;
+		padding-inline: var(--space-2);
+	}
+
+	.loop,
+	.wide,
+	p {
+		grid-column: 1/-1;
+	}
+
+	.loop {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-height: var(--tap-target);
+		cursor: pointer;
+	}
+
+	input[type='checkbox'] {
+		accent-color: var(--accent);
+	}
+
+	p {
+		color: var(--warning);
+		font: var(--text-subheadline);
+	}
+</style>

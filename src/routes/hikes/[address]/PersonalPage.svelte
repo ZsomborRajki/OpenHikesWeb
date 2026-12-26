@@ -10,6 +10,7 @@
 	import Screen from '#lib/design/Screen.svelte';
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
+	import PlaceSection from '#lib/places/PlaceSection.svelte';
 	import HikeScreen from '#lib/hikes/HikeScreen.svelte';
 	import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 	import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
@@ -18,7 +19,7 @@
 	import EditorScreen from '#lib/editor/EditorScreen.svelte';
 	import { editorMap, openingFrame } from '#lib/editor/editor-map-content.ts';
 	let { address }: { address: string } = $props();
-	const { library, actions, editor, scene, routeColoring, files } = useApp();
+	const { library, actions, editor, scene, routeColoring, files, createPlaces } = useApp();
 	const model = new PersonalHike(
 		library,
 		untrack(() => address)
@@ -26,6 +27,13 @@
 	const back = { href: resolve('/hikes'), label: 'My Hikes' };
 	const hike = $derived(model.hike);
 	const shades = $derived(hike ? shadedRuns(hike.route, routeColoring.chosen, hike.analysis) : []);
+	const placeCount = $derived(hike?.places.length ?? 0);
+	const browser = $derived(createPlaces(placeCount));
+	$effect(() => {
+		const current = browser;
+		return () => current.stop();
+	});
+	const base = $derived(hike ? hikeMapContent(hike, shades) : EMPTY_MAP_CONTENT);
 	const editing = $derived(editor.source?.kind === 'library');
 	const frame = $derived(openingFrame(editor.line));
 	let active = true;
@@ -34,7 +42,7 @@
 	});
 	$effect(() => {
 		scene.show(
-			editing ? editorMap(editor, frame) : hike ? hikeMapContent(hike, shades) : EMPTY_MAP_CONTENT
+			editing ? editorMap(editor, frame) : hike ? browser.withPins(base) : EMPTY_MAP_CONTENT
 		);
 	});
 	onDestroy(() => {
@@ -90,8 +98,9 @@
 			: { status: 'unavailable' }}
 		onColor={(coloring) => routeColoring.choose(coloring)}
 		onScrub={(point) => scene.highlightAt(point)}
-		onDownload={() => files.save(gpxFile(hike))}
+		onDownload={() => files.save(gpxFile({ ...hike, places: browser.waypoints(hike.places) }))}
 	>
+		{#snippet places()}<PlaceSection {browser} route={hike.route} area={scene.area} />{/snippet}
 		<HikeTools
 			{model}
 			{hike}

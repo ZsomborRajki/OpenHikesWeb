@@ -140,3 +140,59 @@ test('a thousand saved hikes scroll to the last row and still open after sorting
 	await link.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Footpath 1000' })).toBeVisible();
 });
+
+test('search finds a saved name, note or place before the network answers and opens offline', async ({
+	page
+}) => {
+	const hike = walk('private-file.gpx');
+	await savedHikes(page, [hike]);
+	await expect(page.getByRole('listitem')).toHaveCount(1);
+	const requests: string[] = [];
+	await page.route('**/api/search', (r) => {
+		const body = r.request().postDataJSON() as { q: string };
+		requests.push(body.q);
+		expect(Object.keys(body).sort()).toEqual(['near', 'q']);
+		return r.abort('internetdisconnected');
+	});
+	const others: string[] = [];
+	page.on('request', (req) => {
+		const path = new URL(req.url()).pathname;
+		if ((path.startsWith('/api/') && path !== '/api/search') || path.includes(hike.id))
+			others.push(path);
+	});
+	await page.getByRole('link', { name: 'Home' }).click();
+	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
+	await field.waitFor();
+	await page.keyboard.press('/');
+	const result = page
+		.getByRole('group', { name: 'My Hikes' })
+		.getByRole('option', { name: hike.title });
+	for (const word of ['Thum', 'afternoon', 'parking']) {
+		await field.fill(word);
+		await expect(result).toBeVisible();
+	}
+	await expect(page.getByText(/couldn’t connect/)).toBeVisible();
+	await expect(result).toBeVisible();
+	expect(requests).toContain('parking');
+	expect(requests.every((q) => ['Thum', 'afternoon', 'parking'].includes(q))).toBe(true);
+	await field.press('ArrowDown');
+	await expect(result).toHaveAttribute('aria-selected', 'true');
+	await field.press('Enter');
+	await expect(page.getByRole('heading', { name: hike.title })).toBeVisible();
+	await expect(page).toHaveURL(/\/hikes\/[a-f0-9-]{36}$/);
+	await expect(page.getByRole('region', { name: 'Weather' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Places Around Trail' }).press('Enter');
+	await page
+		.getByRole('region', { name: 'Find Places' })
+		.getByRole('button', { name: /Knogel/ })
+		.press('Enter');
+	const card = page.getByRole('dialog', { name: 'Knogel' });
+	await card.getByRole('button', { name: 'Add to GPX' }).press('Enter');
+	await card.press('Escape');
+	const pending = page.waitForEvent('download');
+	await page.getByRole('button', { name: 'Download GPX' }).press('Enter');
+	const text = await readFile(await (await pending).path(), 'utf8');
+	expect(text).toContain('<name>Knogel</name>');
+	expect(text.match(/<wpt /gu)).toHaveLength(3);
+	expect(others).toEqual([]);
+});

@@ -86,7 +86,7 @@ export function formatDateTime(date: Date, locale?: string, timeZone?: string): 
 
 function formatUnit(
 	value: number,
-	unit: 'meter' | 'kilometer' | 'minute' | 'hour',
+	unit: 'meter' | 'kilometer' | 'minute' | 'hour' | 'celsius' | 'kilometer-per-hour',
 	fractionDigits: number,
 	locale: string | undefined
 ): string {
@@ -101,4 +101,21 @@ function formatUnit(
 	});
 	if (locale === undefined) defaultUnits.set(key, formatter);
 	return formatter.format(value);
+}
+
+export function formatTemperature(value: number, locale?: string) {
+	return formatUnit(value, 'celsius', 0, locale);
+}
+
+export function formatWind(value: number, locale?: string) {
+	return formatUnit(value, 'kilometer-per-hour', 0, locale);
+}
+
+export function formatWeekday(day: string, locale?: string) {
+	return new Intl.DateTimeFormat(locale, {
+		weekday: 'short',
+		day: 'numeric',
+		month: 'short',
+		timeZone: 'UTC'
+	}).format(Date.parse(day));
 }
