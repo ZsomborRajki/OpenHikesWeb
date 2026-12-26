@@ -39,22 +39,34 @@ function attribution(name: string, code: string, url: string) {
 	return { license: name, licenseURL: url + '/' };
 }
 
+function character(entity: string) {
+	switch (entity) {
+		case '&amp;':
+			return '&';
+		case '&quot;':
+			return '"';
+		case '&apos;':
+			return "'";
+		case '&nbsp;':
+			return ' ';
+	}
+	const hex = entity[2]?.toLowerCase() === 'x';
+	const n = Number.parseInt(entity.slice(hex ? 3 : 2, -1), hex ? 16 : 10);
+	return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : entity;
+}
+
 // CommonsPhotoText.swift, with a stricter rule for credit. Decline an
 // unreadable name rather than cutting off part of a required attribution.
 function plain(html: string) {
 	if (html.length > 4096) return '';
-	return html
-		.replace(/<[^<>]*>/g, ' ')
-		.replace(/&#(x?)([0-9a-f]+);/gi, (_, hex: string, digits: string) => {
-			const n = Number.parseInt(digits, hex ? 16 : 10);
-			return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
-		})
-		.replaceAll('&amp;', '&')
-		.replaceAll('&quot;', '"')
-		.replaceAll('&apos;', "'")
-		.replaceAll('&nbsp;', ' ')
-		.replace(/\s+/gu, ' ')
-		.trim();
+	return (
+		html
+			.replace(/<[^<>]*>/g, ' ')
+			// Decode once. An escaped ampersand can itself precede entity text.
+			.replace(/&(?:amp|quot|apos|nbsp|#(?:\d+|[xX][0-9a-fA-F]+));/g, character)
+			.replace(/\s+/gu, ' ')
+			.trim()
+	);
 }
 
 function credit(info: Fields) {

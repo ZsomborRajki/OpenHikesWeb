@@ -77,6 +77,15 @@ describe('Commons photographs', () => {
 		}
 	});
 
+	it('reads each credit entity once, leaving the author’s literal entity names intact', async () => {
+		const Artist =
+			'Fran&#xE7;ois &amp; Jo &amp;quot; &#38;nbsp; &quot;C&quot; &apos;D&apos;&nbsp;E';
+		const { runtime } = worker(found, pages(file({ ...attributes, Artist })));
+		expect(await (await route(query(), runtime)).json()).toMatchObject({
+			photos: [{ author: `François & Jo &quot; &nbsp; "C" 'D' E` }]
+		});
+	});
+
 	it('spreads at most 50 candidates before reading their credits', async () => {
 		const cluster = Array.from({ length: 100 }, (_, i) => ({ ...hit, pageid: i + 1 }));
 		const { runtime, asked } = worker(
