@@ -10,7 +10,9 @@ A hiker shares a hike from the app and sends the link. Whoever opens it sees
 the hike without installing anything:
 
 - **The line on the OpenHikes map**, with its start, its finish and its
-  places.
+  places. Zoom in or out, read distances on the scale, or choose Fit to
+  Trail to see the whole hike again. My Location asks the browser for your
+  position once per press and shows how accurate it is.
 - **How steep or how hard it is**: the line colored from green to black, on
   the map and along its elevation, by its grade, black from 40%, or by the
   OpenStreetMap difficulty grade of the trail under it, from hiking to
@@ -24,6 +26,13 @@ the hike without installing anything:
 - **The hiker's notes**, when they chose to share them.
 - **A GPX file** to take into another app.
 - **Edit Route**, to make the hike one's own: see below.
+
+[Browse Trails](https://openhikes.app/trails) shows waymarked day hikes from
+OpenStreetMap, nearest the middle of the visible map first. Move the map
+with a drag or the arrow keys, then choose **Search This Area**. Zoom in
+if the map spans more than 200 km. Point at a row or tab to it to highlight
+its line. Open a row or press a line to see the trail, its waymark and
+who maintains it. Back returns to the list and the map you were looking at.
 
 Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make):
 

@@ -17,6 +17,8 @@ import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
 import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
+import { browserLocation } from '#lib/map/adapters/browser-location.ts';
+import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
@@ -25,6 +27,8 @@ import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
+import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
+import { readTrails } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /**
@@ -45,6 +49,7 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly createTrailBrowser: () => TrailBrowser;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
@@ -54,6 +59,7 @@ export interface App {
 	readonly maker: TrailMaker;
 	/** The hike, or the file, being edited at /<id>/edit and /edit. */
 	readonly editor: RouteEditor;
+	readonly locate: Locate;
 	readonly scene: MapScene;
 	readonly files: FileSaver;
 	readonly createMapSurface: MapSurfaceFactory;
@@ -73,11 +79,16 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		createTrailBrowser: () =>
+			new TrailBrowser((search, signal) =>
+				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
+			),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
 		maker: trailMaker(squares, router),
 		editor: routeEditor(squares, router),
+		locate: browserLocation,
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
 		createMapSurface: mapSurfaceFactory(configuration)

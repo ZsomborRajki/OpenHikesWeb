@@ -4,7 +4,7 @@
 // A port, and an imperative one on purpose, as the iOS app keeps MapKit
 // behind `MapView.Coordinator`: the engine is told what changed and redraws
 // that, so nothing reactive sits between a scrub and the dot it moves.
-// `scene-sync.svelte.ts` is the only caller.
+// `scene-sync.svelte.ts` carries the scene, and MapControls moves the camera.
 //
 // `SketchMapSurface` implements it without any map at all, for the suites
 // and for a browser that cannot draw one.
@@ -72,6 +72,8 @@ export interface MapLine {
 	readonly stretches: readonly ShadedStretch[];
 	/** Whether a press on it is reported, through `MapInteraction.onLinePress`. */
 	readonly pressable: boolean;
+	/** The line singled out by a row under the pointer or keyboard focus. */
+	readonly emphasized?: boolean;
 }
 
 /**
@@ -160,7 +162,27 @@ export interface Insets {
 
 export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
+/** The scale at the uncovered middle, and where a location lands on the map. */
+export interface MapCamera {
+	readonly metersPerPixel: number;
+	project(at: Coordinate): { x: number; y: number };
+}
+
+/** The uncovered rectangle, with longitudes continuous across the date line. */
+export interface MapArea {
+	readonly center: Coordinate;
+	readonly bounds: Bounds;
+}
+
 export interface MapSurface {
+	/** Report the uncovered map now and when settled, and undefined as movement begins. */
+	observeArea(report: (area: MapArea | undefined) => void): () => void;
+	/** Zoom about the middle of the visible map. */
+	zoomBy(step: 1 | -1): void;
+	/** Return to this view after the reader closes a preview. */
+	saveView(): () => void;
+	/** Report the camera now and on every change until the caller stops listening. */
+	observeCamera(report: (camera: MapCamera) => void): () => void;
 	/**
 	 * Replaces every line. Later lines are drawn over earlier ones: a way a
 	 * route could take instead under every route, and on the OpenHikes map a

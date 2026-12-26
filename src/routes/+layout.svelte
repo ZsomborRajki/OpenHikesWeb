@@ -23,6 +23,11 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<AppShell scene={app.scene} createMapSurface={app.createMapSurface} screenKey={page.url.pathname}>
+<AppShell
+	locate={app.locate}
+	scene={app.scene}
+	createMapSurface={app.createMapSurface}
+	screenKey={page.url.pathname}
+>
 	{@render children()}
 </AppShell>

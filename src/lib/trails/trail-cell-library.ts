@@ -22,7 +22,7 @@ import { trailFacts } from './curated-trail-facts.ts';
 import { readTrailCell, type TrailRelation } from './trail-cell-file.ts';
 import { MAXIMUM_SPAN_METERS, trailCells } from './trail-cell-grid.ts';
 
-interface Search {
+export interface Search {
 	readonly boxes: readonly Bounds[];
 	readonly center: Coordinate;
 	readonly limit: number;
@@ -35,7 +35,7 @@ interface Candidate {
 	readonly distance: number;
 }
 
-interface CuratedTrail {
+export interface CuratedTrail {
 	readonly relationId: number;
 	readonly name: string;
 	readonly box: Bounds;
@@ -44,19 +44,26 @@ interface CuratedTrail {
 	readonly facts: ReturnType<typeof trailFacts>;
 }
 
-type Answer =
+export type Answer =
 	| { readonly status: 'whole' | 'partial'; readonly trails: readonly CuratedTrail[] }
 	| { readonly status: 'unavailable' };
+
+// A deadline ends transport only. Decode the cells already in hand
+// unless the reader has left or superseded the search.
+function transportSignal(signal?: AbortSignal, deadline?: AbortSignal): AbortSignal | undefined {
+	return deadline && signal ? AbortSignal.any([signal, deadline]) : (deadline ?? signal);
+}
 
 export async function readTrails(
 	search: Search,
 	squares: SquareSource,
 	inflate: Inflate,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	deadline?: AbortSignal
 ): Promise<Answer> {
 	const tiles = trailCells(search.boxes);
 	if (tiles.length === 0) return { status: 'unavailable' };
-	const outcomes = await squares.squares('trails', tiles, signal);
+	const outcomes = await squares.squares('trails', tiles, transportSignal(signal, deadline));
 	let read = 0;
 	const candidates: Candidate[] = [];
 	for (const outcome of outcomes) {
@@ -123,9 +130,10 @@ function touches(points: readonly Coordinate[], box: Bounds): boolean {
 		)
 			return true;
 		if (previous !== undefined) {
-			const step = longitude - previous.longitude;
-			if (Math.abs(step) < 180 && clips(previous, step, latitude - previous.latitude, box))
-				return true;
+			const step = longitudeNear(longitude, previous.longitude) - previous.longitude;
+			const start = longitudeNear(previous.longitude, (box.west + box.east) / 2);
+			const from = start === previous.longitude ? previous : { ...previous, longitude: start };
+			if (clips(from, step, latitude - previous.latitude, box)) return true;
 		}
 		previous = point;
 	}

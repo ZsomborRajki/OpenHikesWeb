@@ -4,7 +4,7 @@
 // that is all the sketch is for.
 //
 
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import { longitudeNear, type Bounds, type Coordinate } from '#lib/general/geodesy.ts';
 import type { Insets } from '../map-surface.ts';
 
 export interface Size {
@@ -55,7 +55,9 @@ export function project(coordinate: Coordinate, viewport: Viewport): Point {
 	return {
 		x:
 			origin.x +
-			((coordinate.longitude - center.longitude) * longitudeScale) / degreesOfLatitudePerPixel,
+			((longitudeNear(coordinate.longitude, center.longitude) - center.longitude) *
+				longitudeScale) /
+				degreesOfLatitudePerPixel,
 		y: origin.y - (coordinate.latitude - center.latitude) / degreesOfLatitudePerPixel
 	};
 }
