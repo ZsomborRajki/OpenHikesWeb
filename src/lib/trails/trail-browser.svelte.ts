@@ -115,6 +115,18 @@ export class TrailBrowser {
 		};
 	}
 
+	// Derived results belong to the screen that created them. On return,
+	// reuse only the search state and its completed tile answer.
+	resume(previous: TrailBrowser): void {
+		this.#area = previous.#area;
+		this.#moving = previous.#moving;
+		this.#asked = previous.#asked;
+		this.#rectangle = previous.#rectangle;
+		this.#answer = previous.#answer;
+		this.choose(previous.#filters);
+		if (!this.#answer) void this.retry();
+	}
+
 	restore(area: MapArea, filters: TrailFilters): void {
 		this.choose(filters);
 		if (this.#rectangle && sameArea(area, this.#rectangle)) {

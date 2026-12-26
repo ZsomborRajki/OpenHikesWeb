@@ -95,6 +95,31 @@ test('published hikes lead the page and open as plain text with a local save and
 	expect(requests.join('')).not.toContain('authorID');
 });
 
+test('filters still narrow both lists after returning from a published hike', async ({
+	context,
+	page
+}) => {
+	await preview(context);
+	await page.goto('/?community');
+	const way = page
+		.getByRole('listitem')
+		.getByRole('button', { name: /Mühlenweg/ })
+		.first();
+	await expect(way).toBeVisible();
+	await row(page).press('Enter');
+	await expect(page.getByRole('heading', { name: title })).toBeVisible();
+	await page.goBack();
+	await expect(row(page)).toBeFocused();
+	await expect(way).toBeVisible();
+	await page.getByText('Filter and Sort', { exact: true }).press('Enter');
+	await page.getByLabel('Maximum (km)').fill('0');
+	await page.getByRole('button', { name: 'Apply' }).press('Enter');
+	await expect(page).toHaveURL(/\/\?community#search=.*&max=0/);
+	await expect(row(page)).toHaveCount(0);
+	await expect(way).toHaveCount(0);
+	await expect(pin(page)).toHaveCount(0);
+});
+
 test('blocking in another tab removes the author from live search, list and map until unblocked', async ({
 	context,
 	page
@@ -180,6 +205,7 @@ test('waymarked trails survive community outages and normal browsing never asks'
 test('preview survives direct detail, area changes and list reload', async ({ context, page }) => {
 	await preview(context);
 	await page.goto(address);
+	await expect(page.getByRole('heading', { name: title })).toBeVisible();
 	await page.getByRole('link', { name: 'Trails', exact: true }).click();
 	await expect(row(page)).toBeVisible();
 	await mapSurface(page).press('ArrowRight');
@@ -222,6 +248,7 @@ test('a roll of 720 photos loads just the selected visible slot and releases it 
 });
 
 for (const list of [
+	'/?community',
 	'/trails?community',
 	'/trails?community#search=49.22,8.21,49.38,8.41,49.3,8.31'
 ]) {

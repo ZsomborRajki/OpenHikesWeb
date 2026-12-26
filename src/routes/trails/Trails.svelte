@@ -62,8 +62,8 @@
 	const cached = prior && prior === memory.visit ? memory.browser : undefined;
 	// An older visit may need to repeat its search. Keep only the active result.
 	delete memory.browser;
-	const browser = cached ?? createTrailBrowser();
-	if (cached?.status === 'looking') void cached.retry();
+	const browser = createTrailBrowser();
+	if (cached) browser.resume(cached);
 	$effect(() => browser.watchPublished());
 	function publish(id: string, query?: string, fromMap = false) {
 		visitKey.publishedLauncher = fromMap ? MAP_FOCUS_ID : query ? 'search' : publicKey(id);
@@ -260,8 +260,13 @@
 <!-- A pasted fragment can change without replacing the last shallow URL. -->
 <svelte:window
 	onhashchange={({ newURL }) => {
-		// Back can deliver its event after the next shallow navigation.
-		if (newURL === window.location.href) hash = window.location.hash;
+		// A hash change can arrive after another shallow navigation or while
+		// leaving a companion for a different route. Neither changes this list.
+		if (
+			newURL === window.location.href &&
+			window.location.pathname === (front ? resolve('/') : resolve('/trails'))
+		)
+			hash = window.location.hash;
 	}}
 />
 
