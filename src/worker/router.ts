@@ -1,7 +1,8 @@
 //
 // What the Worker does with each request that reaches it: a shared hike's
 // document at /api/hikes/<id>, read by the page and written by the Android
-// app, names at /api/search, weather at /api/weather, a link's page at /<id> and its editor's at /<id>/edit, and everything
+// app, names and weather, Wikimedia photographs and extracts, a link's page
+// at /<id> and its editor's at /<id>/edit, and everything
 // else handed to the site's static files, the page's shell among them.
 // `wrangler.jsonc` sends the built files under /_app/ and /map/ straight to
 // them, without the Worker.
@@ -13,6 +14,7 @@ import { spend } from './budget.ts';
 import { hikeApi, hikeDependencies, openHikes, type HikeDependencies } from './hike-api.ts';
 import { readHike, type HikeAnswer } from './hike-reader.ts';
 import { withHikePreview, withSitePreview } from './link-preview.ts';
+import { openPhotos, openPlaces } from './wikimedia-api.ts';
 import { openWeather } from './weather-api.ts';
 import { openSearch } from './search-api.ts';
 
@@ -33,6 +35,8 @@ const HIKES = 'hikes';
 const endpoints = new ApiTable()
 	.add(HIKES, openHikes)
 	.add('search', openSearch)
+	.add('photos', openPhotos)
+	.add('places', openPlaces)
 	.add('weather', openWeather);
 
 export type WorkerRuntime = Parameters<typeof endpoints.bind>[0] & { readonly files: StaticFiles };

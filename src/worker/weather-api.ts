@@ -7,6 +7,7 @@ import { alerts } from './nws-alerts.ts';
 import { mayCover } from './nws-coverage.ts';
 import { forecast, forecastURL } from './open-meteo.ts';
 import { checkRequest, readBody } from './private-json.ts';
+import { cacheName, providerRequest } from './private-lookup.ts';
 import { reserveCall, type WeatherBudget } from './weather-budget.ts';
 
 interface Bindings {
@@ -31,39 +32,8 @@ function locationOf(body: unknown): Coordinate | null {
 	return rounded({ latitude, longitude });
 }
 
-async function cacheName(
-	subtle: NonNullable<Service['subtle']>,
-	secret: string,
-	at: Coordinate,
-	scope = namespace
-) {
-	const encoder = new TextEncoder();
-	const key = await subtle.importKey(
-		'raw',
-		encoder.encode(secret),
-		{ name: 'HMAC', hash: 'SHA-256' },
-		false,
-		['sign']
-	);
-	const digest = await subtle.sign('HMAC', key, encoder.encode(scope + ':' + JSON.stringify(at)));
-	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-// Start with new headers. Override the visitor IP even for subrequests
-// whose destination does not use Cloudflare. Never follow a redirect.
 async function lookup(service: Service, url: URL, accept: string, maximum: number) {
-	const request = new Request(url, {
-		redirect: 'manual',
-		cache: 'no-store',
-		signal: AbortSignal.timeout(6000),
-		headers: {
-			accept,
-			'user-agent': 'OpenHikes (https://openhikes.app/support/)',
-			'cf-connecting-ip': '0.0.0.0',
-			'x-real-ip': '0.0.0.0',
-			'x-forwarded-for': '0.0.0.0'
-		}
-	});
+	const request = providerRequest(url, accept, 6000);
 	const response = await service.fetch(request);
 	if (response.status !== 200) {
 		await response.body?.cancel();
@@ -143,7 +113,11 @@ export function openWeather(service: Service): Endpoint {
 			if (path) return { status: 404, problem: 'notFound' };
 			const at = locationOf(await readBody(request));
 			if (!at || new URL(request.url).search) return { status: 400, problem: 'invalidPoint' };
-			const cache = edgeCache(service, namespace, await cacheName(subtle, CACHE_KEY, at));
+			const cache = edgeCache(
+				service,
+				namespace,
+				await cacheName(subtle, CACHE_KEY, at, namespace)
+			);
 			const entry = await cache.read();
 			let prediction = entry?.status === 200 && 'text' in entry ? cached(entry.text, now()) : null;
 			if (!prediction) {
