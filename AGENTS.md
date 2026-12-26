@@ -310,7 +310,7 @@ dependencies between folders point one way:
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails` |
 | `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation`                     |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                                      |
-| `library/`   | My Hikes, local hike records and storage                                                          | `general`, `design`, `map`, `hikes`, `routing`                                  |
+| `library/`   | My Hikes, local hike records and storage                                                          | `general`, `design`, `map`, `hikes`, `routing`, `trails`, `maker`, `editor`     |
 | `app/`       | The composition root                                                                              | everything                                                                      |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
@@ -1011,7 +1011,11 @@ at `/hikes`. Version three assigns random browser addresses independent of
 storage keys, includes notes and place names in summaries, and keeps the
 original line in the detail through edits. Delete and Undo each commit the
 whole selection in one transaction. Undo lives only in the open page.
-The deployed routes and the public sharing format stay unchanged.
+Version four allows optional OpenStreetMap facts on trail sources. Earlier
+records need no rewrite. Keep the public sharing format unchanged. A direct
+copy uses the immutable link or relation ID. An edited copy, a drawing or a
+file track has a deterministic local key for the snapshot, so simultaneous
+creates contend in the existing revision check. The address stays random.
 
 The browser draft stores each hike in a summary and a detail record at
 one revision. The list reads summaries and checks only keys in the detail

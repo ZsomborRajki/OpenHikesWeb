@@ -5,6 +5,7 @@
 	import { useApp } from '#lib/app/app-context.ts';
 	import { PersonalHike } from '#lib/library/personal-hike.svelte.ts';
 	import { editedHike } from '#lib/library/route-change.ts';
+	import TrailFacts from '#lib/trails/TrailFacts.svelte';
 	import HikeTools from '#lib/library/HikeTools.svelte';
 	import LibraryProblem from '#lib/library/LibraryProblem.svelte';
 	import Screen from '#lib/design/Screen.svelte';
@@ -119,6 +120,10 @@
 				route={hike.route}
 				area={scene.area}
 			/>{/snippet}
+		{#if hike.source.kind === 'trail' && hike.source.facts}<TrailFacts
+				facts={hike.source.facts}
+				relationId={hike.source.relationId}
+			/>{/if}
 		<HikeTools
 			{model}
 			{hike}

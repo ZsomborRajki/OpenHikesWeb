@@ -1,5 +1,7 @@
 <!-- A shared hike, opened from its link: on the map, with its figures in the panel. -->
 <script lang="ts">
+	import SaveHike from '../SaveHike.svelte';
+	import { shared } from '#lib/library/new-hike.ts';
 	import { resolve } from '$app/paths';
 	import PlaceSection from '#lib/places/PlaceSection.svelte';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -61,6 +63,12 @@
 		onDownload={() => files.save(gpxFile({ ...hike, places: browser.waypoints(hike.places) }))}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
 	>
+		{#snippet saveCopy()}<SaveHike
+				candidate={trail.measurement.status === 'measuring'
+					? null
+					: shared(params.id, { ...hike, places: browser.waypoints(hike.places) }, analysis)}
+				waiting={trail.measurement.status === 'measuring' ? 'Waiting for trail measurements…' : ''}
+			/>{/snippet}
 		{#snippet places()}<PlaceSection
 				{media}
 				{browser}

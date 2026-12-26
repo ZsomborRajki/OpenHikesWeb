@@ -11,6 +11,7 @@
 	Start Over leaves the focus on how to begin again.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Locate } from '#lib/map/map-controls.ts';
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { ReadNames } from '#lib/trails/name-search.ts';
@@ -42,6 +43,7 @@
 
 	import type { Media } from '#lib/places/photos/media.ts';
 	interface Props {
+		saveCopy?: Snippet;
 		media: Media;
 		places: PlaceBrowser;
 		createPlaces: (count: number) => PlaceBrowser;
@@ -63,6 +65,7 @@
 	}
 
 	let {
+		saveCopy,
 		media,
 		places,
 		createPlaces,
@@ -267,6 +270,7 @@
 		onDownload={download}
 		onStartOver={() => void startOver()}
 	/>
+	{@render saveCopy?.()}
 </Screen>
 
 <style>

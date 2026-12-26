@@ -68,6 +68,26 @@ describe('IndexedDB storage', () => {
 			}
 		}
 	);
+	it('opens v3 saves by the same address and revision when adding trail facts', async () => {
+		const factory = new IDBFactory();
+		const old = factory.open(databaseName, 3);
+		const pair = split(walk(), 'revision', crypto.randomUUID());
+		old.onupgradeneeded = () => {
+			const db = old.result;
+			const summaries = db.createObjectStore('summaries', { keyPath: 'id' });
+			summaries.createIndex('address', 'address', { unique: true });
+			summaries.add(pair.summary);
+			db.createObjectStore('details', { keyPath: 'id' }).add(pair.detail);
+			db.createObjectStore('settings', { keyPath: 'id' });
+		};
+		await readRequest(old);
+		old.result.close();
+		const store = library(factory);
+		expect(value(await store.open(pair.summary.address))).toEqual({
+			hike: walk(),
+			revision: 'revision'
+		});
+	});
 	it('migrates earlier hikes together', async () => {
 		const factory = new IDBFactory();
 		(await seed(factory, 1, [walk(), walk('two')])).close();
@@ -84,7 +104,7 @@ describe('IndexedDB storage', () => {
 		const result = value(await library(factory).load(hike.id));
 		expect(result.hike.analysis).toEqual({ ...analysis, surfaceRuns: [] });
 	});
-	it.each([1, 4])(
+	it.each([1, 5])(
 		'leaves a database of version %i alone when it cannot read it',
 		async (version) => {
 			const factory = new IDBFactory();
@@ -103,7 +123,7 @@ describe('IndexedDB storage', () => {
 			request.result.close();
 		}
 	);
-	it.each([1, 2])('rejects unexpected stores at version %i', async (version) => {
+	it.each([1, 2, 3])('rejects unexpected stores at version %i', async (version) => {
 		const factory = new IDBFactory();
 		(await seed(factory, version, [], 'other')).close();
 		expect(await library(factory).list()).toEqual({ ok: false, problem: 'unreadable' });

@@ -34,6 +34,7 @@
 	const units = useUnits();
 
 	interface Props {
+		saveCopy?: Snippet;
 		editor: RouteEditor;
 		back:
 			| { readonly href: string; readonly label: string }
@@ -45,7 +46,7 @@
 		children?: Snippet;
 	}
 
-	let { editor, back, linkProblem = null, onSave, children }: Props = $props();
+	let { saveCopy, editor, back, linkProblem = null, onSave, children }: Props = $props();
 
 	const id = $props.id();
 
@@ -169,6 +170,7 @@
 				editor.startOver();
 			}}
 		/>
+		{@render saveCopy?.()}
 
 		<section class="figures" aria-labelledby="{id}-figures">
 			<h2 id="{id}-figures">Figures</h2>
@@ -195,14 +197,12 @@
 			{#if editor.source?.kind === 'library'}Save Route updates this hike in this browser. You can
 				revert to the original route. Leaving discards unsaved edits.
 			{:else if editor.source?.kind === 'trail'}
-				This edit lasts until you leave the editor. Download GPX to keep it. The trail on
-				OpenStreetMap stays as it is.
+				Save or download your edit before leaving. The trail on OpenStreetMap stays as it is.
 			{:else if isFile}
-				The file isn’t changed, and this edit lives only on this page: leave it, and it’s gone.
-				Download GPX keeps it.
+				The file stays unchanged. Save or download this track before leaving.
 			{:else}
-				The shared hike isn’t changed. This page’s address keeps the edit, and Download GPX makes it
-				a file to open in OpenHikes.
+				The shared hike isn’t changed. This page’s address keeps the edit. Save a separate copy or
+				download a GPX file.
 			{/if}
 		</p>
 	</Screen>

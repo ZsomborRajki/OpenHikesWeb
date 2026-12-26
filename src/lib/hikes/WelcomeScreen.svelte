@@ -44,8 +44,8 @@
 			<ActionButton icon={FilePen} href={editHref}>Edit a GPX File</ActionButton>
 		</ActionRow>
 		<p class="make">
-			Or draw one here: click the map stop by stop, and download it as a GPX file to open with the
-			app. A GPX file of your own can be cut, reshaped and downloaded again too.
+			Draw a trail stop by stop or reshape a GPX file. Save a copy in My Hikes in this browser or
+			download a GPX file to take with you.
 		</p>
 	{/if}
 </Screen>

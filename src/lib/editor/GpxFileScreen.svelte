@@ -1,7 +1,7 @@
 <!--
 	Edit a GPX File: a file chosen, or dropped anywhere on the page, opened
 	in Edit Route. The file is read here and goes nowhere; the edit lives on
-	this page only, and leaves as a GPX file again.
+	this page until saved or downloaded.
 
 	Until a file is open, the screen says what it is for and offers a button
 	to choose one, and a drop where a pointer can make one: a touch screen
@@ -12,6 +12,7 @@
 	time, and replaces the one open, edits and all, once it opens.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import FileUp from '@lucide/svelte/icons/file-up';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -24,12 +25,13 @@
 	import type { RouteEditor } from './route-editor.svelte.ts';
 
 	interface Props {
+		saveCopyAction: Snippet<[boolean]>;
 		editor: RouteEditor;
 		homeHref: string;
 		onSave: (file: TextFile) => void;
 	}
 
-	let { editor, homeHref, onSave }: Props = $props();
+	let { saveCopyAction, editor, homeHref, onSave }: Props = $props();
 
 	const id = $props.id();
 
@@ -40,6 +42,7 @@
 	let opened = $state<HTMLElement>();
 	let problem = $state<GpxProblem | null>(null);
 	let isReading = $state(false);
+	let request = 0;
 	let isDraggedOver = $state(false);
 
 	const source = $derived(editor.source?.kind === 'file' ? editor.source : null);
@@ -61,7 +64,9 @@
 		if (file === undefined) return;
 		problem = null;
 		isReading = true;
+		const current = ++request;
 		const outcome = await editor.openFileFrom(file);
+		if (current !== request) return;
 		isReading = false;
 		if (outcome === null) return;
 		if (!outcome.ok) {
@@ -140,11 +145,12 @@
 		<p class="status" role="status">{isReading ? 'Reading the file…' : ''}</p>
 		{@render problemText()}
 		<p class="footnote">
-			The file stays on this device: nothing is sent anywhere, and the edit lives only on this page.
+			The file stays on this device. Save a copy in My Hikes or download your edit before leaving.
 		</p>
 	</Screen>
 {:else}
 	<EditorScreen {editor} {back} {onSave}>
+		{#snippet saveCopy()}{@render saveCopyAction(isReading)}{/snippet}
 		<div class="file">
 			<p class="from" tabindex="-1" bind:this={opened}>From the file “{source.name}”.</p>
 			{#if source.lineCount > 1}

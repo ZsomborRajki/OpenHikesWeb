@@ -19,6 +19,9 @@
 	another editor (`+page.svelte`).
 -->
 <script lang="ts">
+	import SaveHike from '../../SaveHike.svelte';
+	import { edited } from '#lib/library/save-copy.svelte.ts';
+	import { shared } from '#lib/library/new-hike.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -109,7 +112,12 @@
 		back={{ href: resolve('/[id=link]', { id }), label: editor.line?.title ?? 'Hike' }}
 		{linkProblem}
 		onSave={(file) => files.save(file)}
-	/>
+	>
+		{#snippet saveCopy()}<SaveHike
+				label="Save as a New Hike"
+				candidate={hike ? edited(editor, shared(id, hike, null)) : null}
+			/>{/snippet}
+	</EditorScreen>
 {:else if viewer.state.status === 'failed'}
 	<HikeStatusScreen status={viewer.state.problem} onRetry={() => void viewer.open(id)} />
 {:else}

@@ -52,6 +52,12 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('a saved link offers its local copy', async ({ page }) => {
+		await openHike(page);
+		await page.getByRole('button', { name: 'Add to My Hikes' }).click();
+		await expect(page.getByRole('link', { name: 'Open in My Hikes' })).toBeFocused();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('My Hikes with no saved hikes', async ({ page }) => {
 		await page.goto('/hikes');
 		await expect(page.getByRole('heading', { name: 'No Hikes Yet' })).toBeVisible();

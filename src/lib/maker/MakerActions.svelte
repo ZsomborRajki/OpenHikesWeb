@@ -105,7 +105,10 @@
 			Start Over
 		</ActionButton>
 	</ActionRow>
-	<p class="footnote">Open the file with OpenHikes on an iPhone, and the trail is there to walk.</p>
+	<p class="footnote">
+		The address keeps your stops. Save the route in My Hikes or download a GPX file to open in the
+		app.
+	</p>
 </div>
 
 <Dialog

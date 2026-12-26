@@ -32,9 +32,8 @@
 // when a leg lands, as the app names one (TrailDraftController.swift:705-713):
 // with Follow Paths off too, wherever a leg routed before read the ground.
 //
-// The drawing lives in the page's address (`fragment`, `openLink`), which is
-// all the site keeps of it: a reload keeps it, and sending the address sends
-// it, so a drawing holds no more stops than its link can (`MAXIMUM_STOPS`).
+// The address keeps the drawing through a reload (`fragment`, `openLink`).
+// A drawing holds no more stops than its link can (`MAXIMUM_STOPS`).
 // Download makes it a GPX file, the one way a trail made here reaches the
 // app.
 //
@@ -422,6 +421,12 @@ export class TrailMaker {
 	}
 
 	// MARK: Saving
+	get measuredRoute() {
+		return this.#heighted;
+	}
+	get analysis() {
+		return this.#trail;
+	}
 	get waypoints() {
 		return this.#waypoints;
 	}

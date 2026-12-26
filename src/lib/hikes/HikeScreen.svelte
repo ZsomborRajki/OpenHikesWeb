@@ -26,6 +26,7 @@
 	import type { SharedHike } from './share-document.ts';
 
 	interface Props {
+		saveCopy?: Snippet;
 		places: Snippet;
 		readWeather?: ReadWeather;
 		hike: SharedHike;
@@ -45,6 +46,7 @@
 	}
 
 	let {
+		saveCopy,
 		places,
 		readWeather,
 		hike,
@@ -107,6 +109,7 @@
 			</ActionButton>
 		{/if}
 	</ActionRow>
+	{@render saveCopy?.()}
 </Screen>
 
 <style>

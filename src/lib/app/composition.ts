@@ -7,6 +7,8 @@
 // every other module to that.
 //
 
+import { saveLocal } from './save-local.ts';
+import type { Candidate } from '#lib/library/new-hike.ts';
 import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
 import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.ts';
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
@@ -66,6 +68,7 @@ export interface AppConfiguration {
 /** Everything the screens are given to work with. */
 export interface App {
 	readonly library: HikeLibrary;
+	readonly makeCopy: (candidate: Candidate) => ReturnType<typeof saveLocal>;
 	readonly actions: LibraryActions;
 	readonly photoSearch: PhotoSearch;
 	readonly media: Media;
@@ -97,6 +100,8 @@ function localLibrary() {
 	return {
 		files,
 		library,
+		makeCopy: (candidate: Candidate) =>
+			saveLocal(library, candidate, trailTurns(new AbortController().signal)),
 		actions: new LibraryActions(
 			library,
 			files,

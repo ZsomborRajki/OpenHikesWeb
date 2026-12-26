@@ -58,6 +58,11 @@ function upgradePairs(tx: IDBTransaction) {
 // transaction. Any bad row or failed write rolls back the whole upgrade.
 function upgrade(transaction: IDBTransaction, version: number) {
 	const db = transaction.db;
+	// v4 only adds optional fields. Keep v3 readers from opening newer records.
+	if (version === 3) {
+		checkStores(transaction, stores);
+		return;
+	}
 	if (version === 2) {
 		upgradePairs(transaction);
 		return;
@@ -88,7 +93,7 @@ function upgrade(transaction: IDBTransaction, version: number) {
 
 function open(factory: IDBFactory): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
-		const request = factory.open(databaseName, 3);
+		const request = factory.open(databaseName, 4);
 		let blocked = false;
 		let failure: unknown;
 		request.onblocked = () => {

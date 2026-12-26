@@ -1,5 +1,5 @@
 <!--
-	A trail drawn on the map, kept in the page's address and nowhere else:
+	A trail drawn on the map, kept in the page's address until saved:
 	opened from the address's fragment as the screen opens, and written back
 	into it, in place, after every change, so a reload or a link sent on
 	draws it again.
@@ -16,6 +16,9 @@
 	the trail the address holds then is opened, and framed, as on arrival.
 -->
 <script lang="ts">
+	import SaveHike from '../SaveHike.svelte';
+	import { drawing } from '#lib/library/save-copy.svelte.ts';
+
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -110,5 +113,17 @@
 		onColor={(coloring) => routeColoring.choose(coloring)}
 		onSave={(file) => files.save(file)}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
-	/>
+	>
+		{#snippet saveCopy()}<SaveHike
+				label="Save"
+				candidate={drawing(maker)}
+				waiting={maker.awaitsHeights
+					? 'Waiting for paths and elevations…'
+					: maker.recovery === 'pending'
+						? 'Looking up stop names…'
+						: maker.recovery === 'partial'
+							? 'Some stop names couldn’t be checked. Save keeps the available waypoints.'
+							: ''}
+			/>{/snippet}
+	</MakerScreen>
 {/key}
