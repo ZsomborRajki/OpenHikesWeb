@@ -17,6 +17,8 @@ import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
 import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
+import { browserLocation } from '#lib/map/adapters/browser-location.ts';
+import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
@@ -54,6 +56,7 @@ export interface App {
 	readonly maker: TrailMaker;
 	/** The hike, or the file, being edited at /<id>/edit and /edit. */
 	readonly editor: RouteEditor;
+	readonly locate: Locate;
 	readonly scene: MapScene;
 	readonly files: FileSaver;
 	readonly createMapSurface: MapSurfaceFactory;
@@ -78,6 +81,7 @@ export function composeApp(configuration: AppConfiguration): App {
 		routeColoring: new RouteColoringChoice(),
 		maker: trailMaker(squares, router),
 		editor: routeEditor(squares, router),
+		locate: browserLocation,
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
 		createMapSurface: mapSurfaceFactory(configuration)

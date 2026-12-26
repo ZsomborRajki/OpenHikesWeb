@@ -4,7 +4,7 @@
 // A port, and an imperative one on purpose, as the iOS app keeps MapKit
 // behind `MapView.Coordinator`: the engine is told what changed and redraws
 // that, so nothing reactive sits between a scrub and the dot it moves.
-// `scene-sync.svelte.ts` is the only caller.
+// `scene-sync.svelte.ts` carries the scene, and MapControls moves the camera.
 //
 // `SketchMapSurface` implements it without any map at all, for the suites
 // and for a browser that cannot draw one.
@@ -160,7 +160,17 @@ export interface Insets {
 
 export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
+/** The scale at the uncovered middle, and where a location lands on the map. */
+export interface MapCamera {
+	readonly metersPerPixel: number;
+	project(at: Coordinate): { x: number; y: number };
+}
+
 export interface MapSurface {
+	/** Zoom about the middle of the visible map. */
+	zoomBy(step: 1 | -1): void;
+	/** Report the camera now and on every change until the caller stops listening. */
+	observeCamera(report: (camera: MapCamera) => void): () => void;
 	/**
 	 * Replaces every line. Later lines are drawn over earlier ones: a way a
 	 * route could take instead under every route, and on the OpenHikes map a

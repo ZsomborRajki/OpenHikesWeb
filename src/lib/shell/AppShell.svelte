@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { Locate } from '#lib/map/map-controls.ts';
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
 	import MapView from '#lib/map/MapView.svelte';
@@ -16,13 +17,14 @@
 
 	interface Props {
 		scene: MapScene;
+		locate: Locate;
 		createMapSurface: MapSurfaceFactory;
 		/** Names the screen in the panel; see `Panel`. */
 		screenKey: string;
 		children: Snippet;
 	}
 
-	let { scene, createMapSurface, screenKey, children }: Props = $props();
+	let { locate, scene, createMapSurface, screenKey, children }: Props = $props();
 
 	let windowWidth = $state(window.innerWidth);
 	let windowHeight = $state(window.innerHeight);
@@ -35,7 +37,14 @@
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
 
 <div class="shell" style:--panel-width="{PANEL_WIDTH}px" style:--panel-margin="{PANEL_MARGIN}px">
-	<MapView {scene} createSurface={createMapSurface} {insets} />
+	<MapView
+		{scene}
+		{locate}
+		shortMap={windowHeight - insets.bottom < 280}
+		covered={layout === 'bottomSheet' && detent === 'large'}
+		createSurface={createMapSurface}
+		{insets}
+	/>
 	<Panel {layout} bind:detent {windowHeight} contentKey={screenKey}>
 		{@render children()}
 	</Panel>

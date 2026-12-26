@@ -149,6 +149,12 @@
 	--pin-edge: #fff;
 	--pin-shadow: 0 1px 4px rgb(0 0 0 / 40%);
 
+	/* The map controls and the blue location dot with its accuracy circle. */
+	--map-rule: 1px;
+	--map-dot-edge: 3px;
+	--map-location: #0067d8;
+	--map-accuracy: rgb(0 103 216 / 15%);
+
 	/* What dims the page behind an alert. */
 	--scrim: rgb(0 0 0 / 30%);
 

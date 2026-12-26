@@ -25,6 +25,15 @@ class RecordingSurface implements MapSurface {
 	interaction: MapInteraction | null = null;
 	readonly framed: Bounds[] = [];
 
+	zoomBy(): void {
+		this.calls.push('zoomBy');
+	}
+
+	observeCamera(): () => void {
+		this.calls.push('observeCamera');
+		return () => undefined;
+	}
+
 	setLines(lines: readonly MapLine[]): void {
 		this.calls.push('setLines');
 		this.lines = lines;
