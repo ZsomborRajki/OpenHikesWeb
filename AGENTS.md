@@ -260,7 +260,7 @@ Screens describe the map; they never touch it.
 
 - A route builds one `MapContent` (lines, pins, a frame) with a pure function
   such as `hikeMapContent`, and hands it to `MapScene.show`.
-- `syncScene` carries the scene to the `MapSurface` in three effects, so a
+- `syncScene` carries the scene to the `MapSurface` in separate effects, so a
   scrub moves the dot and redraws no line, and a panel that changes size moves
   the insets and nothing else.
 - `MapSurface` is imperative on purpose, as the iOS app keeps MapKit behind
@@ -325,6 +325,21 @@ Screens describe the map; they never touch it.
   does once the drop is reported, so a drop the screen does not take leaves
   no pin where nothing is. A marker that can be dragged is a button: a stop,
   a handle on a cut, or the spot a route is pulled through.
+
+### Waymarked trails
+
+- The map reports the uncovered rectangle to `MapScene` once the camera
+  settles, separately from the scale and location that follow every move.
+  `/trails` asks about its first usable rectangle and then only on request.
+  `trail-search.ts` splits a search at the date line and sets the app’s
+  limits. `TrailBrowser` cancels a superseded request or one left behind.
+- The trails archive files a waymarked day hike under the middle of its box,
+  so the page reads past the edges, sorts the routes that touch the visible
+  map and joins only the lines it needs. A failed square leaves a partial
+  answer, or no answer if every square failed.
+- A row on the list and its line open the same preview. A shallow history
+  entry identifies the selection while the list stays in memory. The map
+  keeps the camera it should return to when the preview closes.
 
 ### The trail graph
 
@@ -532,7 +547,7 @@ edit hears of it as it is taken and once more where it is let go.
   `serveHike` and `openHike` (`e2e/support/app.ts`), and hand the page a
   GPX file through `e2e/support/files.ts`.
 - **Every browser test answers the tile server** with the golden squares of
-  both archives, and ground with nothing on it everywhere else
+  all three archives, and ground with nothing on it everywhere else
   (`e2e/support/tiles.ts`). A test that needs the trails' squares to fail,
   to come back or to wait says so with `failTrailSquares`,
   `mendTrailSquares` or `holdTrailSquares`, and no test names the server.

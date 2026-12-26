@@ -344,3 +344,26 @@ test('shows a location above the sheet in a short narrow window and refuses pola
 	await expect(page.getByRole('alert')).toContainText('beyond the northern or southern edge');
 	await expect(dot).toHaveCount(0);
 });
+
+test('shows nearby waymarked trails and searches only after the camera settles and the hiker asks', async ({
+	page
+}) => {
+	const searches: string[] = [];
+	page.on('request', (request) => {
+		if (request.url().startsWith(TILE_SERVER + '/trails-')) searches.push(request.url());
+	});
+	await page.goto('/trails');
+	const row = page.getByRole('listitem').first().getByRole('button');
+	await expect(row).toBeVisible({ timeout: 20000 });
+	const asked = searches.length;
+	expect(asked).toBeGreaterThan(0);
+	const map = page.locator('canvas.maplibregl-canvas');
+	await map.press('ArrowRight');
+	const search = page.getByRole('button', { name: 'Search This Area' });
+	await expect(search).toBeVisible();
+	expect(searches).toHaveLength(asked);
+	await search.click();
+	await expect(row).toBeVisible({ timeout: 20000 });
+	await row.click();
+	await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
+});

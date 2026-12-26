@@ -257,3 +257,9 @@ export function mapSurface(page: Page): Locator {
 export function crosshair(page: Page): Locator {
 	return map(page).locator('.sketch-crosshair');
 }
+
+export async function pressFirstTrail(page: Page, touch: boolean): Promise<void> {
+	const { x, y } = await pointAlong(hikeLine(page).first(), 0.5);
+	if (touch) await page.touchscreen.tap(x, y);
+	else await page.mouse.click(x, y);
+}

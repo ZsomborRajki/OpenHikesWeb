@@ -1,0 +1,78 @@
+import { test, expect } from './support/app.ts';
+import { alternatives, hikeLine, mapSurface, pressFirstTrail } from './support/map.ts';
+import { answerDayHikes, dayHikeRequests, DAY_HIKES } from './support/tiles.ts';
+
+test('a keyboard search uses the new map only on request, and opens and returns to a row', async ({
+	page
+}) => {
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Browse Trails' }).press('Enter');
+	const rows = page.getByRole('listitem');
+	await expect(rows.first()).toBeVisible();
+	const count = await rows.count();
+	expect(count).toBeGreaterThan(1);
+	expect(count).toBeLessThanOrEqual(25);
+	await expect(hikeLine(page)).toHaveCount(count);
+	const row = page.getByRole('button', { name: /Mühlenweg/ }).first();
+	await expect(row).toContainText('black');
+	await row.focus();
+	await expect(alternatives(page)).toHaveCount(count - 1);
+	const scale = page.getByRole('img', { name: /^Map scale,/ });
+	const before = await scale.innerText();
+	await row.press('Enter');
+	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+	await expect(hikeLine(page)).toHaveCount(1);
+	await expect(scale).not.toHaveText(before);
+	await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toHaveAttribute(
+		'href',
+		'https://www.openstreetmap.org/relation/29768'
+	);
+	await page.goBack();
+	await expect(row).toBeFocused();
+	await expect(scale).toHaveText(before);
+	const search = page.getByRole('button', { name: 'Search This Area' });
+	await expect(search).toHaveCount(0);
+	await answerDayHikes(page, 'empty');
+	const requests = dayHikeRequests(page);
+	await mapSurface(page).press('ArrowRight');
+	await expect(search).toBeVisible();
+	expect(requests()).toBe(0);
+	await search.press('Enter');
+	await expect(page.getByText(/No waymarked trails/)).toBeVisible();
+	await expect(hikeLine(page)).toHaveCount(0);
+	expect(requests()).toBeGreaterThan(0);
+});
+
+test('a pointer highlights its row and opens a line by mouse or touch', async ({
+	page,
+	isMobile
+}) => {
+	await page.goto('/trails');
+	const rows = page.getByRole('listitem');
+	await rows.first().hover();
+	await expect(hikeLine(page)).toHaveCount(1);
+	await expect(alternatives(page)).not.toHaveCount(0);
+	await pressFirstTrail(page, isMobile);
+	await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
+	await page.getByRole('button', { name: 'Trails', exact: true }).click();
+	await expect(rows.first()).toBeVisible();
+	const size = page.viewportSize();
+	if (!size) throw new Error('Missing window');
+	const x = size.width * 0.68;
+	await page.mouse.move(x, 135);
+	await page.mouse.down();
+	await page.mouse.move(x - 100, 135, { steps: 5 });
+	await page.mouse.up();
+	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeVisible();
+});
+
+test('an incomplete list can ask again', async ({ page }) => {
+	await answerDayHikes(page, 'partial');
+	await page.goto('/trails');
+	await expect(page.getByText(/Some trails may/)).toBeVisible();
+	await expect(page.getByRole('listitem').first()).toBeVisible();
+	await page.unroute(DAY_HIKES);
+	await page.getByRole('button', { name: 'Try Again' }).click();
+	await expect(page.getByText(/Some trails may/)).toHaveCount(0);
+	await expect(page.getByRole('listitem').first()).toBeVisible();
+});

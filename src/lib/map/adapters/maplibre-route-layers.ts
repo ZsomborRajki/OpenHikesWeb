@@ -201,7 +201,7 @@ export function drawRouteLines(
 	for (const line of lines) {
 		const shades = palette === null ? [] : shadePieces(line.stretches, palette);
 		const { role, pattern } = line;
-		const color = line.color ?? roleColors[role];
+		const color = line.emphasized ? token('--map-emphasis') : (line.color ?? roleColors[role]);
 		stroke(line.pieces, { role, pattern, color, shaded: shades.length > 0 });
 		for (const shade of shades) {
 			stroke([shade.coordinates], {

@@ -17,6 +17,8 @@ export interface MapContent {
 	 * a hike whose line changes color stays where the reader moved the map.
 	 */
 	readonly frame: Bounds | null;
+	/** Temporarily frame one subject, restoring the reader's view on return. */
+	readonly preview?: Bounds | null;
 	/** What a press, a press on a line and a marker moved are reported to, while this is shown. */
 	readonly interaction: MapInteraction;
 }

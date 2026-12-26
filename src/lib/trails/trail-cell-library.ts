@@ -22,7 +22,7 @@ import { trailFacts } from './curated-trail-facts.ts';
 import { readTrailCell, type TrailRelation } from './trail-cell-file.ts';
 import { MAXIMUM_SPAN_METERS, trailCells } from './trail-cell-grid.ts';
 
-interface Search {
+export interface Search {
 	readonly boxes: readonly Bounds[];
 	readonly center: Coordinate;
 	readonly limit: number;
@@ -35,7 +35,7 @@ interface Candidate {
 	readonly distance: number;
 }
 
-interface CuratedTrail {
+export interface CuratedTrail {
 	readonly relationId: number;
 	readonly name: string;
 	readonly box: Bounds;
@@ -44,7 +44,7 @@ interface CuratedTrail {
 	readonly facts: ReturnType<typeof trailFacts>;
 }
 
-type Answer =
+export type Answer =
 	| { readonly status: 'whole' | 'partial'; readonly trails: readonly CuratedTrail[] }
 	| { readonly status: 'unavailable' };
 

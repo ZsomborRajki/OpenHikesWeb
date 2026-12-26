@@ -1,0 +1,52 @@
+import { describe, it, expect } from 'vitest';
+import { TrailBrowser } from './trail-browser.svelte.ts';
+import type { Answer } from './trail-cell-library.ts';
+
+const near = {
+	center: { latitude: 0, longitude: 0 },
+	bounds: { south: -0.1, west: -0.1, north: 0.1, east: 0.1 }
+};
+const closer = { ...near, bounds: { ...near.bounds, north: 0.05 } };
+const far = { ...near, bounds: { ...near.bounds, north: 5 } };
+
+describe('browsing trails', () => {
+	it('asks on the first usable map and waits for a press after a move', async () => {
+		const reads: AbortSignal[] = [];
+		const first = Promise.withResolvers<Answer>();
+		const browser = new TrailBrowser((_, signal) => {
+			reads.push(signal);
+			return reads.length === 1
+				? first.promise
+				: Promise.resolve({ status: 'partial', trails: [] });
+		});
+		await browser.search();
+		browser.settle(far);
+		expect(browser.tooWide).toBe(true);
+		expect(reads).toHaveLength(0);
+		browser.settle(near);
+		expect(browser.status).toBe('looking');
+		expect(browser.moved).toBe(false);
+		browser.settle(closer);
+		expect(browser.moved).toBe(true);
+		expect(reads).toHaveLength(1);
+		await browser.search();
+		expect(reads[0]?.aborted).toBe(true);
+		first.resolve({ status: 'unavailable' });
+		await first.promise;
+		expect(browser.status).toBe('partial');
+		expect(browser.trails).toEqual([]);
+		expect(browser.moved).toBe(false);
+	});
+	it('reports failure and stops a retry when leaving', async () => {
+		const failed = Promise.reject<Answer>(new Error());
+		const browser = new TrailBrowser(() => failed);
+		browser.settle(near);
+		await failed.catch(() => undefined);
+		expect(browser.status).toBe('unavailable');
+		expect(browser.trails).toEqual([]);
+		const retry = browser.search();
+		browser.stop();
+		await retry;
+		expect(browser.status).toBe('looking');
+	});
+});
