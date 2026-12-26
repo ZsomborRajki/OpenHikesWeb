@@ -146,6 +146,9 @@ test('a thousand saved hikes scroll to the last row and still open after sorting
 	await expect(link).toBeInViewport();
 	await link.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Footpath 1000' })).toBeVisible();
+	await page.goBack();
+	await expect(link).toBeFocused();
+	await expect(link).toBeInViewport();
 });
 
 test('search finds a saved name, note or place before the network answers and opens offline', async ({
@@ -167,7 +170,7 @@ test('search finds a saved name, note or place before the network answers and op
 		if ((path.startsWith('/api/') && path !== '/api/search') || path.includes(hike.id))
 			others.push(path);
 	});
-	await page.getByRole('link', { name: 'Home' }).click();
+	await page.getByRole('link', { name: 'Trails', exact: true }).click();
 	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 	await field.waitFor();
 	await page.keyboard.press('/');
@@ -210,7 +213,7 @@ test('the Undo window ends even on another screen', async ({ page }) => {
 	await page.getByRole('checkbox').first().check();
 	await page.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Undo Delete' })).toBeVisible();
-	await page.getByRole('link', { name: 'Home' }).click();
+	await page.getByRole('link', { name: 'Trails', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'My Hikes' })).toBeVisible();
 	await page.clock.fastForward(11000);
 	await page.getByRole('link', { name: 'My Hikes' }).click();

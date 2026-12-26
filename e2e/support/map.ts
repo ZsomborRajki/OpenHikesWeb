@@ -160,7 +160,7 @@ export async function pressMap(page: Page, across: number, down: number): Promis
  * Where on the page the point `fraction` of the way along `path` is drawn,
  * or `beside` pixels off it to its right, square to the line there.
  */
-async function pointAlong(
+export async function pointAlong(
 	path: Locator,
 	fraction: number,
 	beside = 0

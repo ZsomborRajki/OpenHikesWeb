@@ -9,6 +9,7 @@
 	// does not follow `$app/tsconfig`, the base config SvelteKit generates.
 	// Listed here, the files are read without being run.
 	"entry": [
+		"src/service-worker/index.ts",
 		"src/env.ts",
 		"src/params.ts",
 		"src/worker/index.ts",
