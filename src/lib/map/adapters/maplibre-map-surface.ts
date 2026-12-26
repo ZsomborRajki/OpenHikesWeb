@@ -300,8 +300,8 @@ class MapLibreMapSurface implements MapSurface {
 		drawRouteLines(this.#map, this.#lines, this.#palette, this.#token);
 	}
 
-	setMarkers(markers: readonly MapMarker[]): void {
-		this.#pins.show(markers);
+	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void {
+		this.#pins.show(markers, dragOrigin);
 	}
 
 	setHighlight(coordinate: Coordinate | null): void {
