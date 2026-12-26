@@ -8,6 +8,7 @@
 	import { MAP_ENGINE } from '$app/env/public';
 	import { goto, afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { readSearch } from '#lib/trails/trail-search-link.ts';
 	import { trailFragment, type TrailAddress } from '#lib/trails/trail-address.ts';
 	import HikingRoutes from '#lib/trails/HikingRoutes.svelte';
 	import { page } from '$app/state';
@@ -24,9 +25,16 @@
 	afterNavigate(() => app.scene.showRoutes());
 	function open(address: TrailAddress) {
 		const fragment = trailFragment(address);
+		const shallow = page.url.pathname === resolve('/trails');
+		const current = (page.shallow?.url ?? page.url).hash;
+		const search = shallow && !!readSearch(current);
 		app.scene.showRoutes();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the selected relation to the resolved trail page
-		void goto(resolve('/trails') + fragment, { shallow: page.url.pathname === resolve('/trails') });
+		void goto(resolve('/trails') + fragment, {
+			shallow,
+			persistState: search,
+			state: shallow && (search || !current) ? { trailId: address.relationId } : {}
+		});
 	}
 </script>
 

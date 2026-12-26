@@ -298,6 +298,7 @@ describe('the documents both apps link', () => {
 							'openstreetmap.org/copyright',
 							'https://open-meteo.com/',
 							'https://www.weather.gov/',
+							'href="https://hiking.waymarkedtrails.org/"',
 							'ESA WorldCover',
 							'creativecommons.org/licenses/by/4.0/',
 							'OpenStreetMap Carto',

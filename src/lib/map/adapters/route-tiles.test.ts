@@ -103,4 +103,52 @@ describe('hiking routes on a map tile', () => {
 		expect((await ask()).archive).toBe('routes-2');
 		expect(attempts).toBe(4);
 	});
+
+	it('discards an old success that arrives after a concurrent reader switched archives', async () => {
+		const started = Promise.withResolvers<undefined>();
+		const delayed = Promise.withResolvers<Response>();
+		let revision = 1;
+		let now = 0;
+		let fresh = 0;
+		const source = new HttpSquareSource({
+			server: 'https://tiles.example',
+			now: () => now,
+			fetch: (url) => {
+				if (url.endsWith('manifest.json'))
+					return Promise.resolve(
+						Response.json({
+							version: 1,
+							revision,
+							routes: [{ name: 'routes-' + String(revision), zoom: 11, generation: 1 }]
+						})
+					);
+				if (url.endsWith('routes-1/11/761/541.bin')) {
+					started.resolve(undefined);
+					return delayed.promise;
+				}
+				if (url.endsWith('routes-2/11/761/541.bin')) fresh++;
+				return Promise.resolve(
+					new Response(null, { status: url.includes('routes-1/') && revision === 2 ? 410 : 204 })
+				);
+			}
+		});
+		const tiles = new RouteTiles(source, inflateRaw, () => source.archive('routes'));
+		const first = tiles.tile(tile, signal);
+		await started.promise;
+		now = 61000;
+		revision = 2;
+		expect((await tiles.tile({ ...tile, x: tile.x + 30 }, signal)).archive).toBe('routes-2');
+		delayed.resolve(new Response(file));
+		const latest = await first;
+		expect(latest).toMatchObject({ archive: 'routes-2', partial: false });
+		expect(new TextDecoder().decode(latest.data)).not.toContain('Sentiero Ovest');
+		expect(await tiles.tile(tile, signal)).toEqual(latest);
+		expect(fresh).toBe(1);
+	});
+	it('leaves a gap when the archive changes again during the retry', async () => {
+		let revision = 0;
+		const tiles = new RouteTiles(new InMemorySquareSource(), inflateRaw, () => String(revision++));
+		expect((await tiles.tile(tile, signal)).partial).toBe(true);
+		expect(revision).toBe(5);
+	});
 });

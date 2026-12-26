@@ -128,7 +128,7 @@ export function composeApp(configuration: AppConfiguration): App {
 		locate: browserLocation,
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
-		createMapSurface: mapSurfaceFactory(configuration)
+		createMapSurface: mapSurfaceFactory(configuration, squares)
 	};
 }
 
@@ -207,10 +207,17 @@ function routeEditor(squares: SquareSource, router: TrailLegRouter): RouteEditor
  * still the hike. Each is imported when the map starts, so a visitor
  * downloads only the one in use.
  */
-function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfaceFactory {
+function mapSurfaceFactory(
+	{ mapEngine, language }: AppConfiguration,
+	squares: SquareSource
+): MapSurfaceFactory {
 	const sketch: MapSurfaceFactory = async (container) => {
 		const { createSketchSurface } = await import('#lib/map/adapters/sketch-map-surface.ts');
-		return createSketchSurface(container, OPENING_BOUNDS);
+		return createSketchSurface(
+			container,
+			OPENING_BOUNDS,
+			mapEngine === 'sketch' ? { squares, inflate: inflateRaw } : undefined
+		);
 	};
 	if (mapEngine === 'sketch') return sketch;
 	const primaryLanguage = language.split('-')[0]?.toLowerCase() ?? 'en';

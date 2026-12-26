@@ -20,9 +20,15 @@
 	let picked = $state.raw<MarkedRoute>();
 	let status = $state<'loading' | 'missing' | 'failed'>('loading');
 	const controller = new AbortController();
+	async function others() {
+		const id = picked?.id;
+		picked = undefined;
+		await tick();
+		if (id) document.getElementById('route-choice-' + String(id))?.focus();
+	}
 	let done = $state<HTMLButtonElement>();
 	$effect(() => {
-		if (!shown) close();
+		if (!shown) void tick().then(close);
 	});
 	function label(route: MarkedRoute) {
 		return [route.name, route.ref].filter(Boolean).join(' · ') || 'Route ' + String(route.id);
@@ -58,14 +64,19 @@
 </script>
 
 {#if 'layer' in sheet}
-	<Dialog
-		bind:open={shown}
-		title="Map Modes"
-		message="Marked trails from OpenStreetMap, drawn in the style of Waymarked Trails."
-	>
+	<Dialog bind:open={shown} title="Map Modes" message="Marked trails from OpenStreetMap.">
 		<button class="toggle" type="button" role="switch" aria-checked={enabled} onclick={toggle}>
 			Hiking Routes <span aria-hidden="true">{enabled ? 'On' : 'Off'}</span>
 		</button>
+		<p>
+			Hiking routes drawn in the style of <a
+				href="https://hiking.waymarkedtrails.org/"
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				Waymarked Trails
+			</a>.
+		</p>
 		<p>
 			Zoom in to see more routes. When you’re not drawing or editing, select a line to see its name.
 			For a small pan, hold Shift and press an arrow key. Press Enter to select a line under the
@@ -97,11 +108,11 @@
 				</ActionButton>
 			{/if}
 			{#if sheet.routes.length > 1 && status !== 'loading'}
-				<ActionButton onclick={() => (picked = undefined)}>Other Routes</ActionButton>
+				<ActionButton onclick={() => void others()}>Other Routes</ActionButton>
 			{/if}
 		{:else}
 			{#each sheet.routes as route (route.id)}
-				<button class="choice" type="button" onclick={() => void choose(route)}>
+				<button id="route-choice-{route.id}" type="button" onclick={() => void choose(route)}>
 					{label(route)}<small>{network(route)}</small>
 				</button>
 			{/each}
@@ -120,6 +131,10 @@
 		font: var(--text-headline);
 		background: var(--fill);
 		overflow-wrap: anywhere;
+	}
+
+	a {
+		text-decoration: underline;
 	}
 
 	button:hover {

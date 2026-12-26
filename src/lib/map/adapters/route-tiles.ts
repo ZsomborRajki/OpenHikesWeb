@@ -73,28 +73,39 @@ export class RouteTiles {
 	}
 
 	async tile(tile: SquareTile, signal: AbortSignal): Promise<Result> {
+		// Read the archive name before asking for bytes, even on a cold
+		// start. Another reader may retire it while this response is held.
+		// Retry once. A second change leaves a gap for the next settle.
+		await this.#squares.squares('routes', [], signal);
+		signal.throwIfAborted();
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const archive = this.#archive();
+			if (archive !== this.#held) {
+				this.#cache = new Map();
+				this.#reading = new Map();
+				this.#weight = 0;
+				this.#held = archive;
+			}
+			const result = await this.#read(tile, signal, archive);
+			if (result) return result;
+		}
+		return { archive: this.#archive(), partial: true, data: new Uint8Array() };
+	}
+
+	async #read(tile: SquareTile, signal: AbortSignal, archive: string | undefined) {
+		const cache = this.#cache;
 		const wanted = squaresFor(tile);
-		const held = this.#held;
 		const have = wanted.map((t) => this.#hit(key(t)));
 		const missing = wanted.filter((_, i) => !have[i]);
-		// Even a hit gives the shared source a chance to refresh the manifest.
 		const answers = await this.#squares.squares('routes', missing, signal);
 		signal.throwIfAborted();
-		const archive = this.#archive();
-		if (archive !== this.#held) {
-			this.#cache = new Map();
-			this.#reading = new Map();
-			this.#weight = 0;
-			this.#held = archive;
-		}
-		if (held !== undefined && held !== archive) return this.tile(tile, signal);
-		const cache = this.#cache;
+		if (cache !== this.#cache || archive !== this.#archive()) return;
 		const files = new Map(missing.map((t, i) => [key(t), answers[i]]));
 		const indexes = await Promise.all(
 			wanted.map((t, i) => Promise.resolve(have[i] ?? this.#index(t, files.get(key(t)))))
 		);
 		signal.throwIfAborted();
-		if (cache !== this.#cache) return this.tile(tile, signal);
+		if (cache !== this.#cache || archive !== this.#archive()) return;
 		const features: GeoJSONVTFeature[] = [];
 		for (const item of indexes) {
 			const cut = item?.index?.getTile(tile.zoom, tile.x, tile.y);

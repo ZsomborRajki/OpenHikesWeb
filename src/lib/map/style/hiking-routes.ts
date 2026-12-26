@@ -1,3 +1,4 @@
+// Waymarked Trails (https://hiking.waymarkedtrails.org/), wmt_db/data/map-styles.
 // HikingRoutesStyle.swift. The masks below are the shared light palette
 // in Android's HikingRoutesOverLightMap fixture. Low to high bits stand
 // for local (including unclassified), regional, national and international.
