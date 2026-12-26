@@ -42,18 +42,29 @@ describe('Community listings', () => {
 				return catalog.prepare(sql);
 			}
 		};
-		const samples = [];
-		for (let i = 0; i < (process.env.COMMUNITY_BENCH ? 5 : 1); i++) {
+		const times = { first: [] as number[], next: [] as number[], title: [] as number[] };
+		const statements = { first: 0, next: 0, title: 0 };
+		const time = async (key: keyof typeof times, path: string, body: unknown) => {
 			queries = 0;
 			const before = performance.now();
-			const found = await page('near', { ...center, radiusMeters: 100000, limit: 50 });
-			samples.push(Math.round(performance.now() - before));
-			expect(found.ids).toHaveLength(50);
-			expect(found.ids[0]).toBe('web-' + String(size));
-			expect(found.next).toBeTruthy();
+			const result = await page(path, body);
+			times[key].push(Math.round(performance.now() - before));
+			statements[key] = queries;
+			return result;
+		};
+		const area = { ...center, radiusMeters: 100000, limit: 50 };
+		for (let i = 0; i < (process.env.COMMUNITY_BENCH ? 5 : 1); i++) {
+			const first = await time('first', 'near', area);
+			expect(first.ids).toHaveLength(50);
+			expect(first.ids[0]).toBe('web-' + String(size));
+			expect(first.next).toBeTruthy();
+			const next = await time('next', 'near', { ...area, cursor: first.next });
+			expect(new Set([...first.ids, ...next.ids])).toHaveLength(100);
+			const title = await time('title', 'search', { title: 'Hill', limit: 50 });
+			expect(title.ids).toEqual(Array.from({ length: 50 }, (_, j) => 'web-' + String(size - j)));
 		}
 		if (process.env.COMMUNITY_BENCH)
-			process.stdout.write(JSON.stringify({ size, queries, samples }) + '\n');
+			process.stdout.write(JSON.stringify({ size, statements, times }) + '\n');
 	}, 30000);
 
 	it('includes both sides of the date line and the exact boundary, excluding box corners', async () => {

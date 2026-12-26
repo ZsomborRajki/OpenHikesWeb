@@ -44,6 +44,9 @@ interface Start extends Coordinate {
 const starts = `SELECT cell,search_id,id,generation,latitude,longitude
  FROM hikes INDEXED BY hikes_by_cell WHERE (verified_until IS NULL OR verified_until>unixepoch())`;
 
+// Only the indexed coordinates, ids and generation are read. Keep enough
+// starts in one batch for a 100,000-start search to fit 50 statements.
+const batchSize = 3072;
 async function* candidates(db: Catalog, center: Coordinate, radius: number) {
 	for (const [low, high] of ranges(center, radius)) {
 		let first = low,
@@ -53,14 +56,14 @@ async function* candidates(db: Catalog, center: Coordinate, radius: number) {
 				db,
 				`${starts} AND cell=? AND search_id>?
  UNION ALL ${starts} AND cell>? AND cell<=?
- ORDER BY cell,search_id LIMIT 2048`,
+ ORDER BY cell,search_id LIMIT ${String(batchSize)}`,
 				first,
 				previous,
 				first,
 				high
 			);
 			yield batch;
-			const last = batch[2047];
+			const last = batch[batchSize - 1];
 			if (!last) break;
 			first = last.cell;
 			previous = last.search_id;

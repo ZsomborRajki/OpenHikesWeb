@@ -60,44 +60,74 @@ async function current(db: Catalog, request: Request) {
 	return { key, expires: row.expires, digest: string(variant.digest) };
 }
 
-async function load(
-	edge: Edge,
-	item: { key: string; expires: number; digest: string | null },
-	began: number
-) {
-	const limit = item.digest === null ? MAXIMUM_DOCUMENT_BYTES : 16 * 1024 * 1024;
-	const cached = await edge.match(item.key, limit);
-	const hit = fresh(cached, edge.now());
-	const expires = Math.min(began + 60, item.expires, hit?.expires ?? Infinity);
-	const data = hit?.data ?? (await edge.read(item.key, limit));
-	if (
-		!data.length ||
-		data.length > limit ||
-		(item.digest !== null && (await edge.digest(data)) !== item.digest)
-	) {
-		await edge.forget(item.key);
-		throw new Error('Invalid published file');
-	}
-	if (!hit && edge.now() < expires) await edge.put(item.key, data, expires);
-	return { data, expires };
+interface Item {
+	key: string;
+	expires: number;
+	digest: string | null;
+}
+function byteLimit(item: Item) {
+	return item.digest === null ? MAXIMUM_DOCUMENT_BYTES : 16 * 1024 * 1024;
 }
 
-export async function visibleFile(edge: Edge, request: Request) {
+async function decode<T>(edge: Edge, item: Item, data: Uint8Array, read: (bytes: Uint8Array) => T) {
+	const limit = byteLimit(item);
+	check(data.length > 0 && data.length <= limit);
+	if (item.digest !== null) check((await edge.digest(data)) === item.digest);
+	return read(data);
+}
+
+async function load<T>(edge: Edge, item: Item, began: number, read: (bytes: Uint8Array) => T) {
+	const limit = byteLimit(item);
+	const expires = Math.min(began + 60, item.expires);
+	const hit = fresh(await edge.match(item.key, limit), edge.now());
+	if (hit) {
+		try {
+			const value = await decode(edge, item, hit.data, read);
+			return { value, expires: Math.min(expires, hit.expires) };
+		} catch (error) {
+			await edge.forget(item.key);
+			// A bad route can recover from its small origin copy. Never read a
+			// second full-sized photo into the same invocation on a digest failure.
+			if (item.digest !== null) throw error;
+		}
+	}
+	const data = await edge.read(item.key, limit);
+	const value = await decode(edge, item, data, read);
+	if (edge.now() < expires) await edge.put(item.key, data, expires);
+	return { value, expires };
+}
+
+// Admit bytes only once the consumer has checked the document against its
+// listing. A final manifest lookup protects even a slow read or cache fill.
+export async function visibleValue<T>(
+	edge: Edge,
+	request: Request,
+	read: (bytes: Uint8Array) => T
+) {
 	const began = edge.now();
 	const item = await current(edge.db, request);
 	if (!item) return null;
-	const { data, expires } = await load(edge, item, began);
+	const { value, expires } = await load(edge, item, began, read);
 	const live = await current(edge.db, request);
 	if (live?.key !== item.key || edge.now() >= Math.min(expires, live.expires)) {
 		await edge.forget(item.key);
 		return null;
 	}
-	return new Response(new Uint8Array(data), {
-		headers: {
-			'Cache-Control': 'private, no-store',
-			'Content-Type': request.photo ? 'image/jpeg' : 'application/json'
-		}
-	});
+	return value;
+}
+
+export function visibleFile(edge: Edge, request: Request) {
+	return visibleValue(
+		edge,
+		request,
+		(data) =>
+			new Response(new Uint8Array(data), {
+				headers: {
+					'Cache-Control': 'private, no-store',
+					'Content-Type': request.photo ? 'image/jpeg' : 'application/json'
+				}
+			})
+	);
 }
 
 function fresh(entry: { data: Uint8Array; expires: number } | null, now: number) {

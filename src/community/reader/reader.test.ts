@@ -104,18 +104,39 @@ describe('Community reader', () => {
 		};
 		expect((await post('photos', { listing: 'old', limit: 1 })).status).toBe(404);
 	});
-	it('fails closed on a malformed share, an unreadable file and a late cache fill', async () => {
+	it('admits only a valid share for this listing and recovers without a manual cache purge', async () => {
+		const { send, edge, cache, objects } = await reader();
+		const key = Array.from(objects.keys()).find((k) => k.endsWith('route.json')) ?? '';
+		const original = objects.get(key) ?? new Uint8Array();
+		const json = JSON.parse(new TextDecoder().decode(original)) as Record<string, unknown>;
+		const invalid = [
+			new Uint8Array([0xff]),
+			new TextEncoder().encode('{}'),
+			new TextEncoder().encode(JSON.stringify({ ...json, title: 'Unrelated' }))
+		];
+		for (const data of invalid) {
+			objects.set(key, data);
+			expect((await send('hikes/old')).status).toBe(503);
+			expect(cache.has(key)).toBe(false);
+		}
+		objects.set(key, original);
+		expect((await send('hikes/old')).status).toBe(200);
+		for (const data of invalid) {
+			cache.set(key, { data, expires: edge.now() + 45 });
+			expect((await send('hikes/old')).status).toBe(200);
+			expect(cache.get(key)?.data).toEqual(original);
+		}
+	});
+	it('fails closed on an unreadable file and a late cache fill', async () => {
 		const { send, edge, db, cache, objects, env } = await reader();
 		const key = Array.from(objects.keys()).find((k) => k.endsWith('route.json')) ?? '';
-		objects.set(key, new TextEncoder().encode('{}'));
-		expect((await send('hikes/old')).status).toBe(503);
+		const original = objects.get(key) ?? new Uint8Array();
 		objects.delete(key);
-		cache.clear();
 		expect((await send('hikes/old')).status).toBe(503);
 		edge.read = async () => {
 			db.exec('DELETE FROM hikes');
 			await sweep(env);
-			return new Uint8Array([1]);
+			return original;
 		};
 		expect((await send('hikes/old')).status).toBe(404);
 		expect(cache.size).toBe(0);

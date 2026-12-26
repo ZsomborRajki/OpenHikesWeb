@@ -760,10 +760,10 @@ status in `problem`.
   reparse the share through the viewer and recheck all returned generations
   and leases together after assembling a JSON answer.
 - Run `COMMUNITY_BENCH=100000 npx vitest run src/community/reader/near.test.ts --reporter=verbose --silent=false`
-  for five local queries over 100,000 synthetic starts in one cell. Each
-  measures a 100 km radius and returns the nearest 50, including cursor
-  and visibility work. The suite reports elapsed milliseconds and statement
-  count. Only the selected page needs full listing rows. This is a local
+  for five local runs over 100,000 synthetic starts in one cell. Each
+  measures the first two pages of 50 nearest hikes within 100 km and a
+  broad title search, including cursor and visibility work. The suite
+  reports elapsed milliseconds and statement counts. Only the selected page needs full listing rows. This is a local
   proxy. Before opening reads, repeat at ten times the approved publication
   count and measure D1 reads, latency and Worker limits in development.
 

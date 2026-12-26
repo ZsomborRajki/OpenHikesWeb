@@ -1,7 +1,7 @@
 import { parseShareDocument } from '#lib/hikes/share-document.ts';
 import { spend, type RateLimiter } from '../../worker/budget.ts';
 import { check } from '../mirror/checks.ts';
-import { visibleFile, type Edge } from '../mirror/visibility.ts';
+import { visibleValue, type Edge } from '../mirror/visibility.ts';
 import { near, one, outlines, search, Snapshot } from './listings.ts';
 import { accept, BadRequest, bodyOf, identifier, type Sign } from './page.ts';
 import { photos, picture } from './photos.ts';
@@ -21,19 +21,23 @@ function failure(status: number, retry?: number) {
 async function detail(edge: Reader, s: Snapshot, id: string) {
 	const row = await one(s, id);
 	if (!row) return null;
-	const file = await visibleFile(edge, { kind: 'hikes', generation: row.generation, id });
-	if (!file) return null;
-	const parsed = parseShareDocument(
-		new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+	const document = await visibleValue(
+		edge,
+		{ kind: 'hikes', generation: row.generation, id },
+		(bytes) => {
+			const parsed = parseShareDocument(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+			check(
+				parsed.ok &&
+					parsed.document.title === row.title &&
+					parsed.document.date === (row.hikeDate ?? '0001-01-01')
+			);
+			return parsed.document;
+		}
 	);
-	check(
-		parsed.ok &&
-			parsed.document.title === row.title &&
-			parsed.document.date === (row.hikeDate ?? '0001-01-01')
-	);
+	if (!document) return null;
 	const sets = await photos(s, { listing: id }, edge.sign);
 	if (!sets) return null;
-	return { listing: s.track(row), document: parsed.document, photos: sets };
+	return { listing: s.track(row), document, photos: sets };
 }
 
 async function post(edge: Reader, s: Snapshot, path: string, request: Request) {
