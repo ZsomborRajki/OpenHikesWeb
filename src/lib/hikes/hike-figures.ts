@@ -2,11 +2,17 @@
 // A shared hike's figures, in the words the screens show them in.
 //
 // The figures are the iOS app's own, as the document carried them. One the
-// app could not know is left out, never shown as zero; only a missing
-// distance is measured here, from the line itself.
+// app could not know is left out. A missing distance and the additional
+// timing figures are measured here.
 //
 
-import { formatDay, type Measurements, formatDuration } from '#lib/general/formatting.ts';
+import type { HikeTiming } from './hike-timing.ts';
+import {
+	formatDateTime,
+	formatDay,
+	type Measurements,
+	formatDuration
+} from '#lib/general/formatting.ts';
 import { routeLengthMeters } from './route-statistics.ts';
 import type { SharedHike } from './share-document.ts';
 
@@ -19,12 +25,16 @@ export interface StatisticTile {
 /** The figures a hike has, in reading order: a shared hike's, or an edited line's. */
 export function figureTiles(
 	hike: Pick<SharedHike, 'figures' | 'route'>,
-	format: Measurements
+	format: Measurements,
+	timing?: HikeTiming
 ): StatisticTile[] {
 	const { figures } = hike;
-	const distance = figures.distanceMeters ?? routeLengthMeters(hike.route);
+	const distance = figures.distanceMeters ?? timing?.distance ?? routeLengthMeters(hike.route);
 	const tile = (caption: string, value: number | null, format: (value: number) => string) =>
 		value === null ? [] : [{ caption, value: format(value) }];
+	const rate = (value: number) => format.speed(value);
+	const moment = (caption: string, date: Date | null) =>
+		date ? [{ caption, value: formatDateTime(date, format.locale) }] : [];
 	const meters = (value: number) => format.elevation(value);
 	const time = (value: number) => formatDuration(value, format.locale);
 	return [
@@ -35,6 +45,15 @@ export function figureTiles(
 		...tile('Lowest Point', figures.lowestMeters, meters),
 		...tile('Duration', figures.durationSeconds, time),
 		...tile('Moving Time', figures.movingSeconds, time),
+		...(timing
+			? [
+					...tile('Overall Average Speed', timing.overall, rate),
+					...tile('Moving Average Speed', timing.moving, rate),
+					...tile(timing.start ? 'Max Speed' : 'Estimated Max Speed', timing.maximum, rate),
+					...moment('Start', timing.start),
+					...moment('End', timing.end)
+				]
+			: []),
 		...tile('Walking Time', figures.estimatedSeconds, (value) => `About ${time(value)}`)
 	];
 }

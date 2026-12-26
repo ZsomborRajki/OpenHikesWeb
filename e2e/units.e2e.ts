@@ -20,13 +20,16 @@ for (const locale of ['en-US', 'en-GB']) {
 			await expect(figures.first()).toHaveText('3.3 mi');
 			await expect(figures.nth(1)).toHaveText('663 ft');
 			await expect(figures.nth(3)).toHaveText('2,365 ft');
+			await expect(figures.last()).toHaveText('2.0 mph');
+			const segments = page.getByRole('region', { name: 'Segments' });
+			await expect(segments).toContainText('Average Speed 1.7 mph');
 			const chart = page.getByRole('slider', { name: 'Position along the hike' });
 			await expect(chart).toContainText('2,000 ft');
 			await expect(chart).toContainText(/\d mi/);
 			await chart.press('End');
 			await expect(chart).toHaveAttribute(
 				'aria-valuetext',
-				/^3\.3 miles · 1,732 feet · -?\d+% grade · /
+				/^3\.3 miles · 1,732 feet · .* elapsed · -?\d+% grade · /
 			);
 			await page.getByRole('button', { name: 'Places Around Trail' }).press('Enter');
 			await expect(
@@ -36,13 +39,15 @@ for (const locale of ['en-US', 'en-GB']) {
 			await expect(scale).toHaveText(us ? /(mi|ft)\s*$/ : /(mi|yd)\s*$/);
 			const url = page.url();
 			await page.getByText(/^Units ·/).press('Enter');
-			const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+			const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 			const temperature = page.getByRole('combobox', { name: 'Temperature' });
 			await roads.selectOption('metric');
 			await temperature.selectOption(us ? 'celsius' : 'fahrenheit');
 			await expect(weather).toContainText(us ? 'Low 1°C' : 'Low 34°F');
 			await expect(weather).toContainText('Peak wind 17 km/h');
 			await expect(figures.first()).toHaveText('5.3 km');
+			await expect(figures.last()).toHaveText('3.2 km/h');
+			await expect(segments).toContainText('Average Speed 2.7 km/h');
 			await expect(scale).toHaveText(/m\s*$/);
 			await expect(page.getByRole('radio', { name: '50 m', exact: true })).toBeVisible();
 			await roads.selectOption('auto');
@@ -58,7 +63,9 @@ for (const locale of ['en-US', 'en-GB']) {
 test('choices follow navigation but reload takes the browser defaults', async ({ page }) => {
 	await openHike(page);
 	await page.getByText(/^Units ·/).press('Enter');
-	await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
+	await page
+		.getByRole('combobox', { name: 'Distance, elevation, speed and wind' })
+		.selectOption('us');
 	await page.getByRole('combobox', { name: 'Temperature' }).selectOption('fahrenheit');
 	await page.getByRole('link', { name: 'Edit Route' }).click();
 	const end = page.getByRole('slider', { name: 'End of route' });
@@ -72,7 +79,7 @@ test('choices follow navigation but reload takes the browser defaults', async ({
 test('filter inputs use miles while trail links keep kilometers', async ({ page }) => {
 	await page.goto('/trails');
 	await page.getByText(/^Units ·/).click();
-	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 	await roads.selectOption('uk');
 	const filters = page.getByText(/^Filter and Sort/);
 	await filters.click();
@@ -90,7 +97,7 @@ test('switching units preserves typed bounds and validation errors until Apply',
 }) => {
 	await page.goto('/trails');
 	await page.getByText(/^Units ·/).click();
-	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 	await page.getByText(/^Filter and Sort/).click();
 	await page.getByLabel('Minimum (km)').fill('1.001');
 	await page.getByLabel('Maximum (km)').fill('bad');
