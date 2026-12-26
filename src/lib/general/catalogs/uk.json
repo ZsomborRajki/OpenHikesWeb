@@ -462,8 +462,8 @@
 	"removeStop": "Вилучити: {stop}",
 	"wholeLoop": "Увесь кільцевий маршрут, {distance}",
 	"takeWay": "Вибрати шлях завдовжки {distance}",
-	"takeWayTo": "Вибрати шлях до зупинки «{stop}» ({distance})",
-	"takeWayBack": "Повернутися до старту шляхом завдовжки {distance}",
+	"takeWayTo": "Вибрати шлях завдовжки {distance} до зупинки «{stop}»",
+	"takeWayBack": "Вибрати шлях завдовжки {distance} назад до старту",
 	"noOtherPlaces": "У межах {distance} від стежки немає інших місць.",
 	"waypointLimit": "OpenHikes для iOS зчитує лише перші {limit} шляхових точок. Більше додати не можна.",
 	"selectedWaypoints": {

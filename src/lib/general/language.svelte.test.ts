@@ -25,6 +25,33 @@ describe('the language of a page', () => {
 		expect(language.locale).toBe('en-CA');
 		expect(reads).toEqual(['en', 'de', 'en']);
 	});
+	it.each([
+		{ tags: ['ar-SA', 'de-DE'], language: 'de', locale: 'de-DE' },
+		{ tags: ['ar-SA'], language: 'en', locale: 'en' },
+		{ tags: ['ar-US', 'de-AT'], language: 'de', locale: 'de-AT' }
+	])(
+		'formats with the matched tag for $tags and keeps the primary region',
+		async ({ tags, language, locale }) => {
+			const settings = await LanguageSettings.open(tags, () => Promise.resolve(en));
+			const units = new UnitSettings(tags[0] ?? 'en', () => settings.locale);
+			expect(settings.language).toBe(language);
+			expect(units.format.locale).toBe(locale);
+			expect(units.defaults.road).toBe(tags[0] === 'ar-US' ? 'us' : 'metric');
+			await settings.choose('fr');
+			await settings.choose('auto');
+			expect(settings.locale).toBe(locale);
+		}
+	);
+	it('does not request English twice if startup in English fails', async () => {
+		const attempts: string[] = [];
+		await expect(
+			LanguageSettings.open(['en-US'], (tag) => {
+				attempts.push(tag);
+				return Promise.reject(new Error('Unavailable'));
+			})
+		).rejects.toThrow('Unavailable');
+		expect(attempts).toEqual(['en']);
+	});
 	it('keeps the active screen on a failed switch and permits a retry', async () => {
 		let offline = true;
 		const language = await LanguageSettings.open(['fr'], (tag) =>

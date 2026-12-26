@@ -18,14 +18,14 @@ export class LanguageSettings {
 	#generation = 0;
 
 	private constructor(
-		preferences: readonly string[],
+		preferred: ReturnType<typeof browserLanguage>,
 		read: ReadCatalog,
 		language: Language,
 		text: Catalog,
 		failed: boolean
 	) {
-		this.browser = browserLanguage(preferences);
-		this.#locale = preferences[0] ?? this.browser;
+		this.browser = preferred.language;
+		this.#locale = preferred.tag;
 		this.#read = read;
 		this.#language = language;
 		this.#text = $state.raw(text);
@@ -35,13 +35,18 @@ export class LanguageSettings {
 		}
 	}
 
-	static async open(preferences: readonly string[], read: ReadCatalog) {
+	static async open(
+		preferences: readonly string[],
+		read: ReadCatalog,
+		initial: ReadCatalog = read
+	) {
 		const preferred = browserLanguage(preferences);
 		try {
-			const text = await read(preferred);
-			return new LanguageSettings(preferences, read, preferred, text, false);
-		} catch {
-			return new LanguageSettings(preferences, read, 'en', await read('en'), true);
+			const text = await initial(preferred.language);
+			return new LanguageSettings(preferred, read, preferred.language, text, false);
+		} catch (error) {
+			if (preferred.language === 'en') throw error;
+			return new LanguageSettings(preferred, read, 'en', await initial('en'), true);
 		}
 	}
 

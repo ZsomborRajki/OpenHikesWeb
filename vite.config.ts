@@ -34,6 +34,10 @@ function goldenHikes(): Plugin {
 export default defineConfig({
 	// Validate a fetched catalog without shipping the English text on every page.
 	define: {
+		__CATALOG_RETRY__: JSON.stringify({
+			languageFailed: english.languageFailed,
+			tryAgain: english.tryAgain
+		}),
 		__CATALOG_SCHEMA__: JSON.stringify(
 			Object.fromEntries(
 				Object.entries(english).map(([key, value]) => [key, typeof value === 'string'])

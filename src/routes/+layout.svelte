@@ -3,6 +3,7 @@
 	is a screen in the panel.
 -->
 <script lang="ts">
+	import { retryText } from '#lib/app/catalogs.ts';
 	import { untrack } from 'svelte';
 	import { provideLanguage } from '#lib/general/language.svelte.ts';
 	import '#lib/design/tokens.css';
@@ -28,11 +29,13 @@
 	provideApp(app);
 	provideReturn({});
 	const language = untrack(() => data.language);
-	provideLanguage(language);
-	provideUnits(new UnitSettings(navigator.language, () => language.locale));
-	$effect(() => {
-		document.documentElement.lang = language.language;
-	});
+	if (language) {
+		provideLanguage(language);
+		provideUnits(new UnitSettings(navigator.language, () => language.locale));
+		$effect(() => {
+			document.documentElement.lang = language.language;
+		});
+	}
 	afterNavigate(() => app.scene.showRoutes());
 	function open(address: TrailAddress) {
 		const fragment = trailFragment(address);
@@ -54,20 +57,46 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<AppShell
-	locate={app.locate}
-	scene={app.scene}
-	createMapSurface={app.createMapSurface}
-	screenKey={page.url.pathname}
->
-	{@render children()}
-</AppShell>
-{#if app.scene.routeSheet}
-	<HikingRoutes
+{#if language}
+	<AppShell
+		locate={app.locate}
 		scene={app.scene}
-		sheet={app.scene.routeSheet}
-		inspect={app.inspectRoute}
-		{open}
-		close={() => app.scene.showRoutes()}
-	/>
+		createMapSurface={app.createMapSurface}
+		screenKey={page.url.pathname}
+	>
+		{@render children()}
+	</AppShell>
+	{#if app.scene.routeSheet}
+		<HikingRoutes
+			scene={app.scene}
+			sheet={app.scene.routeSheet}
+			inspect={app.inspectRoute}
+			{open}
+			close={() => app.scene.showRoutes()}
+		/>
+	{/if}
+{:else}
+	<main lang="en">
+		<h1>OpenHikes</h1>
+		<p role="alert">{retryText.languageFailed}</p>
+		<button type="button" onclick={() => location.reload()}>{retryText.tryAgain}</button>
+	</main>
 {/if}
+
+<style>
+	main {
+		padding: var(--space-6);
+		max-height: 100dvh;
+		overflow: auto;
+	}
+
+	h1 {
+		font: var(--text-title3);
+		margin-bottom: var(--space-3);
+	}
+
+	button {
+		min-height: var(--tap-target);
+		color: var(--accent);
+	}
+</style>

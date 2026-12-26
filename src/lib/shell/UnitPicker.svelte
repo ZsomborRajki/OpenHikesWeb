@@ -9,6 +9,13 @@
 	const units = useUnits();
 	const roads = $derived({ metric: t.metricShort, us: t.usShort, uk: t.ukShort });
 	const temperatures = $derived({ fahrenheit: t.fahrenheitShort, celsius: t.celsiusShort });
+	let details: HTMLDetailsElement;
+	let picker: HTMLSelectElement;
+	function retry(choice: string) {
+		details.open = true;
+		picker.focus();
+		void language.choose(choice);
+	}
 </script>
 
 <details>
@@ -41,7 +48,7 @@
 	<p>{t.reloadUnits}</p>
 </details>
 
-<details class="language">
+<details class="language" bind:this={details}>
 	<summary>
 		<Languages aria-hidden="true" size={16} />
 		{t.language} · {LANGUAGES[language.language]}
@@ -49,6 +56,7 @@
 	<label>
 		{t.language}
 		<select
+			bind:this={picker}
 			value={language.choice}
 			aria-busy={language.pending}
 			onchange={(e) => void language.choose(e.currentTarget.value)}
@@ -67,7 +75,7 @@
 	{@const choice = language.failed}
 	<p role="alert">
 		{t.languageFailed}
-		<button type="button" onclick={() => void language.choose(choice)}>{t.tryAgain}</button>
+		<button type="button" onclick={() => retry(choice)}>{t.tryAgain}</button>
 	</p>
 {/if}
 
