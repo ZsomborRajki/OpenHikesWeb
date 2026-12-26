@@ -11,10 +11,14 @@ export class LibraryActions {
 	#problem = $state<Problem | null>(null);
 	#recovery = $state(false);
 	#notice = $state<'restored' | 'download' | 'deleted' | null>(null);
+	#deadline = 0;
+	#cancel: (() => void) | undefined;
 	constructor(
 		private readonly library: HikeLibrary,
 		private readonly files: FileSaver,
-		private readonly newId: () => string
+		private readonly newId: () => string,
+		private readonly now: () => number,
+		private readonly schedule: (task: () => void, delay: number) => () => void
 	) {}
 	get busy() {
 		return this.#busy;
@@ -46,19 +50,36 @@ export class LibraryActions {
 		this.#busy = true;
 		const result = await this.library.removeMany(rows);
 		this.#busy = false;
-		if (result.ok) this.#removed = result.value;
-		else this.#problem = result.problem;
+		if (result.ok) {
+			this.#removed = result.value;
+			this.#deadline = this.now() + 10000;
+			this.#check(result.value);
+		} else this.#problem = result.problem;
 		return result.ok;
 	}
 
-	expire() {
-		if (this.busy || this.recovery) return;
+	#check(batch: readonly Removed[]) {
+		if (batch !== this.#removed || this.#recovery || !this.#deadline) return;
+		const remaining = this.#deadline - this.now();
+		if (remaining > 0) {
+			this.#cancel = this.schedule(() => this.#check(batch), remaining);
+			return;
+		}
+		this.#deadline = 0;
+		this.#cancel = undefined;
 		this.#removed = [];
 		this.#notice = 'deleted';
 	}
 
 	async undo(copies = false) {
 		if (this.busy || !this.removed) return;
+		this.#cancel?.();
+		this.#cancel = undefined;
+		if (!this.recovery && this.now() >= this.#deadline) {
+			this.#check(this.#removed);
+			return;
+		}
+		this.#deadline = 0;
 		this.#dismiss();
 		this.#busy = true;
 		const rows = copies

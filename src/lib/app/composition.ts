@@ -98,7 +98,13 @@ export function composeApp(configuration: AppConfiguration): App {
 	const files = new BrowserFileSaver();
 	return {
 		library,
-		actions: new LibraryActions(library, files, () => crypto.randomUUID()),
+		actions: new LibraryActions(
+			library,
+			files,
+			() => crypto.randomUUID(),
+			() => Date.now(),
+			schedule
+		),
 		createPlaces: (existing) =>
 			new PlaceBrowser((search, signal) => {
 				const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
@@ -171,12 +177,7 @@ function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
 		heights: heightReader(squares),
-		schedule: (task, delay) => {
-			const timer = setTimeout(task, delay);
-			return () => {
-				clearTimeout(timer);
-			};
-		},
+		schedule,
 		now: () => new Date(),
 		newId: () => crypto.randomUUID()
 	});
@@ -245,4 +246,9 @@ function trailTurns(signal: AbortSignal) {
 			port2.postMessage(null);
 		}).then(() => signal.throwIfAborted());
 	};
+}
+
+function schedule(task: () => void, delay: number) {
+	const timer = setTimeout(task, delay);
+	return () => clearTimeout(timer);
 }

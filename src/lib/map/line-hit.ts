@@ -15,7 +15,7 @@
 // on the OpenHikes map and on the sketch.
 //
 
-import { interpolate, type Coordinate } from '#lib/general/geodesy.ts';
+import { boundsOf, longitudeNear, interpolate, type Coordinate } from '#lib/general/geodesy.ts';
 import type { LinePoint, MapLine } from './map-surface.ts';
 
 /** A point on the screen, in pixels from the map's top left corner. */
@@ -112,4 +112,33 @@ function fractionAlong(start: ScreenPoint, end: ScreenPoint, press: ScreenPoint)
 	if (lengthSquared === 0) return 0;
 	const along = ((press.x - start.x) * dx + (press.y - start.y) * dy) / lengthSquared;
 	return Math.min(Math.max(along, 0), 1);
+}
+
+// On a north-up unpitched map a line cannot hit outside the rectangle of
+// its vertices. Keep the original order and run the exact screen test on
+// candidates. A rectangle split by the current world seam cannot safely
+// exclude a hit from a segment whose ends were wrapped independently.
+export function candidateLines(lines: readonly MapLine[]) {
+	if (lines.length < 32) return () => lines;
+	const boxes = lines
+		.filter((line) => line.pressable)
+		.map((line) => ({ line, box: boundsOf(line.pieces.flat()) }));
+	return (press: ScreenPoint, center: number, unproject: (x: number, y: number) => Coordinate) => {
+		const radius = PRESS_REACH_PIXELS + 1;
+		const nw = unproject(press.x - radius, press.y - radius);
+		const se = unproject(press.x + radius, press.y + radius);
+		const nearby: MapLine[] = [];
+		for (const { line, box } of boxes) {
+			if (!box || box.south > nw.latitude || box.north < se.latitude) continue;
+			const west = longitudeNear(box.west, center);
+			const east = west + (box.east - box.west);
+			if (
+				east >= center + 180 ||
+				nw.longitude > se.longitude ||
+				(west <= se.longitude && east >= nw.longitude)
+			)
+				nearby.push(line);
+		}
+		return nearby;
+	};
 }

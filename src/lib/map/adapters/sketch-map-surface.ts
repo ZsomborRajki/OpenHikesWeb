@@ -523,7 +523,7 @@ function pathData(pieces: MapLine['pieces'], viewport: Viewport): string {
 			piece
 				.map((coordinate, index) => {
 					const { x, y } = project(coordinate, viewport);
-					return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+					return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}${piece.length === 1 ? 'h0' : ''}`;
 				})
 				.join(' ')
 		)

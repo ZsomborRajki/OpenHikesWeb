@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Coordinate } from '#lib/general/geodesy.ts';
-import { linePointAt, type ScreenPoint } from './line-hit.ts';
+import { candidateLines, linePointAt, type ScreenPoint } from './line-hit.ts';
 import type { MapLine } from './map-surface.ts';
 
 /** A screen where a degree is 100 pixels, east to the right and north up. */
@@ -25,6 +25,21 @@ const at = (longitude: number, latitude = 0): Coordinate => ({ latitude, longitu
 const ACROSS = line('across', [[at(0), at(1), at(2)]]);
 
 describe('line hit', () => {
+	it('prunes distant outlines before projection, keeping order, seams, wraps and the ten pixel halo', () => {
+		const far = Array.from({ length: 1000 }, (_, i) =>
+			line(String(i), [Array.from({ length: 96 }, (_, j) => at(50 + j / 100))])
+		);
+		const later = line('later', [[at(0), at(1)]]);
+		const seam = line('seam', [[at(179), at(181)]]);
+		const wrap = line('wrap', [[at(360), at(361)]]);
+		const candidates = candidateLines([...far, ACROSS, later, seam, wrap]);
+		const unproject = (x: number, y: number) => at(x / 100, -y / 100);
+		expect(candidates({ x: 50, y: 10 }, 0, unproject)).toEqual([ACROSS, later, seam, wrap]);
+		expect(candidates({ x: 50, y: 100 }, 0, unproject)).toEqual([]);
+		expect(candidates({ x: 18000, y: 0 }, 180, unproject)).toContain(seam);
+		expect(candidates({ x: -18000, y: 0 }, -180, unproject)).toContain(seam);
+		expect(candidateLines([ACROSS])({ x: 0, y: 0 }, 0, unproject)).toEqual([ACROSS]);
+	});
 	it('finds the point of a line nearest a press beside it, and the segment it is on', () => {
 		const point = linePointAt([ACROSS], { x: 150, y: 6 }, project);
 

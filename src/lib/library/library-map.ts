@@ -50,7 +50,9 @@ export function sketch(outline: Summary['outline']) {
 		.map(({ latitude, longitude, startsSegment }, i) => {
 			const x = 50 + (longitude - (west + east) / 2) * cosine * scale;
 			const y = 50 + ((north + south) / 2 - latitude) * scale;
-			return (i === 0 || startsSegment ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1);
+			const first = i === 0 || startsSegment;
+			const isolated = first && (i === points.length - 1 || points[i + 1]?.startsSegment);
+			return (first ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1) + (isolated ? 'h0' : '');
 		})
 		.join('');
 }

@@ -22,15 +22,11 @@
 		if (!actions.removed) notice?.focus();
 	}
 	$effect(() => {
-		if (!actions.removed || actions.busy || actions.recovery) return;
-		const button = undo?.querySelector('button');
-		button?.focus();
-		const expiry = setTimeout(() => {
-			const move = button?.matches(':focus');
-			actions.expire();
-			if (move) void tick().then(() => notice?.focus());
-		}, 10000);
-		return () => clearTimeout(expiry);
+		if (actions.removed && !actions.recovery) undo?.querySelector('button')?.focus();
+	});
+	$effect.pre(() => {
+		if (actions.notice === 'deleted' && undo?.matches(':focus-within'))
+			void tick().then(() => notice?.focus());
 	});
 </script>
 
@@ -41,7 +37,7 @@
 		<p role="status">
 			{actions.removed} deleted. {actions.recovery
 				? 'Keep this page open until you recover your hikes.'
-				: 'You have 10 seconds to undo.'}
+				: 'Undo is available for 10 seconds after deletion.'}
 		</p>
 		<ActionRow>
 			<ActionButton unavailable={actions.busy} onclick={() => void restore()}>

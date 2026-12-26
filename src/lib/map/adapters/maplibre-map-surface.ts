@@ -41,7 +41,7 @@ import {
 	type TileArchives
 } from '#lib/tiles/tile-manifest.ts';
 import { withBreathingRoom } from '../framing.ts';
-import { linePointAt, type ScreenPoint } from '../line-hit.ts';
+import { candidateLines, linePointAt, type ScreenPoint } from '../line-hit.ts';
 import { pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
@@ -160,6 +160,7 @@ class MapLibreMapSurface implements MapSurface {
 	#reportCamera: (() => void) | null = null;
 	/** The hike's line, kept to draw into a style set anew. */
 	#lines: readonly MapLine[] = [];
+	#candidates = candidateLines([]);
 	#archives: TileArchives;
 	readonly #language: string;
 	#hasReadManifestAgain = false;
@@ -288,6 +289,7 @@ class MapLibreMapSurface implements MapSurface {
 
 	setLines(lines: readonly MapLine[]): void {
 		this.#lines = lines;
+		this.#candidates = candidateLines(lines);
 		this.#drawLines();
 	}
 
@@ -413,7 +415,11 @@ class MapLibreMapSurface implements MapSurface {
 	#lineAt(point: ScreenPoint): LinePoint | null {
 		if (this.#interaction.onLinePress === null) return null;
 		const center = this.#map.getCenter().lng;
-		return linePointAt(this.#lines, point, ({ longitude, latitude }) =>
+		const nearby = this.#candidates(point, center, (x, y) => {
+			const { lat, lng } = this.#map.unproject([x, y]);
+			return { latitude: lat, longitude: lng };
+		});
+		return linePointAt(nearby, point, ({ longitude, latitude }) =>
 			this.#map.project([longitudeNear(longitude, center), latitude])
 		);
 	}

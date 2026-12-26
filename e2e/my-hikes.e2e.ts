@@ -3,7 +3,7 @@ import { walk } from '#lib/library/library.fixtures.ts';
 import { gpxDocument } from '#lib/hikes/gpx/gpx-writer.ts';
 import { test, expect } from './support/app.ts';
 import { savedHikes } from './support/saved-hikes.ts';
-import { pressLine } from './support/map.ts';
+import { hikeLine, pressLine } from './support/map.ts';
 
 test('a map press opens a browser copy whose edits and original survive reload', async ({
 	page
@@ -28,15 +28,21 @@ test('a map press opens a browser copy whose edits and original survive reload',
 	await page.getByRole('textbox', { name: 'Name' }).fill('North ridge');
 	await button('Save').click();
 	await expect(page.getByRole('heading', { name: 'North ridge' })).toBeVisible();
+	await button('Places Around Trail').click();
+	await expect(page.getByText('Filter by kind')).toBeVisible();
 	await button('Edit Route').click();
 	await button('Whole Route').click();
 	await page.getByRole('menuitem', { name: 'Reverse' }).click();
 	await button('Save Route').click();
 	await expect(button('Revert to Original')).toBeVisible();
+	await expect(page.getByText('Filter by kind')).toHaveCount(0);
 	await page.reload();
+	await button('Places Around Trail').click();
+	await expect(page.getByText('Filter by kind')).toBeVisible();
 	await button('Revert to Original').click();
 	await button('Revert').click();
 	await expect(button('Revert to Original')).toHaveCount(0);
+	await expect(page.getByText('Filter by kind')).toHaveCount(0);
 	const started = page.waitForEvent('download');
 	await button('Download GPX').click();
 	expect(await readFile(await (await started).path(), 'utf8')).toBe(
@@ -135,7 +141,8 @@ test('a thousand saved hikes scroll to the last row and still open after sorting
 	await page.getByRole('combobox', { name: 'Sort by' }).selectOption('name');
 	await expect(rows.last()).toContainText('Footpath 1000', { timeout: 15000 });
 	const link = rows.last().getByRole('link');
-	await link.scrollIntoViewIfNeeded();
+	await rows.last().scrollIntoViewIfNeeded();
+	await link.focus();
 	await expect(link).toBeInViewport();
 	await link.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Footpath 1000' })).toBeVisible();
@@ -195,4 +202,143 @@ test('search finds a saved name, note or place before the network answers and op
 	expect(text).toContain('<name>Knogel</name>');
 	expect(text.match(/<wpt /gu)).toHaveLength(3);
 	expect(others).toEqual([]);
+});
+
+test('the Undo window ends even on another screen', async ({ page }) => {
+	await page.clock.install();
+	await savedHikes(page, [walk(), { ...walk('two'), title: 'Other' }]);
+	await page.getByRole('checkbox').first().check();
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Undo Delete' })).toBeVisible();
+	await page.getByRole('link', { name: 'Home' }).click();
+	await expect(page.getByRole('link', { name: 'My Hikes' })).toBeVisible();
+	await page.clock.fastForward(11000);
+	await page.getByRole('link', { name: 'My Hikes' }).click();
+	await page.getByRole('checkbox').check();
+	await expect(page.getByRole('button', { name: 'Undo Delete' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
+});
+
+test('filtering notes in My Hikes never sends the search or reuses stale matches', async ({
+	page
+}) => {
+	const calls: string[] = [];
+	page.on('request', (req) => {
+		if (req.url().includes('/api/') || req.url().includes('privateword')) calls.push(req.url());
+	});
+	await savedHikes(page, [
+		{ ...walk(), title: 'Été', notes: 'privateword' },
+		{ ...walk('two'), title: 'Other', places: [] }
+	]);
+	const field = page.getByRole('searchbox', { name: 'Filter My Hikes' });
+	await field.fill('privateword');
+	await expect(page.getByRole('listitem')).toHaveCount(1);
+	await field.fill('absent');
+	await expect(page.getByText(/No matches/)).toBeVisible();
+	await field.fill('ete park');
+	await expect(page.getByRole('listitem')).toHaveText(/Été/);
+	await field.fill('oth');
+	await expect(page.getByRole('listitem')).toHaveText(/Other/);
+	await field.press('Enter');
+	await field.clear();
+	await expect(page.getByRole('listitem')).toHaveCount(2);
+	expect(calls).toEqual([]);
+});
+
+test('isolated fixes between pauses remain selectable without a connecting line', async ({
+	page
+}) => {
+	const hike = {
+		...walk(),
+		route: [
+			{ latitude: 48, longitude: 10 },
+			{ latitude: 48, longitude: 10.01, startsSegment: true }
+		]
+	};
+	await savedHikes(page, [hike]);
+	await expect(page.getByRole('listitem').locator('path').first()).toHaveAttribute(
+		'd',
+		/^M[^L]+h0M[^L]+h0$/
+	);
+	await expect(hikeLine(page)).toHaveAttribute('d', /^M[^L]+h0 M[^L]+h0$/);
+	await pressLine(page, 0);
+	await expect(page.getByRole('heading', { name: hike.title })).toBeVisible();
+});
+
+test('a pending route save accepts no further shortcuts or handle gestures', async ({ page }) => {
+	await savedHikes(page, [walk()]);
+	await page.getByRole('listitem').getByRole('link').click();
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await button('Edit Route').click();
+	await button('Whole Route').click();
+	await page.getByRole('menuitem', { name: 'Reverse' }).click();
+	// Hold a real write lock until the page has exercised its pending state.
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve, reject) => {
+				const request = indexedDB.open('openhikes-library');
+				request.onerror = () => reject(new Error('Cannot open library'));
+				request.onsuccess = () => {
+					const db = request.result;
+					const table = db.transaction('details', 'readwrite').objectStore('details');
+					let hold = true;
+					window.addEventListener(
+						'release-library',
+						() => {
+							hold = false;
+						},
+						{ once: true }
+					);
+					function keep() {
+						if (hold) table.get('wait').onsuccess = keep;
+						else db.close();
+					}
+					keep();
+					resolve();
+				};
+			})
+	);
+	try {
+		await button('Save Route').click();
+		await expect(page.getByRole('heading', { name: 'Saving Route…' })).toBeVisible();
+		await expect(button('Undo')).toHaveCount(0);
+		await expect(button('Start handle on the map')).toHaveCount(0);
+		await page.keyboard.press('Control+z');
+		await page.keyboard.press('Meta+z');
+	} finally {
+		await page.evaluate(() => window.dispatchEvent(new Event('release-library')));
+	}
+	await expect(button('Revert to Original')).toBeVisible();
+	await expect(button('Edit Route')).toBeVisible();
+});
+
+test('a failed route save returns to the same edit with history and map controls intact', async ({
+	page
+}) => {
+	await savedHikes(page, [walk()]);
+	await page.getByRole('listitem').getByRole('link').click();
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await button('Edit Route').click();
+	await button('Whole Route').click();
+	await page.getByRole('menuitem', { name: 'Reverse' }).click();
+	await page.evaluate(() => {
+		const prototype = IDBObjectStore.prototype;
+		const descriptor = Object.getOwnPropertyDescriptor(prototype, 'put');
+		if (!descriptor) throw new Error('Missing storage operation');
+		Object.defineProperty(prototype, 'put', {
+			...descriptor,
+			value() {
+				Object.defineProperty(prototype, 'put', descriptor);
+				throw new DOMException('Full', 'QuotaExceededError');
+			}
+		});
+	});
+	await button('Save Route').click();
+	await expect(page.getByRole('alert')).toContainText('too little space');
+	await expect(button('Start handle on the map')).toBeVisible();
+	await button('Undo').click();
+	await expect(button('Save Route')).toBeDisabled();
+	await button('Redo').click();
+	await button('Save Route').click();
+	await expect(button('Revert to Original')).toBeVisible();
 });

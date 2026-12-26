@@ -50,6 +50,22 @@ export function addRouteLayers(map: MapLibreMap, token: TokenReader): void {
 	const firstNames = map.getStyle().layers.find((layer) => layer.type === 'symbol')?.id;
 	const width = pixels(token('--route-width'));
 	for (const layer of routeLayers(token, width)) map.addLayer(layer, firstNames);
+	// A recording can have just one fix between two pauses.
+	map.addLayer(
+		{
+			type: 'circle',
+			id: 'hike-fixes',
+			source: LINE_SOURCE,
+			filter: isRole('fix'),
+			paint: {
+				'circle-color': ['get', 'color'],
+				'circle-radius': width / 2,
+				'circle-stroke-width': (pixels(token('--route-casing-width')) - width) / 2,
+				'circle-stroke-color': token('--map-route-casing-color')
+			}
+		},
+		firstNames
+	);
 }
 
 const LAYOUT = { 'line-cap': 'round', 'line-join': 'round' } as const;
@@ -57,7 +73,7 @@ const LAYOUT = { 'line-cap': 'round', 'line-join': 'round' } as const;
 const DASHED_LAYOUT = { 'line-cap': 'butt', 'line-join': 'round' } as const;
 
 /** What a stroke of the source is: a line, by its role, or a piece of the stretches a route is shaded in. */
-type StrokeRole = MapLine['role'] | 'shade';
+type StrokeRole = MapLine['role'] | 'shade' | 'fix';
 
 function isRole(role: StrokeRole): ExpressionSpecification {
 	return ['==', ['get', 'role'], role];
@@ -167,10 +183,12 @@ interface StrokeFeature {
 	readonly type: 'Feature';
 	/** `order`: where it is drawn among the strokes of its layer, bottom first. */
 	readonly properties: StrokeProperties & { readonly order: number };
-	readonly geometry: {
-		readonly type: 'MultiLineString';
-		readonly coordinates: [number, number][][];
-	};
+	readonly geometry:
+		| {
+				readonly type: 'MultiLineString';
+				readonly coordinates: [number, number][][];
+		  }
+		| { readonly type: 'MultiPoint'; readonly coordinates: [number, number][] };
 }
 
 /**
@@ -192,11 +210,24 @@ export function drawRouteLines(
 	};
 	const features: StrokeFeature[] = [];
 	const stroke = (pieces: MapLine['pieces'], properties: StrokeProperties) => {
-		features.push({
-			type: 'Feature',
-			properties: { ...properties, order: features.length },
-			geometry: { type: 'MultiLineString', coordinates: pieces.map((piece) => piece.map(lngLat)) }
-		});
+		const lines: [number, number][][] = [];
+		const fixes: [number, number][] = [];
+		for (const piece of pieces) {
+			if (piece.length > 1) lines.push(piece.map(lngLat));
+			else if (piece[0]) fixes.push(lngLat(piece[0]));
+		}
+		if (lines.length)
+			features.push({
+				type: 'Feature',
+				properties: { ...properties, order: features.length },
+				geometry: { type: 'MultiLineString', coordinates: lines }
+			});
+		if (fixes.length)
+			features.push({
+				type: 'Feature',
+				properties: { ...properties, role: 'fix', order: features.length },
+				geometry: { type: 'MultiPoint', coordinates: fixes }
+			});
 	};
 	for (const line of lines) {
 		const shades = palette === null ? [] : shadePieces(line.stretches, palette);

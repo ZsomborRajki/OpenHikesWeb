@@ -18,3 +18,8 @@ export function words(name: string): string[] {
 			.match(/[\p{L}\p{N}]+/gu) ?? []
 	);
 }
+
+export function matchesWords(parts: readonly string[], fields: readonly string[]) {
+	const terms = words(fields.join(' '));
+	return parts.length > 0 && parts.every((prefix) => terms.some((term) => term.startsWith(prefix)));
+}

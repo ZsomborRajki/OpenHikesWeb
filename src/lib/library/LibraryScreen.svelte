@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { words, matchesWords } from '#lib/general/name-words.ts';
 	import { SvelteMap } from 'svelte/reactivity';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
@@ -21,7 +22,16 @@
 	}
 	let { list, actions, home, edit, trails, make, href }: Props = $props();
 	let order = $state<Order>('newest');
-	const rows = $derived(ordered(list.rows, order));
+	let query = $state('');
+	const rows = $derived.by(() => {
+		const parts = words(query);
+		const visible = query.trim()
+			? list.rows.filter((row) =>
+					matchesWords(parts, [row.title, row.notes ?? '', ...row.placeNames])
+				)
+			: list.rows;
+		return ordered(visible, order);
+	});
 	const selected = new SvelteMap<string, string>();
 	const picks = $derived(rows.filter((row) => selected.get(row.address) === row.revision));
 	const stale = $derived(picks.length !== selected.size);
@@ -47,7 +57,22 @@
 	{/if}
 	{#if !list.ready}
 		<p role="status">Opening My Hikes…</p>
-	{:else if rows.length}
+	{:else if list.rows.length}
+		<label>
+			Filter My Hikes
+			<input
+				type="search"
+				autocomplete="off"
+				spellcheck="false"
+				placeholder="Names, notes and places"
+				bind:value={query}
+				oninput={() => selected.clear()}
+			/>
+		</label>
+		<p class="hint" role="status">
+			{rows.length ? rows.length.toLocaleString() + ' shown.' : 'No matches. Try another word.'} This
+			filter stays in your browser.
+		</p>
 		<div class="tools">
 			<label>
 				Sort by <select bind:value={order}>
@@ -96,6 +121,11 @@
 </Screen>
 
 <style>
+	input {
+		display: block;
+		width: 100%;
+	}
+
 	.tools {
 		display: flex;
 		align-items: center;
@@ -110,6 +140,7 @@
 		font: var(--text-subheadline);
 	}
 
+	input,
 	select {
 		font: var(--text-headline);
 		color: var(--label);

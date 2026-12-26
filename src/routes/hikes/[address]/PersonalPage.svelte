@@ -27,8 +27,10 @@
 	const back = { href: resolve('/hikes'), label: 'My Hikes' };
 	const hike = $derived(model.hike);
 	const shades = $derived(hike ? shadedRuns(hike.route, routeColoring.chosen, hike.analysis) : []);
-	const placeCount = $derived(hike?.places.length ?? 0);
-	const browser = $derived(createPlaces(placeCount));
+	// Even with the same place count a different line invalidates the search and its GPX choices.
+	const browser = $derived.by(() => {
+		return createPlaces(hike?.places.length ?? 0);
+	});
 	$effect(() => {
 		const current = browser;
 		return () => current.stop();
@@ -42,7 +44,13 @@
 	});
 	$effect(() => {
 		scene.show(
-			editing ? editorMap(editor, frame) : hike ? browser.withPins(base) : EMPTY_MAP_CONTENT
+			editing && model.busy
+				? { ...EMPTY_MAP_CONTENT, frame, lines: editorMap(editor, frame).lines }
+				: editing
+					? editorMap(editor, frame)
+					: hike
+						? browser.withPins(base)
+						: EMPTY_MAP_CONTENT
 		);
 	});
 	onDestroy(() => {
@@ -64,7 +72,12 @@
 	}
 </script>
 
-{#if hike && editing}
+{#if hike && editing && model.busy}
+	<Screen>
+		<ScreenHeader title="Saving Route…" subtitle={hike.title} />
+		<p role="status">Saving changes in this browser…</p>
+	</Screen>
+{:else if hike && editing}
 	<EditorScreen
 		{editor}
 		back={{

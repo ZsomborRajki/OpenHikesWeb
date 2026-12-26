@@ -8,20 +8,33 @@ async function setup() {
 	const first = value(await store.save(walk(), null));
 	const second = value(await store.save(walk('two'), null));
 	const save = vi.fn();
-	const actions = new LibraryActions(store, { save }, () => crypto.randomUUID());
-	return { store, actions, first, second, save };
+	const clock = { now: 1 };
+	const tasks: (() => void)[] = [];
+	const cancel = vi.fn();
+	const actions = new LibraryActions(
+		store,
+		{ save },
+		() => crypto.randomUUID(),
+		() => clock.now,
+		(task) => {
+			tasks.push(task);
+			return cancel;
+		}
+	);
+	return { store, actions, first, second, save, clock, tasks, cancel };
 }
 
 describe('Library actions', () => {
 	it('retains everything for retry after a full disk or collision, including the option to restore as separate copies', async () => {
-		const { store, actions, first, second, save } = await setup();
+		const { store, actions, first, second, save, clock, tasks } = await setup();
 		expect(await actions.remove([first, second])).toBe(true);
 		expect(actions.canDelete).toBe(false);
 		expect(await actions.remove([first])).toBe(false);
 		vi.spyOn(store, 'restore').mockResolvedValueOnce({ ok: false, problem: 'full' });
 		await actions.undo();
 		expect(actions.problem).toBe('full');
-		actions.expire();
+		clock.now += 11000;
+		tasks[0]?.();
 		expect(actions.removed).toBe(2);
 		actions.downloadRemoved();
 		expect(save).toHaveBeenCalledOnce();
@@ -36,13 +49,29 @@ describe('Library actions', () => {
 		expect(value(await store.list())).toHaveLength(3);
 	});
 	it('expires only an unclaimed deletion and refuses a stale selection', async () => {
-		const { actions, first } = await setup();
+		const { actions, first, clock, tasks } = await setup();
 		await actions.remove([first]);
-		actions.expire();
+		clock.now += 11000;
+		tasks[0]?.();
 		expect(actions.notice).toBe('deleted');
 		await actions.undo();
 		expect(await actions.remove([first])).toBe(false);
 		expect(actions.problem).toBe('conflict');
+	});
+	it('checks the deadline even before a delayed callback, and ignores old timers', async () => {
+		const { actions, first, second, clock, tasks, cancel } = await setup();
+		await actions.remove([first]);
+		tasks[0]?.();
+		expect(tasks).toHaveLength(2);
+		clock.now += 10000;
+		await actions.undo();
+		expect(cancel).toHaveBeenCalledOnce();
+		expect(actions.notice).toBe('deleted');
+		await actions.remove([second]);
+		tasks[1]?.();
+		expect(actions.removed).toBe(1);
+		await actions.undo();
+		expect(actions.notice).toBe('restored');
 	});
 	it('exports one file per request and refuses stale or missing rows before writing', async () => {
 		const { actions, store, first, second, save } = await setup();
