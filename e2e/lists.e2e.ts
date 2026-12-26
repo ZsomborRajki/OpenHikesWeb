@@ -104,14 +104,21 @@ test('switching lists preserves a place and makes both planners visible on a sma
 
 test('deleting from a directly opened list leaves just one list entry behind', async ({ page }) => {
 	await savedHikes(page, [walk()]);
+	const row = page.getByRole('link', { name: /Thumsee/ });
+	// Finish the initial migration before leaving the app for a static document.
+	await expect(row).toBeVisible();
 	await page.goto('/support/');
+	await expect(page.getByRole('heading', { name: 'Support', level: 1 })).toBeVisible();
 	await page.goto('/hikes');
-	await page.getByRole('link', { name: /Thumsee/ }).press('Enter');
+	await row.press('Enter');
+	await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
 	await page.getByRole('button', { name: 'Delete', exact: true }).click();
 	const undo = page.getByRole('button', { name: 'Undo Delete' });
 	await expect(undo).toBeFocused();
+	await expect(row).toHaveCount(0);
 	await undo.press('Enter');
-	await expect(page.getByRole('link', { name: /Thumsee/ })).toBeVisible();
+	await expect(page.getByText('Hikes restored.', { exact: true })).toBeVisible();
+	await expect(row).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL('/support/');
 });

@@ -17,6 +17,12 @@ export class LibraryList {
 		if (this.#selected.get(address) === revision) this.#selected.delete(address);
 		else this.#selected.set(address, revision);
 	}
+	// The list stops watching while a detail is open. Do not offer a
+	// deleted hike again while the returning list reads its first update.
+	forget(address: string) {
+		this.#selected.delete(address);
+		this.#rows = this.#rows.filter((row) => row.address !== address);
+	}
 	clearSelection() {
 		this.#selected.clear();
 	}
