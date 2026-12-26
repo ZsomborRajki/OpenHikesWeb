@@ -22,6 +22,7 @@
 			"!/_app/*",
 			"!/map/*",
 			"!/robots.txt",
+			"!/.well-known/assetlinks.json",
 			"!/og-image.jpg",
 			"!/documents/*",
 			"!/about/*",

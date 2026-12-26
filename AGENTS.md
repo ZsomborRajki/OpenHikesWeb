@@ -117,6 +117,39 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   the page does, and imports nothing else of the page; `npm run lint` holds
   it to that.
 
+### Android App Links
+
+In [Play Console](https://play.google.com/console/), select the phone app
+(`app.openhikes`) and open **Protected with Play** → **Play Store protection**
+→ **Manage Play app signing**. Copy
+the **SHA-256 certificate fingerprint** from **App signing key certificate**
+into `PLAY_SHA256` and from **Upload key certificate** into `UPLOAD_SHA256`.
+These are public certificate details. Never use a private key, keystore,
+password, debug certificate or a fingerprint of uncertain origin.
+[Google's signing guide](https://support.google.com/googleplay/android-developer/answer/9842756)
+explains the two roles.
+
+From the site root, after confirming both values, run:
+
+```sh
+node scripts/asset-links.ts "$PLAY_SHA256" "$UPLOAD_SHA256"
+npm run verify
+```
+
+The command checks the format (32 colon-separated hex pairs). Only the
+owner can confirm the certificates. If both entries in Play Console show
+the same fingerprint, pass it twice and it appears once. Compare the output
+with both entries before committing `static/.well-known/assetlinks.json`.
+Leave the file absent while either value is unknown. Regenerate it when
+the certificates change.
+
+Cloudflare serves that file directly. The phone manifest limits handling
+to shared hike links. After deployment, check that
+[the statement](https://openhikes.app/.well-known/assetlinks.json) returns
+HTTP 200 as `application/json` without a redirect, and that
+`adb shell pm get-app-links app.openhikes` on a phone with the signed app
+shows `openhikes.app` as `verified`.
+
 ### The documents
 
 - **The privacy policy, the terms and the support page are plain HTML in
