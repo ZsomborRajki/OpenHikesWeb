@@ -9,14 +9,19 @@
 	import type { RouteLayer } from '#lib/map/map-surface.ts';
 	import MapSample from '#lib/map/MapSample.svelte';
 
-	let { scene, layer }: { scene: MapScene; layer: RouteLayer } = $props();
+	let { scene, layer }: { scene: MapScene; layer: RouteLayer | undefined } = $props();
 	const id = $props.id();
 	const units = useUnits();
-	const choices = Object.keys(MAP_STYLES) as MapStyle[];
+	// Without WebGL the sketch can change its colors but has no tile sources.
+	const choices = $derived(
+		layer ? (Object.keys(MAP_STYLES) as MapStyle[]) : (['openhikes', 'dark'] as const)
+	);
+	const label = (mode: MapStyle) =>
+		layer ? MAP_STYLES[mode].name : MAP_STYLES[mode].dark ? 'Dark' : 'Light';
 	let shown = $state(true);
 	let routes = $state(true);
 	onMount(() => {
-		routes = layer.enabled;
+		routes = layer?.enabled ?? false;
 	});
 	$effect(() => {
 		if (!shown) void tick().then(() => scene.showRoutes());
@@ -26,17 +31,18 @@
 <Dialog
 	bind:open={shown}
 	title="Map Modes"
-	message="Zoom in on a terrain map to see shaded slopes and contour heights in {units.format
-		.road === 'metric'
-		? 'meters'
-		: 'feet'}."
+	message={layer
+		? 'Zoom in on a terrain map to see shaded slopes and contour heights in ' +
+			(units.format.road === 'metric' ? 'meters' : 'feet') +
+			'.'
+		: 'Choose the colors of the route and pins on this sketch map.'}
 >
 	<div class="choices" role="radiogroup" aria-label="Map style">
 		{#each choices as mode (mode)}
 			<label>
-				<MapSample {mode} />
+				{#if layer}<MapSample {mode} />{/if}
 				<span>
-					{MAP_STYLES[mode].name}
+					{label(mode)}
 					{#if mode === 'carto'}
 						<small id="{id}-source">Loads tiles from OpenStreetMap</small>
 					{/if}
@@ -45,7 +51,7 @@
 					type="radio"
 					name={id}
 					value={mode}
-					aria-label={MAP_STYLES[mode].name}
+					aria-label={label(mode)}
 					aria-describedby={mode === 'carto' ? id + '-source' : undefined}
 					checked={scene.style === mode}
 					onchange={() => scene.chooseStyle(mode)}
@@ -61,25 +67,29 @@
 				onChange={(on) => scene.followDevice(on)}
 			/>
 		{/if}
-		<Switch
-			label="Hiking Routes"
-			on={routes}
-			onChange={(on) => {
-				routes = on;
-				layer.setEnabled(on);
-			}}
-		/>
+		{#if layer}
+			<Switch
+				label="Hiking Routes"
+				on={routes}
+				onChange={(on) => {
+					routes = on;
+					layer.setEnabled(on);
+				}}
+			/>
+		{/if}
 	</div>
-	<p>
-		Routes use the style of <a
-			href="https://hiking.waymarkedtrails.org/"
-			target="_blank"
-			rel="noopener noreferrer"
-		>
-			Waymarked Trails
-		</a>. Outside drawing and editing, select a line to see its name. Hold Shift and press an arrow
-		key to pan a little, then Enter to select under the ring.
-	</p>
+	{#if layer}
+		<p>
+			Routes use the style of <a
+				href="https://hiking.waymarkedtrails.org/"
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				Waymarked Trails
+			</a>. Outside drawing and editing, select a line to see its name. Hold Shift and press an
+			arrow key to pan a little, then Enter to select under the ring.
+		</p>
+	{/if}
 	<ActionButton variant="prominent" onclick={() => (shown = false)}>Done</ActionButton>
 </Dialog>
 

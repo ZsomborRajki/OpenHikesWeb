@@ -21,8 +21,7 @@ import {
 	Map as MapLibreMap,
 	Marker,
 	setWorkerUrl,
-	type MapMouseEvent,
-	type StyleSpecification
+	type MapMouseEvent
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -58,8 +57,8 @@ import {
 	type MapSurface
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
-import { openHikesStyle } from '../style/openhikes-style.ts';
-import { loadIcons, ICON_PIXEL_RATIO, waymarkPixels } from './maplibre-icons.ts';
+import { repaint, styleOf } from './maplibre-style.ts';
+import { loadIcons, installIcons } from './maplibre-icons.ts';
 import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
 import type { MapPins } from './map-pins.ts';
 import { coordinateOf, isOnMarker, mapLibrePins } from './maplibre-pins.ts';
@@ -125,34 +124,13 @@ export async function createMapLibreSurface(
 	map.touchZoomRotate.disableRotation();
 	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
 	map.addControl(new AttributionControl({ compact: false }), 'top-right');
-	// Every icon is drawn to pixels before the map starts, and handed over the moment a tile asks for it.
-	map.setMissingStyleImageResolver((id) => {
-		const icon = icons.get(id) ?? waymarkPixels(id);
-		if (icon !== undefined && !map.hasImage(id)) {
-			map.addImage(id, icon, { pixelRatio: ICON_PIXEL_RATIO });
-		}
-	});
+	const recolor = installIcons(map, icons, MAP_STYLES[options.mode].dark);
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
-	const surface = new MapLibreMapSurface(map, archives, options, relief);
+	const surface = new MapLibreMapSurface(map, archives, options, relief, recolor);
 	// The style, not its tiles: `load` waits for the first tiles, and the hike is not to wait for them.
 	await styleLoaded(map);
 	surface.listenForStyles();
 	return surface;
-}
-
-function styleOf(
-	archives: TileArchives,
-	language: string,
-	mode: MapStyle,
-	reliefProtocol: string
-): StyleSpecification {
-	return openHikesStyle({
-		tileServer: TILE_SERVER,
-		archives,
-		mode,
-		reliefProtocol,
-		language
-	}) as unknown as StyleSpecification;
 }
 
 function styleLoaded(map: MapLibreMap): Promise<void> {
@@ -186,13 +164,21 @@ class MapLibreMapSurface implements MapSurface {
 	/** The scale's token colors, which a fade mixes, or `null` if the tokens cannot be read. */
 	#palette: ShadePalette | null = null;
 	readonly #relief: LocalTiles;
+	readonly #recolor: (dark: boolean) => void;
 	#mode: MapStyle;
 	#ready = false;
 	#destroyed = false;
 	readonly #token: TokenReader;
 
 	readonly routes: MapLibreHikingRoutes;
-	constructor(map: MapLibreMap, archives: TileArchives, options: MapOptions, relief: LocalTiles) {
+	constructor(
+		map: MapLibreMap,
+		archives: TileArchives,
+		options: MapOptions,
+		relief: LocalTiles,
+		recolor: (dark: boolean) => void
+	) {
+		this.#recolor = recolor;
 		this.routes = new MapLibreHikingRoutes(map, options.routes, () =>
 			this.setInteraction(this.#interaction)
 		);
@@ -215,7 +201,8 @@ class MapLibreMapSurface implements MapSurface {
 		map.on('move', () => this.#limitFocus());
 		map.on('resize', () => this.#limitFocus());
 		map.on('error', ({ error }) => {
-			if (error instanceof AJAXError && error.status === 410) void this.#readManifestAgain();
+			if (error instanceof AJAXError && error.status === 410 && this.#mode !== 'carto')
+				void this.#readManifestAgain();
 		});
 		// A move with an input event behind it is the reader's; the camera's own carry none.
 		map.on('movestart', ({ originalEvent }) => {
@@ -250,6 +237,7 @@ class MapLibreMapSurface implements MapSurface {
 	listenForStyles(): void {
 		const install = () => {
 			this.#ready = true;
+			this.#recolor(MAP_STYLES[this.#mode].dark);
 			this.#map.setGlobalStateProperty('elevationFeet', this.#relief.feet);
 			this.#palette = shadePalette(this.#token);
 			addRouteLayers(this.#map, this.#token);
@@ -261,17 +249,32 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	setStyle(mode: MapStyle): void {
-		if (mode === this.#mode) return;
+		const previous = this.#mode;
+		if (mode === previous) return;
 		this.#mode = mode;
-		this.#applyStyle(this.#ready);
+		const { dark, relief } = MAP_STYLES[mode];
+		this.#relief.setEnabled(relief);
+		if (!this.#ready || previous === 'carto' || mode === 'carto') {
+			this.#replaceStyle();
+			return;
+		}
+		repaint(this.#map, this.#style());
+		if (dark === MAP_STYLES[previous].dark) return;
+		this.#recolor(dark);
+		this.routes.repaint(dark);
+		this.#palette = shadePalette(this.#token);
+		this.#map.setPaintProperty('hike-casing', 'line-color', this.#token('--route-casing-color'));
+		this.#drawLines();
 	}
 
-	#applyStyle(diff: boolean): void {
+	#style() {
+		return styleOf(this.#archives, this.#language, this.#mode, this.#relief.protocol);
+	}
+
+	#replaceStyle(): void {
 		this.#ready = false;
 		this.routes.changingStyle();
-		this.#relief.setEnabled(MAP_STYLES[this.#mode].relief);
-		const style = styleOf(this.#archives, this.#language, this.#mode, this.#relief.protocol);
-		this.#map.setStyle(style, { diff });
+		this.#map.setStyle(this.#style(), { diff: false });
 	}
 
 	saveView(): () => void {
@@ -547,12 +550,12 @@ class MapLibreMapSurface implements MapSurface {
 	 * its pins and the dot are not the style's, and stay.
 	 */
 	async #readManifestAgain(): Promise<void> {
-		if (this.#hasReadManifestAgain || this.#mode === 'carto') return;
+		if (this.#hasReadManifestAgain) return;
 		this.#hasReadManifestAgain = true;
 		const fresh = await readArchives();
 		if (this.#destroyed || JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
 		this.#archives = fresh;
-		this.#applyStyle(false);
+		if (this.#mode !== 'carto') this.#replaceStyle();
 	}
 }
 

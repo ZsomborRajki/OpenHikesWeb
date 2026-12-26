@@ -59,15 +59,15 @@ export interface MapLine {
 	/**
 	 * "#RRGGBB": the hiker's own color for the line, which is data, not a
 	 * design token. `null` for a line in the design's color for its role:
-	 * `--map-route-color`, `--map-route-alternative-color`, `--route-removed-color`
-	 * or `--route-picked-color`, in the map's own appearance.
+	 * `--route-color`, `--route-alternative-color`, `--route-removed-color`
+	 * or `--route-picked-color`, resolved against the map's appearance.
 	 */
 	readonly color: string | null;
 	readonly role: LineRole;
 	readonly pattern: LinePattern;
 	/**
-	 * Drawn over the line in route order, in the scale's token colors, and
-	 * edged to stand out against the map under them. Empty for a line drawn in `color` alone.
+	 * Drawn over the line in route order, in the scale's token colors.
+	 * Empty for a line drawn in `color` alone.
 	 */
 	readonly stretches: readonly ShadedStretch[];
 	/** Whether a press on it is reported, through `MapInteraction.onLinePress`. */

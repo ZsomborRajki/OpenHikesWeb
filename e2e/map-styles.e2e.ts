@@ -90,6 +90,9 @@ test('the terrain key follows the height units even on a short screen', async ({
 	await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
 	await modes.press('Enter');
 	await expect(dialog).toContainText('contour heights in feet');
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect.poll(() => dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	await expect(choice('OpenHikes Terrain Dark')).toBeInViewport();
 	await choice('OpenHikes Terrain Dark').check();
 	await dialog.getByRole('button', { name: 'Done' }).click();
 	await expect(modes).toBeFocused();

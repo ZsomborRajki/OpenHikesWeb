@@ -6,8 +6,8 @@
 	handed the answer.
 -->
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { untrack, type Snippet } from 'svelte';
 	import { MAP_STYLES } from '#lib/map/map-style.ts';
 	import type { Locate } from '#lib/map/map-controls.ts';
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
@@ -31,9 +31,9 @@
 
 	let { locate, scene, createMapSurface, screenKey, children }: Props = $props();
 
-	const dark = new MediaQuery('prefers-color-scheme: dark');
-	$effect.pre(() => scene.setDeviceDark(dark.current));
-
+	const prefersDark = new MediaQuery('prefers-color-scheme: dark');
+	$effect.pre(() => scene.setDeviceDark(prefersDark.current));
+	const dark = $derived(MAP_STYLES[scene.style].dark);
 	let windowWidth = $state(window.innerWidth);
 	let windowHeight = $state(window.innerHeight);
 	let detent = $state<Detent>('medium');
@@ -72,15 +72,16 @@
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
 
 <div
+	data-dark-scale={dark}
 	class="shell"
 	style:--panel-width="{layout.panel}px"
 	style:--list-width="{PANEL_WIDTH}px"
 	style:--panel-left="{layout.offset + PANEL_MARGIN}px"
 	style:--map-left="{insets.left}px"
-	data-map-dark={MAP_STYLES[scene.style].dark}
 	style:--panel-margin="{PANEL_MARGIN}px"
 >
 	<MapView
+		{dark}
 		{scene}
 		{locate}
 		shortMap={layout.shortMap(insets.bottom)}

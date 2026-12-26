@@ -158,7 +158,7 @@ export const WATER_LINES = {
 } satisfies Readonly<Record<string, Stops>>;
 
 /** Text and its halo. VectorTileLabelStyle.swift:184-185 */
-export const HALO = { 'text-halo-color': 'rgba(255,255,255,0.9)', 'text-halo-width': 1.5 };
+export const HALO = { 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.5 };
 
 /**
  * Faces for local fonts. With no `glyphs`, MapLibre sets text in the

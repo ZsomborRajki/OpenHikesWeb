@@ -78,8 +78,10 @@ describe('the OpenHikes style', () => {
 			expect(layer('path-band', style).paint?.['line-color']).toBe('#0F1113');
 			expect(layer('places', style).paint?.['text-color']).toContain('#ECEEF0');
 			expect(layer('road-names', style).paint?.['text-color']).toBe('#D9DCDF');
-			expect(JSON.stringify(layer('points-extras', style).layout)).toContain(
-				'carto-natural-peak--E0A46E'
+			const geometry = (map: typeof STYLE) =>
+				map.layers.map((entry) => ({ ...entry, paint: null }));
+			expect(geometry(style)).toEqual(
+				geometry(styleOf(ARCHIVES, mode === 'dark' ? 'openhikes' : 'terrain'))
 			);
 			expect(JSON.stringify(layer('points-basemap', style).paint)).toContain('#96A4F0');
 			expect(layer('points-extras', style).filter).toEqual(layer('points-extras').filter);

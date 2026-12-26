@@ -50,6 +50,18 @@ export class MapLibreHikingRoutes implements RouteLayer {
 		this.#installTiles();
 	}
 
+	// A dark map needs casings behind the same strokes. Keep the source
+	// and its loaded tiles when changing the stack of layers.
+	repaint(dark: boolean) {
+		if (!this.#enabled) {
+			this.#layers = layersFor(dark);
+			return;
+		}
+		for (const { id } of this.#layers) this.#map.removeLayer(id);
+		this.#layers = layersFor(dark);
+		for (const layer of this.#layers) this.#map.addLayer(layer, 'hike-alternative');
+	}
+
 	#installTiles() {
 		this.#tiles.setEnabled(this.#enabled);
 		if (!this.#enabled) return;

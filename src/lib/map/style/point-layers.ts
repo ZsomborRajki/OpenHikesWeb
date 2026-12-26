@@ -4,12 +4,11 @@
 // iOS app's point table by `scripts/carto-points.ts` into `carto-points.json`,
 // so the rules are data and never written by hand, as in the app.
 //
-// Each local icon is named `<asset>--<RRGGBB>`. The map adapter uses
-// the same artwork for both tints.
+// Each icon is named `<asset>--<RRGGBB>`; the map adapter loads it from
+// /map/icons/ the first time a tile asks for it.
 //
 
 import { METERS_PER_FOOT } from '#lib/general/units.ts';
-import { colorFor } from './palettes.ts';
 import { HALO } from './carto-palette.ts';
 import cartoPoints from './carto-points.json' with { type: 'json' };
 import { nameIn } from './label-layers.ts';
@@ -34,7 +33,12 @@ const FIRST_ZOOM = 10;
 const LAST_ZOOM = 19;
 const KIND: Expression = ['get', 'kind'];
 
-function pointLabel(language: string, locale: string): Expression {
+/** The points of one source. The extras' come first, so where both have a point Carto's reading wins. */
+export function pointLayer(
+	source: 'basemap' | 'extras',
+	language: string,
+	locale: string
+): StyleLayer {
 	const elevation: Expression = [
 		'case',
 		['has', 'elevation'],
@@ -55,21 +59,11 @@ function pointLabel(language: string, locale: string): Expression {
 		''
 	];
 	const withHeights = POINTS.filter((point) => point.elevation).map((point) => point.kind);
-	return [
+	const label: Expression = [
 		'concat',
 		['coalesce', nameIn(language), ''],
 		['match', KIND, withHeights, elevation, '']
 	];
-}
-
-/** The points of one source. The extras' come first, so where both have a point Carto's reading wins. */
-export function pointLayer(
-	source: 'basemap' | 'extras',
-	language: string,
-	locale: string,
-	dark: boolean
-): StyleLayer {
-	const label = pointLabel(language, locale);
 	const firstZooms = POINTS.flatMap((point) => [
 		point.kind,
 		Math.min(...point.bands.map((band) => band.from))
@@ -86,7 +80,7 @@ export function pointLayer(
 			['>=', ['+', ['zoom'], 1], ['match', KIND, ...firstZooms, 99]]
 		],
 		layout: {
-			'icon-image': byZoom((band) => (band.icon ? iconName(band.icon.id, dark) : undefined), ''),
+			'icon-image': byZoom((band) => band.icon?.id, ''),
 			'icon-size': byZoom((band) => band.icon?.size, 1),
 			'text-field': byZoom((band) => (band.text === null ? undefined : label), ''),
 			'text-font': ['literal', ['system-ui', 'sans-serif']],
@@ -121,15 +115,7 @@ function byZoom(
 	return steps;
 }
 
-/** The suffix identifies the tint, so a change of map cannot reuse a stale icon. */
-export function iconName(id: string, dark: boolean): string {
-	if (!dark) return id;
-	const base = id.slice(0, -6);
-	const color = colorFor('dark', '#' + id.slice(-6), 'icon');
-	return base + color.slice(1);
-}
-
-/** The one local file for each icon, also the template for its dark version. */
+/** Every icon the points can ask for, so the map can have them all before it draws a tile. */
 export function pointIconIds(): string[] {
 	return [
 		...new Set(

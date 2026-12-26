@@ -15,6 +15,7 @@
 	import { syncScene } from './scene-sync.svelte.ts';
 
 	interface Props {
+		dark: boolean;
 		scene: MapScene;
 		locate: Locate;
 		covered: boolean;
@@ -24,7 +25,7 @@
 		insets: Insets;
 	}
 
-	let { locate, shortMap, covered, scene, createSurface, insets }: Props = $props();
+	let { dark, locate, shortMap, covered, scene, createSurface, insets }: Props = $props();
 
 	let container = $state<HTMLDivElement>();
 	let ready = $state.raw<MapSurface>();
@@ -70,7 +71,7 @@
 </script>
 
 <section class="map" aria-label="Map" style:--map-control-width="{controlWidth}px">
-	<div class="surface" bind:this={container}></div>
+	<div data-dark-map={dark} class="surface" bind:this={container}></div>
 	{#if ready}
 		<MapControls {shortMap} surface={ready} {scene} {locate} {insets} {covered} />
 	{/if}
@@ -117,8 +118,8 @@
 	}
 
 	.surface :global(button[aria-haspopup='dialog']:not(:has(img))) {
-		background: var(--map-route-color);
-		color: var(--map-on-route-color);
+		background: var(--route-color);
+		color: var(--on-route-color);
 		font: var(--text-subheadline-strong);
 	}
 

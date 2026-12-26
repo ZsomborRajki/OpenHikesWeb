@@ -389,8 +389,10 @@ Screens describe the map; they never touch it.
   MapLibre GL JS draws all four OpenHikes styles from tiles.openhikes.app.
   - `map/style/` ports the app's rules, OpenStreetMap Carto's look, into a
     style built in code. Each table cites the Swift file it is copied from,
-    and `openhikes-style.test.ts` checks the result against MapLibre's own
-    style specification.
+    and `openhikes-style.test.ts` checks all five maps against MapLibre's
+    style specification. `dark-palette.ts` replaces Carto colors by role,
+    with the app’s Oklab rule for unnamed colors. Carto icons take the
+    same palette, using their original alpha masks.
   - MapLibre takes only 512-pixel vector tiles, so its zoom is Carto's less
     one (`mapZoom`), and what first appears in an archive's tile shows one
     zoom later than on the phone.
@@ -426,7 +428,10 @@ Screens describe the map; they never touch it.
 - The hike's own color is data carried in the document. The colors of pins,
   the dot, a line with no color of its own and the route scale are design
   tokens read by both adapters. They follow the chosen map independently
-  of the panel’s appearance.
+  of the panel’s appearance. As in the app, a route has a black edge on
+  light ground and a white one on dark ground. Changing appearance updates
+  paint, icons and line colors in place, keeping the camera, markers, units
+  and hiking route worker.
 - **A line can be shaded.** A `MapLine` can carry `stretches`, each in a
   step of the route scale (`route-shade.ts`, the app's `RouteShade`) rather
   than a color. The real map fades where two stretches meet, as the app does

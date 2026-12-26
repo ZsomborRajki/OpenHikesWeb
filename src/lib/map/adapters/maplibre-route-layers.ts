@@ -1,8 +1,8 @@
 //
 // The lines on the OpenHikes map: GeoJSON over the roads and under the
 // names, as the iOS app draws a route, in the design tokens the sketch map
-// draws with. The chosen map can have a different appearance from the
-// panel. Read its tokens from the container whenever the style changes.
+// draws with. Read them off the map's container so an explicit map
+// appearance wins.
 //
 // In order, from the bottom: the ways a route could take instead, wide and
 // faint; what an edit cut off, gray; every route's casing; the solid routes,
@@ -95,12 +95,7 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 			filter: isRole('route'),
 			layout: LAYOUT,
 			paint: {
-				'line-color': [
-					'case',
-					['get', 'shaded'],
-					token('--map-route-shaded-casing-color'),
-					token('--map-route-casing-color')
-				],
+				'line-color': token('--route-casing-color'),
 				'line-width': pixels(token('--route-casing-width'))
 			}
 		},
@@ -157,8 +152,6 @@ interface StrokeProperties {
 	readonly role: StrokeRole;
 	readonly pattern: MapLine['pattern'];
 	readonly color: string;
-	/** Whether a route is shaded, which darkens its casing. */
-	readonly shaded: boolean;
 }
 
 interface StrokeFeature {
@@ -183,8 +176,8 @@ export function drawRouteLines(
 	token: TokenReader
 ): void {
 	const roleColors: Readonly<Record<MapLine['role'], string>> = {
-		route: token('--map-route-color'),
-		alternative: token('--map-route-alternative-color'),
+		route: token('--route-color'),
+		alternative: token('--route-alternative-color'),
 		removed: token('--route-removed-color'),
 		picked: token('--route-picked-color')
 	};
@@ -200,13 +193,12 @@ export function drawRouteLines(
 		const shades = palette === null ? [] : shadePieces(line.stretches, palette);
 		const { role, pattern } = line;
 		const color = line.emphasized ? token('--map-emphasis') : (line.color ?? roleColors[role]);
-		stroke(line.pieces, { role, pattern, color, shaded: shades.length > 0 });
+		stroke(line.pieces, { role, pattern, color });
 		for (const shade of shades) {
 			stroke([shade.coordinates], {
 				role: 'shade',
 				pattern: 'solid',
-				color: shade.color,
-				shaded: false
+				color: shade.color
 			});
 		}
 	}

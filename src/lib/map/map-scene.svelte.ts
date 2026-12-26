@@ -19,7 +19,7 @@ export interface RouteSelection {
 	routes: MarkedRoute[];
 	at: Coordinate;
 }
-type RouteSheet = { layer: RouteLayer } | RouteSelection;
+type RouteSheet = { layer: RouteLayer | undefined } | RouteSelection;
 
 interface Stretch {
 	readonly bounds: Bounds;

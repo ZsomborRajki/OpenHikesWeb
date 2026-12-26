@@ -106,7 +106,7 @@ export function openHikesStyle(options: StyleOptions): Style {
 	const state = { elevationFeet: { default: regionalUnits(locale).road !== 'metric' } };
 	if (mode === 'carto') return carto(state);
 	const language = new Intl.Locale(locale).language;
-	const { name, dark, relief } = MAP_STYLES[mode];
+	const { name, relief } = MAP_STYLES[mode];
 	const palette = paletteFor(mode);
 	const terrain: StyleLayer = {
 		id: 'relief',
@@ -120,8 +120,8 @@ export function openHikesStyle(options: StyleOptions): Style {
 		...roadLayers(),
 		...lineLayers(),
 		...labelLayers(language),
-		pointLayer('extras', language, locale, dark),
-		pointLayer('basemap', language, locale, dark),
+		pointLayer('extras', language, locale),
+		pointLayer('basemap', language, locale),
 		waterNameLayer(language),
 		placeLayer(language)
 	];
@@ -133,5 +133,17 @@ export function openHikesStyle(options: StyleOptions): Style {
 		layers: layers
 			.filter((layer) => archives.extras !== null || layer.source !== 'extras')
 			.map((layer) => inPalette(layer, palette))
+			.map(withHaloOpacity)
+	};
+}
+
+// VectorTileLabelStyle.swift gives the halo 90% opacity in either palette.
+function withHaloOpacity(layer: StyleLayer): StyleLayer {
+	const halo = layer.paint?.['text-halo-color'];
+	if (typeof halo !== 'string') return layer;
+	const rgb = [1, 3, 5].map((i) => Number.parseInt(halo.slice(i, i + 2), 16));
+	return {
+		...layer,
+		paint: { ...layer.paint, 'text-halo-color': 'rgba(' + rgb.join(',') + ',0.9)' }
 	};
 }
