@@ -652,9 +652,12 @@ edit hears of it as it is taken and once more where it is let go.
 The community has no live route, binding, scheduled job or deployment here.
 Production reads, uploads and data copies each need explicit approval. Even
 a dry run against production is a read. Use synthetic data and separate
-in-memory databases as in `src/community/migrations.fixtures.ts`. The website
-privacy sections describe the conditional mirror. Update all languages
-before launch to reflect actual processing.
+in-memory databases as in `src/community/migrations.fixtures.ts`. Proposed
+translations of the mirror disclosure stay in
+`src/community/mirror/disclosures.json` while it is off. Before enabling
+copies, adapt those paragraphs to the approved behavior and move them into
+the website privacy sections in every language. Update all policy dates and
+move the reference checks with them.
 
 ### The gate
 
