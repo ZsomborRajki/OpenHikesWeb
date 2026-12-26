@@ -248,6 +248,26 @@ describe('the documents both apps link', () => {
 		expect(strays).toEqual([]);
 	});
 
+	it('gives both apps and the website their own linked parts in each policy', () => {
+		for (const page of PAGES.filter((page) => DATED.has(page.document))) {
+			const parts = headings(page.html).filter((heading) => heading.startsWith('h2#'));
+			expect(parts, page.address).toEqual(['h2#ios', 'h2#android', 'h2#web']);
+			expect(siteLinks(page.html), page.address).toContain('#web');
+			const web = page.html.split('id="web">')[1]?.split('<h2')[0] ?? '';
+			const references =
+				page.document === 'privacy'
+					? ['tiles.openhikes.app', 'GPX', 'My Location']
+					: [
+							'openstreetmap.org/copyright',
+							'ESA WorldCover',
+							'creativecommons.org/licenses/by/4.0/',
+							'OpenStreetMap Carto',
+							'Copernicus WorldDEM-30'
+						];
+			for (const reference of references) expect(web, page.address).toContain(reference);
+		}
+	});
+
 	it('dates a policy once, and each translation as its original', () => {
 		const misdated = PAGES.filter((page) => {
 			const found = dates(page.html);
