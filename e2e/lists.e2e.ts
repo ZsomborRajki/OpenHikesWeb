@@ -245,3 +245,90 @@ test('switching lists remembers the moved place and its underlying search separa
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(line).toHaveAttribute('d', path ?? '');
 });
+
+test('two visits to one inherited place keep separate pans', async ({ page }) => {
+	await page.goto('/');
+	const field = page.getByRole('combobox');
+	const name = '47.63, 12.95';
+	await field.fill(name);
+	await field.press('Enter');
+	const marker = pin(page, name);
+	const left = () => marker.evaluate((el) => el.getBoundingClientRect().left);
+	const visit = async () => {
+		const x = await left();
+		const y = await marker.evaluate((el) => el.getBoundingClientRect().top);
+		await page.mouse.move(x - 50, y);
+		await page.mouse.down();
+		await page.mouse.move(x + 50, y, { steps: 5 });
+		await page.mouse.up();
+		await expect.poll(left).not.toBe(x);
+		const result = await left();
+		await page.getByRole('link', { name: 'My Hikes', exact: true }).press('Enter');
+		await expect(page).toHaveURL('/hikes');
+		return result;
+	};
+	const first = await visit();
+	await page.getByRole('link', { name: 'Trails', exact: true }).press('Enter');
+	await expect.poll(left).toBe(first);
+	const second = await visit();
+	await page.goBack();
+	await expect.poll(left).toBe(second);
+	await page.goBack();
+	await expect(page).toHaveURL('/hikes');
+	await page.goBack();
+	await expect.poll(left).toBe(first);
+});
+
+test('each My Hikes entry keeps its panel offset through repeated list switches', async ({
+	page
+}) => {
+	await savedHikes(page, [walk()], 60);
+	const panel = page.locator('#screen-panel');
+	const offset = () => panel.evaluate((el) => el.scrollTop);
+	const trails = page.getByRole('link', { name: 'Trails', exact: true });
+	const personal = page.getByRole('link', { name: 'My Hikes', exact: true });
+	for (const top of [16, 32]) {
+		if (top === 32) await personal.press('Enter');
+		await expect(page.getByRole('listitem')).toHaveCount(60);
+		await panel.evaluate((el, y) => el.scrollTo(0, y), top);
+		await expect.poll(offset).toBe(top);
+		await trails.evaluate((el) => (el as HTMLAnchorElement).click());
+		await expect(personal).toBeVisible();
+	}
+	await page.goBack();
+	await expect(trails).toBeFocused();
+	await expect.poll(offset).toBe(32);
+	await page.goBack();
+	await expect(personal).toBeVisible();
+	await page.goBack();
+	await expect(trails).toBeFocused();
+	await expect.poll(offset).toBe(16);
+});
+
+test('a later maker launch leaves the original place launcher intact', async ({ page }) => {
+	await page.goto('/');
+	const field = page.getByRole('combobox');
+	await field.fill('47.63, 12.95');
+	await field.press('Enter');
+	const start = page.getByRole('link', { name: 'Start a Trail Here' });
+	await start.press('Enter');
+	await expect(page).toHaveURL(/make#/);
+	const map = mapSurface(page);
+	await map.press('ArrowRight');
+	await map.press('Enter');
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	await expect(save).toBeEnabled({ timeout: 15000 });
+	await save.press('Enter');
+	await page.getByRole('link', { name: 'Open in My Hikes' }).press('Enter');
+	await page.getByRole('link', { name: 'My Hikes', exact: true }).press('Enter');
+	await page.getByRole('link', { name: 'Make a Trail' }).press('Enter');
+	await expect(page).toHaveURL('/make');
+	for (const path of [/\/hikes$/, /\/hikes\//, /\/make#/, /\/$/]) {
+		await page.goBack();
+		await expect(page).toHaveURL(path);
+	}
+	await expect(start).toBeFocused();
+	await page.goForward();
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(start).toBeFocused();
+});

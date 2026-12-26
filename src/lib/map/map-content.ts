@@ -22,6 +22,8 @@ export interface MapContent {
 	readonly frame: Bounds | null;
 	/** Keep this camera when a fragment temporarily replaces the list. */
 	readonly view?: object;
+	/** Separate pans on repeated visits to the same view. */
+	readonly visit?: object;
 	/** Opening position for a view without a saved camera. */
 	readonly position?: MapPosition | undefined;
 	/** One camera request, independent of the screen’s opening frame. */
