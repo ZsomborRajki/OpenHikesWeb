@@ -24,6 +24,11 @@ export function hikeLine(page: Page): Locator {
 	return map(page).locator('path.sketch-line');
 }
 
+/** A line's width without the stroke, which stays the same weight at every zoom. */
+export async function hikeWidth(page: Page): Promise<number> {
+	return hikeLine(page).evaluate((line: SVGPathElement) => line.getBBox().width);
+}
+
 /** The stretches of the hike's line drawn in a step of the route scale, in route order. */
 export function shadedStretches(page: Page): Locator {
 	return map(page).locator('path.sketch-stretch');
@@ -86,7 +91,7 @@ export function legLine(page: Page, pattern: keyof typeof LEG_PATTERNS): Locator
 /** How many legs the line in `pattern` is drawn as, and how many points each has. */
 export async function legPoints(page: Page, pattern: keyof typeof LEG_PATTERNS): Promise<number[]> {
 	const line = legLine(page, pattern);
-	if ((await line.count()) === 0) return [];
+	// Let getAttribute wait for the lazy map to draw before an edit reads its original geometry.
 	const data = (await line.getAttribute('d')) ?? '';
 	return data
 		.split('M')
@@ -111,7 +116,7 @@ export function pickedLine(page: Page): Locator {
 
 /** The stops of a trail being drawn: a button a pin. */
 export function stops(page: Page): Locator {
-	return map(page).getByRole('button');
+	return map(page).getByRole('button', { name: /^Stop \d+/ });
 }
 
 /** The stop named `name`: "Stop 1, Start", "Stop 2", "Stop 3, Destination". */
@@ -132,6 +137,8 @@ export function marker(page: Page, name: string): Locator {
  * so a test presses bare map whichever way the panel is laid out.
  */
 export async function pressMap(page: Page, across: number, down: number): Promise<void> {
+	// The panel can appear before the lazy map is ready to take a press.
+	await mapSurface(page).waitFor({ state: 'visible' });
 	const panel = page.getByRole('main');
 	const [window, covered, layout] = [
 		page.viewportSize(),

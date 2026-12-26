@@ -233,6 +233,7 @@ that picks its adapter.
 
 | Port               | Declared in                   | Adapters                                                     |
 | ------------------ | ----------------------------- | ------------------------------------------------------------ |
+| `Locate`           | `map/map-controls.ts`         | `browserLocation`                                            |
 | `MapSurface`       | `map/map-surface.ts`          | `MapLibreMapSurface` (the OpenHikes map), `SketchMapSurface` |
 | `SharedHikeSource` | `hikes/shared-hike-source.ts` | `HttpSharedHikeSource`, `InMemorySharedHikeSource`           |
 | `FileSaver`        | `general/file-saver.ts`       | `BrowserFileSaver`                                           |
@@ -274,6 +275,11 @@ Screens describe the map; they never touch it.
     app by `scripts/carto-points.ts` into `static/map/icons/`.
   - The archives are the ones the server's manifest names, by the app's own
     rule (`tiles/tile-manifest.ts`).
+- **The map controls live with the map.** Both surfaces zoom about the
+  uncovered middle and report the camera for the scale and the accuracy
+  circle. Fit to Trail frames the current line and pins. My Location asks
+  for one fix per press, kept only in the page and apart from the scene,
+  so it never enters a trail, a link or a GPX file.
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,

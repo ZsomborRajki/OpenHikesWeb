@@ -28,7 +28,12 @@ import {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import {
+	distanceMeters,
+	longitudeNear,
+	type Bounds,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import {
 	archivesIn,
 	DEFAULT_ARCHIVES,
@@ -44,6 +49,7 @@ import {
 	type Insets,
 	type LinePoint,
 	type MapInteraction,
+	type MapCamera,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -188,6 +194,34 @@ class MapLibreMapSurface implements MapSurface {
 		map.getCanvas().addEventListener('focus', () => {
 			this.#placeCrosshair();
 		});
+	}
+
+	zoomBy(step: 1 | -1): void {
+		this.#readerMoved = true;
+		const { x, y } = this.#uncoveredMiddle();
+		const map = this.#map;
+		map.zoomTo(map.getZoom() + step, { around: map.unproject([x, y]), animate: false });
+	}
+
+	observeCamera(report: (camera: MapCamera) => void): () => void {
+		const map = this.#map;
+		const update = () => {
+			const { x, y } = this.#uncoveredMiddle();
+			const center = map.unproject([x, y]);
+			report({
+				metersPerPixel: distanceMeters(
+					coordinateOf(center),
+					coordinateOf(map.unproject([x + 1, y]))
+				),
+				project: ({ longitude, latitude }) =>
+					map.project([longitudeNear(longitude, center.lng), latitude])
+			});
+		};
+		update();
+		const subscription = map.on('move', update);
+		return () => {
+			subscription.unsubscribe();
+		};
 	}
 
 	setLines(lines: readonly MapLine[]): void {

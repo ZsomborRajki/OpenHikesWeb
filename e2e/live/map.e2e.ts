@@ -244,14 +244,11 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	const atStart = await centerOf(startHandle);
 	await start.press('ArrowRight');
 	await expect.poll(() => centerOf(startHandle)).not.toEqual(atStart);
-	const onward = await centerOf(startHandle);
 	await start.press('Home');
 	await expect.poll(() => centerOf(startHandle)).toEqual(atStart);
-	const away = Math.hypot(onward.x - atStart.x, onward.y - atStart.y);
-	const behind = {
-		x: atStart.x - (15 * (onward.x - atStart.x)) / away,
-		y: atStart.y - (15 * (onward.y - atStart.y)) / away
-	};
+	// The walk turns west from its easternmost point. Drag out to the east,
+	// clear of the returning leg even when the map controls change the scale.
+	const behind = { x: atStart.x + 15, y: atStart.y };
 	await page.mouse.move(atStart.x, atStart.y);
 	await page.mouse.down();
 	await page.mouse.move(behind.x, behind.y, { steps: 5 });
@@ -273,4 +270,32 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	const hosts = new Set(requested.map((url) => new URL(url).hostname));
 	expect([...hosts].sort()).toEqual(['localhost', 'tiles.openhikes.app']);
 	expect(problems).toEqual([]);
+});
+
+test('zooms around a fix on the visible map and returns to the hike', async ({ page, context }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.77, longitude: 12.9, accuracy: 35 });
+	await serveWalk(page);
+	await page.goto(`/${WALK_ID}`);
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+	const start = page.getByRole('img', { name: 'Start and finish' });
+	await expect(start).toBeInViewport();
+	const dot = page.getByRole('img', { name: 'My Location, accurate to 35 m' });
+	const scale = page.getByRole('img', { name: /^Map scale,/ });
+	await page.getByRole('button', { name: 'My Location' }).click();
+	await expect(dot).toBeInViewport();
+	await expect(start).not.toBeInViewport();
+	const before = await centerOf(dot);
+	const label = await scale.innerText();
+	await page.getByRole('button', { name: 'Zoom in' }).press('Enter');
+	await expect(scale).not.toHaveText(label);
+	const after = await centerOf(dot);
+	expect(Math.abs(after.x - before.x)).toBeLessThan(3);
+	expect(Math.abs(after.y - before.y)).toBeLessThan(3);
+	await page.getByRole('button', { name: 'Zoom out' }).click();
+	await expect(scale).toHaveText(label);
+	await page.getByRole('button', { name: 'Fit to Trail' }).click();
+	await expect(start).toBeInViewport();
+	await expect(dot).not.toBeInViewport();
 });

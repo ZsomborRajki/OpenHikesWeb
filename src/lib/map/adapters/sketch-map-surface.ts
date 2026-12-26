@@ -3,7 +3,7 @@
 //
 // It is what the browser tests run against, so no suite reaches the tile
 // server and a pin is an element a test can find by its role and name. It
-// does not pan or zoom; the camera goes where it is framed. A shaded stretch
+// zooms about the middle of the uncovered sheet. A shaded stretch
 // is a path of its own, classed by its step of the scale, drawn in the
 // step's token and meeting the next at a hard edge: the fades are the real
 // map's. A dashed line, a way a route could take instead, what an edit cut
@@ -19,7 +19,12 @@
 // then stands where its marker does.
 //
 
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import {
+	distanceMeters,
+	longitudeNear,
+	type Bounds,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import { withBreathingRoom } from '../framing.ts';
 import { linePointAt, type ScreenPoint } from '../line-hit.ts';
 import { movedBy, nudged, pressesMap, uncoveredMiddle } from '../map-keys.ts';
@@ -28,6 +33,7 @@ import {
 	NO_INTERACTION,
 	type Insets,
 	type MapInteraction,
+	type MapCamera,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -90,6 +96,8 @@ class SketchMapSurface implements MapSurface {
 	#interaction: MapInteraction = NO_INTERACTION;
 	#drag: Drag | null = null;
 	#shown: Bounds;
+	#zoom = 0;
+	#report: ((camera: MapCamera) => void) | null = null;
 
 	constructor(container: HTMLElement, opening: Bounds) {
 		this.#shown = opening;
@@ -109,6 +117,33 @@ class SketchMapSurface implements MapSurface {
 		});
 		container.append(this.#sheet);
 		this.#resizes.observe(this.#sheet);
+	}
+
+	zoomBy(step: 1 | -1): void {
+		const scale = this.#viewport().degreesOfLatitudePerPixel;
+		if (step === 1 ? scale < 0.000002 : scale > 0.1) return;
+		this.#zoom += step;
+		this.#draw();
+	}
+
+	observeCamera(report: (camera: MapCamera) => void): () => void {
+		this.#report = report;
+		this.#reportCamera(this.#viewport());
+		return () => {
+			this.#report = null;
+		};
+	}
+
+	#reportCamera(viewport: Viewport): void {
+		const { center, degreesOfLatitudePerPixel } = viewport;
+		this.#report?.({
+			metersPerPixel: distanceMeters(center, {
+				...center,
+				latitude: center.latitude + degreesOfLatitudePerPixel
+			}),
+			project: (at) =>
+				project({ ...at, longitude: longitudeNear(at.longitude, center.longitude) }, viewport)
+		});
 	}
 
 	setLines(lines: readonly MapLine[]): void {
@@ -131,6 +166,7 @@ class SketchMapSurface implements MapSurface {
 	}
 
 	frame(bounds: Bounds): void {
+		this.#zoom = 0;
 		this.#shown = withBreathingRoom(bounds);
 		this.#draw();
 	}
@@ -157,11 +193,16 @@ class SketchMapSurface implements MapSurface {
 
 	#viewport(): Viewport {
 		const size = { width: this.#sheet.clientWidth, height: this.#sheet.clientHeight };
-		return viewportShowing(this.#shown, size, this.#insets);
+		const viewport = viewportShowing(this.#shown, size, this.#insets);
+		return {
+			...viewport,
+			degreesOfLatitudePerPixel: viewport.degreesOfLatitudePerPixel / 2 ** this.#zoom
+		};
 	}
 
 	#draw(): void {
 		const viewport = this.#viewport();
+		this.#reportCamera(viewport);
 		this.#drawLines(viewport);
 		for (const marker of this.#pins.markers) {
 			const pin = this.#pins.pinOf(marker.id);

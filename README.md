@@ -10,7 +10,9 @@ A hiker shares a hike from the app and sends the link. Whoever opens it sees
 the hike without installing anything:
 
 - **The line on the OpenHikes map**, with its start, its finish and its
-  places.
+  places. Zoom in or out, read distances on the scale, or choose Fit to
+  Trail to see the whole hike again. My Location asks the browser for your
+  position once per press and shows how accurate it is.
 - **How steep or how hard it is**: the line colored from green to black, on
   the map and along its elevation, by its grade, black from 40%, or by the
   OpenStreetMap difficulty grade of the trail under it, from hiking to
