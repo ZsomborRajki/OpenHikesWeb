@@ -284,13 +284,20 @@ export class RouteEditor {
 
 	// MARK: Opening
 
-	openTrail(line: EditableLine): void {
-		const session = openedSession(line.route);
+	#start(
+		line: EditableLine | null,
+		source: EditSource,
+		session = line && openedSession(line.route)
+	): void {
 		this.#open(
-			session === null
+			line === null || session === null
 				? null
-				: { history: new RouteHistory(), line, source: { kind: 'trail' }, session }
+				: { history: new RouteHistory(), line, source, session }
 		);
+	}
+
+	openTrail(line: EditableLine): void {
+		this.#start(line, { kind: 'trail' });
 	}
 
 	/** Edits the shared hike behind link `id`, as far as the address's `fragment` had edited it. */
@@ -300,11 +307,7 @@ export class RouteEditor {
 		const session = read.ok
 			? openedSession(line.route, read.steps, read.cuts ?? undefined)
 			: openedSession(line.route);
-		this.#open(
-			session === null
-				? null
-				: { history: new RouteHistory(), line, source: { kind: 'link', id }, session }
-		);
+		this.#start(line, { kind: 'link', id }, session);
 		return read.ok ? { ok: true } : { ok: false, problem: read.problem };
 	}
 
@@ -362,18 +365,12 @@ export class RouteEditor {
 		}
 		const found = this.#fileLines[index];
 		const line = found === undefined ? null : lineOfGpx(found, name);
-		const session = line === null ? null : openedSession(line.route);
-		const source: EditSource = {
+		this.#start(line, {
 			kind: 'file',
 			name,
 			lineCount: this.#fileLines.length,
 			lineIndex: index
-		};
-		this.#open(
-			line === null || session === null
-				? null
-				: { history: new RouteHistory(), line, source, session }
-		);
+		});
 	}
 
 	#open(opened: Opened | null): void {
