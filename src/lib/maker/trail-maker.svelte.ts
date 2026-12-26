@@ -161,8 +161,10 @@ export class TrailMaker {
 	#recovery = $state<'ready' | 'pending' | 'partial'>('ready');
 	#opened: readonly TrailStop[] = [];
 	get recovery() {
-		return this.#draft.stops.some((stop) =>
-			this.#opened.some((original) => original.id === stop.id && samePosition(original, stop))
+		return this.#draft.stops.some(
+			(stop) =>
+				!this.#places.has(stop.id) &&
+				this.#opened.some((original) => original.id === stop.id && samePosition(original, stop))
 		)
 			? this.#recovery
 			: 'ready';

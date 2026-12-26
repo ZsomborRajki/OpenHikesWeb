@@ -204,6 +204,46 @@ test('My Location asks once on demand and a late answer after cancel cannot add 
 	await expect(page.locator('html')).not.toHaveAttribute('data-calls', /./);
 });
 
+test('a stalled tile leaves time to recover all named stops without a warning', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		const tileLimit = new AbortController();
+		const timeout = AbortSignal.timeout.bind(AbortSignal);
+		AbortSignal.timeout = (ms) => (ms === 6000 ? tileLimit.signal : timeout(ms));
+		window.addEventListener('expire-tile', () => tileLimit.abort(), { once: true });
+	});
+	const pending = Promise.withResolvers<undefined>();
+	const started = Promise.withResolvers<undefined>();
+	await page.route('https://tiles.openhikes.app/places-*/**/*.bin', async (route) => {
+		started.resolve(undefined);
+		await pending.promise;
+		await route.abort();
+	});
+	await page.route('**/api/search/square', (route) => route.fulfill({ json: [village, hut] }));
+	const link = draftFragment({
+		stops: [village, hut],
+		returnsToStart: false,
+		startIsOpen: false,
+		followsPaths: false
+	});
+	try {
+		await page.goto('/make#' + link);
+		await started.promise;
+		await page.getByRole('button', { name: 'Download GPX' }).click();
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByText('Looking up stop names…')).toBeVisible();
+		await page.evaluate(() => window.dispatchEvent(new Event('expire-tile')));
+		await expect(dialog.getByRole('button', { name: 'Download' })).toBeEnabled();
+		await expect(dialog.getByRole('checkbox', { name: /waypoints are missing/ })).toHaveCount(0);
+		const stops = page.getByRole('region', { name: 'Stops' });
+		await expect(stops).toContainText('Richterhütte');
+		await expect(stops).toContainText('Krimml');
+	} finally {
+		pending.resolve(undefined);
+	}
+});
+
 test('an unavailable name square requires an explicit download choice', async ({ page }) => {
 	await page.route('**/api/search/square', (route) => route.fulfill({ status: 503 }));
 	await page.goto('/make#' + crossing);

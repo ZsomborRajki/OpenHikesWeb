@@ -171,12 +171,14 @@ function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 		router,
 		readStops: (points, signal) => {
 			const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+			// A stalled places tile must leave time for the names index.
+			const tiles = AbortSignal.any([deadline, AbortSignal.timeout(6000)]);
 			const pause = trailTurns(deadline);
 			const readSquare = httpNameSquare((url, options) => fetch(url, options));
 			return recoverStops(points, {
 				signal: deadline,
 				pause,
-				read: (search) => readPlaces(search, squares, inflateRaw, deadline, pause),
+				read: (search) => readPlaces(search, squares, inflateRaw, tiles, pause),
 				names: (id) => readSquare(id, deadline)
 			});
 		},

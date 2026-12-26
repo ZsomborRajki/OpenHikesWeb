@@ -42,6 +42,20 @@ describe('stop name recovery', () => {
 		});
 		expect(result).toMatchObject({ partial: false, places: [{ symbol: 'summit' }] });
 	});
+	it('finishes after the fallback names every stop, even if a places tile failed', async () => {
+		const requests: string[] = [];
+		const result = await recoverStops([point, point], {
+			signal,
+			read: () => Promise.resolve({ partial: true, rows: [] }),
+			names: (id) => {
+				requests.push(id);
+				return Promise.resolve([name]);
+			},
+			pause: () => undefined
+		});
+		expect(result).toMatchObject({ partial: false, places: [{ name: 'Town' }] });
+		expect(requests).toEqual(['q548x0']);
+	});
 	it('keeps partial answers and bounds failures and cancellations', async () => {
 		let asks = 0;
 		const points = Array.from({ length: 30 }, (_, i) => ({ ...point, longitude: i }));

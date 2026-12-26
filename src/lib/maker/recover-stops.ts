@@ -64,16 +64,19 @@ export async function recoverStops(
 	} catch {
 		partial = true;
 	}
-	const remaining = points.filter((point) => !places.some((place) => samePosition(point, place)));
+	const missing = (point: Coordinate) => !places.some((place) => samePosition(point, place));
+	let remaining = points.filter(missing);
 	const ids = squares(remaining);
 	partial ||= ids.length > MAX_LOOKUPS;
 	for (const id of ids.slice(0, MAX_LOOKUPS)) {
+		if (remaining.length === 0) break;
 		if (sources.signal.aborted) return { places, partial: true };
 		try {
 			await match(await sources.names(id), remaining, places, sources.pause);
+			remaining = remaining.filter(missing);
 		} catch {
 			partial = true;
 		}
 	}
-	return { places, partial };
+	return { places, partial: partial && remaining.length > 0 };
 }
