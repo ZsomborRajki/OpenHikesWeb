@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { useEntry } from './trails/list-return.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { tick } from 'svelte';
+	import { tick, onMount } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
@@ -14,10 +15,16 @@
 	import { ALL_TRAILS } from '#lib/trails/trail-filters.ts';
 
 	let {
+		focus,
+		search,
 		place = $bindable(),
 		navigate
-	}: { place: Place | undefined; navigate?: (fragment: string, id?: number) => Promise<void> } =
-		$props();
+	}: {
+		focus: boolean;
+		search: boolean;
+		place: Place | undefined;
+		navigate: (fragment: string, id?: number) => Promise<void>;
+	} = $props();
 	const { scene, photoSearch, media, readNames, library } = useApp();
 	// A visit that never uses search need not open or migrate the library.
 	const list = new LibraryList(library);
@@ -31,17 +38,24 @@
 			places: row.placeNames
 		}))
 	);
-	function saved(address: string) {
-		void goto(resolve('/hikes/[address]', { address }));
+	const visitKey = useEntry();
+	function saved(address: string, query: string) {
+		visitKey.query = query;
+		void goto(resolve('/hikes/[address]', { address }), {
+			state: { fromTrails: true },
+			persistState: true
+		});
 	}
 	const id = $props.id();
 	let field: ReturnType<typeof NameField>;
 
+	onMount(() => {
+		if (search) field.focus(visitKey.query);
+		else if (focus) field.focus();
+	});
 	async function go(fragment: string, relation?: number) {
 		place = undefined;
-		if (navigate) await navigate(fragment, relation);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append a checked fragment to the resolved list
-		else await goto(resolve('/trails') + fragment);
+		await navigate(fragment, relation);
 		if (relation === undefined) {
 			await tick();
 			document.getElementById('trail-results')?.focus();
@@ -88,7 +102,9 @@
 		<ActionButton {id} variant="prominent" onclick={() => nearby(chosen)}>
 			Search This Area
 		</ActionButton>
-		<ActionButton href={resolve('/make') + '#' + draft}>Start a Trail Here</ActionButton>
+		<ActionButton id="start-here" href={resolve('/make') + '#' + draft}>
+			Start a Trail Here
+		</ActionButton>
 		<ActionButton
 			onclick={() => {
 				place = undefined;

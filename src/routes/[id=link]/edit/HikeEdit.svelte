@@ -56,6 +56,7 @@
 
 	$effect(() => {
 		void viewer.open(id);
+		return () => viewer.leave();
 	});
 
 	// The hike opened in the editor once it is here, as the address had edited it.
@@ -97,7 +98,10 @@
 		if (hash.slice(1) === written) return;
 		written = hash.slice(1);
 		wanted = hash;
-		if (hike !== null) openEdit(hike, hash);
+		// A hash navigation is a fresh visit, even with a request still pending.
+		editor.close();
+		viewer.leave();
+		void viewer.open(id);
 	}
 
 	onDestroy(() => {
@@ -105,7 +109,16 @@
 	});
 </script>
 
-<svelte:window onhashchange={openAddress} />
+<svelte:window
+	onpagehide={() => {
+		wanted = window.location.hash;
+		viewer.leave();
+	}}
+	onpageshow={(event) => {
+		if (event.persisted) void viewer.open(id);
+	}}
+	onhashchange={openAddress}
+/>
 
 {#if isOpen}
 	<EditorScreen
@@ -120,9 +133,13 @@
 			/>{/snippet}
 	</EditorScreen>
 {:else if viewer.state.status === 'failed'}
-	<HikeStatusScreen status={viewer.state.problem} onRetry={() => void viewer.open(id)}>
+	<HikeStatusScreen
+		homeHref={resolve('/')}
+		status={viewer.state.problem}
+		onRetry={() => void viewer.open(id)}
+	>
 		<SavedLink linkId={id} />
 	</HikeStatusScreen>
 {:else}
-	<HikeStatusScreen status="loading" onRetry={() => void viewer.open(id)} />
+	<HikeStatusScreen homeHref={resolve('/')} status="loading" onRetry={() => void viewer.open(id)} />
 {/if}

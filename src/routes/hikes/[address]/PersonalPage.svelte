@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
+	import { listBack, useReturn } from '../../trails/list-return.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -7,6 +8,7 @@
 	import { PersonalHike } from '#lib/library/personal-hike.svelte.ts';
 	import { editedHike } from '#lib/library/route-change.ts';
 	import TrailFacts from '#lib/trails/TrailFacts.svelte';
+	import OfflineMap from '#lib/library/OfflineMap.svelte';
 	import ShareLink from '#lib/library/ShareLink.svelte';
 	import HikeTools from '#lib/library/HikeTools.svelte';
 	import LibraryProblem from '#lib/library/LibraryProblem.svelte';
@@ -22,12 +24,23 @@
 	import EditorScreen from '#lib/editor/EditorScreen.svelte';
 	import { editorMap, openingFrame } from '#lib/editor/editor-map-content.ts';
 	let { address }: { address: string } = $props();
-	const { sharing, library, actions, editor, scene, routeColoring, files, media, createPlaces } =
-		useApp();
+	const {
+		sharing,
+		maps,
+		library,
+		actions,
+		editor,
+		scene,
+		routeColoring,
+		files,
+		media,
+		createPlaces
+	} = useApp();
 	const model = new PersonalHike(
 		library,
 		untrack(() => address)
 	);
+	const list = listBack(true);
 	const back = $derived.by(() => {
 		const from = page.url.searchParams.get('from');
 		if (from === 'history' || from === 'totals')
@@ -35,8 +48,9 @@
 				href: resolve('/hikes') + '?view=' + from,
 				label: from === 'history' ? 'History' : 'Totals'
 			};
-		return { href: resolve('/hikes'), label: 'My Hikes' };
+		return list;
 	});
+	const memory = useReturn();
 	const hike = $derived(model.hike);
 	const shades = $derived(hike ? shadedRuns(hike.route, routeColoring.chosen, hike.analysis) : []);
 	// Even with the same place count a different line invalidates the search and its GPX choices.
@@ -70,7 +84,11 @@
 		if (editing) editor.close();
 	});
 	function deleted() {
-		if (active) void goto(resolve('/hikes'), { replace: true });
+		if (!active) return;
+		// Reuse the list the hike came from. After a reload keep Undo in this page.
+		if (page.state.fromLibrary && memory.personal && !page.url.searchParams.has('from'))
+			history.back();
+		else void goto(resolve('/hikes'), { replace: true, state: { listEntry: ++memory.next } });
 	}
 	async function save() {
 		if (!hike || !editor.figures) return;
@@ -148,6 +166,11 @@
 			onEdit={() => editor.openLine(hike, 'library')}
 			onDeleted={deleted}
 		/>
+		{#if model.version}
+			{#key model.version.revision}
+				<OfflineMap {hike} {maps} version={model.version} />
+			{/key}
+		{/if}
 	</HikeScreen>
 {:else}
 	<Screen>

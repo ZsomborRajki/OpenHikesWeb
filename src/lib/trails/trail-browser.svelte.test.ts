@@ -94,6 +94,21 @@ describe('browsing trails', () => {
 		expect(browser.moved).toBe(false);
 		expect(browser.filters).toEqual(ALL_TRAILS);
 	});
+	it('begins again at a new place without carrying over the displaced filters', () => {
+		const reads: AbortSignal[] = [];
+		const browser = new TrailBrowser((_, signal) => {
+			reads.push(signal);
+			return Promise.resolve({ status: 'whole', trails: [] });
+		});
+		browser.restore(near, { ...ALL_TRAILS, loops: true });
+		browser.begin();
+		expect(reads[0]?.aborted).toBe(true);
+		expect(browser.filters).toEqual(ALL_TRAILS);
+		expect(browser.fragment).toBe('');
+		browser.settle(closer);
+		expect(reads).toHaveLength(2);
+		expect(browser.moved).toBe(false);
+	});
 	it('reports failure and stops a retry when leaving', async () => {
 		const failed = Promise.reject<Answer>(new Error());
 		const browser = new TrailBrowser(() => failed);

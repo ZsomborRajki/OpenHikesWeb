@@ -21,7 +21,11 @@
 	interface Props {
 		read: ReadNames;
 		center: Coordinate | undefined;
-		local?: { hikes: readonly LocalHike[]; start: () => void; open: (id: string) => void };
+		local?: {
+			hikes: readonly LocalHike[];
+			start: () => void;
+			open: (id: string, query: string) => void;
+		};
 		show: (place: Place) => void;
 		open?: (trail: TrailAddress) => void;
 	}
@@ -29,7 +33,8 @@
 	let { read, center, local, show, open }: Props = $props();
 	const id = $props.id();
 	let input: HTMLInputElement;
-	export function focus() {
+	export function focus(previous?: string) {
+		if (previous) text = previous;
 		input.focus();
 	}
 	let text = $state('');
@@ -58,7 +63,7 @@
 								key: 'hike-' + hike.id,
 								name: hike.name,
 								hint: '',
-								choose: () => local.open(hike.id)
+								choose: () => local.open(hike.id, text)
 							}))
 					: []
 		},

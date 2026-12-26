@@ -34,10 +34,12 @@ import { movedBy, nudged, nudgeFor, pressesMap, uncoveredMiddle } from '../map-k
 import {
 	NO_INSETS,
 	NO_INTERACTION,
+	MAP_FOCUS_ID,
 	type Insets,
 	type MapInteraction,
 	type MapCamera,
 	type MapArea,
+	type MapPosition,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -143,6 +145,7 @@ class SketchMapSurface implements MapSurface {
 		this.#crosshair.setAttribute('aria-hidden', 'true');
 		const note = element('p', 'sketch-note');
 		note.textContent = NOTE;
+		this.#sheet.id = MAP_FOCUS_ID;
 		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, note);
 		this.#sheet.addEventListener('click', (event) => {
 			this.#press(event);
@@ -206,6 +209,7 @@ class SketchMapSurface implements MapSurface {
 		);
 		this.#area({
 			center: viewport.center,
+			zoom: Math.log2((360 * viewport.longitudeScale) / (512 * viewport.degreesOfLatitudePerPixel)),
 			bounds: { north: nw.latitude, west: nw.longitude, south: se.latitude, east: se.longitude }
 		});
 	}
@@ -224,6 +228,17 @@ class SketchMapSurface implements MapSurface {
 		this.#draw();
 	}
 
+	moveTo({ center, zoom }: MapPosition): void {
+		const longitudeScale = Math.cos((center.latitude * Math.PI) / 180);
+		this.#zoom = 0;
+		this.#moved = {
+			...this.#viewport(),
+			center,
+			longitudeScale,
+			degreesOfLatitudePerPixel: (360 * longitudeScale) / (512 * 2 ** zoom)
+		};
+		this.#draw();
+	}
 	saveView(): () => void {
 		const moved = this.#moved;
 		const shown = this.#shown;
