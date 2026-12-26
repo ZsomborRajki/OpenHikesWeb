@@ -39,7 +39,9 @@
 // app.
 //
 
+import { SvelteMap } from 'svelte/reactivity';
 import { boundedTitle } from '#lib/general/bounded-text.ts';
+import { EditHistory } from '#lib/general/edit-history.svelte.ts';
 import type { TextFile } from '#lib/general/file-saver.ts';
 import { formatDateTime } from '#lib/general/formatting.ts';
 import type { Coordinate } from '#lib/general/geodesy.ts';
@@ -86,6 +88,7 @@ import {
 	movingStop,
 	removingStop,
 	reorderingStop,
+	restoringRoutes,
 	routeCoordinates,
 	settingFollowsPaths,
 	settingReturnsToStart,
@@ -137,6 +140,8 @@ const SHORTEST_WALK_SECONDS = 60;
 
 export class TrailMaker {
 	readonly #parts: TrailMakerParts;
+	#history = $state.raw(new EditHistory<TrailDraft>());
+	readonly #answers = new SvelteMap<string, LegRoute>();
 	#draft = $state.raw<TrailDraft>(EMPTY_DRAFT);
 	#samples = $state.raw<LineHeights | null>(null);
 	#isMeasuring = $state(false);
@@ -225,6 +230,35 @@ export class TrailMaker {
 		return trailShades(this.#heighted, this.#draft.legs, coloring, trail);
 	}
 
+	get dragOrigin(): object {
+		return this.#history.position;
+	}
+
+	get canUndo(): boolean {
+		return this.#history.canUndo;
+	}
+
+	get canRedo(): boolean {
+		return this.#history.canRedo;
+	}
+
+	undo(): void {
+		this.#restore(this.#history.undo(this.#draft));
+	}
+
+	redo(): void {
+		this.#restore(this.#history.redo(this.#draft));
+	}
+
+	/** Reuse answers that came in after this draft was saved. Any question
+	 * still out for a shared leg stays out, and a cancelled one starts again. */
+	#restore(saved: TrailDraft | null): void {
+		if (saved === null) return;
+		this.#draft = this.#namingUnnamed(restoringRoutes(saved, this.#answers, this.#draft));
+		this.#resolveLegs(false);
+		this.#lineDidChange();
+	}
+
 	// MARK: Editing
 
 	/**
@@ -261,6 +295,7 @@ export class TrailMaker {
 	 */
 	setFollowsPaths(follows: boolean): void {
 		if (follows === this.#draft.followsPaths) return;
+		this.#history.record(this.#draft);
 		this.#cancelRouting();
 		this.#draft = this.#namingUnnamed(settingFollowsPaths(this.#draft, follows));
 		this.#resolveLegs(false);
@@ -271,6 +306,7 @@ export class TrailMaker {
 	chooseAlternative(legIndex: number, alternative: number): void {
 		const next = choosingAlternative(this.#draft, legIndex, alternative);
 		if (next === this.#draft) return;
+		this.#history.record(this.#draft);
 		this.#draft = next;
 		this.#lineDidChange();
 	}
@@ -293,6 +329,8 @@ export class TrailMaker {
 	 */
 	openLink(fragment: string): LinkOutcome {
 		const read = readDraftFragment(fragment);
+		this.#history = new EditHistory();
+		this.#answers.clear();
 		this.#cancelRouting();
 		this.#draft = read.ok
 			? this.#namingUnnamed(
@@ -309,6 +347,8 @@ export class TrailMaker {
 
 	/** Throws the drawing away. Follow Paths stays as it was. */
 	clear(): void {
+		if (this.#draft.stops.length === 0) return;
+		this.#history.record(this.#draft);
 		this.#cancelRouting();
 		this.#forget();
 		this.#draft = { ...EMPTY_DRAFT, followsPaths: this.#draft.followsPaths };
@@ -316,6 +356,8 @@ export class TrailMaker {
 
 	/** Stops asking anything, keeping the drawing: what leaving the maker does. */
 	close(): void {
+		this.#history = new EditHistory();
+		this.#answers.clear();
 		this.#cancelRouting();
 		this.#forget();
 	}
@@ -348,8 +390,8 @@ export class TrailMaker {
 	#editLine(change: (draft: TrailDraft) => TrailDraft): void {
 		const next = change(this.#draft);
 		if (next === this.#draft) return;
+		this.#history.record(this.#draft);
 		this.#draft = this.#namingUnnamed(next);
-		this.#dropUnwanted();
 		this.#resolveLegs(false);
 		this.#lineDidChange();
 	}
@@ -364,10 +406,12 @@ export class TrailMaker {
 		if (pending.length > 0) this.#draft = beginningRouting(this.#draft, pending.map(legKey));
 		for (const ends of pending) {
 			const key = legKey(ends);
+			if (retryingRefusals) this.#answers.delete(key);
 			if (this.#asking?.key === key || this.#queue.some((queued) => legKey(queued) === key))
 				continue;
 			this.#queue.push(ends);
 		}
+		this.#dropUnwanted();
 		this.#ask();
 	}
 
@@ -391,6 +435,7 @@ export class TrailMaker {
 	): Promise<void> {
 		const route = await answer;
 		if (this.#asking?.controller !== controller) return;
+		if (route !== null) this.#answers.set(legKey(ends), route);
 		this.#asking = null;
 		this.#draft =
 			route === null

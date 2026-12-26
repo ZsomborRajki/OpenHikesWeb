@@ -195,7 +195,7 @@ export interface MapSurface {
 	 * left under the pointer until it is let go, and then put where its
 	 * marker is.
 	 */
-	setMarkers(markers: readonly MapMarker[]): void;
+	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void;
 	/** Moves the highlight dot, or takes it away. */
 	setHighlight(coordinate: Coordinate | null): void;
 	/**
