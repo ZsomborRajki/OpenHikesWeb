@@ -106,6 +106,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - **The Worker** (`src/worker/`) sits in front of it on Cloudflare, for the
   paths that need a server:
   - `/api/weather`: the forecast and official warnings for a route midpoint.
+  - `/api/photos` and `/api/places`: Commons photographs and Wikipedia extracts.
   - `/api/search`: place and trail names from the OpenStreetMap index in D1.
   - `/api/hikes/<id>`: a shared hike's document, read from the bucket Android
     shares to or from CloudKit, and checked. The Android app saves and stops
@@ -136,6 +137,36 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - Keep request URLs, search text and coordinates out of logs and analytics.
   Send private inputs in a POST body and use a keyed digest for private
   cache names as described in `edge-cache.ts`.
+
+### Wikimedia
+
+- Use same-origin JSON POST for both lookups to keep map squares and
+  language preferences out of URLs. Send `{"square":12345}` to
+  `/api/photos` with a single ID from `general/photo-square.ts`.
+  Each answer holds `photos` with camera coordinates and a Commons page
+  ID. Filter for the area or distance from the trail in the page. Never
+  send the line. A miss costs one geosearch and at most one batch of
+  file descriptions.
+- Send `{"languages":["de-DE","fr"]}` to `/api/places/Q42` for example.
+  The first two supported preferences and English select one article.
+  The `article` and the Wikidata P18 `photo` can each be null. Show
+  Wikipedia’s credit, article and license links alongside the extract.
+  Show every photo with its author, license and Commons page. When the
+  optional image lookup fails, a credited extract still returns with
+  `photo: null`, `photoIncomplete: true` and `retryAfterSeconds`.
+  Do not cache that partial result. An ineligible image is simply null.
+- Fetch the returned `thumbnail` and `image` paths as given. Only
+  `GET /api/photos/<ticket>/250` and `/960` (or HEAD) can read a picture.
+  Tickets bind the source revision and credit with `CACHE_KEY` for a day.
+  After each uncached JPEG download, one more Commons query verifies
+  both. On 409 (`photoChanged`), omit the picture. The edge keeps successful
+  lookups for six hours and JPEGs for a day. Keep no local copies.
+- Initialize the separate three-row table in `WEATHER_BUDGET` once with
+  `scripts/wikimedia-budget.sql`. All Wikimedia hosts share these anonymous
+  slots and counters. No queries or visitor details go in the table.
+  Queue image loads in the page, at most three at once, and honor
+  `Retry-After` on 429 and 503. An empty array or null is an answer.
+  A refusal is never cached as one.
 
 ### Weather
 
@@ -287,7 +318,7 @@ may depend on:
 | Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API                      | Models, components                                                                                                        |
 | Composition | `app/*.ts`        | Builds the models from their adapters, once                            | Components                                                                                                                |
 | Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks                  | Adapters                                                                                                                  |
-| Worker      | `src/worker/*.ts` | Answers links, searches and weather requests. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `places`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
+| Worker      | `src/worker/*.ts` | Answers links, search, weather and Wikimedia. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `places`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -360,6 +391,14 @@ Screens describe the map; they never touch it.
   circle. Fit to Trail frames the current line and pins. My Location asks
   for one fix per press, kept only in the page and apart from the scene,
   so it never enters a trail, a link or a GPX file.
+- **Hiking Routes** is a local vector source under the hike. A dedicated
+  worker reads the routes archive through its own square source and tiles
+  the four degree grids on demand. MapLibre schedules those tiles. Each
+  camera settle retries the incomplete ones. Turning the layer off drops
+  the worker and its indexes. Strokes follow HikingRoutesStyle.swift and
+  Android’s light palette, including teal for local routes. A press goes
+  to a screen’s own lines and drawing first. Shift and an arrow pan in small
+  steps so Enter can reach a marked line too.
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
@@ -927,7 +966,7 @@ links, in a distinct namespace. Never store the bearer key on the server.
   into the page it serves, because a messenger fetching a link runs no
   script, and renders nothing else.
 - **Cloudflare serves it: static assets, and a Worker in front of the paths
-  that need one**, which writes Android’s links and aggregate weather call counts. The domain is
+  that need one**, which writes Android’s links and anonymous weather and Wikimedia budgets. The domain is
   registered there, and the tile server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **A shared hike stays available until its sender stops sharing it.** There
