@@ -1,3 +1,4 @@
+import { beforeDeadline } from '../deadline.ts';
 import { uploadID } from '../intake/keys.ts';
 import { sweepWaiting } from '../intake/cleanup.ts';
 import { Problem, type Storage } from '../intake/parts.ts';
@@ -62,12 +63,7 @@ export async function recover(
 	deadline = AbortSignal.timeout(30000)
 ) {
 	const tasks = Promise.allSettled([scheduled ? sweep(env) : drainQueue(env), cleanWaiting(env)]);
-	const timeout = Promise.withResolvers<null>();
-	const stop = () => timeout.resolve(null);
-	if (deadline.aborted) stop();
-	else deadline.addEventListener('abort', stop, { once: true });
-	const results = await Promise.race([tasks, timeout.promise]);
-	deadline.removeEventListener('abort', stop);
+	const results = await beforeDeadline(tasks, deadline);
 	if (!results || results.some((r) => r.status === 'rejected' || r.value)) {
 		env.alert();
 		throw new CleanupPending();

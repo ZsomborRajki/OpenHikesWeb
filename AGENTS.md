@@ -1054,7 +1054,9 @@ detail and a cached photo through publication and takedown. Run `npx vitest run 
 - Run `review/decisions.ts`’s `recover(env, true)` every minute and
   `recover(env)` after each decision. The public cleanup and the private
   cleanup run independently, with a pending alert after 30 seconds.
-  Bound every storage call at the adapter too. Copy pending events into WAITING
+  Cleanup releases a stalled slot after ten seconds. Keep dispatched
+  operations alive to acknowledge confirmed removals even after the slot
+  moves on. Bound each call at the adapter too. Copy pending events into WAITING
   before clearing their pending flag. Inserting a decision erases the
   submission and queues cleanup. A delayed or failed copy can leave
   sender status behind the reader until recovery. Monitor pending

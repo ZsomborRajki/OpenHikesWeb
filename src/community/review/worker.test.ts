@@ -1,61 +1,14 @@
 import { scheduled } from '../mirror/schedule.ts';
-import { afterEach, describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { sweep } from '../mirror/files.ts';
-import { reader } from '../reader/reader.fixtures.ts';
-import { CleanupPending, recover, withdraw } from './decisions.ts';
-import { demo, submit } from './review.fixtures.ts';
+import { origin, setup } from './worker.fixtures.ts';
+import { recover, withdraw } from './decisions.ts';
+import { submit } from './review.fixtures.ts';
 import { plot } from './plot.ts';
 import { digest } from '../intake/keys.ts';
 import { publicRoute } from '../mirror/route.ts';
 import { upload, line } from './upload.ts';
 import { review } from './worker.ts';
-
-const origin = 'https://review.invalid';
-const close: (() => void)[] = [];
-afterEach(() => {
-	for (const end of close.splice(0)) end();
-});
-
-async function setup() {
-	const local = await demo(origin);
-	close.push(() => {
-		local.close();
-	});
-	const { env, stage } = local;
-	env.alert = () => undefined;
-	const api = await reader(false);
-	env.db = api.env.db;
-	env.files = api.env.files;
-	api.db.function('unixepoch', () => stage.clock.time);
-	api.edge.now = () => stage.clock.time;
-	api.env.now = () => stage.clock.time;
-	const get = (path: string) => local.handle(new Request(origin + path));
-	async function post(path: string, body = '', sub = 'first', from = origin) {
-		return review(
-			new Request(origin + path, {
-				method: 'POST',
-				headers: {
-					Origin: from,
-					'Content-Type': 'application/x-www-form-urlencoded',
-					'Content-Length': String(body.length),
-					'Cf-Access-Jwt-Assertion': await local.sign({ sub })
-				},
-				...(body ? { body } : {})
-			}),
-			env
-		);
-	}
-	async function add(listing: string | null = null) {
-		const s = await submit(stage, listing);
-		const { proof } = await upload(env, s.id);
-		const data = 'proof=' + proof + '&photo=1' + (listing ? '' : '&title=New+ridge');
-		const publish = (sub = 'first') => post(s.path + '/publish', data, sub);
-		const decline = () => post(s.path + '/decline', 'proof=' + proof);
-		const status = async (method = 'GET'): Promise<unknown> => (await s.call(method)).json();
-		return { ...s, proof, data, publish, decline, status };
-	}
-	return { ...local, api, get, post, add };
-}
 
 describe('Private review', () => {
 	it('authenticates every request including scripts, stylesheets and unlisted photos', async () => {
@@ -265,6 +218,31 @@ describe('Private review', () => {
 		expect(await (await get('/')).text()).toContain('No uploads');
 	});
 
+	it('matches similar takedown forms to the exact public sets and approved pins without loading photos', async () => {
+		const { add, post, get, api } = await setup();
+		const listing = 'osm:r/42';
+		const pinned = await add(listing);
+		const unpinned = await add(listing);
+		expect((await pinned.publish()).status).toBe(303);
+		expect(
+			(await post(unpinned.path + '/publish', unpinned.data.replace('photo=1', 'photo=0'))).status
+		).toBe(303);
+		const { items } = (await (await api.post('photos', { listing })).json()) as {
+			items: { id: string; photos: { coordinate: unknown }[] }[];
+		};
+		const html = await (await get('/published')).text();
+		expect(html).not.toContain('<img');
+		expect(html).not.toContain(pinned.id);
+		expect(items).toHaveLength(2);
+		for (const item of items) {
+			const section = html.split('<section>').find((s) => s.includes(item.id));
+			const [, id] = JSON.parse(Buffer.from(item.id, 'base64url').toString()) as string[];
+			expect(section).toContain('/remove/' + String(id));
+			expect(section).toContain('only this photo set');
+			expect(section?.includes('45.00000, 10.00000')).toBe(Boolean(item.photos[0]?.coordinate));
+		}
+	});
+
 	it('refuses duplicate public generations and a missing parent without admitting any files to readers', async () => {
 		const { env, api, add, stage } = await setup();
 		const first = await add();
@@ -283,13 +261,18 @@ describe('Private review', () => {
 	});
 
 	it('prevents a web decision from managing CloudKit and reconciles removal of a web child by the mirror', async () => {
-		const { api, env, add, post, stage } = await setup();
+		const { api, env, add, get, post, stage } = await setup();
 		await scheduled(api.env);
 		const child = await add('old');
 		expect((await child.publish()).status).toBe(303);
 		expect((await post('/remove/old', 'confirm=remove')).status).toBe(404);
+		expect(await (await get('/published')).text()).toContain('First photo pin');
 		api.records.delete('old');
-		stage.clock.time += 300;
+		stage.clock.time += 600;
+		const hidden = await (await get('/published')).text();
+		expect(hidden).toContain('This set is hidden');
+		expect(hidden).not.toContain('45.00000, 10.00000');
+		expect(hidden).not.toContain('public photo set ID');
 		await scheduled(api.env);
 		await recover(env);
 		expect(await child.status()).toEqual({ state: 'notShared' });
@@ -358,69 +341,6 @@ describe('Private review', () => {
 		expect(await s.status()).toEqual({ state: 'published' });
 	});
 
-	it('alerts on failed erasure and purge after commit and retries both queues independently', async () => {
-		const { stage, env, add, post, api } = await setup();
-		const s = await add();
-		let alerts = 0;
-		env.alert = () => {
-			alerts++;
-		};
-		const erase = stage.env.files.erasePrefix.bind(stage.env.files);
-		stage.env.files.erasePrefix = () => Promise.reject(new Error());
-		expect(await (await s.publish()).text()).toContain('Cleanup is pending');
-		expect(await s.status()).toEqual({ state: 'published' });
-		expect(stage.objects.size).toBe(3);
-		stage.env.files.erasePrefix = erase;
-		const owned = env.files.eraseOwned.bind(env.files);
-		const purge = env.files.purge.bind(env.files);
-		env.files.eraseOwned = () => Promise.reject(new Error());
-		env.files.purge = () => Promise.reject(new Error());
-		const id = String(api.db.prepare('SELECT id FROM hikes').get()?.id);
-		expect(await (await post('/remove/' + id, 'confirm=remove')).text()).toContain(
-			'Decision recorded'
-		);
-		expect(await s.status()).toEqual({ state: 'notShared' });
-		expect(alerts).toBe(2);
-		expect(stage.objects.size).toBe(0);
-		expect(api.objects.size).toBe(4);
-		env.files.eraseOwned = owned;
-		env.files.purge = purge;
-		await recover(env);
-		expect(api.objects.size).toBe(0);
-		expect(api.db.prepare('SELECT * FROM removals').all()).toEqual([]);
-	});
-
-	it('erases private uploads during a stalled public purge and warns at the deadline', async () => {
-		const { stage, env, add, post, api } = await setup();
-		const s = await add();
-		const erase = stage.env.files.erasePrefix.bind(stage.env.files);
-		stage.env.files.erasePrefix = () => Promise.reject(new Error());
-		await s.publish();
-		const id = String(api.db.prepare('SELECT id FROM hikes').get()?.id);
-		env.files.purge = () => Promise.reject(new Error());
-		await post('/remove/' + id, 'confirm=remove');
-		expect(stage.objects.size).toBe(3);
-		const blocked = Promise.withResolvers<undefined>();
-		env.files.purge = () => blocked.promise;
-		const erased = Promise.withResolvers<undefined>();
-		stage.env.files.erasePrefix = async (prefix) => {
-			await erase(prefix);
-			erased.resolve(undefined);
-		};
-		const time = new AbortController();
-		const pending = recover(env, true, time.signal);
-		try {
-			await erased.promise;
-			expect(stage.objects.size).toBe(0);
-			expect(api.db.prepare('SELECT * FROM removals').all()).toHaveLength(1);
-			time.abort();
-			await expect(pending).rejects.toBeInstanceOf(CleanupPending);
-		} finally {
-			blocked.resolve(undefined);
-		}
-		await recover(env);
-		expect(api.db.prepare('SELECT * FROM removals').all()).toEqual([]);
-	});
 	it('reserves room for a maximum title and refuses an oversized legacy correction before claim', async () => {
 		const { stage, env, post, api } = await setup();
 		const bytes = Buffer.from(

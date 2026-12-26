@@ -20,10 +20,17 @@ interface SetRow extends Publication {
 	takenOn: string | null;
 }
 
+export function photoSetID(
+	kind: 'hikes' | 'contributions',
+	row: { id: string; generation: string }
+) {
+	return encode([kind, row.id, row.generation]);
+}
+
 function photoSet(s: Snapshot, row: SetRow, kind: 'hikes' | 'contributions') {
 	const { authorID, authorName, publishedAt, takenOn, photos } = s.track(row, kind);
 	return {
-		id: encode([kind, row.id, row.generation]),
+		id: photoSetID(kind, row),
 		authorID,
 		authorName,
 		publishedAt,

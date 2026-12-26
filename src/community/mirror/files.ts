@@ -1,3 +1,4 @@
+import { beforeDeadline } from '../deadline.ts';
 import { check } from './checks.ts';
 import { read, type Source, type Publication } from './publications.ts';
 import { publicRoute } from './route.ts';
@@ -154,19 +155,28 @@ interface Job {
 
 class ForeignObject extends Error {}
 
-async function drain(files: Files, { generation, nonce, publication_id }: Job) {
+async function drain(
+	files: Files,
+	{ generation, nonce, publication_id }: Job,
+	deadline: AbortSignal
+) {
 	// Only confirmed, non-mirror publications use the legacy bulk delete.
 	check(nonce !== null || publication_id !== '');
 	const root = prefix(generation);
 
 	// A page may be shorter than requested. A failed drain keeps the row.
 	for (let batch = 0; batch <= 110; batch++) {
+		deadline.throwIfAborted();
 		const keys = await files.list(root);
 		if (!keys.length) return;
+		deadline.throwIfAborted();
 		const safe = keys.map((key) => checkedKey(generation, key));
 		if (nonce === null) await files.erase(safe);
 		else
-			for (const key of safe) if (!(await files.eraseOwned(key, nonce))) throw new ForeignObject();
+			for (const key of safe) {
+				deadline.throwIfAborted();
+				if (!(await files.eraseOwned(key, nonce))) throw new ForeignObject();
+			}
 	}
 	throw new Error('Incomplete removal');
 }
@@ -180,31 +190,58 @@ export async function sweep({ db, files }: Pick<Services, 'db' | 'files'>) {
 	return drainQueue({ db, files });
 }
 
-export async function drainQueue({ db, files }: Pick<Services, 'db' | 'files'>) {
-	let failed = 0;
+type Store = Pick<Services, 'db' | 'files'>;
+
+async function clearGeneration({ files, db }: Store, job: Job, deadline: AbortSignal) {
+	prefix(job.generation);
+	const results = await Promise.allSettled([
+		Promise.resolve().then(() => files.purge(job.generation)),
+		drain(files, job, deadline)
+	]);
+	const deletion = results[1];
+	if (deletion.status === 'rejected' && deletion.reason instanceof ForeignObject) {
+		await rows(
+			db,
+			'UPDATE mirror_owners SET quarantined=1 WHERE generation=? AND nonce=?',
+			job.generation,
+			job.nonce
+		);
+	}
+	check(results.every((r) => r.status === 'fulfilled'));
+	// A slot may already have moved on. Both operations still confirmed
+	// this generation, so even a late reply can retire its durable receipt.
+	await rows(db, 'DELETE FROM removals WHERE id=? AND generation=?', job.id, job.generation);
+	return true;
+}
+
+async function attempt(store: Store, job: Job, deadline: AbortSignal) {
+	try {
+		return await beforeDeadline(clearGeneration(store, job, deadline), deadline);
+	} catch {
+		return false;
+	}
+}
+
+// Give new takedowns and their children a turn even during a backlog.
+// Work from both ends so old retries still advance under steady writes.
+// A stuck generation yields its slot within the review's 30-second budget.
+export async function drainQueue(store: Store, deadline = () => AbortSignal.timeout(10000)) {
+	const { db } = store;
 	const queue = await rows<Job>(
 		db,
 		`SELECT id,r.generation,publication_id,nonce FROM removals r
  LEFT JOIN mirror_owners USING(generation) WHERE coalesce(quarantined,0)=0 ORDER BY id`
 	);
-	for (const job of queue) {
-		try {
-			prefix(job.generation);
-			const results = await Promise.allSettled([files.purge(job.generation), drain(files, job)]);
-			const deletion = results[1];
-			if (deletion.status === 'rejected' && deletion.reason instanceof ForeignObject) {
-				await rows(
-					db,
-					'UPDATE mirror_owners SET quarantined=1 WHERE generation=? AND nonce=?',
-					job.generation,
-					job.nonce
-				);
-			}
-			check(results.every((r) => r.status === 'fulfilled'));
-			await rows(db, 'DELETE FROM removals WHERE id=? AND generation=?', job.id, job.generation);
-		} catch {
-			failed++;
+
+	let oldest = 0;
+	let newest = queue.length - 1;
+	let failed = 0;
+	async function work(retry: boolean) {
+		while (oldest <= newest) {
+			const job = queue[retry ? oldest++ : newest--];
+			if (job && !(await attempt(store, job, deadline()))) failed++;
 		}
 	}
+	await Promise.all([work(true), work(false), work(true), work(false)]);
 	return failed;
 }
