@@ -110,6 +110,8 @@
 		pointer-events: none;
 	}
 
+	/* A stop put down on a place must still take a drag. */
+	.surface :global(button[data-stop-id]),
 	.surface :global(button[aria-haspopup='dialog']:focus-visible) {
 		z-index: 1;
 	}

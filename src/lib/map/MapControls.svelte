@@ -42,7 +42,9 @@
 	const spokenAccuracy = $derived(fix && units.format.distance(fix.accuracy, 'long'));
 	const spokenScale = $derived(meters === undefined ? '' : units.format.distance(meters, 'long'));
 	const scaleLabel = $derived(meters === undefined ? '' : units.format.distance(meters));
-	const hasTrail = $derived(scene.content.markers.length > 0 || scene.content.lines.length > 0);
+	const hasTrail = $derived(
+		scene.content.markers.some((marker) => !marker.action) || scene.content.lines.length > 0
+	);
 	let mounted = false;
 	onMount(() => {
 		mounted = true;
@@ -52,9 +54,11 @@
 		});
 		const stop = surface.observeCamera((value) => {
 			camera = value;
+			scene.setCamera(value);
 		});
 		return () => {
 			mounted = false;
+			scene.setCamera(undefined);
 			stop();
 		};
 	});
