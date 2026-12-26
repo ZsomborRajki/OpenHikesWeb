@@ -85,6 +85,7 @@
 	});
 	function deleted() {
 		if (!active) return;
+		memory.library.forget(address);
 		// Reuse the list the hike came from. After a reload keep Undo in this page.
 		if (page.state.fromLibrary && memory.personal && !page.url.searchParams.has('from'))
 			history.back();

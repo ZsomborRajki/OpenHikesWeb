@@ -23,6 +23,22 @@ describe('Library list', () => {
 		expect(fresh.order).toBe('newest');
 		expect(fresh.query).toBe('');
 	});
+	it('drops a deleted detail from the cached list before returning to it', async () => {
+		const store = new InMemoryHikeLibrary();
+		const row = value(await store.save(walk(), null));
+		const other = value(await store.save(walk('other'), null));
+		const list = new LibraryList(store);
+		await list.refresh();
+		for (const item of [row, other]) list.toggle(item.address, item.revision);
+		const removed = value(await store.removeMany([row]));
+		list.forget(row.address);
+		expect(list.rows).toEqual([other]);
+		expect([...list.selected]).toEqual([[other.address, other.revision]]);
+		value(await store.restore(removed));
+		await list.refresh();
+		expect(list.rows).toHaveLength(2);
+		expect(list.selected.has(row.address)).toBe(false);
+	});
 	it('updates while open, keeping a newer answer despite old or failed reads', async () => {
 		const store = new InMemoryHikeLibrary();
 		const list = new LibraryList(store);
