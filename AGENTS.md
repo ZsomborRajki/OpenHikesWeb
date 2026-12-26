@@ -532,6 +532,157 @@ edit hears of it as it is taken and once more where it is let go.
   leaves out: ports, plain values, wiring, and the adapters only a real
   browser can run. Anything with logic in it stays off that list.
 
+## Community design (offline only)
+
+The community has no live route, binding, scheduled job or deployment here.
+Production reads, uploads and data copies each need explicit approval. Even
+a dry run against production is a read. Use synthetic data and separate
+in-memory databases as in `src/community/migrations.test.ts`. A launch changes
+the documents in every language first, including the removal deadline.
+
+### The gate
+
+Keep the Workers under `src/community/` in this repository so they can use
+the same hike checks as the viewer. Give them separate entry points, routes
+and bindings. The site Worker, its private links and the apps' existing
+CloudKit paths stay as they are. Reserve the more specific upload route for
+intake. Never dispatch writes through the reader.
+
+| Worker                | Entry                             | D1 and private R2 bindings                     |
+| --------------------- | --------------------------------- | ---------------------------------------------- |
+| `openhikes-community` | `openhikes.app/api/community/v1/` | `PUBLISHED`, `PUBLISHED_FILES`                 |
+| Intake                | `…/v1/uploads/*`                  | `WAITING`, `WAITING_FILES`                     |
+| Review                | Separate Cloudflare Access host   | Both pairs                                     |
+| Mirror                | Schedule only, no HTTP route      | Published pair and a read-only CloudKit client |
+
+Each pair is a different database and bucket, with no public bucket URL,
+presigned reads or shared object namespace. Apply numbered SQL files in
+order from `src/community/published/` to PUBLISHED and `src/community/waiting/`
+to WAITING. No service binding from the reader to intake or review. Every
+file read, even a resized copy, starts with a live publication and its
+approved manifest. Never accept a storage key from a reader.
+
+- `hikes` mirrors CommunityHike. Keep the actual record name as `id`, even
+  for early listings, and the original submission name separately. Never
+  derive one from the other. New web IDs use a reserved `web-` prefix and
+  random names. Refuse collisions. The R2 line contains the checked route,
+  notes and places. An outline may be absent. Count only the author's
+  photos, in manifest order.
+- `contributions` mirrors CommunityPhotoContribution. Each has its own
+  publication, credit, blocking ID and photos, and names one hike or an
+  OpenStreetMap relation (`osm:r/<decimal id>` in the apps). A photo manifest
+  is an array of immutable object references, digests and optional chosen
+  coordinates. Use fresh keys per publication generation for originals and variants
+  so a delayed cleanup cannot erase a restored mirror.
+  Never expose internal keys or submission names in the API.
+- `submissions` holds either CommunityHikeSubmission or CommunityPhotoSubmission.
+  The latter can supply only photos and their credit, day and target.
+  `notices` is CommunitySubmissionNotice, one per complete upload, ordered by
+  server time then ID. `decisions` keeps only ID, action, actor and time.
+  Times are Unix seconds in UTC and calendar days are YYYY-MM-DD.
+
+### Reading v1
+
+Browsing is anonymous on all three clients. Require no app identifier,
+device ID or account. Return opaque stable author IDs on hikes and photo
+sets for local blocking, derived separately from CloudKit creator IDs and
+web author credentials. Never index, filter or offer a lookup by author.
+Accept JSON and return JSON except for photo bytes. Treat user text as text.
+
+| Relative request                                     | Answer                                                                                             |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `POST near` with `latitude, longitude, radiusMeters` | Starts inside the radius, nearest first                                                            |
+| `POST search` with `title`                           | Literal title terms through FTS5, newest publication first                                         |
+| `GET hikes/{id}`                                     | Listing, `document` in openhikes.share v1 including notes and places, and first page of photo sets |
+| `POST outlines` with `ids`                           | Up to one page of live IDs and their outlines as latitude/longitude pairs or null                  |
+| `POST photos` with `listing`                         | Author's set then contributions newest first, including contributions to an OSM relation           |
+| `GET photos/{set}/{index}/{width}`                   | Approved zero-based slot as JPEG at 320 or 1280 pixels, resized once in private R2                 |
+
+A listing carries `id, title, authorID, authorName, hikeDate, distanceMeters,
+latitude, longitude, photoCount, publishedAt`. A photo set carries its public
+ID, author ID and credit, day and ordered photos with optional coordinates.
+Pages return `items` and nullable `next`. Accept an optional opaque `cursor`
+bound to the query and a `limit` of 1–50 (default 20). Break ties by record
+name ascending and resume after the last sort key and name. Reject invalid
+coordinates, radii outside (0, 100000] meters and blank queries with 400.
+Use 404 for absent or withdrawn records and 429 per network or 503 on
+failure with `Retry-After`. Never log request bodies, search locations,
+credentials or cursors. Keep searches out of URLs and caches.
+
+Cover the spherical radius box with the half-degree start cells defined in
+the migration. Split longitude at the date line, include both boundary
+cells there, and take every longitude when the box reaches a pole. Query
+indexed cell ranges by latitude band, then use the site's great-circle
+distance to filter and sort **before** paging. Join title hits by search ID.
+Both paths enforce the same visibility check as a direct read.
+
+### One-way mirror and removal
+
+Only query CommunityHike and CommunityPhotoContribution, newest first, with
+all pages. Resolve assets only through a published record's own reference.
+Never enumerate submissions, notices or HikeLink records. Validate the
+app's CommunityRoutePayload limits and photo decodes before copying. Write
+immutable files first, then insert the publication. Retry by record name
+and verify the existing manifest, never replace an unrelated row. Sweep
+orphan files after failed copies. No CloudKit writes. Installed iOS versions
+keep their existing queue and see no web-only publications.
+
+A deletion must reach D1, both original and resized R2 files and the edge
+within **15 minutes**. Reconcile all CloudKit names every five minutes.
+Refresh a mirrored row's `verified_until` only from a positive observation,
+to ten minutes from the **start** of that pass. Serialize passes, discard
+stale results and never infer deletion from a partial scan. After a
+complete comparison delete missing mirror rows immediately. Independently
+expire unverified rows every minute, even on upstream failure. Fail closed
+on expired rows and their children at read time. Never expire web rows on
+their own for absence from CloudKit. During an outage keep web contributions
+to an expired mirror hike hidden by an inner join, including for direct
+photo requests. On a complete scan also delete contributions whose hike
+is confirmed gone, even if the hike already expired.
+
+A D1 deletion also queues file references in `removals`, including cascaded
+contributions. Drain immediately, retry until files and variants are gone,
+then acknowledge. Purge affected edge entries on change. Bound edge hits
+to 60 seconds and remaining verification time, with no stale serving or
+downstream caching. Web takedowns must disappear from the edge within one
+minute. Alert on stalled cleanup and verify the deadline under load and
+outage before enabling copies.
+
+### Moderated web uploads
+
+Only the web submits here. Android browses and iOS keeps submitting to
+CloudKit. Require Turnstile and network limits for web intake. A local
+author credential proves continuity across uploads for blocking. Replacing
+it starts a new identity. A separate random bearer key per upload controls
+status and withdrawal. Derive the upload ID from that key as for Android
+links, in a distinct namespace. Never store the bearer key on the server.
+
+1. `PUT uploads/{id}` reserves the immutable manifest. Show the hiker the
+   exact credit, chosen notes and photos first. Check sizes, line, selected
+   pins and the app's 36-photo limit. Verify the key on every operation.
+   An identical retry returns missing slots and a changed manifest gets 409.
+2. `PUT uploads/{id}/parts/{slot}` writes only a declared, digest-checked
+   part, create-only. Decode and strip image metadata before storage.
+   `POST uploads/{id}/finish` validates the complete set and inserts one
+   notice. Retries return its state. `GET uploads/{id}` reports missing
+   slots or not shared, waiting or published, never a reason for refusal.
+   `DELETE uploads/{id}` withdraws, including a live publication. Intake
+   calls a private withdrawal-only entry point on the review Worker. It
+   verifies the upload key again and can remove only that web submission.
+   This entry point has no public route or permission to publish.
+3. The reviewer host verifies the Access token, issuer, audience, expiry and reviewer
+   authorization on **every** request. Claim a notice with a conditional
+   update where unclaimed and require one changed row. Only the winner can
+   record the decision. A reviewer can correct the title and select photo
+   slots, never change the line or notes. Recheck the reviewed digests.
+4. Serialize publish and withdrawal per ID. Copy only approved files, then
+   commit the published manifest in one D1 batch. Recover an interrupted
+   publish by its stable ID before releasing a claim. Never acknowledge a
+   withdrawal while a publish can still land. Record the decision, discard
+   waiting files, submission and optional reply email, and keep the closed
+   ID against replay. Decline and withdrawal also erase waiting content.
+   A live takedown uses the same removal path as the mirror.
+
 ## Sharing from Android
 
 - **The document is the same one**, "openhikes.share" version 1, and the
