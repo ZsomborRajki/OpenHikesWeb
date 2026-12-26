@@ -8,10 +8,6 @@
 // where Apple Maps' own Add Stop puts one; in a loop, the last stop before the
 // way back. A drawing with as many stops as its link holds takes no more.
 //
-// The app's card says where a stop will go and draws the line it would add
-// before it is added, and offers to close the loop near the start; the site
-// has no card, and adds a stop on the click, so none of that is here.
-//
 
 import { MAXIMUM_STOPS } from './draft-link.ts';
 import {
@@ -25,7 +21,7 @@ import {
 } from './trail-draft.ts';
 
 /** Where a new stop joins the route: an open field, a leg by its index, or the end. */
-type StopPlacement =
+export type StopPlacement =
 	| { readonly kind: 'field'; readonly role: RouteEnd }
 	| { readonly kind: 'leg'; readonly index: number }
 	| { readonly kind: 'end' };

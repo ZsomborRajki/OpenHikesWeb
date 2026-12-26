@@ -9,6 +9,7 @@ export interface LocalHike {
 }
 
 export interface Place extends Coordinate {
+	readonly kind?: string;
 	readonly name: string;
 }
 
@@ -68,4 +69,35 @@ export function matchHikes(hikes: readonly LocalHike[], text: string): LocalHike
 		const terms = words([name, notes, ...places].join(' '));
 		return parts.every((prefix) => terms.some((term) => term.startsWith(prefix)));
 	});
+}
+
+// A stop can be entered in degrees, minutes and seconds. Fail closed
+// for unfinished bearings and mixed text containing a coordinate.
+export function classifyStop(text: string) {
+	const query = classifyName(text);
+	const input = text.trim().normalize('NFKC').replaceAll('′', "'").replaceAll('″', '"');
+	const pair =
+		/^(\d+)°\s*(\d+)'\s*(\d+(?:\.\d+)?)\s*(?:"|'')\s*([NS])\s*,?\s*(\d+)°\s*(\d+)'\s*(\d+(?:\.\d+)?)\s*(?:"|'')\s*([EW])$/i.exec(
+			input
+		);
+	if (pair) {
+		const point = { latitude: degrees(pair, 1), longitude: degrees(pair, 5) };
+		return isRepresentable(point) ? { point } : 'outside';
+	}
+	if (typeof query === 'object' && query.point) return query;
+	if (
+		/\p{N}/u.test(input) &&
+		(/[.,;°'":/]/.test(input) ||
+			/\p{N}\P{N}+\p{N}/u.test(input) ||
+			/^(?:[nsew]|lat(?:itude)?|lon(?:gitude)?)\s*[-+−]?\d/i.test(input))
+	)
+		return 'incomplete';
+	return query;
+}
+function degrees(pair: RegExpExecArray, start: number) {
+	const minutes = Number(pair[start + 1]);
+	const seconds = Number(pair[start + 2]);
+	if (minutes >= 60 || seconds >= 60) return NaN;
+	const sign = /[SW]/i.test(pair[start + 3] ?? '') ? -1 : 1;
+	return sign * (Number(pair[start]) + minutes / 60 + seconds / 3600);
 }

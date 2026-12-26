@@ -2,7 +2,7 @@ import type { Failure } from './budget.ts';
 
 // Cap the stream as well as the decoded query. A chunked request need
 // not announce its size, and a client can disappear partway through.
-export async function readBody(request: Request | Response, maximum = 1024): Promise<unknown> {
+export async function readBytes(request: Request | Response, maximum: number) {
 	const reader = request.body?.getReader();
 	if (!reader) return null;
 	const buffer = new Uint8Array(maximum);
@@ -18,7 +18,17 @@ export async function readBody(request: Request | Response, maximum = 1024): Pro
 			buffer.set(chunk.value, length);
 			length += chunk.value.length;
 		}
-		return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, length)));
+		return buffer.slice(0, length);
+	} catch {
+		return null;
+	}
+}
+
+export async function readBody(request: Request | Response, maximum = 1024): Promise<unknown> {
+	const bytes = await readBytes(request, maximum);
+	if (!bytes) return null;
+	try {
+		return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 	} catch {
 		return null;
 	}

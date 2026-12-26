@@ -1,3 +1,4 @@
+import { validSquare, MAX_SQUARE_NAMES } from '#lib/general/name-square.ts';
 import { checkRequest, readBody } from './private-json.ts';
 import { distanceMeters, isCoordinate, type Coordinate } from '#lib/general/geodesy.ts';
 import type { Endpoint, Runtime } from './api.ts';
@@ -132,6 +133,35 @@ function rank(rows: NameRow[], query: Query) {
 	return { places, trails };
 }
 
+async function namesInSquare(database: NameDatabase, value: unknown) {
+	if (
+		!value ||
+		typeof value !== 'object' ||
+		Object.keys(value).length !== 1 ||
+		!('square' in value) ||
+		!validSquare(value.square)
+	)
+		return { status: 400, problem: 'invalidSearch' };
+	const sql =
+		'SELECT name, latitude, longitude, kind FROM places WHERE places MATCH ? GROUP BY id LIMIT ' +
+		String(MAX_SQUARE_NAMES + 1);
+	const { results } = await database
+		.prepare(sql)
+		.bind('area:' + value.square)
+		.all();
+	if (results.length > MAX_SQUARE_NAMES)
+		return { status: 503, problem: 'unavailable', retryAfterSeconds: 30 };
+	return {
+		status: 200,
+		body: results.map(({ name, latitude, longitude, kind }) => ({
+			name,
+			latitude,
+			longitude,
+			kind
+		}))
+	};
+}
+
 export function openSearch({ bindings }: Runtime<Bindings>): Endpoint {
 	const { NAMES, SEARCH_READS } = bindings;
 	if (!NAMES || !SEARCH_READS) throw new Error('Search unavailable');
@@ -139,6 +169,7 @@ export function openSearch({ bindings }: Runtime<Bindings>): Endpoint {
 		limiter: SEARCH_READS,
 		checkRequest,
 		async post(path, request) {
+			if (path === 'square') return namesInSquare(NAMES, await readBody(request));
 			if (path) return { status: 404, problem: 'notFound' };
 			const input = query(await readBody(request));
 			if (!input) return { status: 400, problem: 'invalidSearch' };

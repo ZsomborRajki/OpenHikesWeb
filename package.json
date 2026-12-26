@@ -58,6 +58,8 @@
 	},
 	"dependencies": {
 		"@lucide/svelte": "^1.94.0",
+		"@maplibre/geojson-vt": "7.0.1",
+		"@maplibre/vt-pbf": "4.3.3",
 		"maplibre-gl": "6.22.0",
 		"zod": "^4.6.7"
 	}
