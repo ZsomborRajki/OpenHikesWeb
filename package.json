@@ -39,6 +39,7 @@
 		"eslint": "^10.17.0",
 		"eslint-config-prettier": "^10.2.0",
 		"eslint-plugin-svelte": "^3.19.0",
+		"fake-indexeddb": "^6.2.9",
 		"globals": "^17.15.0",
 		"jsdom": "^31.3.0",
 		"knip": "^6.56.0",
@@ -60,6 +61,7 @@
 		"@lucide/svelte": "^1.94.0",
 		"@maplibre/geojson-vt": "7.0.1",
 		"@maplibre/vt-pbf": "4.3.3",
-		"maplibre-gl": "6.22.0"
+		"maplibre-gl": "6.22.0",
+		"zod": "^4.6.7"
 	}
 }

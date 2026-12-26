@@ -302,6 +302,7 @@ describe('the documents both apps link', () => {
 							'OSM Carto',
 							'GPX',
 							'My Location',
+							'IndexedDB',
 							'Open-Meteo',
 							'https://open-meteo.com/en/terms',
 							'Wikimedia',

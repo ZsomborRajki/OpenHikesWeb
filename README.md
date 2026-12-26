@@ -145,7 +145,9 @@ can open it too. Undo and Redo keep earlier versions only in the page’s
 memory. Reloading or closing the page clears that history and any GPX file
 being edited. The file never leaves the browser.
 
-There is no personal library or Google sign-in on the site.
+There is no personal library or Google sign-in on the live site.
+This draft tests local storage with synthetic hikes, including a
+[separate Safari retention check](e2e/library.md).
 [The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a
 library in this browser, lost if its site data is cleared, with optional backup
 to the hiker’s own Google Drive. Removing that backup would leave local hikes
@@ -215,6 +217,7 @@ src/lib/
   shell/        The window: map, panel, sheet
   map/          The map port, the OpenHikes style, and the two maps
   hikes/        What a shared hike is, its figures, steepness and trail, GPX, and its screens
+  library/      Local hike storage and list updates in the draft
   maker/        The trail maker: a trail drawn stop by stop, and its screen
   editor/       Edit Route: a shared hike's or a GPX file's line cut and changed, and its screens
   routing/      OpenStreetMap's trail graph, what a line runs on, and the leg router
