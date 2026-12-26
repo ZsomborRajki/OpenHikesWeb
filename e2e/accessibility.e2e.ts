@@ -302,11 +302,11 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('Edit Route asking before it starts over', async ({ page }) => {
+	test('Edit Route ready to undo Start Over', async ({ page }) => {
 		await openEditor(page);
 		await page.getByRole('slider', { name: 'Start of route' }).press('PageUp');
 		await page.getByRole('button', { name: 'Start Over' }).click();
-		await expect(page.getByRole('dialog', { name: 'Start Over?' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 
 		expect(await violations(page)).toEqual([]);
 	});
