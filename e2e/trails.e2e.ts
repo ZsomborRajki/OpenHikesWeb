@@ -207,6 +207,8 @@ test('a map that loads after the detail returns to nearby trails', async ({ page
 	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
 	release.resolve(undefined);
 	await expect(hikeLine(page)).toHaveCount(1);
+	// Later navigation can preload more chunks after the test has ended.
+	await page.unrouteAll({ behavior: 'wait' });
 	await page.getByRole('button', { name: 'Trails', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'Shared Hikes' })).toBeFocused();
 	await expect(page.getByRole('button', { name: /Mühlenweg/ }).first()).toBeVisible();

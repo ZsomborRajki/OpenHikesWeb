@@ -33,6 +33,33 @@ test('the list and the map open one card and only added places join the download
 	expect(text).toContain('<name>Knogel</name>');
 	expect(text).toContain('<sym>Summit</sym>');
 });
+test('a pin can reopen a place as soon as Escape restores focus to its row', async ({ page }) => {
+	await openHike(page, WALK);
+	await page.getByRole('button', { name: 'Places Around Trail' }).press('Enter');
+	const region = page.getByRole('region', { name: 'Find Places' });
+	await region.getByRole('button', { name: /Knogel/ }).click();
+	const card = page.getByRole('dialog', { name: 'Knogel' });
+	await card.getByRole('button', { name: 'Add to GPX' }).press('Enter');
+	// A browser can deliver the previous close event after the next activation.
+	const pin = page.getByRole('button', { name: /Knogel on the map/ });
+	await pin.evaluate((element) => {
+		if (!(element instanceof HTMLButtonElement)) throw new Error('Expected a pin button');
+		document.addEventListener(
+			'cancel',
+			() => {
+				document.addEventListener('focusin', () => queueMicrotask(() => element.click()), {
+					once: true
+				});
+			},
+			{ capture: true, once: true }
+		);
+	});
+	await card.press('Escape');
+	await expect(card.getByRole('button', { name: 'Remove from GPX' })).toBeVisible();
+	await card.getByRole('button', { name: 'Close' }).click();
+	await expect(pin).toBeFocused();
+});
+
 test('removing the last added waypoint returns focus to the search', async ({ page }) => {
 	await openHike(page, WALK);
 	const find = page.getByRole('button', { name: 'Places Around Trail' });
