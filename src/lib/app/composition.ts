@@ -7,6 +7,10 @@
 // every other module to that.
 //
 
+import { Blocks } from '#lib/trails/published/blocks.svelte.ts';
+import { browserBlocks } from '#lib/trails/adapters/browser-blocks.ts';
+import { httpPublications } from '#lib/trails/adapters/http-publications.ts';
+import type { Publications } from '#lib/trails/published/nearby.svelte.ts';
 import { saveLocal } from './save-local.ts';
 import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
 import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.ts';
@@ -63,10 +67,12 @@ export interface AppConfiguration {
 	readonly mapEngine: 'maplibre' | 'sketch';
 	/** The reader's language, "de-AT", for the names on the map. */
 	readonly language: string;
+	readonly preview: () => boolean;
 }
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly publications: Publications | undefined;
 	readonly library: HikeLibrary;
 	readonly makeCopy: ReturnType<typeof saveLocal>;
 	readonly actions: LibraryActions;
@@ -111,6 +117,20 @@ function localLibrary() {
 	};
 }
 
+// History can enter the preview after a reload on a saved hike. Wait
+// for a checked local destination before opening even the block list.
+function preview(configuration: AppConfiguration) {
+	let reader: Publications | undefined;
+	return () => {
+		if (configuration.mapEngine !== 'sketch' || location.hostname !== 'localhost') return undefined;
+		if (!reader && configuration.preview())
+			reader = {
+				blocks: new Blocks(browserBlocks),
+				...httpPublications((url, options) => fetch(url, options))
+			};
+		return reader;
+	};
+}
 export function composeApp(configuration: AppConfiguration): App {
 	// One source for every square: it holds the requests out to eight, and shares a tile asked twice.
 	const squares = new HttpSquareSource({
@@ -128,7 +148,11 @@ export function composeApp(configuration: AppConfiguration): App {
 		(url, options) => fetch(url, options),
 		() => Date.now()
 	);
+	const readPreview = preview(configuration);
 	return {
+		get publications() {
+			return readPreview();
+		},
 		...localLibrary(),
 		media,
 		photoSearch: new PhotoSearch(),
@@ -152,13 +176,7 @@ export function composeApp(configuration: AppConfiguration): App {
 				heightReader(squares),
 				trailAnalysis(squares)
 			),
-		createTrailBrowser: () =>
-			new TrailBrowser((search, signal) =>
-				readTrails(search, squares, inflateRaw, signal, {
-					deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS),
-					pause: trailTurns(signal)
-				})
-			),
+		createTrailBrowser: () => trailBrowser(squares, readPreview()),
 		readNames: httpNames((url, options) => fetch(url, options)),
 		readWeather: httpWeather((url, options) => fetch(url, options)),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
@@ -320,4 +338,15 @@ function trailTurns(signal: AbortSignal) {
 function schedule(task: () => void, delay: number) {
 	const timer = setTimeout(task, delay);
 	return () => clearTimeout(timer);
+}
+
+function trailBrowser(squares: SquareSource, publications: Publications | undefined) {
+	return new TrailBrowser(
+		(search, signal) =>
+			readTrails(search, squares, inflateRaw, signal, {
+				deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS),
+				pause: trailTurns(signal)
+			}),
+		publications
+	);
 }

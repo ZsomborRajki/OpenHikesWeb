@@ -87,6 +87,7 @@ type MarkerRole = 'start' | 'finish' | 'place' | 'stop' | 'handle' | 'via';
 export interface MapMarker {
 	/** A button opening a place card or a numbered photograph. */
 	readonly action?: {
+		readonly navigates?: boolean;
 		readonly icon?: string;
 		readonly current?: boolean;
 		readonly open: () => void;

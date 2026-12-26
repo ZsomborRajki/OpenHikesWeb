@@ -98,6 +98,8 @@ describe('map pins', () => {
 		show('new');
 		button?.click();
 		expect(opened).toBe('new');
+		pins.show([{ ...marker, action: { navigates: true, open: () => undefined } }]);
+		expect(button?.hasAttribute('aria-haspopup')).toBe(false);
 	});
 	it('draws a marker that can be moved as a button with its number on it', () => {
 		const pin = pinElement(stop('2', 12.8), 'sketch');

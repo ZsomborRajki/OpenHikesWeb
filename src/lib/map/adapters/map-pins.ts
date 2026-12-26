@@ -218,7 +218,8 @@ export function labelPin(pin: HTMLElement, marker: MapMarker, prefix: string): v
 			icon.draggable = false;
 			pin.append(icon);
 		}
-		pin.setAttribute('aria-haspopup', 'dialog');
+		if (action.navigates) pin.removeAttribute('aria-haspopup');
+		else pin.setAttribute('aria-haspopup', 'dialog');
 		pin.onclick = () => {
 			pin.focus({ preventScroll: true });
 			action.open();

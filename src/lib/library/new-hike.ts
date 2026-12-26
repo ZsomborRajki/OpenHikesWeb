@@ -76,6 +76,8 @@ export function personalCopy(
 
 export function originalKey(source: LibraryHike['source']) {
 	switch (source.kind) {
+		case 'published':
+			return 'published/' + source.key;
 		case 'link':
 			return 'link/' + source.linkId;
 		case 'trail':

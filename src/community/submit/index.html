@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Share with the community · OpenHikes rehearsal</title>
+		<link rel="stylesheet" href="/tokens.css" />
+		<link rel="stylesheet" href="/submit/style.css" />
+		<script type="module" src="/submit/demo.ts"></script>
+	</head>
+	<body>
+		<main>
+			<p>OpenHikes · Local rehearsal</p>
+			<h1>Share with the community</h1>
+			<p>
+				Use sample data only. A reviewer would check each submission before it appears. Nothing here
+				goes online.
+			</p>
+			<label
+				>What to share
+				<select id="source"></select>
+			</label>
+			<p role="status" id="status">Not shared</p>
+			<p id="error" role="alert"></p>
+			<div id="actions" hidden>
+				<button id="refresh">Check status</button> <button id="withdraw">Withdraw</button>
+			</div>
+			<form autocomplete="off">
+				<fieldset id="details">
+					<legend>Details</legend>
+					<details id="line">
+						<summary>Route and places</summary>
+						<pre></pre>
+					</details>
+					<label>Credit name<input id="credit" required maxlength="64" /></label>
+					<label id="include"><input type="checkbox" id="share-notes" /> Include notes</label>
+					<label id="note">Notes<textarea id="notes" maxlength="4096"></textarea></label>
+					<label
+						>Email for the reply only (optional)<input id="email" type="email" maxlength="254"
+					/></label>
+					<p>
+						We delete your email with the submission. Your browser keeps access keys here. Clearing
+						its data loses access and starts a new author identity.
+					</p>
+				</fieldset>
+				<fieldset>
+					<legend>Photographs</legend>
+					<label
+						>Choose up to 36 sample JPEGs, up to 16 MiB each<input
+							type="file"
+							id="pictures"
+							multiple
+							accept="image/jpeg"
+					/></label>
+					<p>We remove camera and location details. Only positions you add below will be shared.</p>
+					<div id="choices"></div>
+				</fieldset>
+				<button>Review selection</button>
+			</form>
+			<section id="preview" hidden>
+				<h2 tabindex="-1">Check before sending</h2>
+				<pre id="summary"></pre>
+				<div id="photos"></div>
+				<button id="send">Send for review</button>
+				<button id="back">Change selection</button>
+			</section>
+			<button id="cancel" hidden>Cancel sending</button>
+		</main>
+	</body>
+</html>

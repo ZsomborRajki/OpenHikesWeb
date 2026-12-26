@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Publications } from './published/nearby.svelte.ts';
+	import { publicKey, type Listing } from './published/publication.ts';
 	import Search from '@lucide/svelte/icons/search';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import {
@@ -19,6 +21,8 @@
 	}
 
 	interface Props {
+		publish?: (id: string, query: string) => void;
+		publications?: Publications | undefined;
 		read: ReadNames;
 		center: Coordinate | undefined;
 		local?: {
@@ -30,7 +34,7 @@
 		open?: (trail: TrailAddress) => void;
 	}
 
-	let { read, center, local, show, open }: Props = $props();
+	let { publications, publish, read, center, local, show, open }: Props = $props();
 	const id = $props.id();
 	let input: HTMLInputElement;
 	export function focus(previous?: string) {
@@ -42,6 +46,8 @@
 	let expanded = $state(false);
 	let selected = $state<string>();
 	let answer = $state.raw<Awaited<ReturnType<ReadNames>>>();
+	let published = $state.raw<Listing[]>();
+	let incomplete = $state(false);
 	let confirmed = $state(false);
 	const label = $derived(
 		local
@@ -66,6 +72,17 @@
 								choose: () => local.open(hike.id, text)
 							}))
 					: []
+		},
+		{
+			title: 'Published Hikes',
+			rows: (published ?? [])
+				.filter((row) => publications?.blocks.allows(row))
+				.map((row) => ({
+					key: publicKey(row.id),
+					name: row.title,
+					hint: row.authorName,
+					choose: () => publish?.(row.id, text)
+				}))
 		},
 		{
 			title: 'Trails',
@@ -145,11 +162,47 @@
 		};
 	});
 
+	// A changed block list can reveal a later page. Repeat only the published
+	// search, keeping the other groups and the focused field intact.
+	$effect(() => {
+		const source = publications;
+		if (!source || !expanded || composing || typeof query !== 'object') return;
+		const q = query.q ?? (confirmed ? query.explicit : undefined);
+		if (!q || source.blocks.unreadable) return;
+		const people = source.blocks.people;
+		published = undefined;
+		incomplete = false;
+		const request = new AbortController();
+		const timer = setTimeout(() => {
+			void source
+				.find(
+					{ title: q },
+					5,
+					(row) => !people.some((person) => person.authorID === row.authorID),
+					request.signal
+				)
+				.then((result) => {
+					if (request.signal.aborted) return;
+					published = result.items;
+					incomplete = result.partial;
+				})
+				.catch(() => {
+					if (!request.signal.aborted) incomplete = true;
+				});
+		}, 300);
+		return () => {
+			clearTimeout(timer);
+			request.abort();
+		};
+	});
+
 	function change(value: string) {
 		if (value === text && !composing) return;
 		confirmed = false;
 		text = value;
 		answer = undefined;
+		published = undefined;
+		incomplete = false;
 		selected = undefined;
 		expanded = !!value.trim();
 	}
@@ -264,8 +317,10 @@
 			{:else if answer === 'limited'}Too many searches. Try again in a minute.
 			{:else if visible}{rows.length}
 				{rows.length === 1 ? 'result' : 'results'}. Use the arrow keys to choose.
-			{:else if results}No matches. Try another name.
-			{:else}Searching…{/if}
+			{:else if results && (!publications || published !== undefined || incomplete || publications.blocks.unreadable)}No
+				matches. Try another name.
+			{:else}Searching…{/if}{#if incomplete}
+				Some published hikes may be missing.{/if}
 		{/if}
 	</div>
 	{#if visible}

@@ -27,6 +27,7 @@
 	import type { SharedHike } from './share-document.ts';
 
 	interface Props {
+		hideDate?: boolean;
 		saveCopy?: Snippet;
 		places: Snippet;
 		readWeather?: ReadWeather;
@@ -49,6 +50,7 @@
 	}
 
 	let {
+		hideDate = false,
 		saveCopy,
 		startsAt = null,
 		places,
@@ -71,7 +73,7 @@
 	<ScreenHeader
 		{...back && { back, focusBack: true }}
 		title={hike.title}
-		subtitle={hikeSubtitle(hike)}
+		{...!hideDate && { subtitle: hikeSubtitle(hike) }}
 	/>
 
 	{#if hike.sharedBy !== null}
@@ -119,6 +121,7 @@
 
 <style>
 	.shared-by {
+		overflow-wrap: anywhere;
 		color: var(--secondary-label);
 		font: var(--text-subheadline);
 	}
