@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { formatDistance } from '#lib/general/formatting.ts';
-	import { pathLengthMeters } from '#lib/general/geodesy.ts';
 	import type { CuratedTrail } from './trail-cell-library.ts';
 	import Waymark from './Waymark.svelte';
 	import { sketch } from './trail-map.ts';
@@ -15,7 +14,7 @@
 <span class="text">
 	<strong>{trail.name}</strong>
 	<span class="facts">
-		{formatDistance(pathLengthMeters(trail.route))}
+		{formatDistance(trail.lengthMeters)}
 		{#if mark}
 			· <Waymark {mark} />{/if}
 	</span>

@@ -48,7 +48,12 @@ type Read =
 	| { readonly ok: true; readonly relations: readonly TrailRelation[] }
 	| { readonly ok: false; readonly problem: PackedProblem };
 
-export async function readTrailCell(file: Uint8Array, inflate: Inflate): Promise<Read> {
+export type Pause = () => Promise<void> | undefined;
+export async function readTrailCell(
+	file: Uint8Array,
+	inflate: Inflate,
+	pause?: Pause
+): Promise<Read> {
 	try {
 		const reader = new PackedReader(await unpackedBody(file, 'OHTC', 1, inflate, MAXIMUM_BYTES));
 		const scale = readScale(reader);
@@ -60,6 +65,8 @@ export async function readTrailCell(file: Uint8Array, inflate: Inflate): Promise
 		let waysRemaining = MAXIMUM_WAYS;
 		let pointsRemaining = MAXIMUM_POINTS;
 		for (let remaining = count(reader, MAXIMUM_RELATIONS); remaining > 0; remaining -= 1) {
+			const turn = pause?.();
+			if (turn) await turn;
 			id = stepped(id, reader.readStep());
 			const tags = new Map<string, string>();
 			const tagCount = count(reader, tagsRemaining);

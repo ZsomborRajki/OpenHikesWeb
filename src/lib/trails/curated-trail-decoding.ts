@@ -67,7 +67,7 @@ function grow(ends: ReadonlyMap<string, Part[]>, start: string, head: boolean): 
 	}
 }
 
-export function assemble(relation: TrailRelation): readonly Coordinate[] {
+export function assemble(relation: TrailRelation) {
 	const parts = partsOf(relation);
 	const ends = indexEnds(parts);
 	let best: Coordinate[] = [];
@@ -86,5 +86,7 @@ export function assemble(relation: TrailRelation): readonly Coordinate[] {
 			best = run;
 		}
 	}
-	return total > 0 && longest / total >= MINIMUM_SHARE ? best : [];
+	return total > 0 && longest / total >= MINIMUM_SHARE
+		? { route: best, lengthMeters: longest }
+		: null;
 }
