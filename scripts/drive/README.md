@@ -9,14 +9,24 @@ per app. That alone cannot establish visibility across these two OAuth clients.
 ## Offline format check
 
 `fixtures/*.json.gz` are ten synthetic files from Android's in-progress
-`feat/google-drive-library-sync` on 2026-12-26. [Golden.kt](Golden.kt)
-defines the inputs and expected merges using Android's own `DriveHike`.
+`feat/google-drive-library-sync` on 2026-12-26. The working tree was based on
+[`204580e`](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/204580e59075224b9a3bbc6ebe2b478e1afab132).
+The two uncommitted sources in `core/common` had these SHA-256 digests.
+
+| Source              | SHA-256                                                            |
+| ------------------- | ------------------------------------------------------------------ |
+| `DriveHike.kt`      | `81b7cc9690d794e73e58cfd983ac8cf291b092992f956eb804c03709dcf86c56` |
+| `DriveHikeCodec.kt` | `c90a3c7943d3489c8bf9ccd3a26c26ddb8646eb81473bd6e845acd50b1fee769` |
+
+[Golden.kt](Golden.kt) defines the inputs and expected merges using Android's own `DriveHike`.
 Its `DriveHikeCodec` encoded and validated the fixtures. The version
 vectors and part fingerprints are recomputed by [vectors.ts](vectors.ts)
 in the offline suite, including concurrent edits, walk collisions and
 tombstones. The experiment covers these fixed examples only. It assumes
 ordinary completed walks, default follow settings, no places, and the
-specific numeric forms in this sample. It cannot validate arbitrary files.
+specific numeric forms in this sample. It does not check the pairing of a
+winning route with a recording, reconciliation between accounts or files
+outside this sample.
 
 To repeat the reverse check, use a trusted Android checkout with matching
 `:core:common:jar`, `:core:model:jar` and `:core:testing:jar` already built.
