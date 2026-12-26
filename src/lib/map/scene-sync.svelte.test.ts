@@ -129,6 +129,44 @@ function synced(insets: () => Insets = () => NO_INSETS): {
 }
 
 describe('syncScene', () => {
+	it('updates pins without redrawing the same lines and draws them once on a new surface', () => {
+		const { scene, surface, stop } = synced();
+		const base = contentWith({ lines: [LINE] });
+		flushSync(() => scene.show(base));
+		flushSync(() => scene.show({ ...base, markers: [MARKER] }));
+		expect(surface.calls.filter((call) => call === 'setLines')).toHaveLength(1);
+		expect(surface.markers).toEqual([MARKER]);
+		stop();
+		const next = new RecordingSurface();
+		const detach = syncScene(scene, next, () => NO_INSETS);
+		flushSync();
+		expect(next.lines).toBe(base.lines);
+		detach();
+	});
+	it('frames a new view even when its bounds equal the previous search', () => {
+		const { scene, surface, stop } = synced();
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view: {} })));
+		flushSync(() => scene.show(contentWith({ preview: FRAME })));
+		const view = {};
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		expect(surface.framed).toEqual([FRAME, FRAME, FRAME]);
+		stop();
+	});
+	it('saves a named camera and restores it without reframing', () => {
+		const { scene, surface, stop } = synced();
+		const view = {};
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		flushSync(() => scene.show(contentWith({ frame: { ...FRAME, north: 2 } })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		expect(surface.calls.filter((call) => ['save', 'restore', 'frame'].includes(call))).toEqual([
+			'frame',
+			'save',
+			'frame',
+			'restore'
+		]);
+		stop();
+	});
 	it('tells a new surface where the insets are before anything is framed', () => {
 		const scene = new MapScene();
 		scene.show(contentWith({ frame: FRAME }));

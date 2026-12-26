@@ -86,6 +86,8 @@ export interface MapLine {
 type MarkerRole = 'start' | 'finish' | 'place' | 'stop' | 'handle' | 'via';
 
 export interface MapMarker {
+	/** A named button that opens a place card using a local Carto icon. */
+	readonly action?: { readonly icon: string; readonly open: () => void };
 	/** Unique among the markers shown: a marker is kept by it, and moved rather than drawn again. */
 	readonly id: string;
 	readonly coordinate: Coordinate;

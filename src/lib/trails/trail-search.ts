@@ -22,7 +22,7 @@ export function withinRadius(area: MapArea): boolean {
 	return radiusOf(area) <= MAXIMUM_RADIUS;
 }
 
-export function trailSearch(area: MapArea): Search | null {
+export function trailSearch(area: MapArea): (Search & { limit: number }) | null {
 	const {
 		center,
 		bounds: { north, south, east, west }
