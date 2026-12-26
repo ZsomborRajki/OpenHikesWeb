@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Coordinate } from '#lib/general/geodesy.ts';
-import { linePointAt, type ScreenPoint } from './line-hit.ts';
+import { candidateLines, linePointAt, type ScreenPoint } from './line-hit.ts';
 import type { MapLine } from './map-surface.ts';
 
 /** A screen where a degree is 100 pixels, east to the right and north up. */
@@ -25,6 +25,41 @@ const at = (longitude: number, latitude = 0): Coordinate => ({ latitude, longitu
 const ACROSS = line('across', [[at(0), at(1), at(2)]]);
 
 describe('line hit', () => {
+	it('prunes distant outlines before projection, keeping order, seams, wraps and the ten pixel halo', () => {
+		const far = Array.from({ length: 1000 }, (_, i) =>
+			line(String(i), [Array.from({ length: 96 }, (_, j) => at(50 + j / 100))])
+		);
+		const later = line('later', [[at(0), at(1)]]);
+		const seam = line('seam', [[at(179), at(181)]]);
+		const wrap = line('wrap', [[at(360), at(361)]]);
+		const candidates = candidateLines([...far, ACROSS, later, seam, wrap]);
+		const unproject = (x: number, y: number) => at(x / 100, -y / 100);
+		expect(candidates({ x: 50, y: 10 }, 0, unproject)).toEqual([ACROSS, later, seam, wrap]);
+		expect(candidates({ x: 50, y: 100 }, 0, unproject)).toEqual([]);
+		expect(candidates({ x: 18000, y: 0 }, 180, unproject)).toContain(seam);
+		expect(candidates({ x: -18000, y: 0 }, -180, unproject)).toContain(seam);
+		expect(candidateLines([ACROSS])({ x: 0, y: 0 }, 0, unproject)).toEqual([ACROSS]);
+	});
+	it('skips empty space inside overlapping route bounds and stops projecting after the first cursor hit', () => {
+		const candidates = candidateLines(
+			Array.from({ length: 1000 }, (_, i) => line(String(i), [[at(0), at(0, 1), at(1, 1)]]))
+		);
+		const unproject = (x: number, y: number) => at(x / 100, -y / 100);
+		expect(candidates({ x: 50, y: -50 }, 0, unproject)).toEqual([]);
+		const point = { x: 10, y: -50 };
+		const lines = candidates(point, 0, unproject);
+		let projections = 0;
+		const hits = candidates(point, 0, unproject, (p) => {
+			projections++;
+			return project(p);
+		});
+		expect(hits).toHaveLength(1);
+		expect(hits[0]?.id).toBe('0');
+		expect(projections).toBe(2);
+		expect(candidates({ ...point, x: 10.1 }, 0, unproject, project)).toEqual([]);
+		expect(linePointAt(lines, point, project)?.lineId).toBe('999');
+	});
+
 	it('finds the point of a line nearest a press beside it, and the segment it is on', () => {
 		const point = linePointAt([ACROSS], { x: 150, y: 6 }, project);
 

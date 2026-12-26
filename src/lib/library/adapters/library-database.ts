@@ -1,25 +1,70 @@
-import { split, validHike, withSurfaceRuns } from '../records.ts';
+import { split, validHike, withSurfaceRuns, upgradedSummary } from '../records.ts';
 
 export const databaseName = 'openhikes-library';
 const stores = ['summaries', 'details', 'settings'];
 
-function checkStores(transaction: IDBTransaction, names: string[]) {
+function checkAddress(store: IDBObjectStore) {
+	if (!store.indexNames.contains('address')) throw new Error('unreadable');
+	const index = store.index('address');
+	if (!index.unique || index.keyPath !== 'address' || index.multiEntry)
+		throw new Error('unreadable');
+}
+
+function checkStores(transaction: IDBTransaction, names: string[], indexed = true) {
 	if (transaction.db.objectStoreNames.length !== names.length) throw new Error('unreadable');
 	for (const name of names) {
 		if (!transaction.db.objectStoreNames.contains(name)) throw new Error('unreadable');
 
 		const store = transaction.objectStore(name);
-		if (store.keyPath !== 'id' || store.autoIncrement || store.indexNames.length)
+		const hasAddress = indexed && name === 'summaries';
+		if (
+			store.keyPath !== 'id' ||
+			store.autoIncrement ||
+			store.indexNames.length !== (hasAddress ? 1 : 0)
+		)
 			throw new Error('unreadable');
+		if (hasAddress) checkAddress(store);
 	}
+}
+
+function upgradePairs(tx: IDBTransaction) {
+	checkStores(tx, stores, false);
+	const summaries = tx.objectStore('summaries');
+	const details = tx.objectStore('details');
+	summaries.createIndex('address', 'address', { unique: true });
+	const count = details.count();
+	let seen = 0;
+	const request = summaries.openCursor();
+	request.onsuccess = () => {
+		const cursor = request.result;
+		if (!cursor) {
+			if (count.result !== seen) tx.abort();
+			return;
+		}
+		const pair = details.get(cursor.key);
+		pair.onsuccess = () => {
+			try {
+				cursor.update(upgradedSummary(cursor.value, pair.result, crypto.randomUUID()));
+				seen++;
+				cursor.continue();
+			} catch {
+				tx.abort();
+			}
+		};
+	};
 }
 
 // Every cursor step and the final removal of v1 are in the upgrade
 // transaction. Any bad row or failed write rolls back the whole upgrade.
 function upgrade(transaction: IDBTransaction, version: number) {
 	const db = transaction.db;
+	if (version === 2) {
+		upgradePairs(transaction);
+		return;
+	}
 	if (version === 1) checkStores(transaction, ['hikes']);
 	for (const store of stores) db.createObjectStore(store, { keyPath: 'id' });
+	transaction.objectStore('summaries').createIndex('address', 'address', { unique: true });
 	if (version === 0) return;
 	const request = transaction.objectStore('hikes').openCursor();
 	request.onsuccess = () => {
@@ -31,7 +76,7 @@ function upgrade(transaction: IDBTransaction, version: number) {
 		try {
 			const value = withSurfaceRuns(cursor.value);
 			if (!validHike(value)) throw new Error('unreadable');
-			const { summary, detail } = split(value, crypto.randomUUID());
+			const { summary, detail } = split(value, crypto.randomUUID(), crypto.randomUUID());
 			transaction.objectStore('summaries').add(summary);
 			transaction.objectStore('details').add(detail);
 			cursor.continue();
@@ -43,7 +88,7 @@ function upgrade(transaction: IDBTransaction, version: number) {
 
 function open(factory: IDBFactory): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
-		const request = factory.open(databaseName, 2);
+		const request = factory.open(databaseName, 3);
 		let blocked = false;
 		let failure: unknown;
 		request.onblocked = () => {

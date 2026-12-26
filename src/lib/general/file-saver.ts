@@ -7,5 +7,5 @@ export interface TextFile {
 
 /** Hands a file to the person using the app, to keep wherever they choose. */
 export interface FileSaver {
-	save(file: TextFile): void;
+	save(file: Omit<TextFile, 'contents'> & { readonly contents: string | Blob }): void;
 }

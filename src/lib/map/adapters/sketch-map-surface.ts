@@ -45,22 +45,22 @@ import {
 	type RoutePress
 } from '../map-surface.ts';
 import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
-import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
+import {
+	pathData,
+	project,
+	unproject,
+	viewportShowing,
+	type Viewport
+} from './sketch-projection.ts';
+import { SVG_NAMESPACE, path, routePaths } from './sketch-paths.ts';
 import './sketch-map-surface.css';
 
-const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const NOTE = 'Sketch: the hike to scale, without the map.';
 const HIGHLIGHT_LABEL = 'Position on the hike';
 /** What the sheet is called once it takes presses, and so the focus. */
 const SHEET_LABEL = 'Sketch map';
 /** How far a pin has to travel under a pointer before it is dragged rather than pressed. */
 const DRAG_THRESHOLD_PIXELS = 3;
-
-const PATTERN_CLASSES: Readonly<Record<MapLine['pattern'], string>> = {
-	solid: 'sketch-line-solid',
-	longDashes: 'sketch-line-long-dashes',
-	shortDashes: 'sketch-line-short-dashes'
-};
 
 /** A pin under a pointer: where it was, and where the pointer took hold of it. */
 interface Drag {
@@ -142,6 +142,8 @@ class SketchMapSurface implements MapSurface {
 		elementOf: (pin) => pin
 	});
 	#lines: readonly MapLine[] = [];
+	#lineFrame = 0;
+	#painted = 0;
 	#highlight: Coordinate | null = null;
 	#insets: Insets = NO_INSETS;
 	#interaction: MapInteraction = NO_INTERACTION;
@@ -325,6 +327,7 @@ class SketchMapSurface implements MapSurface {
 	destroy(): void {
 		this.routes?.setEnabled(false);
 		this.#resizes.disconnect();
+		cancelAnimationFrame(this.#lineFrame);
 		this.#sheet.remove();
 	}
 
@@ -362,6 +365,25 @@ class SketchMapSurface implements MapSurface {
 		);
 	}
 	#drawLines(viewport: Viewport): void {
+		cancelAnimationFrame(this.#lineFrame);
+		// Large libraries carry thousands of SVG paths. Paint them in groups,
+		// dropping any groups still queued for an obsolete viewport.
+		if (this.#lines.length > 100 && this.#lines.every((line) => line.role === 'route')) {
+			this.#drawing.replaceChildren();
+			this.#painted = 0;
+			const routes = this.#lines;
+			let start = 0;
+			const paint = () => {
+				const group = routes.slice(start, start + 40);
+				this.#drawing.append(...group.flatMap((line) => routePaths(line, viewport)));
+				start += group.length;
+				this.#painted = start;
+				if (start < routes.length) this.#lineFrame = requestAnimationFrame(paint);
+			};
+			this.#lineFrame = requestAnimationFrame(paint);
+			return;
+		}
+		this.#painted = this.#lines.length;
 		const plain = (role: 'alternative' | 'removed' | 'picked') =>
 			this.#lines
 				.filter((line) => line.role === role)
@@ -440,7 +462,9 @@ class SketchMapSurface implements MapSurface {
 		const onLine =
 			onLinePress === null
 				? null
-				: linePointAt(this.#lines, point, (coordinate) => project(coordinate, viewport));
+				: linePointAt(this.#lines.slice(0, this.#painted), point, (coordinate) =>
+						project(coordinate, viewport)
+					);
 		const pressedAt = unproject(point, viewport);
 		if (onLine !== null) onLinePress?.(onLine, pressedAt);
 		else if (onMapPress) onMapPress(pressedAt);
@@ -512,20 +536,6 @@ class SketchMapSurface implements MapSurface {
 	}
 }
 
-/** A route's casing, its stroke in its pattern, and the stretches drawn over it. */
-function routePaths(line: MapLine, viewport: Viewport): SVGPathElement[] {
-	const outline = pathData(line.pieces, viewport);
-	const shaded = line.stretches.length > 0;
-	const stroke = path(outline, `sketch-line ${PATTERN_CLASSES[line.pattern]}`);
-	if (line.emphasized) stroke.style.stroke = 'var(--map-emphasis)';
-	else if (line.color !== null) stroke.style.stroke = line.color;
-	const stretches = line.stretches.map(({ shade, coordinates }) =>
-		path(pathData([coordinates], viewport), `sketch-stretch sketch-shade-${shade}`)
-	);
-	const casing = path(outline, shaded ? 'sketch-casing sketch-casing-shaded' : 'sketch-casing');
-	return [casing, stroke, ...stretches];
-}
-
 function element<Name extends keyof HTMLElementTagNameMap>(
 	name: Name,
 	className: string
@@ -533,26 +543,6 @@ function element<Name extends keyof HTMLElementTagNameMap>(
 	const created = document.createElement(name);
 	created.className = className;
 	return created;
-}
-
-function path(data: string, className: string): SVGPathElement {
-	const created = document.createElementNS(SVG_NAMESPACE, 'path');
-	created.setAttribute('d', data);
-	created.setAttribute('class', className);
-	return created;
-}
-
-function pathData(pieces: MapLine['pieces'], viewport: Viewport): string {
-	return pieces
-		.map((piece) =>
-			piece
-				.map((coordinate, index) => {
-					const { x, y } = project(coordinate, viewport);
-					return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-				})
-				.join(' ')
-		)
-		.join(' ');
 }
 
 function place(target: HTMLElement, coordinate: Coordinate, viewport: Viewport): void {

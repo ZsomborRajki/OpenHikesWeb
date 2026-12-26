@@ -6,6 +6,7 @@
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import { draftFragment } from '#lib/maker/draft-link.ts';
+	import { LibraryList } from '#lib/library/library-list.svelte.ts';
 	import NameField from '#lib/trails/NameField.svelte';
 	import type { Place } from '#lib/trails/name-search.ts';
 	import { nearbyFrame, trailFragment } from '#lib/trails/trail-address.ts';
@@ -17,7 +18,22 @@
 		navigate
 	}: { place: Place | undefined; navigate?: (fragment: string, id?: number) => Promise<void> } =
 		$props();
-	const { scene, photoSearch, media, readNames } = useApp();
+	const { scene, photoSearch, media, readNames, library } = useApp();
+	// A visit that never uses search need not open or migrate the library.
+	const list = new LibraryList(library);
+	let asked = $state(false);
+	$effect(() => (asked ? list.watch() : undefined));
+	const hikes = $derived(
+		list.rows.map((row) => ({
+			id: row.address,
+			name: row.title,
+			notes: row.notes ?? '',
+			places: row.placeNames
+		}))
+	);
+	function saved(address: string) {
+		void goto(resolve('/hikes/[address]', { address }));
+	}
 	const id = $props.id();
 	let field: ReturnType<typeof NameField>;
 
@@ -47,6 +63,13 @@
 
 <NameField
 	bind:this={field}
+	local={{
+		hikes,
+		open: saved,
+		start: () => {
+			asked = true;
+		}
+	}}
 	read={readNames}
 	center={scene.area?.center}
 	{show}

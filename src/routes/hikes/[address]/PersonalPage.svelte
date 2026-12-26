@@ -1,0 +1,140 @@
+<script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { useApp } from '#lib/app/app-context.ts';
+	import { PersonalHike } from '#lib/library/personal-hike.svelte.ts';
+	import { editedHike } from '#lib/library/route-change.ts';
+	import HikeTools from '#lib/library/HikeTools.svelte';
+	import LibraryProblem from '#lib/library/LibraryProblem.svelte';
+	import Screen from '#lib/design/Screen.svelte';
+	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
+	import ActionButton from '#lib/design/ActionButton.svelte';
+	import PlaceSection from '#lib/places/PlaceSection.svelte';
+	import HikeScreen from '#lib/hikes/HikeScreen.svelte';
+	import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
+	import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
+	import { shadedRuns } from '#lib/hikes/route-shading.ts';
+	import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
+	import EditorScreen from '#lib/editor/EditorScreen.svelte';
+	import { editorMap, openingFrame } from '#lib/editor/editor-map-content.ts';
+	let { address }: { address: string } = $props();
+	const { library, actions, editor, scene, routeColoring, files, media, createPlaces } = useApp();
+	const model = new PersonalHike(
+		library,
+		untrack(() => address)
+	);
+	const back = { href: resolve('/hikes'), label: 'My Hikes' };
+	const hike = $derived(model.hike);
+	const shades = $derived(hike ? shadedRuns(hike.route, routeColoring.chosen, hike.analysis) : []);
+	// Even with the same place count a different line invalidates the search and its GPX choices.
+	const browser = $derived.by(() => {
+		return createPlaces(hike?.places.length ?? 0);
+	});
+	$effect(() => {
+		const current = browser;
+		return () => current.stop();
+	});
+	const base = $derived(hike ? hikeMapContent(hike, shades) : EMPTY_MAP_CONTENT);
+	const editing = $derived(editor.source?.kind === 'library');
+	const frame = $derived(openingFrame(editor.line));
+	let active = true;
+	$effect(() => {
+		void untrack(() => model.open());
+	});
+	$effect(() => {
+		scene.show(
+			editing && model.busy
+				? { ...EMPTY_MAP_CONTENT, frame, lines: editorMap(editor, frame).lines }
+				: editing
+					? editorMap(editor, frame)
+					: hike
+						? browser.withPins(base)
+						: EMPTY_MAP_CONTENT
+		);
+	});
+	onDestroy(() => {
+		active = false;
+		if (editing) editor.close();
+	});
+	function deleted() {
+		if (active) void goto(resolve('/hikes'), { replace: true });
+	}
+	async function save() {
+		if (!hike || !editor.figures) return;
+		const session = editor.session;
+		if (
+			(await model.save(editedHike(hike, editor.editedRoute, editor.figures))) &&
+			active &&
+			session === editor.session
+		)
+			editor.close();
+	}
+</script>
+
+{#if hike && editing && model.busy}
+	<Screen>
+		<ScreenHeader title="Saving Route…" subtitle={hike.title} />
+		<p role="status">Saving changes in this browser…</p>
+	</Screen>
+{:else if hike && editing}
+	<EditorScreen
+		{editor}
+		back={{
+			label: hike.title,
+			onclick: () => {
+				if (!model.busy) editor.close();
+			}
+		}}
+		onSave={(file) => files.save(file)}
+	>
+		<ActionButton
+			variant="prominent"
+			unavailable={model.busy ||
+				!editor.hasChanges ||
+				!editor.canMakeSteps ||
+				editor.session?.isSelectingStretch === true}
+			onclick={() => void save()}
+		>
+			Save Route
+		</ActionButton>
+		<LibraryProblem problem={model.problem} />
+	</EditorScreen>
+{:else if hike}
+	<HikeScreen
+		{hike}
+		{back}
+		coloring={routeColoring.chosen}
+		{shades}
+		trail={hike.analysis
+			? { status: 'measured', analysis: hike.analysis }
+			: { status: 'unavailable' }}
+		onColor={(coloring) => routeColoring.choose(coloring)}
+		onScrub={(point) => scene.highlightAt(point)}
+		onDownload={() => files.save(gpxFile({ ...hike, places: browser.waypoints(hike.places) }))}
+	>
+		{#snippet places()}<PlaceSection
+				{media}
+				{browser}
+				route={hike.route}
+				area={scene.area}
+			/>{/snippet}
+		<HikeTools
+			{model}
+			{hike}
+			{actions}
+			onEdit={() => editor.openLine(hike, 'library')}
+			onDeleted={deleted}
+		/>
+	</HikeScreen>
+{:else}
+	<Screen>
+		<ScreenHeader title={model.problem ? 'Hike Unavailable' : 'Opening Hike…'} {back} />
+		{#if model.problem}<LibraryProblem problem={model.problem} /><ActionButton
+				unavailable={model.busy}
+				onclick={() => void model.open()}
+			>
+				Try Again
+			</ActionButton>{/if}
+	</Screen>
+{/if}

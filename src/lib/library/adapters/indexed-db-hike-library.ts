@@ -1,7 +1,7 @@
 import type { Summary } from '../hike-library.ts';
 import { checked, validSummary, type Records } from '../records.ts';
 import { databaseName, readRequest, transact } from './library-database.ts';
-import { LibraryStore } from './library-store.ts';
+import { compare, type Change, LibraryStore } from './library-store.ts';
 
 async function readPair(tx: IDBTransaction, id: string) {
 	const [summary, detail] = await Promise.all(
@@ -10,27 +10,28 @@ async function readPair(tx: IDBTransaction, id: string) {
 	return checked(summary, detail);
 }
 
-async function change(
-	tx: IDBTransaction,
-	id: string,
-	revision: string | null,
-	next: Records | null
-) {
-	const current = await readPair(tx, id);
-	if ((current?.summary.revision ?? null) !== revision) throw new Error('conflict');
+async function change(tx: IDBTransaction, changes: Change[]) {
 	const summaries = tx.objectStore('summaries');
 	const details = tx.objectStore('details');
-	if (!next) {
-		summaries.delete(id);
-		details.delete(id);
-		return false;
+	const removed: Records[] = [];
+	for (const change of changes) {
+		const { id, next } = change;
+		const current = await readPair(tx, id);
+		compare(current, change);
+		if (next) {
+			summaries.put(next.summary);
+			details.put(next.detail);
+		} else if (current) {
+			removed.push(current);
+			summaries.delete(id);
+			details.delete(id);
+		}
 	}
-	summaries.put(next.summary);
-	details.put(next.detail);
 	const settings = tx.objectStore('settings');
-	if ((await readRequest(settings.get('persistence'))) !== undefined) return false;
-	settings.add({ id: 'persistence' });
-	return true;
+	const firstSave =
+		removed.length === 0 && (await readRequest(settings.get('persistence'))) === undefined;
+	if (firstSave) settings.add({ id: 'persistence' });
+	return { firstSave, removed };
 }
 
 export class IndexedDBHikeLibrary extends LibraryStore {
@@ -46,7 +47,13 @@ export class IndexedDBHikeLibrary extends LibraryStore {
 	override subscribe(changed: () => void) {
 		const off = super.subscribe(changed);
 		if (!this.#channel) {
-			this.#channel = new BroadcastChannel(databaseName);
+			try {
+				this.#channel = new BroadcastChannel(databaseName);
+			} catch {
+				// Private browsing can deny messaging independently of storage.
+				// Revision checks still protect edits when live refresh is unavailable.
+				return off;
+			}
 			this.#channel.onmessage = () => super.changed();
 		}
 		return () => {
@@ -96,20 +103,27 @@ export class IndexedDBHikeLibrary extends LibraryStore {
 			return rows;
 		});
 	}
-	protected read(id: string) {
+	protected read(id: string, byAddress: boolean) {
+		if (byAddress)
+			return transact(this.factory(), 'readonly', async (tx) => {
+				const key = await readRequest(tx.objectStore('summaries').index('address').getKey(id));
+				return typeof key === 'string' ? readPair(tx, key) : null;
+			});
+
 		return transact(this.factory(), 'readonly', (tx) => readPair(tx, id));
 	}
-	protected async write(id: string, revision: string | null, next: Records | null) {
-		const firstSave = await transact(this.factory(), 'readwrite', (tx) =>
-			change(tx, id, revision, next)
+	protected async write(changes: Change[]) {
+		const { firstSave, removed } = await transact(this.factory(), 'readwrite', (tx) =>
+			change(tx, changes)
 		);
 		if (firstSave) {
 			// An unavailable or denied grant cannot undo a committed save.
 			try {
 				void this.persist().catch(() => undefined);
 			} catch {
-				return;
+				return removed;
 			}
 		}
+		return removed;
 	}
 }

@@ -18,6 +18,9 @@ import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-sourc
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
+import { IndexedDBHikeLibrary } from '#lib/library/adapters/indexed-db-hike-library.ts';
+import type { HikeLibrary } from '#lib/library/hike-library.ts';
+import { LibraryActions } from '#lib/library/library-actions.svelte.ts';
 import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
 import { browserLocation } from '#lib/map/adapters/browser-location.ts';
 import type { Locate } from '#lib/map/map-controls.ts';
@@ -62,6 +65,8 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly library: HikeLibrary;
+	readonly actions: LibraryActions;
 	readonly photoSearch: PhotoSearch;
 	readonly media: Media;
 	readonly createGallery: () => Gallery;
@@ -86,6 +91,22 @@ export interface App {
 	readonly createMapSurface: MapSurfaceFactory;
 }
 
+function localLibrary() {
+	const library = new IndexedDBHikeLibrary();
+	const files = new BrowserFileSaver();
+	return {
+		files,
+		library,
+		actions: new LibraryActions(
+			library,
+			files,
+			() => crypto.randomUUID(),
+			() => Date.now(),
+			schedule
+		)
+	};
+}
+
 export function composeApp(configuration: AppConfiguration): App {
 	// One source for every square: it holds the requests out to eight, and shares a tile asked twice.
 	const squares = new HttpSquareSource({
@@ -104,6 +125,7 @@ export function composeApp(configuration: AppConfiguration): App {
 		() => Date.now()
 	);
 	return {
+		...localLibrary(),
 		media,
 		photoSearch: new PhotoSearch(),
 		createGallery: () => new Gallery(media, trailTurns),
@@ -142,7 +164,6 @@ export function composeApp(configuration: AppConfiguration): App {
 		editor: routeEditor(squares, router),
 		locate: browserLocation,
 		scene: new MapScene(),
-		files: new BrowserFileSaver(),
 		createMapSurface: mapSurfaceFactory(configuration, squares)
 	};
 }
@@ -197,12 +218,7 @@ function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 			});
 		},
 		heights: heightReader(squares),
-		schedule: (task, delay) => {
-			const timer = setTimeout(task, delay);
-			return () => {
-				clearTimeout(timer);
-			};
-		},
+		schedule,
 		now: () => new Date(),
 		newId: () => crypto.randomUUID()
 	});
@@ -282,4 +298,9 @@ function trailTurns(signal: AbortSignal) {
 			port2.postMessage(null);
 		}).then(() => signal.throwIfAborted());
 	};
+}
+
+function schedule(task: () => void, delay: number) {
+	const timer = setTimeout(task, delay);
+	return () => clearTimeout(timer);
 }

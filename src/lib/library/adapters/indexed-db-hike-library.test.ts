@@ -26,6 +26,48 @@ async function seed(factory: IDBFactory, version: number, rows: unknown[], store
 }
 
 describe('IndexedDB storage', () => {
+	it.each(['valid', 'totals', 'corrupt', 'orphan'])(
+		'migrates only intact v2 pairs, keeping their data and revisions (%s)',
+		async (mode) => {
+			const factory = new IDBFactory();
+			const old = factory.open(databaseName, 2);
+			old.onupgradeneeded = () => {
+				const db = old.result;
+				const summaries = db.createObjectStore('summaries', { keyPath: 'id' });
+				const details = db.createObjectStore('details', { keyPath: 'id' });
+				db.createObjectStore('settings', { keyPath: 'id' });
+				const { summary, detail } = split(walk(), 'version', crypto.randomUUID());
+				const legacy: Partial<typeof summary> = { ...summary };
+				Reflect.deleteProperty(legacy, 'address');
+				Reflect.deleteProperty(legacy, 'notes');
+				Reflect.deleteProperty(legacy, 'placeNames');
+				if (mode !== 'orphan') summaries.add(legacy);
+				if (mode === 'totals' && detail.analysis)
+					Reflect.deleteProperty(detail.analysis, 'surfaceRuns');
+				details.add(mode === 'corrupt' ? { ...detail, route: [] } : detail);
+			};
+			await readRequest(old);
+			old.result.close();
+			const store = library(factory);
+			if (mode === 'valid' || mode === 'totals') {
+				const [row] = value(await store.list());
+				expect(row?.notes).toEqual(walk().notes);
+				expect(value(await store.open(row?.address ?? ''))).toEqual({
+					hike:
+						mode === 'valid'
+							? walk()
+							: { ...walk(), analysis: { ...walk().analysis, surfaceRuns: [] } },
+					revision: 'version'
+				});
+			} else {
+				expect(await store.list()).toEqual({ ok: false, problem: 'unreadable' });
+				const inspect = factory.open(databaseName);
+				await readRequest(inspect);
+				expect(inspect.result.version).toBe(2);
+				inspect.result.close();
+			}
+		}
+	);
 	it('migrates earlier hikes together', async () => {
 		const factory = new IDBFactory();
 		(await seed(factory, 1, [walk(), walk('two')])).close();
@@ -42,7 +84,7 @@ describe('IndexedDB storage', () => {
 		const result = value(await library(factory).load(hike.id));
 		expect(result.hike.analysis).toEqual({ ...analysis, surfaceRuns: [] });
 	});
-	it.each([1, 3])(
+	it.each([1, 4])(
 		'leaves a database of version %i alone when it cannot read it',
 		async (version) => {
 			const factory = new IDBFactory();
@@ -67,7 +109,7 @@ describe('IndexedDB storage', () => {
 		expect(await library(factory).list()).toEqual({ ok: false, problem: 'unreadable' });
 	});
 	it.each(['revision', 'outline', 'missing', 'malformed'])(
-		'preserves unreadable v2 records with a %s fault',
+		'preserves unreadable current records with a %s fault',
 		async (fault) => {
 			const factory = new IDBFactory();
 			const store = library(factory);
@@ -107,7 +149,7 @@ describe('IndexedDB storage', () => {
 		const tx = db.transaction(['summaries', 'details'], 'readwrite');
 		const hike = walk();
 		for (let i = 0; i < 1000; i++) {
-			const { summary, detail } = split({ ...hike, id: String(i) }, String(i));
+			const { summary, detail } = split({ ...hike, id: String(i) }, String(i), crypto.randomUUID());
 			tx.objectStore('summaries').add(summary);
 			tx.objectStore('details').add(detail);
 		}

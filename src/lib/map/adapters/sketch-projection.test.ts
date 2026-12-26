@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_INSETS } from '../map-surface.ts';
-import { project, unproject, viewportShowing } from './sketch-projection.ts';
+import { pathData, project, unproject, viewportShowing } from './sketch-projection.ts';
 
 const SIZE = { width: 1000, height: 600 };
 /** A box on the equator, where a degree is as long east as it is north. */
@@ -8,6 +8,19 @@ const WIDE = { south: -1, west: -5, north: 1, east: 5 };
 const TALL = { south: -5, west: -1, north: 5, east: 1 };
 
 describe('sketch projection', () => {
+	it('projects each piece separately and gives a single point a visible stroke', () => {
+		const start = { latitude: 0, longitude: 0 };
+		const viewport = {
+			center: start,
+			origin: { x: 10, y: 20 },
+			degreesOfLatitudePerPixel: 0.1,
+			longitudeScale: 1
+		};
+		expect(pathData([[start, { latitude: 1, longitude: 1 }], [start]], viewport)).toBe(
+			'M10.0,20.0 L20.0,10.0 M10.0,20.0h0'
+		);
+	});
+
 	it('puts the middle of the bounds in the middle of the sheet', () => {
 		const viewport = viewportShowing(WIDE, SIZE, NO_INSETS);
 

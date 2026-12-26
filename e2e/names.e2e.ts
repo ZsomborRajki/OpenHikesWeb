@@ -11,7 +11,7 @@ test('a keyboard search opens a town, then a nearby trail, and Back returns to t
 }) => {
 	await page.route('**/api/search', (r) => r.fulfill({ json: names }));
 	await page.goto('/');
-	const field = page.getByRole('combobox', { name: 'Search trails and places' });
+	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 	await expect(field).toBeVisible();
 	await page.keyboard.press('/');
 	await expect(field).toBeFocused();
@@ -61,7 +61,7 @@ test('coordinates stay local, place a pin and start a draft at that point', asyn
 		return r.abort();
 	});
 	await page.goto('/trails');
-	const field = page.getByRole('combobox', { name: 'Search trails and places' });
+	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 	await field.fill('91, 13');
 	await expect(page.getByText('Those coordinates are outside the map.')).toBeVisible();
 	await field.fill('47.63, 12.95');
@@ -108,7 +108,7 @@ test('changing the question cancels the last request and Escape dismisses the re
 	});
 	await page.route('**/api/search', (r) => r.fulfill({ json: names }));
 	await page.goto('/trails');
-	const field = page.getByRole('combobox', { name: 'Search trails and places' });
+	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 	const root = page.locator('html');
 	await field.fill('Old');
 	await expect(root).toHaveAttribute('data-success', 'asked');
@@ -142,7 +142,7 @@ test('no matches, a network failure and a busy service give different advice', a
 		return r.fulfill({ json: { places: [], trails: [] } });
 	});
 	await page.goto('/');
-	const field = page.getByRole('combobox', { name: 'Search trails and places' });
+	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 	await field.fill('Busy');
 	await expect(page.getByText(/Too many searches/)).toBeVisible();
 	await field.fill('Offline');
@@ -156,7 +156,7 @@ test('searching the same place after panning refocuses the list and recenters th
 }) => {
 	await page.route('**/api/search', (r) => r.fulfill({ json: { places: [town], trails: [] } }));
 	await page.goto('/trails');
-	const field = page.getByRole('combobox', { name: 'Search trails and places' });
+	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 	const first = page.getByRole('listitem').first().getByRole('button');
 	async function find() {
 		const next = page.waitForRequest('**/api/search');
@@ -190,7 +190,7 @@ test('a trail found by name keeps the filtered list through a detail reload', as
 	await expect(rows.first()).toBeVisible();
 	const original = await rows.allTextContents();
 	const link = page.url();
-	await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Mühle');
+	await page.getByRole('combobox', { name: 'Search My Hikes, trails and places' }).fill('Mühle');
 	await page
 		.getByRole('listbox')
 		.getByRole('option', { name: /Mühlenweg/ })
@@ -209,7 +209,7 @@ test('a long selected name fits the panel and leaves the actions reachable', asy
 		r.fulfill({ json: { places: [{ ...town, kind: 'peak', name }], trails: [] } })
 	);
 	await page.goto('/');
-	await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Taumata');
+	await page.getByRole('combobox', { name: 'Search My Hikes, trails and places' }).fill('Taumata');
 	await page.getByRole('listbox').getByRole('option').click();
 	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeFocused();
 	const label = page.getByRole('main').getByText(name, { exact: true });
@@ -225,7 +225,7 @@ test('a long selected name fits the panel and leaves the actions reachable', asy
 test('a compact trail number is sent only after choosing to search it', async ({ page }) => {
 	await page.route('**/api/search', (r) => r.fulfill({ json: names }));
 	await page.goto('/');
-	const field = page.getByRole('combobox', { name: 'Search trails and places' });
+	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 	await field.fill('47.63 N, 12.95 E');
 	await expect(page.getByText(/Enter latitude and longitude/)).toBeVisible();
 	await field.fill('E4');
@@ -251,7 +251,7 @@ test('a trail outside the current filters keeps the comparison and the panned li
 	const original = await rows.allTextContents();
 	await mapSurface(page).press('ArrowRight');
 	const before = await hikeLine(page).first().getAttribute('d');
-	await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Mühle');
+	await page.getByRole('combobox', { name: 'Search My Hikes, trails and places' }).fill('Mühle');
 	await page.getByRole('option', { name: /Mühlenweg/ }).click();
 	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
 	const list = page.getByRole('complementary', { name: 'Trail results' });

@@ -6,6 +6,39 @@ import { walk, value } from './library.fixtures.ts';
 
 export function describeLibrary(name: string, make: () => HikeLibrary) {
 	describe(name, () => {
+		it('deletes and restores a whole selection or nothing, preserving random addresses and renewing revisions', async () => {
+			const store = make();
+			const first = value(await store.save(walk(), null));
+			const second = value(await store.save(walk('two'), null));
+			const latest = value(await store.save({ ...walk('two'), notes: 'Clouds' }, second.revision));
+			expect(latest.address).toBe(second.address);
+			expect(latest.notes).toBe('Clouds');
+			expect(latest.placeNames).toEqual(walk().places.map((p) => p.name));
+			expect(value(await store.open(first.address)).hike).toEqual(walk());
+			expect(await store.open(first.id)).toEqual({ ok: false, problem: 'missing' });
+			const conflict = { ok: false, problem: 'conflict' };
+			expect(await store.removeMany([first, second])).toEqual(conflict);
+			expect(value(await store.list())).toEqual([first, latest]);
+			const removed = value(await store.removeMany([first, latest]));
+			const replacement = value(await store.save(walk('two'), null));
+			expect(await store.restore(removed)).toEqual(conflict);
+			expect(value(await store.list())).toEqual([replacement]);
+			expect(await store.restore([{ hike: walk(), address: replacement.address }])).toEqual(
+				conflict
+			);
+			expect(await store.restore([{ hike: walk(), address: 'bad' }])).toEqual({
+				ok: false,
+				problem: 'invalid'
+			});
+			expect(
+				await store.restore([{ hike: { ...walk(), title: '' }, address: first.address }])
+			).toEqual({ ok: false, problem: 'invalid' });
+			value(await store.remove(replacement.id, replacement.revision));
+			value(await store.restore(removed));
+			expect(value(await store.open(first.address)).hike).toEqual(walk());
+			expect(value(await store.open(second.address)).hike.notes).toBe('Clouds');
+			expect(await store.removeMany([first])).toEqual(conflict);
+		});
 		it('keeps the original times, pauses, measurements and places after a rename', async () => {
 			const store = make();
 			const hike = walk();

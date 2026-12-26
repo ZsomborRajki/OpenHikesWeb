@@ -310,7 +310,7 @@ dependencies between folders point one way:
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails` |
 | `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation`                     |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                                      |
-| `library/`   | Local hike records, storage and list updates                                                      | `general`, `hikes`, `routing`                                                   |
+| `library/`   | My Hikes, local hike records and storage                                                          | `general`, `design`, `map`, `hikes`, `routing`                                  |
 | `app/`       | The composition root                                                                              | everything                                                                      |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
@@ -1006,8 +1006,12 @@ links, in a distinct namespace. Never store the bearer key on the server.
 with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104).**
 Keep the probe in scripts alone. Never ship it, add a Google origin to the
 page or change the current storage promise for the experiment. A real pass
-would establish visibility only. Keep this draft off production. Only the suites exercise the local
-library. The deployed routes and the public sharing format stay unchanged.
+would establish visibility only. Keep this draft off production. The draft opens My Hikes
+at `/hikes`. Version three assigns random browser addresses independent of
+storage keys, includes notes and place names in summaries, and keeps the
+original line in the detail through edits. Delete and Undo each commit the
+whole selection in one transaction. Undo lives only in the open page.
+The deployed routes and the public sharing format stay unchanged.
 
 The browser draft stores each hike in a summary and a detail record at
 one revision. The list reads summaries and checks only keys in the detail

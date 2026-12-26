@@ -178,7 +178,8 @@
 				/>
 			{/if}
 			<p class="footnote">
-				{#if editor.source?.kind === 'trail' && isAsOpened}
+				{#if editor.source?.kind === 'library' && isAsOpened}From the saved hike.
+				{:else if editor.source?.kind === 'trail' && isAsOpened}
 					Worked out for the waymarked trail.
 				{:else if editor.figures === line.figures}
 					The hike’s own, as the app worked them out.
@@ -191,7 +192,9 @@
 		</section>
 
 		<p class="footnote">
-			{#if editor.source?.kind === 'trail'}
+			{#if editor.source?.kind === 'library'}Save Route updates this hike in this browser. You can
+				revert to the original route. Leaving discards unsaved edits.
+			{:else if editor.source?.kind === 'trail'}
 				This edit lasts until you leave the editor. Download GPX to keep it. The trail on
 				OpenStreetMap stays as it is.
 			{:else if isFile}

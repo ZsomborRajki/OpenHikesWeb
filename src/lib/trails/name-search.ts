@@ -1,5 +1,5 @@
 import { isRepresentable, type Coordinate } from '#lib/general/geodesy.ts';
-import { words } from '#lib/general/name-words.ts';
+import { matchesWords, words } from '#lib/general/name-words.ts';
 
 export interface LocalHike {
 	readonly id: string;
@@ -64,11 +64,7 @@ export function classifyName(text: string) {
 
 export function matchHikes(hikes: readonly LocalHike[], text: string): LocalHike[] {
 	const parts = words(text);
-	if (!parts.length) return [];
-	return hikes.filter(({ name, notes, places }) => {
-		const terms = words([name, notes, ...places].join(' '));
-		return parts.every((prefix) => terms.some((term) => term.startsWith(prefix)));
-	});
+	return hikes.filter(({ name, notes, places }) => matchesWords(parts, [name, notes, ...places]));
 }
 
 // A stop can be entered in degrees, minutes and seconds. Fail closed

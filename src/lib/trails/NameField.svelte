@@ -12,6 +12,7 @@
 	import type { TrailAddress } from './trail-address.ts';
 
 	interface Option {
+		key: string;
 		name: string;
 		hint: string;
 		choose: (() => void) | null;
@@ -20,7 +21,7 @@
 	interface Props {
 		read: ReadNames;
 		center: Coordinate | undefined;
-		local?: { hikes: readonly LocalHike[]; open: (id: string) => void };
+		local?: { hikes: readonly LocalHike[]; start: () => void; open: (id: string) => void };
 		show: (place: Place) => void;
 		open?: (trail: TrailAddress) => void;
 	}
@@ -37,7 +38,13 @@
 	let selected = $state<string>();
 	let answer = $state.raw<Awaited<ReturnType<ReadNames>>>();
 	let confirmed = $state(false);
-	const label = $derived(open ? 'Search trails and places' : 'Search for a place');
+	const label = $derived(
+		local
+			? 'Search My Hikes, trails and places'
+			: open
+				? 'Search trails and places'
+				: 'Search for a place'
+	);
 	const query = $derived(open ? classifyName(text) : classifyStop(text));
 	const results = $derived(typeof answer === 'object' ? answer : undefined);
 	const groups = $derived([
@@ -48,6 +55,7 @@
 					? matchHikes(local.hikes, text)
 							.slice(0, 5)
 							.map((hike) => ({
+								key: 'hike-' + hike.id,
 								name: hike.name,
 								hint: '',
 								choose: () => local.open(hike.id)
@@ -58,6 +66,7 @@
 			title: 'Trails',
 			rows:
 				(open ? results : undefined)?.trails.map((row) => ({
+					key: 'trail-' + row.id,
 					name: row.name,
 					hint: location(row),
 					choose: () => open?.({ relationId: row.relationId, coordinate: row })
@@ -67,6 +76,7 @@
 			title: 'Places',
 			rows:
 				results?.places.map((row) => ({
+					key: 'place-' + row.id,
 					name: row.name,
 					hint: row.kind + ' · ' + location(row),
 					choose: () => show(row)
@@ -78,6 +88,7 @@
 				typeof query === 'object' && query.explicit && !confirmed
 					? [
 							{
+								key: 'number',
 								name: query.explicit,
 								hint: 'Search as a trail number',
 								choose: null
@@ -91,6 +102,7 @@
 				typeof query === 'object' && query.point
 					? [
 							{
+								key: 'coordinates',
 								name: text.trim(),
 								hint: open ? 'Show on map' : 'Use coordinates',
 								choose: () => show({ ...query.point, name: open ? text.trim() : '' })
@@ -107,7 +119,7 @@
 		return point.latitude.toFixed(3) + ', ' + point.longitude.toFixed(3);
 	}
 	function optionId(row: Option) {
-		return id + '-' + String(rows.indexOf(row));
+		return id + '-' + row.key;
 	}
 
 	// Read the latest center when the pause ends. A map movement alone
@@ -173,7 +185,7 @@
 		return open !== undefined || text !== '';
 	}
 	function selectCurrent() {
-		const row = active ?? rows[0];
+		const row = selected ? active : rows[0];
 		if (row) pick(row);
 	}
 	function key(e: KeyboardEvent) {
@@ -220,6 +232,7 @@
 			aria-expanded={visible}
 			aria-controls={visible ? id : undefined}
 			aria-activedescendant={active ? selected : undefined}
+			onfocus={() => local?.start()}
 			oninput={(e) => change(e.currentTarget.value)}
 			oncompositionstart={() => {
 				composing = true;

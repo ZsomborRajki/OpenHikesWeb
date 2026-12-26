@@ -27,7 +27,7 @@
 
 	interface Props {
 		places: Snippet;
-		readWeather: ReadWeather;
+		readWeather?: ReadWeather;
 		hike: SharedHike;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -36,7 +36,9 @@
 		/** What OpenStreetMap says of the hike's trail, once it has been asked. */
 		trail: TrailMeasurement;
 		/** Where its route is edited. */
-		editHref: string;
+		editHref?: string;
+		back?: { href: string; label: string };
+		children?: Snippet;
 		onColor: (coloring: RouteColoring) => void;
 		onDownload: () => void;
 		onScrub: (coordinate: Coordinate | null) => void;
@@ -49,6 +51,8 @@
 		coloring,
 		shades,
 		trail,
+		back,
+		children,
 		editHref,
 		onColor,
 		onDownload,
@@ -57,7 +61,11 @@
 </script>
 
 <Screen>
-	<ScreenHeader title={hike.title} subtitle={hikeSubtitle(hike)} />
+	<ScreenHeader
+		{...back && { back, focusBack: true }}
+		title={hike.title}
+		subtitle={hikeSubtitle(hike)}
+	/>
 
 	{#if hike.sharedBy !== null}
 		<p class="shared-by">Shared by {hike.sharedBy}</p>
@@ -88,14 +96,16 @@
 		</section>
 	{/if}
 
+	{@render children?.()}
 	{@render places()}
-	<WeatherSection route={hike.route} {readWeather} />
+	{#if readWeather}<WeatherSection route={hike.route} {readWeather} />{/if}
 	<ActionRow>
 		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
-		<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>
-		<ActionButton variant="prominent" icon={Smartphone} href={APP_STORE_URL}>
-			Get OpenHikes
-		</ActionButton>
+		{#if editHref}<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>
+			<ActionButton variant="prominent" icon={Smartphone} href={APP_STORE_URL}>
+				Get OpenHikes
+			</ActionButton>
+		{/if}
 	</ActionRow>
 </Screen>
 

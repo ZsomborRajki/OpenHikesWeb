@@ -183,7 +183,7 @@ for (const from of ['/', '/trails']) {
 				})
 			);
 			await page.goto(from);
-			const search = page.getByRole('combobox', { name: 'Search trails and places' });
+			const search = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 			await search.fill('Hass');
 			await page
 				.getByRole('listbox')
