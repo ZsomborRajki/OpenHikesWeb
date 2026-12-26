@@ -27,6 +27,13 @@ the hike without installing anything:
 - **A GPX file** to take into another app.
 - **Edit Route**, to make the hike one's own: see below.
 
+**Map Modes** lets you hide or show **Hiking Routes**, on by default.
+International routes are red, national blue, regional orange and local
+teal. Select a marked line to see its name and network or open its day
+hike page. On the keyboard, focus the map, use Shift and the arrow keys
+for small steps and press Enter at the ring. While drawing or editing,
+presses still work on your own route.
+
 On the opening screen or in Trails, press **/** to search by name. Use the
 arrow keys and Enter to open a trail or show a place. Coordinates such as
 `47.63, 12.95` work offline. Choose **Search This Area** to find trails near

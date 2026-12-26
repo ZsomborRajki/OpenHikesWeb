@@ -19,6 +19,7 @@
 //
 
 import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import type { MarkedRoute } from './routes/route-square.ts';
 import type { RouteShade } from './route-shade.ts';
 
 /** A stretch of a line drawn in one step of the route scale, over the line's own color. */
@@ -176,7 +177,15 @@ export interface MapArea {
 	readonly bounds: Bounds;
 }
 
+export type RoutePress = (routes: MarkedRoute[], at: Coordinate) => void;
+export interface RouteLayer {
+	readonly enabled: boolean;
+	listen(listener: RoutePress): void;
+	setEnabled(enabled: boolean): void;
+}
+
 export interface MapSurface {
+	readonly routes?: RouteLayer;
 	/** Report the uncovered map now and when settled, and undefined as movement begins. */
 	observeArea(report: (area: MapArea | undefined) => void): () => void;
 	/** Zoom about the middle of the visible map. */

@@ -36,7 +36,8 @@ import { httpNames, httpNameSquare } from '#lib/trails/adapters/http-names.ts';
 import type { ReadNames } from '#lib/trails/name-search.ts';
 import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
-import { readTrails } from '#lib/trails/trail-cell-library.ts';
+import type { TrailAddress } from '#lib/trails/trail-address.ts';
+import { readTrails, type Answer } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /**
@@ -57,6 +58,7 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly inspectRoute: (address: TrailAddress, signal: AbortSignal) => Promise<Answer>;
 	readonly createPlaces: (existing: number) => PlaceBrowser;
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
@@ -91,6 +93,11 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		inspectRoute: (address, signal) =>
+			readTrails(address, squares, inflateRaw, signal, {
+				deadline: AbortSignal.timeout(30000),
+				pause: trailTurns(signal)
+			}),
 		createPlaces: (existing) =>
 			new PlaceBrowser((search, signal) => {
 				const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
@@ -122,7 +129,7 @@ export function composeApp(configuration: AppConfiguration): App {
 		locate: browserLocation,
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
-		createMapSurface: mapSurfaceFactory(configuration)
+		createMapSurface: mapSurfaceFactory(configuration, squares)
 	};
 }
 
@@ -212,17 +219,29 @@ function routeEditor(squares: SquareSource, router: TrailLegRouter): RouteEditor
  * still the hike. Each is imported when the map starts, so a visitor
  * downloads only the one in use.
  */
-function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfaceFactory {
+function mapSurfaceFactory(
+	{ mapEngine, language }: AppConfiguration,
+	squares: SquareSource
+): MapSurfaceFactory {
 	const sketch: MapSurfaceFactory = async (container) => {
 		const { createSketchSurface } = await import('#lib/map/adapters/sketch-map-surface.ts');
-		return createSketchSurface(container, OPENING_BOUNDS);
+		return createSketchSurface(
+			container,
+			OPENING_BOUNDS,
+			mapEngine === 'sketch' ? { squares, inflate: inflateRaw } : undefined
+		);
 	};
 	if (mapEngine === 'sketch') return sketch;
 	const primaryLanguage = language.split('-')[0]?.toLowerCase() ?? 'en';
 	return async (container) => {
 		try {
 			const { createMapLibreSurface } = await import('#lib/map/adapters/maplibre-map-surface.ts');
-			return await createMapLibreSurface(container, OPENING_BOUNDS, primaryLanguage);
+			return await createMapLibreSurface(
+				container,
+				OPENING_BOUNDS,
+				primaryLanguage,
+				() => new Worker(new URL('./route-worker.ts', import.meta.url), { type: 'module' })
+			);
 		} catch {
 			return sketch(container);
 		}
