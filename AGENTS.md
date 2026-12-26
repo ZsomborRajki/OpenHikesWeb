@@ -739,8 +739,9 @@ edit hears of it as it is taken and once more where it is let go.
 The community has no live route, binding, scheduled job or deployment here.
 Production reads, uploads and data copies each need explicit approval. Even
 a dry run against production is a read. Use synthetic data and separate
-in-memory databases as in `src/community/migrations.test.ts`. A launch changes
-the documents in every language first, including the removal deadline.
+in-memory databases as in `src/community/migrations.fixtures.ts`. The website
+privacy sections describe the conditional mirror. Update all languages
+before launch to reflect actual processing.
 
 ### The gate
 
@@ -786,6 +787,24 @@ approved manifest. Never accept a storage key from a reader.
   server time then ID. `decisions` keeps only ID, action, actor and time.
   Times are Unix seconds in UTC and calendar days are YYYY-MM-DD.
 
+### Website preview
+
+Only a sketch build on localhost can open the community preview. The
+offline suite in `e2e/published.e2e.ts` starts at `/?community` and
+intercepts the reader requests with synthetic examples. The map and
+the list share the same visible page. The nearest published hikes go
+first and waymarked trails fill the remaining slots. Filter locally,
+including blocked authors, before counting. Stop after ten reader pages
+and mark an incomplete result. A waymark or loop filter requires facts
+that only the waymarked trails carry.
+
+Only canonical `/community/h-<hexadecimal UTF-8 name>` pages with a
+successful fresh public read may be indexed. The standalone
+`reader/public-page.ts` handler has no deployed route. Public copies
+in the draft library have a distinct published source. The browser
+stores each blocked name and pseudonymous ID separately in local
+storage. Neither the block list nor the library goes to the reader.
+
 ### Reading v1
 
 Browsing is anonymous on all three clients. Require no app identifier,
@@ -824,6 +843,35 @@ indexed cell ranges by latitude band, then use the site's great-circle
 distance to filter and sort **before** paging. Join title hits by search ID.
 Both paths enforce the same visibility check as a direct read.
 
+The synthetic golden responses in `src/community/reader/fixtures/` are
+the client examples. `reader.test.ts` pairs them with their requests to
+`readCommunity`. The detail's `photos` is itself a page. An empty author
+set is omitted. For each photo, use its set's opaque `id` and its position
+in the original array, even when skipping pins or filtering locally.
+Encode the hike ID as one URL path segment. Outlines follow request order
+once per ID and skip missing or expired IDs. Errors carry the numeric HTTP
+status in `problem`.
+
+- Send at most 64 KiB of UTF-8 JSON with `Content-Type: application/json`.
+  Omit the cursor on the first request. Title search takes up to 512 UTF-16
+  code units and 32 whitespace-separated terms, all of which must match.
+  A cursor carries the last sort key and name with a signature over the
+  query and both values. The deployed signer needs its own HMAC key.
+  The suite uses a deterministic digest stand-in.
+- Count requests by the trusted edge's IPv4 address or IPv6 /64 before
+  reading the body. Disable request and query tracing before launch.
+  Read from primary D1. Both R2 and cache adapters must enforce the
+  supplied byte limit while streaming. Check each variant's digest,
+  reparse the share through the viewer and recheck all returned generations
+  and leases together after assembling a JSON answer.
+- Run `COMMUNITY_BENCH=100000 npx vitest run src/community/reader/near.test.ts --reporter=verbose --silent=false`
+  for five local runs over 100,000 synthetic starts in one cell. Each
+  measures the first two pages of 50 nearest hikes within 100 km and a
+  broad title search, including cursor and visibility work. The suite
+  reports elapsed milliseconds and statement counts. Only the selected page needs full listing rows. This is a local
+  proxy. Before opening reads, repeat at ten times the approved publication
+  count and measure D1 reads, latency and Worker limits in development.
+
 ### One-way mirror and removal
 
 No CloudKit writes. Installed iOS versions keep their queue and see no
@@ -835,7 +883,7 @@ the edge within **15 minutes**.
   to its submission. Never enumerate submissions, notices or HikeLink.
   Queries can lag. Before deciding a record is gone, including after a
   complete scan, look up its exact public ID. Only an explicit CloudKit
-  unknown-item for that publication confirms removal. Then delete it and
+  REST `NOT_FOUND` on that item confirms removal. Then delete it and
   dependent sets immediately, including web sets whose parent expired earlier.
 - Renew `verified_until` to ten minutes from pass **start** only after direct
   reads confirm both record change tags (`publication_revision` and
@@ -873,7 +921,8 @@ the edge within **15 minutes**.
   swap and old generation's `removals` entry commit together.
   Delete only the queued generation, including variants. Retry until gone,
   then acknowledge by its never-reused queue ID. Sweep failed staging
-  prefixes after writers finish. Alert on delays and test the deadline
+  prefixes after writers finish. If a create loses its reply, retain the
+  reservation until a minute after the five-minute pass deadline. Alert on delays and test the deadline
   under load and upstream failure before enabling copies.
 - Cache only immutable bytes under generation keys. Check current D1
   visibility and generation for every hit and again before serving a fill.
@@ -884,6 +933,93 @@ the edge within **15 minutes**.
   before return, take down and drain, then resume. Assert no resurrection,
   residual files or readable stale bytes. Also simulate an omitted page
   result, an unchanged listing with changed pins and a missing asset.
+
+#### Mirror rehearsal and release checks
+
+`src/community/mirror/schedule.ts` exports `dryRun` and `scheduled`.
+Exercise them with `npx vitest run src/community`. The dry run verifies
+assets too, but never stages a file or writes a row. Its results list
+public IDs by action for each type. Any failed item or incomplete scan
+blocks acceptance. Keep reports private and log only aggregate counts.
+
+- Check every known public ID for removal before opening submissions.
+  Use exact REST batches of at most 200, starting with parents of
+  orphaned web sets. Check all response names before applying any
+  deletion. Retry uncertain outcomes on the next pass. Rotate unfinished
+  batches across passes. Drain confirmed removals before asset work.
+- Reserve the first tenth of the remaining pass for hike deletion checks
+  and the next tenth for contributions. Refresh the earliest leases first
+  in each type, then try restoring orphan parents in the hike phase.
+  On renewal verify unchanged originals against fresh size and checksum
+  proof from the asset host. Re-read pin data in order. Missing proof
+  fails closed. Each discovery query can advance 20 pages per pass.
+  Persist its private continuation marker and position in a partial page.
+  A resumed scan counts as incomplete. The read-only rehearsal always
+  starts from the beginning.
+- A late invocation shortens every phase proportionally. Lease expiry,
+  the write cutoff and cleanup stay anchored to the scheduled tick.
+  In an approved development run measure delays, the full backlog of
+  exact checks after an outage, database mutations, file deletion and
+  global purge together. Prove the deadline at peak load, bound individual
+  operations well below the shortest phase and verify the host supplies
+  trustworthy proof. Partition the work before launch if capacity falls
+  short. Unverified leases can expire. An unavailable source can delay
+  confirmation of orphan removal.
+- Trim creator IDs using the iOS whitespace rules before deriving blocking
+  IDs. Use CloudKit creation time when older records lack a publication
+  timestamp. Keep missing hike and photo days null in D1 and in the
+  listing and photo APIs. Only share v1 requires the placeholder
+  `0001-01-01`. A community client must use the listing's nullable
+  `hikeDate` and omit the date when null. Never format the placeholder.
+  Only when the count is absent take it from the approved submission.
+- `route_key` names `route.json`, UTF-8 share v1. Use the UTC day of
+  CloudKit timestamps and the full measured distance. Community does
+  not supply recording provenance or a tint. Use false and a fixed
+  green. The optional outline is JSON, up to 128 objects with
+  `latitude` and `longitude`.
+- `photos` is JSON in asset order. Each entry has `coordinate` (the same
+  pair or null), `original`, `small` and `large`. Each image has a full
+  `key` and the stored JPEG's SHA-256 `digest` in lowercase hex. Slots
+  are `<index>-<size>.jpg` for 1600, 320 and 1280 respectively. Fit within
+  that square without enlargement. Re-encode even the largest size
+  without metadata. Accept the app's single JPEG up to 1600 pixels per
+  side. Cap inputs and outputs at 16 MiB per photo and the optional
+  pin asset at 64 KiB. Legacy absent pins give null coordinates. Discard
+  capture times and place IDs.
+- The publication fingerprint covers both revisions and stable asset
+  descriptors, excluding URLs. Use SHA-256 for it and a separately keyed
+  derivation for blocking IDs. All writers must honor reservations.
+- For each reservation, `generation()` and `ownerNonce()` each draw 16
+  independent cryptographically random bytes encoded as lowercase hex.
+  Keep the nonce private, out of URLs, manifests and logs. Record it in
+  `mirror_stage` before dispatch. Publication or abandonment transfers it
+  to `mirror_owners` in the same transaction, until removal is acknowledged.
+  `Files.create` writes bytes and immutable owner metadata together only if
+  the key is absent. A definitive collision quarantines the generation.
+- Even if the writer dies before reporting a collision, `Files.eraseOwned`
+  must atomically match that nonce and delete each object, including late
+  writes. Absence succeeds. Missing or different metadata returns false
+  and quarantines the generation for investigation. Transport errors reject
+  for retry. Reserve bulk `erase` for confirmed publications outside this
+  protocol. Before enabling copies, prove conditional deletion or exclusive
+  serialization across all writers. A separate read and unguarded delete
+  leaves a race.
+- Before enabling anything, verify the CloudKit query indexes, exact
+  lookup errors, asset host allowlist, streaming caps and checksum
+  verification against synthetic development records with explicit
+  approval. Require finite request deadlines and a bound below one
+  minute on in-flight object writes. Confirm primary D1 reads, R2
+  preconditions, image decoding limits and global purge. Exercise
+  `sweep` independently each minute, alert on skipped passes, errors
+  or a growing removal queue, and test the worst-case route and backlog
+  against memory, subrequest and time limits. The in-memory tests
+  establish no Worker capacity guarantee.
+- In the approved development environment, compare both types by distinct
+  public name and ordered file counts, repeat, then delete a listing and
+  verify the deadline across D1, private files and warmed edge locations
+  under load and interrupted access. After separate production approval,
+  reconcile the first real pass against CloudKit before opening reads.
+  No schedule, credentials, real data or deployment are part of rehearsal.
 
 ### Moderated web uploads
 
@@ -926,6 +1062,113 @@ links, in a distinct namespace. Never store the bearer key on the server.
    waiting files, submission and optional reply email, and keep the closed
    ID against replay. Decline and withdrawal also erase waiting content.
    A live takedown uses the same removal path as the mirror.
+
+#### Upload rehearsal
+
+Run `node scripts/upload-rehearsal.ts` at `http://127.0.0.1:4372/` in a
+disposable browser profile with synthetic JPEGs only. Stop with Ctrl-C.
+The script serves an allowlist of local assets, a sample library and the
+intake handler. It has no provider credentials, email delivery, publication
+binding or production route. Its SQLite database and files disappear on
+exit. Only random credentials persist in the test origin's local storage.
+Use `npx vitest run src/community/intake` and
+`npx playwright test e2e/upload.e2e.ts` for the offline cases.
+
+- The staged form offers a sample hike and a photo contribution. Only
+  the chosen line, places and selected details go into the preview.
+  Leaving notes off excludes place notes too. Browser canvas re-encodes
+  selected JPEGs. Server decoding and metadata removal remain mandatory.
+  After a reload, choose the same details, files and positions to resume.
+  A changed encoding or selection requires withdrawal and a fresh upload.
+  The device keeps one active bearer per selection. Losing the keys
+  loses control. Replacing the author credential evades a local block,
+  so it cannot replace network limits or human review.
+- Both credentials are independent 32-byte random values in lowercase
+  hex. Send the upload bearer in Authorization. Send `Upload-Author`
+  and a fresh `Upload-Challenge` only with the manifest. The server
+  derives the stable public blocking ID with a dedicated HMAC-SHA256 key.
+  The local stand-in generates it per process, consumes each rehearsal
+  challenge once and permits 120 requests per network per minute.
+- Intake validates Content-Length and actual bytes. The 64 KiB JSON
+  manifest in `intake/manifest.ts` commits to SHA-256 digests of the
+  chosen input parts. Waiting keys are `<upload ID>/<decimal slot>`.
+  Slot −1 takes CommunityRoutePayload JSON and stores the mirror's fitted
+  share v1. A photo slot holds only the decoded, re-encoded JPEG. Review
+  calls `verified` with the receipt's stored digest. An object without
+  a receipt is recoverable only when its immutable metadata agrees with
+  both the manifest and the stored bytes.
+- `Intake.withdraw` is the only private review call. Its promise must
+  reject on uncertainty. The stand-in can close a pending or unseen ID
+  and refuses a live withdrawal. Review must record publication and all
+  removals, including cascades, in WAITING for status. A terminal ID
+  remains closed. Run `sweepWaiting` every minute. A deletion queues a
+  prefix drain in the same transaction. Drain immediately and again
+  after the last possible write, retrying failures until empty.
+- Before any approved integration, bind challenge verification to
+  the expected Turnstile host and action, use an edge-trusted network
+  identity, protect the stable blocking secret and test the private
+  review call. Require primary reads, bounded clocks, object creates
+  completing within a minute including ambiguous failures, and atomic
+  create-only metadata. Measure the largest route and all 36 images
+  against memory, SQL, time and subrequest budgets. Alert on missed
+  cleanup and failed drains. The rehearsal establishes no live capacity.
+
+#### Private review rehearsal
+
+Run `node scripts/review-rehearsal.ts` at `http://127.0.0.1:4374/`.
+It starts with two synthetic submissions, including a hike with 36
+photos. Every visitor on loopback receives a locally signed assertion.
+The process holds both databases, all files and its signing key in
+memory. Never expose it or connect it to any real data. The north-up
+sketch plots route ends, numbered places and photo positions. For a
+contribution it can also show the live parent’s start. It uses no tiles.
+The browser suite uses a second intercepted origin on port 4375. Its
+public test page has only a published reader and exercises search,
+detail and a cached photo through publication and takedown. Run `npx vitest run src/community` and the offline
+`e2e/review.e2e.ts` suite for the Worker and keyboard flows.
+
+- Only the review host calls `review/worker.ts`. Check Access before
+  routing, including scripts, stylesheets and every full-size photo.
+  Match the exact configured origin on POST and require the expected
+  form fields. Keep this origin separate, without service workers or
+  caches. Disable request logging, traces and analytics.
+- The verifier uses Web Crypto with RS256 and the configured HTTPS
+  team issuer’s `/cdn-cgi/access/certs`. An approved adapter must
+  supply its current and previous signing keys over authenticated HTTPS
+  with no redirects. Require the exact application audience, an app
+  token within its time bounds and a reviewer subject on the private
+  allowlist. Verify real claim and key shapes, rotation, revocation,
+  identity policy and denial on provider failure in an approved test
+  environment. No provider adapter or live keys are included.
+- Filter the queue, detail and each photo through the authoritative
+  PUBLISHED decision journal before and after reads. The browser enables
+  Publish only once every photo decodes. Verify all receipts sequentially
+  before claiming, even for excluded photos. Intake reserves room for an
+  escaped replacement title in share v1. Reject a correction that cannot
+  fit an older upload before claiming it. After claiming,
+  recheck each chosen part, stage under the shared generation fence
+  and commit only within five minutes of the claim. A new owner waits
+  six minutes. Require primary reads and clock skew well under one
+  minute across both databases and writers. The public ID uses the
+  fresh generation and hides the upload ID.
+- PUBLISHED records a content-free `web_events` entry in the manifest
+  transaction. Decline, removal and private withdrawal serialize there
+  too. Each removal closes the web children and queues file deletion.
+  A confirmed mirror deletion records any affected web sets for review
+  to reconcile. The mirror has no access to WAITING.
+- Run `review/decisions.ts`’s `recover(env, true)` every minute and
+  `recover(env)` after each decision. The public cleanup and the private
+  cleanup run independently, with a pending alert after 30 seconds.
+  Bound every storage call at the adapter too. Copy pending events into WAITING
+  before clearing their pending flag. Inserting a decision erases the
+  submission and queues cleanup. A delayed or failed copy can leave
+  sender status behind the reader until recovery. Monitor pending
+  events, missed sweeps, stuck claims and failed drains. A committed
+  decision with pending cleanup shows a warning. The local operator
+  receives a content-free alert and the next sweep retries. Test a lost
+  commit response, concurrent owners, late writes and warmed caches
+  under load. Verify publication and takedown globally within a minute
+  before enabling review. The loopback timings establish no live SLA.
 
 ## Sharing from Android
 
