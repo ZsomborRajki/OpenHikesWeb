@@ -113,9 +113,10 @@
 <p>Android-appen kräver en telefon med Android 15 eller senare. Dess Wear OS-app kräver en klocka med Wear OS 5.1 eller senare som är parkopplad med den telefonen, och Google Play-tjänster på båda, som de två pratar genom.</p>
 
 <h3>Behöver jag ett konto?</h3>
-<p>Nej. Det finns inget att logga in på, och dina vandringar stannar på din telefon om du inte delar någon med en länk.</p>
+<p>Nej. Du behöver bara ett Google-konto för den frivilliga synkroniseringen med Google Drive. Du kan spara vandringarna på telefonen utan att logga in.</p>
 
 <h3>Hur flyttar jag mina vandringar till en ny telefon?</h3>
+<p>Välj <em>Anslut Google Drive</em> under <em>Inställningar</em> → <em>Säkerhetskopiering</em> på båda telefonerna med samma Google-konto. Öppna appen på båda för att synkronisera avslutade vandringar och turer. Om du vill flytta foton återställer du säkerhetskopian från filen på den nya telefonen innan du ansluter Drive.</p>
 <p>Android gör det inte på egen hand: dess automatiska säkerhetskopiering och överföring från enhet till enhet är avstängda för OpenHikes, så att ditt bibliotek aldrig laddas upp av sig självt. Använd <em>Säkerhetskopiera biblioteket</em> under Inställningar → Säkerhetskopiering, som skriver varje vandring med dess turer, platser och foton till en enda .zip-fil på en plats du väljer, till exempel en mapp, ett USB-minne eller en molnlagringsapp, och sedan <em>Återställ biblioteket</em> på den nya telefonen. En vandring som redan finns i biblioteket förblir som den är, så att återställa samma säkerhetskopia två gånger lägger inte till något.</p>
 
 <h3>Hur får jag in en GPX-fil, eller ut en vandring?</h3>
@@ -135,9 +136,10 @@
 
 <h3>Kan jag radera mina data?</h3>
 <p>Att radera en vandring raderar den, tillsammans med dess pass i Health Connect om den sparades där och dess led på en klocka som du skickade den till, så snart klockan har kontakt med telefonen igen. Att avinstallera appen raderar biblioteket i appen, men inte det som finns någon annanstans: en säkerhetskopia eller exporterad fil finns kvar där du sparade den; kopior som <em>Also Save to Photos</em> har gjort finns kvar i <code>Pictures/OpenHikes</code>, och i varje fotosäkerhetskopia som har tagit med dem, tills du raderar dem där; pass som sparats i Health Connect finns kvar där, där du kan granska eller radera dem; och leder som skickats till en klocka finns kvar på den tills du tar bort dem på klockan. De enda av dina vandringar som finns på en server hos mig är de som du har delat med en länk, så stoppa de länkarna innan du avinstallerar appen.</p>
+<p>Kopian i Drive finns kvar när du kopplar från eller avinstallerar appen. Följ <a href="/sv/privacy/#android-drive">anvisningarna för Google Drive</a> i integritetspolicyn för att radera den.</p>
 
 <h2>Integritet och villkor</h2>
-<p><a href="/sv/privacy/">Integritetspolicyn</a> beskriver exakt vad appen skickar och vart, inklusive det enda fall där något når mig: delning med communityn. Bara appen för iPhone, iPad och Apple Watch kan dela med communityn. <a href="/sv/terms/">Användarvillkoren</a> omfattar användningen av appen och av delningsfunktionen.</p>
+<p><a href="/sv/privacy/">Integritetspolicyn</a> beskriver vad apparna skickar och vart. Bara appen för iPhone, iPad och Apple Watch kan dela med communityn. <a href="/sv/terms/">Användarvillkoren</a> omfattar användningen av appen och av delningsfunktionen.</p>
 
 <h2>Källkoden</h2>
 <p>OpenHikes är öppen källkod under MIT-licensen. Om du vill veta vad den faktiskt gör i stället för att lita på vad en policy säger är <a href="https://github.com/ZsomborRajki/OpenHikes">allt läsbart</a>. Android-appens kod finns i <a href="https://github.com/ZsomborRajki/OpenHikesAndroid">ett eget repo</a> (på engelska), under samma licens.</p>
