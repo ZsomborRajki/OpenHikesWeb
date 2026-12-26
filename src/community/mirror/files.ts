@@ -54,8 +54,8 @@ async function writing(db: Catalog, generation: string, pending: number) {
 	return stage?.nonce;
 }
 
-async function create(
-	env: Services,
+export async function create(
+	env: Pick<Services, 'db' | 'now' | 'files' | 'digest'>,
 	generation: string,
 	slot: string,
 	bytes: Uint8Array,

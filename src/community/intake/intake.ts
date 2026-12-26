@@ -17,7 +17,7 @@ function reply(status: number, body: unknown = {}) {
 	return Response.json(body, { status, headers });
 }
 
-async function body(request: Request, max: number) {
+export async function body(request: Request, max: number) {
 	const length = request.headers.get('Content-Length');
 	if (length === null || !/^\d+$/.test(length)) throw new Problem(411);
 	const size = Number(length);

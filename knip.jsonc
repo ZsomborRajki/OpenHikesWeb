@@ -13,6 +13,7 @@
 		"src/params.ts",
 		"src/worker/index.ts",
 		"src/community/submit/demo.ts",
+		"src/community/review/history.js",
 		"scripts/*.ts",
 		"src/**/*.test.ts",
 		"e2e/**/*.e2e.ts",

@@ -1,0 +1,88 @@
+body {
+	font: var(--text-body);
+	color: var(--label);
+	margin: var(--space-4);
+}
+
+main {
+	max-width: calc(26 * var(--tap-target));
+	margin-inline: auto;
+	overflow-wrap: anywhere;
+}
+
+h1 {
+	font: var(--text-large-title);
+}
+
+h2 {
+	font: var(--text-title3);
+}
+
+section,
+aside,
+li,
+svg {
+	background: var(--fill);
+	padding: var(--space-4);
+	border-radius: var(--radius-group);
+	margin-block: var(--space-3);
+}
+
+.columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(8 * var(--tap-target))), 1fr));
+	gap: var(--space-4);
+	align-items: start;
+}
+
+.columns > * {
+	min-width: 0;
+}
+
+svg,
+img {
+	box-sizing: border-box;
+	width: 100%;
+	display: block;
+}
+
+path {
+	fill: none;
+	stroke: var(--route-color);
+	stroke-width: var(--route-width);
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+p {
+	white-space: pre-wrap;
+}
+
+button,
+summary,
+input,
+label,
+a {
+	display: inline-block;
+	font: inherit;
+	min-height: var(--tap-target);
+	vertical-align: middle;
+}
+
+label {
+	display: block;
+}
+
+input[name='title'] {
+	box-sizing: border-box;
+	width: 100%;
+}
+
+button {
+	color: var(--on-accent);
+	background: var(--accent);
+	border: 0;
+	border-radius: var(--radius-control);
+	padding-inline: var(--space-4);
+	margin-block: var(--space-2);
+}

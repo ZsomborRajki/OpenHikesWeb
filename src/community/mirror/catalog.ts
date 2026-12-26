@@ -189,7 +189,7 @@ export function publish(
 	};
 	const keys = Object.keys(record);
 	const values = Object.values(record);
-	let guard = `${active} AND EXISTS (SELECT 1 FROM mirror_stage WHERE generation=? AND started=? AND conflict=0 AND in_flight=0)`;
+	let guard = `${active} AND EXISTS (SELECT 1 FROM mirror_stage WHERE generation=? AND started=? AND web_id IS NULL AND conflict=0 AND in_flight=0)`;
 	const args: Value[] = [started, manifest.generation, started];
 	if (d.kind === 'contributions' && d.hike !== null) {
 		guard +=

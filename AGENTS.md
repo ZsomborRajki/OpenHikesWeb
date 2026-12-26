@@ -1008,6 +1008,51 @@ Use `npx vitest run src/community/intake` and
   against memory, SQL, time and subrequest budgets. Alert on missed
   cleanup and failed drains. The rehearsal establishes no live capacity.
 
+#### Private review rehearsal
+
+Run `node scripts/review-rehearsal.ts` at `http://127.0.0.1:4374/`.
+It starts with two synthetic submissions, including a hike with 36
+photos. Every visitor on loopback receives a locally signed assertion.
+The process holds both databases, all files and its signing key in
+memory. Never expose it or connect it to any real data. The north-up
+sketch and elevation profile come from the checked route. This page
+requests no tiles. Run `npx vitest run src/community` and the offline
+`e2e/review.e2e.ts` suite for the Worker and keyboard flows.
+
+- Only the review host calls `review/worker.ts`. Check Access before
+  routing, including scripts, stylesheets and every full-size photo.
+  Match the exact configured origin on POST and require the expected
+  form fields. Keep this origin separate, without service workers or
+  caches. Disable request logging, traces and analytics.
+- The verifier uses Web Crypto with RS256 and the configured HTTPS
+  team issuer’s `/cdn-cgi/access/certs`. An approved adapter must
+  supply its current and previous signing keys over authenticated HTTPS
+  with no redirects. Require the exact application audience, an app
+  token within its time bounds and a reviewer subject on the private
+  allowlist. Verify real claim and key shapes, rotation, revocation,
+  identity policy and denial on provider failure in an approved test
+  environment. No provider adapter or live keys are included.
+- The form binds the notice to the immutable receipts. After claiming,
+  recheck each chosen part, stage under the shared generation fence
+  and commit only within five minutes of the claim. A new owner waits
+  six minutes. Require primary reads and clock skew well under one
+  minute across both databases and writers. The public ID uses the
+  fresh generation and hides the upload ID.
+- PUBLISHED records a content-free `web_events` entry in the manifest
+  transaction. Decline, removal and private withdrawal serialize there
+  too. Each removal closes the web children and queues file deletion.
+  A confirmed mirror deletion records any affected web sets for review
+  to reconcile. The mirror has no access to WAITING.
+- Run `review/decisions.ts`’s `recover` every minute alongside both
+  sweeps and after each decision. Copy pending events into WAITING
+  before clearing their pending flag. Inserting a decision erases the
+  submission and queues cleanup. A delayed or failed copy can leave
+  sender status behind the reader until recovery. Monitor pending
+  events, missed sweeps, stuck claims and failed drains. Test a lost
+  commit response, concurrent owners, late writes and warmed caches
+  under load. Verify publication and takedown globally within a minute
+  before enabling review. The loopback timings establish no live SLA.
+
 ## Sharing from Android
 
 - **The document is the same one**, "openhikes.share" version 1, and the
