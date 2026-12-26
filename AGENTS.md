@@ -304,7 +304,7 @@ dependencies between folders point one way:
 | `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                                              |
 | `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                                              |
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                                              |
-| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                                           |
+| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`, `elevation`                              |
 | `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                                    |
 | `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`                       |
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails` |
@@ -638,7 +638,7 @@ edit hears of it as it is taken and once more where it is let go.
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
 - **Figures are formatted per locale** through `general/formatting.ts`.
-  Road distances, elevation and wind follow the browser region’s road units.
+  Road distances, elevation, speed and wind follow the browser region’s road units.
   Temperature follows its weather units independently. The Units controls
   in the panel override either until reload. Links, files, measurements and
   requests keep their original units. The figures a hike shows are the app's own, as the document

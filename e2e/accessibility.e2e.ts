@@ -63,7 +63,9 @@ test.describe('accessibility', () => {
 	test('distance and temperature settings', async ({ page }) => {
 		await openHike(page);
 		await page.getByText(/^Units ·/).press('Enter');
-		await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
+		await page
+			.getByRole('combobox', { name: 'Distance, elevation, speed and wind' })
+			.selectOption('us');
 		expect(await violations(page)).toEqual([]);
 	});
 

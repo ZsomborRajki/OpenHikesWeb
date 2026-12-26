@@ -18,6 +18,7 @@
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import { APP_STORE_URL } from './app-store.ts';
+	import { hikeTiming } from './hike-timing.ts';
 	import { hikeSubtitle, placeKindName } from './hike-figures.ts';
 	import type { TrailMeasurement } from './hike-trail.ts';
 	import HikeMeasurements from './HikeMeasurements.svelte';
@@ -30,6 +31,8 @@
 		places: Snippet;
 		readWeather: ReadWeather;
 		hike: SharedHike;
+		/** Epoch milliseconds for a GPX clock. Never supplied by a link. */
+		startsAt?: number | null;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
 		/** The stretches the map colors the line in, by `coloring`. */
@@ -45,6 +48,7 @@
 
 	let {
 		homeHref,
+		startsAt = null,
 		places,
 		readWeather,
 		hike,
@@ -56,6 +60,7 @@
 		onDownload,
 		onScrub
 	}: Props = $props();
+	const timing = $derived(hikeTiming(hike, startsAt));
 </script>
 
 <Screen>
@@ -69,7 +74,7 @@
 		<p class="shared-by">Shared by {hike.sharedBy}</p>
 	{/if}
 
-	<HikeMeasurements {hike} {coloring} {shades} {trail} {onColor} {onScrub} />
+	<HikeMeasurements {timing} {hike} {coloring} {shades} {trail} {onColor} {onScrub} />
 
 	{#if hike.notes !== null}
 		<section class="section" aria-labelledby="notes-heading">
