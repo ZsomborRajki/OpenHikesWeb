@@ -150,6 +150,8 @@ class MapLibreMapSurface implements MapSurface {
 	#interaction: MapInteraction = NO_INTERACTION;
 	/** Whether a frame is already asked for the pointer's cursor over the lines. */
 	#isHovering = false;
+	#panel: Insets = NO_INSETS;
+	#creditBottom = 0;
 	#insets: Insets = NO_INSETS;
 	/** What was last framed, framed again when the panel changes what it covers. */
 	#framed: Bounds | null = null;
@@ -184,8 +186,7 @@ class MapLibreMapSurface implements MapSurface {
 			this.setInteraction(this.#interaction)
 		);
 		this.#map = map;
-		map.addControl(this.#credits, 'top-right');
-		map.on('drag', () => this.#credits.close());
+		this.#installCredits(map);
 		const ground = ({ x, y }: ScreenPoint) => coordinateOf(map.unproject([x, y]));
 		this.#ink = new MapDrawing(map.getCanvasContainer(), {
 			ground,
@@ -207,7 +208,7 @@ class MapLibreMapSurface implements MapSurface {
 		this.#pins = mapLibrePins(
 			map,
 			() => this.#interaction,
-			() => this.#coveredInsets()
+			() => this.#insets
 		);
 		map.getContainer().append(this.#crosshair);
 		map.on('move', () => this.#limitFocus());
@@ -231,6 +232,12 @@ class MapLibreMapSurface implements MapSurface {
 		map.getCanvas().addEventListener('focus', () => {
 			this.#placeCrosshair();
 		});
+	}
+
+	#installCredits(map: MapLibreMap) {
+		map.addControl(this.#credits, 'top-right');
+		map.on('drag', () => this.#credits.close());
+		this.#credits.observe(map.getContainer(), (bottom) => this.#layout(this.#panel, bottom));
 	}
 
 	setLanguage(locale: string, t: Catalog) {
@@ -324,7 +331,7 @@ class MapLibreMapSurface implements MapSurface {
 		const update = () => {
 			if (map.isMoving()) return;
 			const { clientWidth, clientHeight } = map.getContainer();
-			const { left, top, right, bottom } = this.#coveredInsets();
+			const { left, top, right, bottom } = this.#insets;
 			const { x, y } = this.#uncoveredMiddle();
 			const nw = map.unproject([left, top]);
 			const se = map.unproject([clientWidth - right, clientHeight - bottom]);
@@ -411,7 +418,7 @@ class MapLibreMapSurface implements MapSurface {
 		if (!this.#hasPlaces) return;
 		const map = this.#map;
 		const center = map.getCenter().lng;
-		this.#pins.limitFocus(map.getContainer(), this.#coveredInsets(), ({ coordinate }) =>
+		this.#pins.limitFocus(map.getContainer(), this.#insets, ({ coordinate }) =>
 			map.project([longitudeNear(coordinate.longitude, center), coordinate.latitude])
 		);
 	}
@@ -426,12 +433,22 @@ class MapLibreMapSurface implements MapSurface {
 	 * sketch map does, unless the reader has moved the map to look elsewhere.
 	 */
 	setInsets(insets: Insets): void {
+		this.#layout(insets, this.#creditBottom);
+	}
+
+	#layout(panel: Insets, creditBottom: number) {
+		const insets = { ...panel, top: Math.max(panel.top, creditBottom) };
+		this.#panel = panel;
+		this.#creditBottom = creditBottom;
 		// A second column can arrive before the list camera is saved, or
 		// disappear after it is restored. Keep the point the reader panned
 		// to in the middle of the exposed map through either transition.
 		// Changing only a phone sheet detent leaves the map stationary.
+		// Credits can wrap without a panel change. Save against the previous
+		// geometry before publishing the new one. Never interrupt an active drag.
+		const preserve = insets.left > 0 || this.#insets.left > 0 || this.#insets.top !== insets.top;
 		const restore =
-			this.#readerMoved && (insets.left > 0 || this.#insets.left > 0) ? this.saveView() : undefined;
+			this.#readerMoved && preserve && !this.#map.isMoving() ? this.saveView() : undefined;
 		this.#insets = insets;
 		restore?.();
 		this.#limitFocus();
@@ -456,7 +473,7 @@ class MapLibreMapSurface implements MapSurface {
 	#fit(bounds: Bounds, animate = true): void {
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		this.#map.fitBounds(lngLatBounds(withBreathingRoom(bounds)), {
-			padding: framePadding(this.#coveredInsets(), this.#map.getContainer()),
+			padding: framePadding(this.#insets, this.#map.getContainer()),
 			animate: animate && !reduceMotion,
 			maxZoom: MAXIMUM_ZOOM - 2
 		});
@@ -512,7 +529,7 @@ class MapLibreMapSurface implements MapSurface {
 
 	#uncoveredMiddle(): ScreenPoint {
 		const container = this.#map.getContainer();
-		return uncoveredMiddle(container.clientWidth, container.clientHeight, this.#coveredInsets());
+		return uncoveredMiddle(container.clientWidth, container.clientHeight, this.#insets);
 	}
 
 	#placeCrosshair(): void {
@@ -537,20 +554,6 @@ class MapLibreMapSurface implements MapSurface {
 		return linePointAt(this.#lines, point, ({ longitude, latitude }) =>
 			this.#map.project([longitudeNear(longitude, center), latitude])
 		);
-	}
-
-	/**
-	 * What covers the map: the panel, and the attribution across the top. It
-	 * opens with the map, as OpenStreetMap asks of a phone's map, and folds
-	 * away on the first drag; on a phone, open, it is two lines deep.
-	 */
-	#coveredInsets(): Insets {
-		const container = this.#map.getContainer();
-		const attribution = container.querySelector('.maplibregl-ctrl-attrib');
-		if (attribution === null) return this.#insets;
-		const below =
-			attribution.getBoundingClientRect().bottom - container.getBoundingClientRect().top;
-		return { ...this.#insets, top: Math.max(this.#insets.top, below) };
 	}
 
 	/**

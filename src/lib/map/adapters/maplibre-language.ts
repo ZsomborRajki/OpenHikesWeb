@@ -53,6 +53,23 @@ export class MapCredits {
 	readonly #osm = document.createElement('a');
 	readonly #land = document.createTextNode('');
 	readonly #icons = document.createTextNode('');
+	#observer?: ResizeObserver;
+	#measure?: () => void;
+
+	// Translations need their height before the opening frame. Observe later
+	// changes too, including a font settling or the reader folding the credit.
+	observe(map: HTMLElement, changed: (bottom: number) => void) {
+		let previous: number | undefined;
+		this.#measure = () => {
+			const bottom =
+				this.#container.getBoundingClientRect().bottom - map.getBoundingClientRect().top;
+			if (bottom === previous) return;
+			previous = bottom;
+			changed(bottom);
+		};
+		this.#observer = new ResizeObserver(this.#measure);
+		this.#observer.observe(this.#container, { box: 'border-box' });
+	}
 	onAdd() {
 		const container = this.#container;
 		container.className =
@@ -81,11 +98,13 @@ export class MapCredits {
 		this.#osm.textContent = '© ' + t.osmContributors;
 		this.#land.data = t.landcover;
 		this.#icons.data = t.iconsCredit;
+		this.#measure?.();
 	}
 	close() {
 		this.#container.open = false;
 	}
 	onRemove() {
+		this.#observer?.disconnect();
 		this.#container.remove();
 	}
 }

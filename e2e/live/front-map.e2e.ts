@@ -1,3 +1,5 @@
+import de from '#lib/general/catalogs/de.json' with { type: 'json' };
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { expect, test } from '../support/app.ts';
 
 for (const size of [
@@ -26,3 +28,47 @@ for (const size of [
 		}
 	);
 }
+
+test.describe('a German browser', () => {
+	test.use({ locale: 'de-DE' });
+	test('wrapped credits keep the addressed and panned centers under the keyboard crosshair', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 320, height: 720 });
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		// Guarantee another row even when the browser's fallback font is narrow.
+		await page.route('**/assets/de.*.json', (r) =>
+			r.fulfill({ json: { ...de, iconsCredit: Array(5).fill(de.iconsCredit).join(' · ') } })
+		);
+		await page.goto('/#map=49.300,8.310,11.50');
+		const canvas = page.locator('canvas.maplibregl-canvas');
+		const credits = page.locator('.maplibregl-ctrl-attrib');
+		const bottom = () => credits.evaluate((el) => el.getBoundingClientRect().bottom);
+		const ring = () =>
+			page.locator('.maplibre-crosshair').evaluate((el) => parseFloat(el.style.top));
+		const address = () => new URL(page.url()).hash.split('map=')[1];
+		await expect(canvas).toHaveAttribute('aria-label', de.map);
+		await expect(page.getByRole('listitem').first()).toBeVisible();
+		await page.getByRole('button', { name: de.zoomIn, exact: true }).press('Enter');
+		await expect.poll(address).toBe('49.300,8.310,12.50');
+		const initial = await bottom();
+		const y = await ring();
+		await page.getByText(de.language + ' · Deutsch').press('Enter');
+		await page.getByRole('combobox', { name: de.language, exact: true }).selectOption('en');
+		await expect(canvas).toHaveAttribute('aria-label', en.map);
+		const wrapped = await bottom();
+		expect(wrapped).toBeLessThan(initial);
+		await expect.poll(ring).toBeCloseTo(y + (wrapped - initial) / 2, 0);
+		await page.getByRole('button', { name: en.zoomIn, exact: true }).press('Enter');
+		await expect.poll(address).toBe('49.300,8.310,13.50');
+		await canvas.press('ArrowRight');
+		await expect.poll(address).toMatch(/^49\.300,(?!8\.310,)[\d.]+,13\.50$/);
+		const panned = address();
+		if (!panned) throw new Error('Missing panned center');
+		await credits.locator('summary').press('Enter');
+		await expect.poll(bottom).toBeLessThan(wrapped);
+		await expect.poll(ring).toBeCloseTo(y + ((await bottom()) - initial) / 2, 0);
+		await page.getByRole('button', { name: en.zoomIn, exact: true }).press('Enter');
+		await expect.poll(address).toBe(panned.replace(/13\.50$/, '14.50'));
+	});
+});

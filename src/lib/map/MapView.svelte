@@ -61,6 +61,8 @@
 					surface.destroy();
 					return;
 				}
+				// Measure translated credits before syncScene positions the opening camera.
+				surface.setLanguage?.(language.locale, t);
 				ready = surface;
 				const stopSync = syncScene(scene, surface, () => clear);
 				tearDown = () => {

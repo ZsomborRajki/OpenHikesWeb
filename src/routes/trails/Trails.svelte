@@ -57,8 +57,8 @@
 		memory.visit?.path === path && memory.visit.hash === hash ? memory.visit : undefined
 	);
 	let place = $state.raw<Place | undefined>(prior?.place);
-	const browser = prior?.browser ?? createTrailBrowser();
-	if (prior && browser.status === 'looking') void browser.retry();
+	const browser = createTrailBrowser();
+	if (prior) browser.resume(prior.browser);
 	const list = $derived(readList(hash));
 	const shared = $derived(list?.shared);
 	const detail = $derived(!list);
@@ -227,8 +227,9 @@
 <!-- A pasted fragment can change without replacing the last shallow URL. -->
 <svelte:window
 	onhashchange={({ newURL }) => {
-		// Back can deliver its event after the next shallow navigation.
-		if (newURL === window.location.href) hash = window.location.hash;
+		// The old screen can receive a hash change as the planner opens.
+		if (newURL === window.location.href && window.location.pathname === path)
+			hash = window.location.hash;
 	}}
 />
 
