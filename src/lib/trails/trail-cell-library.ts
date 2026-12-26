@@ -82,6 +82,13 @@ export async function readTrails(
 function candidate(relation: TrailRelation, search: Search): Candidate | null {
 	if (!relation.ways.some((way) => search.boxes.some((box) => touches(way.points, box))))
 		return null;
+	const location = trailLocation(relation);
+	if (!location) return null;
+	return { relation, ...location, distance: distanceMeters(search.center, location.coordinate) };
+}
+
+// The name index must direct a visitor to the same cell as a map search.
+export function trailLocation(relation: TrailRelation) {
 	const box = boundsOf(pointsOf(relation));
 	if (box === null) return null;
 	const { south, west, north, east } = box;
@@ -95,7 +102,7 @@ function candidate(relation: TrailRelation, search: Search): Candidate | null {
 		latitude: (south + north) / 2,
 		longitude: middle === 180 ? -180 : middle
 	};
-	return { relation, box, coordinate, distance: distanceMeters(search.center, coordinate) };
+	return { box, coordinate };
 }
 
 function* pointsOf(relation: TrailRelation): Generator<Coordinate> {
