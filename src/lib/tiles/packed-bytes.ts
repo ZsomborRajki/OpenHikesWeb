@@ -180,3 +180,47 @@ export class PackedReader {
 		return string;
 	}
 }
+
+const INT32_MAX = 2 ** 31 - 1;
+const INT32_MIN = -(2 ** 31);
+const POLE_DEGREES = 90;
+const ANTIMERIDIAN_DEGREES = 180;
+
+interface Position {
+	latitude: number;
+	longitude: number;
+}
+/** PackedBytes.swift checks the scale and every position across way boundaries. */
+export function readScale(reader: PackedReader): number {
+	const scale = reader.readCount(INT32_MAX);
+	if (scale === 0) throw new PackedFileError('corrupt');
+	return scale;
+}
+export function readPosition(reader: PackedReader, cursor: Position, scale: number): void {
+	cursor.latitude = stepped(cursor.latitude, reader.readStep());
+	cursor.longitude = stepped(cursor.longitude, reader.readStep());
+	if (!isOnTheGlobe(cursor, scale)) throw new PackedFileError('corrupt');
+}
+/** `value` moved by `step`, which no square takes past what a number holds exactly. */
+export function stepped(value: number, step: number): number {
+	const moved = value + step;
+	if (!Number.isSafeInteger(moved)) throw new PackedFileError('corrupt');
+	return moved;
+}
+
+/**
+ * Whether the cursor is a point: within the poles and the antimeridian, and
+ * within the 32 bits the app holds a position in (PackedBytes.swift).
+ */
+function isOnTheGlobe({ latitude, longitude }: Position, scale: number): boolean {
+	return (
+		Math.abs(latitude) <= POLE_DEGREES * scale &&
+		Math.abs(longitude) <= ANTIMERIDIAN_DEGREES * scale &&
+		isInt32(latitude) &&
+		isInt32(longitude)
+	);
+}
+
+function isInt32(units: number): boolean {
+	return units >= INT32_MIN && units <= INT32_MAX;
+}

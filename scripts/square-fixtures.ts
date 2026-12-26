@@ -11,15 +11,17 @@
 //   with no height, and the square of the heights the app's own reading was
 //   checked at, all but the posts around those points made the same.
 //
-//   node scripts/square-fixtures.ts && npx prettier --write src/lib/routing/fixtures src/lib/elevation/fixtures
+// - src/lib/trails/fixtures/: two whole squares west of Stuttgart.
+//
+//   node scripts/square-fixtures.ts && npx prettier --write src/lib/routing/fixtures src/lib/elevation/fixtures src/lib/trails/fixtures
 //
 // It reads the server through the site's own source, decoders and grids, and
-// writes each square back with the app's writer, so the files are squares
+// writes each cut square back with the app's writer, so the files are squares
 // the server could have served. A breakdown of either hike reads nothing
 // more than 25 meters from it, and the router's legs are routed over the cut
 // square and checked to come out exactly as over the whole one, so the
-// answers over the cut squares are the answers over the whole. The routing
-// data is OpenStreetMap's, under the ODbL; the heights are the Copernicus
+// answers over the cut squares are the answers over the whole. The graph and
+// day hikes are OpenStreetMap's, under the ODbL; the heights are the Copernicus
 // DEM's; the READMEs the script writes beside the squares say so.
 //
 
@@ -57,6 +59,8 @@ import {
 import { regionGraph } from '#lib/routing/trail-graph.ts';
 import { TrailLegRouter, type LegRoute } from '#lib/routing/trail-leg-router.ts';
 import { ROUTER_LEGS, ROUTER_REGION } from '#lib/routing/trail-leg-router.fixtures.ts';
+import { CELLS, GOLDEN_CELLS, goldenCellFile } from '#lib/trails/trail-cell.fixtures.ts';
+import { readTrailCell } from '#lib/trails/trail-cell-file.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import { InMemorySquareSource, squareKey } from '#lib/tiles/adapters/in-memory-square-source.ts';
@@ -83,21 +87,56 @@ const source = new HttpSquareSource({
 });
 const archives = await archivesListed();
 
-writeFolder(GOLDEN_SQUARES, await routingSquares(), (lines) =>
-	routingReadme(archives.routing, lines)
+if (!process.argv.includes('--trails-only')) {
+	writeFolder(GOLDEN_SQUARES, await routingSquares(), (lines) =>
+		routingReadme(archives.routing, lines)
+	);
+	writeFolder(GOLDEN_ELEVATION, await elevationSquares(), (lines) =>
+		elevationReadme(archives.elevation, lines)
+	);
+}
+writeFolder(GOLDEN_CELLS, await trailCells(), (lines) =>
+	[
+		'# Golden squares of waymarked day hikes',
+		'',
+		`Two squares west of Stuttgart from \`${archives.trails}\`, read on ${today()}`,
+		'from https://tiles.openhikes.app by `scripts/square-fixtures.ts`, kept whole.',
+		'',
+		...lines.map((line) => `- ${line}`),
+		'',
+		'The data is © OpenStreetMap contributors, available under the Open Database License (ODbL):',
+		'https://www.openstreetmap.org/copyright.',
+		''
+	].join('\n')
 );
-writeFolder(GOLDEN_ELEVATION, await elevationSquares(), (lines) =>
-	elevationReadme(archives.elevation, lines)
-);
+
+async function trailCells(): Promise<Written[]> {
+	const written: Written[] = [];
+	for (const tile of CELLS) {
+		const outcome = await source.square('trails', tile);
+		if (outcome.status !== 'found')
+			throw new Error(`Square ${tileName(tile)} is ${outcome.status}.`);
+		const { file } = outcome;
+		const read = await readTrailCell(file, inflateRaw);
+		if (!read.ok) throw new Error(`Square ${tileName(tile)} is ${read.problem}.`);
+		written.push({
+			url: goldenCellFile(tile),
+			file,
+			line: `${tileName(tile)}: ${String(read.relations.length)} relations, ${String(file.length)} bytes`
+		});
+	}
+	return written;
+}
 
 async function archivesListed(): Promise<Readonly<Record<SquareSet, string>>> {
 	const response = await fetch(`${TILE_SERVER}/manifest.json`);
 	const listing = squareListingIn(await response.json());
 	const routing = listing?.archives.get('routing');
 	const elevation = listing?.archives.get('elevation');
-	if (routing === undefined || elevation === undefined)
+	const trails = listing?.archives.get('trails');
+	if (trails === undefined || routing === undefined || elevation === undefined)
 		throw new Error('The tile server lists no archive of a set this build reads.');
-	return { routing, elevation };
+	return { routing, elevation, trails };
 }
 
 interface Written {

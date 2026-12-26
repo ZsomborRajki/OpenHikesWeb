@@ -9,8 +9,12 @@
 // its neighbours, reached more steeply than one in one.
 //
 
-import { distanceMeters, pathLengthMeters, type Coordinate } from '#lib/general/geodesy.ts';
-import { isRepresentable } from '#lib/routing/trail-graph-grid.ts';
+import {
+	distanceMeters,
+	isRepresentable,
+	pathLengthMeters,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import type { ParsedPoint } from './gpx-document.ts';
 
 /** The device's clock, which a file is read by. */
