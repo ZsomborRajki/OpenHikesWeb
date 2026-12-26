@@ -24,6 +24,7 @@ import {
 	Map as MapLibreMap,
 	Marker,
 	setWorkerUrl,
+	type LngLatLike,
 	type MapMouseEvent,
 	type StyleSpecification
 } from 'maplibre-gl';
@@ -47,17 +48,20 @@ import { nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
 	NO_INTERACTION,
+	MAXIMUM_ZOOM,
+	MAP_FOCUS_ID,
 	type Insets,
 	type LinePoint,
 	type MapInteraction,
 	type MapCamera,
 	type MapArea,
+	type MapPosition,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
-import { openHikesStyle } from '../style/openhikes-style.ts';
+import { MAP_ATTRIBUTION, openHikesStyle } from '../style/openhikes-style.ts';
 import { loadIcons, installIcons } from './maplibre-icons.ts';
 import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
 import type { MapPins } from './map-pins.ts';
@@ -69,14 +73,11 @@ import {
 	tokenReader,
 	type TokenReader
 } from './maplibre-route-layers.ts';
+import { framePadding } from './maplibre-padding.ts';
 import './maplibre-map-surface.css';
 
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
 const MAXIMUM_PIXEL_RATIO = 2;
-/** Room between a framed hike and whatever covers the map, in pixels. */
-const FRAME_MARGIN = 16;
-/** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
-const MAXIMUM_ZOOM = 18;
 const HIGHLIGHT_LABEL = 'Position on the hike';
 
 /**
@@ -113,7 +114,11 @@ export async function createMapLibreSurface(
 	map.keyboard.disableRotation();
 	map.touchZoomRotate.disableRotation();
 	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
-	map.addControl(new AttributionControl({ compact: true }), 'top-right');
+	// Reserve the full credit before any source tiles arrive. Otherwise the
+	// uncovered center shifts after opening an addressed camera.
+	const credits = new AttributionControl({ compact: true, customAttribution: MAP_ATTRIBUTION });
+	map.addControl(credits, 'top-right');
+	map.getCanvas().id = MAP_FOCUS_ID;
 	const recolor = installIcons(map, icons, dark);
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
 	const surface = new MapLibreMapSurface(map, archives, language, start, { dark, recolor });
@@ -281,15 +286,23 @@ class MapLibreMapSurface implements MapSurface {
 				this.#fit(frame, false);
 				return;
 			}
-			const { x, y } = this.#uncoveredMiddle();
-			const { clientWidth, clientHeight } = map.getContainer();
-			map.easeTo({
-				center,
-				zoom,
-				offset: [x - clientWidth / 2, y - clientHeight / 2],
-				animate: false
-			});
+			this.#position(center, zoom);
 		};
+	}
+	moveTo(position: MapPosition): void {
+		this.#framed = null;
+		this.#readerMoved = true;
+		this.#position(lngLat(position.center), position.zoom);
+	}
+	#position(center: LngLatLike, zoom: number): void {
+		const { x, y } = this.#uncoveredMiddle();
+		const { clientWidth, clientHeight } = this.#map.getContainer();
+		this.#map.easeTo({
+			center,
+			zoom,
+			offset: [x - clientWidth / 2, y - clientHeight / 2],
+			animate: false
+		});
 	}
 
 	zoomBy(step: 1 | -1): void {
@@ -312,6 +325,7 @@ class MapLibreMapSurface implements MapSurface {
 			const middle = map.unproject([x, y]);
 			report({
 				center: { latitude: middle.lat, longitude: middle.lng },
+				zoom: map.getZoom(),
 				bounds: { north: nw.lat, west: nw.lng, south: se.lat, east: se.lng }
 			});
 		};
@@ -571,19 +585,6 @@ async function readArchives(): Promise<TileArchives> {
 	} catch {
 		return DEFAULT_ARCHIVES;
 	}
-}
-
-/** Keep the entire panel clear even on a narrow map. MapLibre requires positive space inside the padding. */
-function framePadding(insets: Insets, container: HTMLElement): Insets {
-	const [top, bottom] = shrunk(insets.top, insets.bottom, container.clientHeight);
-	const [left, right] = shrunk(insets.left, insets.right, container.clientWidth);
-	return { top, bottom, left, right };
-}
-
-function shrunk(start: number, end: number, size: number): [number, number] {
-	const [first, second] = [start + FRAME_MARGIN, end + FRAME_MARGIN];
-	const scale = Math.min(1, Math.max(0, size - 1) / (first + second));
-	return [first * scale, second * scale];
 }
 
 function crosshairElement(): HTMLElement {
