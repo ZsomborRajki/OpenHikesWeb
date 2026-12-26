@@ -13,6 +13,8 @@ export interface Candidate {
 	readonly changed: boolean;
 	readonly fragment?: string;
 	readonly trackName?: string | null;
+	/** The file's original labels keep copy identity independent of the display language. */
+	readonly trackPlaces?: LibraryHike['places'];
 }
 
 export function shared(
@@ -76,6 +78,8 @@ export function personalCopy(
 
 export function originalKey(source: LibraryHike['source']) {
 	switch (source.kind) {
+		case 'published':
+			return 'published/' + source.key;
 		case 'link':
 			return 'link/' + source.linkId;
 		case 'trail':
@@ -116,7 +120,7 @@ export async function copyKey(candidate: Candidate, digest: Digest, signal: Abor
 	}
 	const identity =
 		source.kind === 'file'
-			? [source.track, startsAt, candidate.trackName, notes, places]
+			? [source.track, startsAt, candidate.trackName, notes, candidate.trackPlaces ?? places]
 			: (original ?? [
 					candidate.fragment,
 					places.map(({ latitude, longitude, name, kind }) => [

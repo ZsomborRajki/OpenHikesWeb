@@ -105,6 +105,7 @@ export function describeLibrary(name: string, make: () => HikeLibrary) {
 			const sources: LibraryHike['source'][] = [
 				{ kind: 'maker' },
 				{ kind: 'trail', relationId: 40 },
+				{ kind: 'published', key: 'h-6f6c64' },
 				{ kind: 'link', linkId: WALK_ID }
 			];
 			for (const [index, source] of sources.entries()) {
@@ -113,7 +114,7 @@ export function describeLibrary(name: string, make: () => HikeLibrary) {
 				expect(saved.source).toEqual(source);
 				expect(value(await store.load(saved.id)).hike).toEqual(hike);
 			}
-			expect(value(await store.list())).toHaveLength(3);
+			expect(value(await store.list())).toHaveLength(4);
 		});
 		it('keeps exactly one concurrent change and refuses stale deletion or recreation', async () => {
 			const store = make();

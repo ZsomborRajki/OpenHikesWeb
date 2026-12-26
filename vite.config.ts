@@ -3,6 +3,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import english from './src/lib/general/catalogs/en.json' with { type: 'json' };
 
 /**
  * The golden shared hikes, at /api/hikes/<id>, on `npm run dev`: what the
@@ -31,6 +32,18 @@ function goldenHikes(): Plugin {
 }
 
 export default defineConfig({
+	// Validate a fetched catalog without shipping the English text on every page.
+	define: {
+		__CATALOG_RETRY__: JSON.stringify({
+			languageFailed: english.languageFailed,
+			tryAgain: english.tryAgain
+		}),
+		__CATALOG_SCHEMA__: JSON.stringify(
+			Object.fromEntries(
+				Object.entries(english).map(([key, value]) => [key, typeof value === 'string'])
+			)
+		)
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {
@@ -72,13 +85,15 @@ export default defineConfig({
 		include: ['src/**/*.test.ts', 'scripts/drive/*.test.ts'],
 		coverage: {
 			provider: 'v8',
-			include: ['src/lib/**/*.ts', 'src/worker/**/*.ts'],
+			include: ['src/lib/**/*.ts', 'src/worker/**/*.ts', 'src/community/**/*.ts'],
 			exclude: [
 				'src/lib/**/*.test.ts',
 				'src/lib/**/*.contract.ts',
 				'src/lib/**/*.fixtures.ts',
 				'src/worker/**/*.test.ts',
 				'src/worker/**/*.fixtures.ts',
+				'src/community/**/*.test.ts',
+				'src/community/**/*.fixtures.ts',
 				// Ports, plain types and plain values: nothing in them runs.
 				'src/lib/general/file-saver.ts',
 				'src/lib/hikes/app-store.ts',

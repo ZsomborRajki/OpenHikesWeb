@@ -247,10 +247,8 @@ export class RouteEditor {
 	}
 
 	/** The names of the lines in the file open, in its order: none for a shared hike. */
-	get fileLines(): readonly string[] {
-		return this.source?.kind === 'file'
-			? this.#fileLines.map((line, index) => line.name ?? `Track ${String(index + 1)}`)
-			: [];
+	get fileLines(): readonly (string | null)[] {
+		return this.source?.kind === 'file' ? this.#fileLines.map((line) => line.name) : [];
 	}
 
 	/** The hold on the line for a pull, while there is one. */

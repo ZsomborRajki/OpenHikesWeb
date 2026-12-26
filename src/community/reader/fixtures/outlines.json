@@ -1,0 +1,17 @@
+{
+	"items": [
+		{
+			"id": "old",
+			"outline": [
+				{
+					"latitude": 45,
+					"longitude": 10
+				},
+				{
+					"latitude": 45.01,
+					"longitude": 10
+				}
+			]
+		}
+	]
+}

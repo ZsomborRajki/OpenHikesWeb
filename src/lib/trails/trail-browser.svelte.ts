@@ -1,3 +1,4 @@
+import { Nearby, type Publications } from './published/nearby.svelte.ts';
 import type { MapArea } from '#lib/map/map-surface.ts';
 import type { Answer, Search } from './trail-cell-library.ts';
 import { ALL_TRAILS, trailPage, type TrailFilters } from './trail-filters.ts';
@@ -18,11 +19,24 @@ export class TrailBrowser {
 	readonly #query = $derived(this.#rectangle && trailSearch(this.#rectangle));
 	readonly #page = $derived(
 		this.#query && this.#answer && this.#answer.status !== 'unavailable'
-			? trailPage(this.#answer.trails, this.#query.center, this.#filters, this.#query.limit)
+			? trailPage(
+					this.#answer.trails,
+					this.#query.center,
+					this.#filters,
+					this.#query.limit - (this.nearby?.rows.length ?? 0)
+				)
 			: null
 	);
 
-	constructor(read: Read) {
+	get nearby() {
+		return this.#nearby;
+	}
+	readonly #nearby: Nearby | undefined;
+	watchPublished() {
+		return this.nearby?.watch(this.#query, this.#filters);
+	}
+	constructor(read: Read, reader?: Publications) {
+		this.#nearby = reader ? new Nearby(reader) : undefined;
 		this.#read = read;
 	}
 
@@ -75,6 +89,16 @@ export class TrailBrowser {
 		if (!this.#asked) void this.search();
 	}
 
+	// A camera without a search starts a fresh list at the next settle,
+	// even when pasted over a filtered list in the same tab.
+	begin(): void {
+		this.stop();
+		this.#asked = undefined;
+		this.#rectangle = undefined;
+		this.#answer = undefined;
+		this.choose(ALL_TRAILS);
+	}
+
 	// A bare URL carries no rectangle to recover when Back returns to it.
 	// Keep only that one opening answer and cancel unfinished work on departure.
 	remember(): () => void {
@@ -89,6 +113,18 @@ export class TrailBrowser {
 			this.choose(ALL_TRAILS);
 			if (rectangle && !answer) void this.retry();
 		};
+	}
+
+	// Derived results belong to the screen that created them. On return,
+	// reuse only the search state and its completed tile answer.
+	resume(previous: TrailBrowser): void {
+		this.#area = previous.#area;
+		this.#moving = previous.#moving;
+		this.#asked = previous.#asked;
+		this.#rectangle = previous.#rectangle;
+		this.#answer = previous.#answer;
+		this.choose(previous.#filters);
+		if (!this.#answer) void this.retry();
 	}
 
 	restore(area: MapArea, filters: TrailFilters): void {

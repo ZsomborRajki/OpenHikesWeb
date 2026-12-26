@@ -53,7 +53,8 @@ export function sketch(trail: CuratedTrail): string {
 export function placeMap(place: Place): MapContent {
 	return {
 		...EMPTY_MAP_CONTENT,
-		preview: nearbyFrame(place),
+		frame: nearbyFrame(place),
+		view: place,
 		markers: [
 			{
 				id: 'search-place',

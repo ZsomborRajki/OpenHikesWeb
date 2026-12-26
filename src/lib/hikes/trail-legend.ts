@@ -1,9 +1,10 @@
+import type { Label } from '#lib/general/catalog.ts';
 import type { SacGrade, TrailDifficulty, TrailSurface } from '#lib/routing/trail-categories.ts';
 import { gradeShade } from './route-shading.ts';
 /** What a category is called, a note on what it means, and its color. */
 export interface Presentation {
-	readonly name: string;
-	readonly summary: string;
+	readonly name: Label;
+	readonly summary: Label;
 	readonly color: string;
 }
 
@@ -13,25 +14,25 @@ const UNMAPPED = 'var(--trail-unmapped)';
 
 export const SURFACES: Readonly<Record<TrailSurface, Presentation>> = {
 	paved: {
-		name: 'Paved',
-		summary: 'Asphalt, concrete, paving stones',
+		name: 'paved',
+		summary: 'pavedSummary',
 		color: 'var(--trail-paved)'
 	},
 	gravel: {
-		name: 'Gravel',
-		summary: 'Gravel and compacted hardcore',
+		name: 'gravel',
+		summary: 'gravelSummary',
 		color: 'var(--trail-gravel)'
 	},
-	ground: { name: 'Ground', summary: 'Dirt, grass, sand, mud', color: 'var(--trail-ground)' },
-	rock: { name: 'Rock', summary: 'Bare rock and scree', color: 'var(--trail-rock)' },
+	ground: { name: 'ground', summary: 'groundSummary', color: 'var(--trail-ground)' },
+	rock: { name: 'rock', summary: 'rockSummary', color: 'var(--trail-rock)' },
 	unknown: {
-		name: 'Unknown',
-		summary: 'Mapped trail, untagged surface',
+		name: 'unknown',
+		summary: 'noSurface',
 		color: UNKNOWN
 	},
 	unmapped: {
-		name: 'Not mapped',
-		summary: 'No mapped trail nearby',
+		name: 'unmapped',
+		summary: 'unmappedSummary',
 		color: UNMAPPED
 	}
 };
@@ -42,32 +43,32 @@ function shadeOf(grade: SacGrade): string {
 }
 
 export const DIFFICULTIES: Readonly<Record<TrailDifficulty, Presentation>> = {
-	hiking: { name: 'Hiking', summary: 'Marked path, gentle terrain', color: shadeOf('hiking') },
+	hiking: { name: 'hiking', summary: 'hikingSummary', color: shadeOf('hiking') },
 	mountain_hiking: {
-		name: 'Mountain Hiking',
-		summary: 'Steeper path, surefootedness helpful',
+		name: 'mountainHiking',
+		summary: 'mountainSummary',
 		color: shadeOf('mountain_hiking')
 	},
 	demanding_mountain_hiking: {
-		name: 'Demanding Mountain Hiking',
-		summary: 'Hands occasionally needed for balance',
+		name: 'demandingMountainHiking',
+		summary: 'demandingMountainSummary',
 		color: shadeOf('demanding_mountain_hiking')
 	},
 	alpine_hiking: {
-		name: 'Alpine Hiking',
-		summary: 'Broken terrain, hands used continuously',
+		name: 'alpineHiking',
+		summary: 'alpineSummary',
 		color: shadeOf('alpine_hiking')
 	},
 	demanding_alpine_hiking: {
-		name: 'Demanding Alpine Hiking',
-		summary: 'Exposed, technically demanding',
+		name: 'demandingAlpineHiking',
+		summary: 'demandingAlpineSummary',
 		color: shadeOf('demanding_alpine_hiking')
 	},
 	difficult_alpine_hiking: {
-		name: 'Difficult Alpine Hiking',
-		summary: 'Full mountaineering equipment required',
+		name: 'difficultAlpineHiking',
+		summary: 'difficultAlpineSummary',
 		color: shadeOf('difficult_alpine_hiking')
 	},
-	unknown: { name: 'Unknown', summary: 'Mapped trail, untagged difficulty', color: UNKNOWN },
-	unmapped: { name: 'Not mapped', summary: 'No mapped trail nearby', color: UNMAPPED }
+	unknown: { name: 'unknown', summary: 'noDifficulty', color: UNKNOWN },
+	unmapped: { name: 'unmapped', summary: 'unmappedSummary', color: UNMAPPED }
 };

@@ -1,6 +1,10 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import type { Media } from './media.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { media, retry, label }: { media: Media; retry: () => void; label: string } = $props();
 	let waiting = $state(false);
 	$effect(() => {
@@ -16,5 +20,5 @@
 </script>
 
 <ActionButton unavailable={waiting} onclick={retry}>
-	{waiting ? 'Try again later' : label}
+	{waiting ? t.tryLater : label}
 </ActionButton>
