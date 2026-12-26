@@ -1,5 +1,5 @@
 import { expect, test } from './support/app.ts';
-import { pin, stop } from './support/map.ts';
+import { mapSurface, pin, stop } from './support/map.ts';
 import { readDraftFragment } from '../src/lib/maker/draft-link.ts';
 
 const town = { name: 'Haßloch', kind: 'town', id: 'n42', latitude: 49.3, longitude: 8.31 };
@@ -45,9 +45,6 @@ test('a keyboard search opens a town, then a nearby trail, and Back returns to t
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/trails#search=/);
 	const first = page.getByRole('listitem').first().getByRole('button');
-	await expect(first).toBeVisible();
-	for (let i = 0; i < 20 && !(await first.evaluate((node) => node.matches(':focus'))); i++)
-		await page.keyboard.press('Tab');
 	await expect(first).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/trails#\d+@/);
@@ -144,4 +141,86 @@ test('no matches, a network failure and a busy service give different advice', a
 	await expect(page.getByText(/couldn’t connect/)).toBeVisible();
 	await field.fill('Nothing');
 	await expect(page.getByText(/No matches/)).toBeVisible();
+});
+
+test('searching the same place after panning refocuses the list and recenters the map', async ({
+	page
+}) => {
+	await page.route('**/api/search', (r) => r.fulfill({ json: { places: [town], trails: [] } }));
+	await page.goto('/trails');
+	const field = page.getByRole('combobox', { name: 'Search trails and places' });
+	const first = page.getByRole('listitem').first().getByRole('button');
+	async function find() {
+		const next = page.waitForRequest('**/api/search');
+		await field.fill('Hass');
+		await expect(page.getByRole('option')).toBeVisible();
+		const body = (await next).postDataJSON() as { near: { longitude: number } };
+		return body.near.longitude;
+	}
+	async function select() {
+		await page.keyboard.press('Enter');
+		await expect(pin(page, 'Haßloch')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Search This Area' })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(first).toBeFocused();
+	}
+	await expect(first).toBeVisible();
+	await find();
+	await select();
+	const link = page.url();
+	for (let i = 0; i < 5; i++) await mapSurface(page).press('ArrowRight');
+	expect(await find()).not.toBe(8.3);
+	await select();
+	await expect(page).toHaveURL(link);
+	expect(await find()).toBe(8.3);
+});
+
+test('a trail found by name keeps the filtered list through a detail reload', async ({ page }) => {
+	await page.route('**/api/search', (r) => r.fulfill({ json: names }));
+	await page.goto('/trails#search=49.22,8.21,49.38,8.41,49.3,8.31&sort=name');
+	const rows = page.getByRole('listitem');
+	await expect(rows.first()).toBeVisible();
+	const original = await rows.allTextContents();
+	const link = page.url();
+	await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Mühle');
+	await page.getByRole('option', { name: /Mühlenweg/ }).click();
+	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+	await page.reload();
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(page).toHaveURL(link);
+	await expect(rows).toHaveText(original);
+});
+
+test('a long selected name fits the panel and leaves the actions reachable', async ({ page }) => {
+	const name =
+		'Taumatawhakatangihangakoauauotamateaturipukakapikimaungahoronukupokaiwhenuakitanatahu';
+	await page.route('**/api/search', (r) =>
+		r.fulfill({ json: { places: [{ ...town, kind: 'peak', name }], trails: [] } })
+	);
+	await page.goto('/');
+	await page.getByRole('combobox').fill('Taumata');
+	await page.getByRole('option').click();
+	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeFocused();
+	const label = page.getByRole('main').getByText(name, { exact: true });
+	expect(
+		await label.evaluate((node) => {
+			for (let current: Element | null = node; current; current = current.parentElement)
+				if (current.scrollWidth > current.clientWidth + 1) return false;
+			return true;
+		})
+	).toBe(true);
+});
+
+test('a compact trail number is sent only after choosing to search it', async ({ page }) => {
+	await page.route('**/api/search', (r) => r.fulfill({ json: names }));
+	await page.goto('/');
+	const field = page.getByRole('combobox');
+	await field.fill('47.63 N, 12.95 E');
+	await expect(page.getByText(/Enter latitude and longitude/)).toBeVisible();
+	await field.fill('E4');
+	await expect(page.getByRole('option', { name: /Search as a trail number/ })).toBeVisible();
+	const sent = page.waitForRequest('**/api/search');
+	await page.keyboard.press('Enter');
+	expect((await sent).postDataJSON()).toMatchObject({ q: 'E4' });
+	await expect(page.getByRole('option', { name: /Mühlenweg/ })).toBeVisible();
 });

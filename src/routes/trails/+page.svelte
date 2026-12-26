@@ -15,15 +15,20 @@
 	import Find from '../Find.svelte';
 
 	let place = $state.raw<Place>();
-	function navigate(fragment: string, id?: number) {
+	async function navigate(fragment: string, id?: number): Promise<void> {
 		restore = undefined;
 		highlight = undefined;
 		if (fragment === hash) {
-			frame = shared?.area.bounds ?? initial;
+			// Repeating a search deliberately replaces the panned camera.
+			if (shared) frame = { ...shared.area.bounds };
 			return;
 		}
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the checked search or relation to the resolved list
-		void goto(resolve('/trails') + fragment, { shallow: true, state: id ? { trailId: id } : {} });
+		await goto(resolve('/trails') + fragment, {
+			shallow: true,
+			persistState: id !== undefined && Boolean(shared),
+			state: id ? { trailId: id } : {}
+		});
 	}
 	const { scene, createTrailBrowser } = useApp();
 	const browser = createTrailBrowser();
@@ -105,9 +110,7 @@
 	$effect(() => {
 		if (!detail) {
 			const content = trailMap(browser.trails, highlight, frame, open);
-			scene.show(
-				place ? placeMap(place) : frame === initial ? { ...content, view: bareView } : content
-			);
+			scene.show(place ? placeMap(place) : { ...content, view: frame ?? bareView });
 		}
 	});
 	onDestroy(() => {

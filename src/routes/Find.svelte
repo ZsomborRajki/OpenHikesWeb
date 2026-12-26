@@ -15,16 +15,21 @@
 	let {
 		place = $bindable(),
 		navigate
-	}: { place: Place | undefined; navigate?: (fragment: string, id?: number) => void } = $props();
+	}: { place: Place | undefined; navigate?: (fragment: string, id?: number) => Promise<void> } =
+		$props();
 	const { scene, readNames } = useApp();
 	const id = $props.id();
 	let field: ReturnType<typeof NameField>;
 
-	function go(fragment: string, relation?: number) {
+	async function go(fragment: string, relation?: number) {
 		place = undefined;
-		if (navigate) navigate(fragment, relation);
+		if (navigate) await navigate(fragment, relation);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append a checked fragment to the resolved list
-		else void goto(resolve('/trails') + fragment);
+		else await goto(resolve('/trails') + fragment);
+		if (relation === undefined) {
+			await tick();
+			document.getElementById('trail-results')?.focus();
+		}
 	}
 
 	function show(result: Place) {
@@ -34,7 +39,7 @@
 
 	function nearby(center: Place) {
 		const area = searchArea({ center, bounds: nearbyFrame(center) });
-		go(searchFragment(area, ALL_TRAILS));
+		void go(searchFragment(area, ALL_TRAILS));
 	}
 </script>
 
@@ -43,7 +48,7 @@
 	read={readNames}
 	center={scene.area?.center}
 	{show}
-	open={(trail) => go(trailFragment(trail), trail.relationId)}
+	open={(trail) => void go(trailFragment(trail), trail.relationId)}
 />
 {#if place}
 	{@const chosen = place}
@@ -69,3 +74,9 @@
 		</ActionButton>
 	</ActionRow>
 {/if}
+
+<style>
+	strong {
+		overflow-wrap: anywhere;
+	}
+</style>

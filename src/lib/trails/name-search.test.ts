@@ -26,6 +26,31 @@ describe('the search field', () => {
 		expect(classifyName('0, -180.1')).toBe('outside');
 		expect(classifyName('0, 0, 0')).toBe('incomplete');
 	});
+	it.each([
+		'47° 37′ 48″ N, 12° 57′ 00″ E',
+		'47.63 N, 12.95 E',
+		'N47.63 E12.95',
+		'W −12.95, S +47.63',
+		'47°37′48″S 12°57′00″W',
+		'N +47.63, E 12.95',
+		'E12.95 N47.63',
+		'−47.63s 12.95w'
+	])('keeps every numeric prefix of %s local', (pair) => {
+		for (let i = 1; i <= pair.length; i++)
+			expect(classifyName(pair.slice(0, i))).not.toHaveProperty('q');
+	});
+	it.each([
+		'geo:47.63,12.95?z=12',
+		'https://maps.google.com/?q=47.63,12.95',
+		'openstreetmap.org/#map=14/47.63/12.95'
+	])('keeps %s local', (value) => {
+		expect(classifyName(value)).toBe('incomplete');
+	});
+	it('keeps names searchable and asks before sending an ambiguous trail number', () => {
+		expect(classifyName('GR 20')).toEqual({ q: 'GR 20' });
+		expect(classifyName('North Ridge 47')).toEqual({ q: 'North Ridge 47' });
+		expect(classifyName('E4')).toEqual({ explicit: 'E4' });
+	});
 	it('checks the folded length and word budget before asking', () => {
 		expect(classifyName(' ß ')).toEqual({ q: 'ß' });
 		expect(classifyName('山')).toBe('short');

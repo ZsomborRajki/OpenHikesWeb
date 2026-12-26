@@ -28,6 +28,19 @@ export type ReadNames = (
 	signal: AbortSignal
 ) => Promise<Names | 'limited' | 'offline' | 'unavailable'>;
 
+// A pasted map link or a compass bearing can contain letters as well
+// as a precise location. Only decimal pairs can be drawn directly.
+function geographic(text: string) {
+	const input = text.normalize('NFKC');
+	if (/(?:geo\s*:|:\/\/|\w+\.\w+\/)/i.test(input)) return true;
+	if (!/\p{N}/u.test(input)) return false;
+	return (
+		/[°º′″]/u.test(text) ||
+		/^[nsew]+$/i.test(input.replace(/\P{L}/gu, '')) ||
+		/\d+[.,]\d+\s*(?:[nsew]\b|[,;/]\s*[+−-]?\d)/i.test(input)
+	);
+}
+
 // Every prefix of a decimal coordinate must stay here, even when the
 // reader pauses halfway through typing the first number.
 export function classifyName(text: string) {
@@ -40,6 +53,9 @@ export function classifyName(text: string) {
 		const point = { latitude: Number(match[1]), longitude: Number(match[2]) };
 		return isRepresentable(point) ? { point } : 'outside';
 	}
+	// Compact trail numbers like E4 are also prefixes of coordinates.
+	if (/^[nsew]\d+$/i.test(q)) return { explicit: q };
+	if (geographic(q)) return 'incomplete';
 	const parts = words(q);
 	if (parts.length > 8) return 'long';
 	return Array.from(parts.join('')).length < 2 ? 'short' : { q };

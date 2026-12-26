@@ -23,6 +23,16 @@
 	}
 	let { find, previewing, fromLink, browser, write, restore, open, point, home }: Props = $props();
 	let status = $state<HTMLDivElement>();
+	let awaitingRow = $state(false);
+	// The status holds focus while the list loads. Leave a reader who
+	// moved on during the request where they are.
+	$effect(() => {
+		if (!awaitingRow || browser.status === 'looking') return;
+		awaitingRow = false;
+		const first = browser.trails[0];
+		if (first && document.activeElement === status)
+			document.getElementById('trail-' + String(first.relationId))?.focus();
+	});
 	let hovered = $state<number>();
 	let focused = $state<number>();
 	$effect(() => {
@@ -91,7 +101,18 @@
 		{#if browser.status === 'partial' || browser.status === 'unavailable'}
 			<ActionButton onclick={() => void search(true)}>Try Again</ActionButton>
 		{/if}
-		<div role="status" tabindex="-1" bind:this={status}>
+		<div
+			id="trail-results"
+			role="status"
+			tabindex="-1"
+			bind:this={status}
+			onfocus={() => {
+				awaitingRow = true;
+			}}
+			onblur={() => {
+				awaitingRow = false;
+			}}
+		>
 			{#if browser.status === 'looking'}
 				{#if !browser.tooWide}Looking for waymarked trails…{/if}
 			{:else if browser.status === 'unavailable'}

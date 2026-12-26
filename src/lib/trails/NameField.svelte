@@ -10,6 +10,12 @@
 	} from './name-search.ts';
 	import type { TrailAddress } from './trail-address.ts';
 
+	interface Option {
+		name: string;
+		hint: string;
+		choose: (() => void) | null;
+	}
+
 	interface Props {
 		read: ReadNames;
 		center: Coordinate | undefined;
@@ -29,6 +35,7 @@
 	let expanded = $state(false);
 	let selected = $state<string>();
 	let answer = $state.raw<Awaited<ReturnType<ReadNames>>>();
+	let confirmed = $state(false);
 	const query = $derived(classifyName(text));
 	const results = $derived(typeof answer === 'object' ? answer : undefined);
 	const groups = $derived([
@@ -64,6 +71,19 @@
 				})) ?? []
 		},
 		{
+			title: 'Trail number',
+			rows:
+				typeof query === 'object' && query.explicit && !confirmed
+					? [
+							{
+								name: query.explicit,
+								hint: 'Search as a trail number',
+								choose: null
+							}
+						]
+					: []
+		},
+		{
 			title: 'Coordinates',
 			rows:
 				typeof query === 'object' && query.point
@@ -77,22 +97,23 @@
 					: []
 		}
 	]);
-	const rows = $derived(groups.flatMap((group) => group.rows));
+	const rows = $derived(groups.flatMap<Option>((group) => group.rows));
 	const visible = $derived(expanded && !composing && rows.length > 0);
 	const active = $derived(visible ? rows.find((row) => optionId(row) === selected) : undefined);
 
 	function location(point: Coordinate) {
 		return point.latitude.toFixed(3) + ', ' + point.longitude.toFixed(3);
 	}
-	function optionId(row: (typeof rows)[number]) {
+	function optionId(row: Option) {
 		return id + '-' + String(rows.indexOf(row));
 	}
 
 	// Read the latest center when the pause ends. A map movement alone
 	// must never send another search.
 	$effect(() => {
-		if (!expanded || composing || typeof query !== 'object' || !('q' in query)) return;
-		const q = query.q;
+		if (!expanded || composing || typeof query !== 'object') return;
+		const q = query.q ?? (confirmed ? query.explicit : undefined);
+		if (!q) return;
 		const request = new AbortController();
 		const timer = setTimeout(() => {
 			void read(q, center, request.signal).then((result) => {
@@ -107,13 +128,19 @@
 
 	function change(value: string) {
 		if (value === text && !composing) return;
+		confirmed = false;
 		text = value;
 		answer = undefined;
 		selected = undefined;
 		expanded = !!value.trim();
 	}
 
-	function pick(row: (typeof rows)[number]) {
+	function pick(row: Option) {
+		if (!row.choose) {
+			confirmed = true;
+			selected = undefined;
+			return;
+		}
 		row.choose();
 		change('');
 	}
