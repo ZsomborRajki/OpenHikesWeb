@@ -16,6 +16,21 @@ function entry(file: File) {
 	return { name: file.name, file: (resolve: (file: File) => void) => resolve(file) };
 }
 describe('Dropped GPX files', () => {
+	it('takes an available file during the drop even if its entry cannot be reopened', async () => {
+		const file = new File(['<gpx/>'], 'walk.gpx');
+		const stale = {
+			name: file.name,
+			isDirectory: false,
+			file: () => {
+				throw new Error('expired');
+			}
+		};
+		const data = drop([{ kind: 'file', webkitGetAsEntry: () => stale, getAsFile: () => file }]);
+		expect(await droppedFiles(data, new AbortController().signal)).toEqual({
+			files: [file],
+			refused: []
+		});
+	});
 	it('exhausts every directory page, enters nested folders, and reports inaccessible entries', async () => {
 		const first = new File([], 'first');
 		const second = new File([], 'second');
@@ -58,7 +73,7 @@ describe('Dropped GPX files', () => {
 		};
 		const data = drop([
 			{ kind: 'file', webkitGetAsEntry: () => page },
-			{ kind: 'file', webkitGetAsEntry: () => entry(file) }
+			{ kind: 'file', webkitGetAsEntry: () => entry(file), getAsFile: () => null }
 		]);
 		expect((await droppedFiles(data, controller.signal)).files).toEqual([]);
 	});

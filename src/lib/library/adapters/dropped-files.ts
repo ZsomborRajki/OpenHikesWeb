@@ -7,12 +7,12 @@ export async function droppedFiles(data: DataTransfer, signal: AbortSignal) {
 	for (const item of data.items) {
 		if (item.kind !== 'file') continue;
 		const entry = item.webkitGetAsEntry();
-		if (entry) entries.push(entry);
-		else {
-			const file = item.getAsFile();
-			if (file) files.push(file);
-			else refused.push('File');
-		}
+		// WebKit can offer a file entry whose asynchronous file() fails
+		// after the drop, even though its File is readable right now.
+		const file = entry?.isDirectory ? null : item.getAsFile();
+		if (file) files.push(file);
+		else if (entry) entries.push(entry);
+		else refused.push('File');
 	}
 	if (!entries.length && !files.length) for (const file of data.files) files.push(file);
 	for (const entry of entries) {
