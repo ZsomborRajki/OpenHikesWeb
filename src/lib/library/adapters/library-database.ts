@@ -1,4 +1,4 @@
-import { split, validHike, withSurfaceRuns, upgradedSummary } from '../records.ts';
+import { split, validSummary, validHike, withSurfaceRuns, upgradedSummary } from '../records.ts';
 
 export const databaseName = 'openhikes-library';
 const stores = ['summaries', 'details', 'settings'];
@@ -27,11 +27,11 @@ function checkStores(transaction: IDBTransaction, names: string[], indexed = tru
 	}
 }
 
-function upgradePairs(tx: IDBTransaction) {
-	checkStores(tx, stores, false);
+function upgradePairs(tx: IDBTransaction, indexed: boolean) {
+	checkStores(tx, stores, indexed);
 	const summaries = tx.objectStore('summaries');
 	const details = tx.objectStore('details');
-	summaries.createIndex('address', 'address', { unique: true });
+	if (!indexed) summaries.createIndex('address', 'address', { unique: true });
 	const count = details.count();
 	let seen = 0;
 	const request = summaries.openCursor();
@@ -44,7 +44,9 @@ function upgradePairs(tx: IDBTransaction) {
 		const pair = details.get(cursor.key);
 		pair.onsuccess = () => {
 			try {
-				cursor.update(upgradedSummary(cursor.value, pair.result, crypto.randomUUID()));
+				cursor.update(
+					upgradedSummary(cursor.value, pair.result, indexed ? null : crypto.randomUUID())
+				);
 				seen++;
 				cursor.continue();
 			} catch {
@@ -58,13 +60,8 @@ function upgradePairs(tx: IDBTransaction) {
 // transaction. Any bad row or failed write rolls back the whole upgrade.
 function upgrade(transaction: IDBTransaction, version: number) {
 	const db = transaction.db;
-	// v4 only adds optional fields. Keep v3 readers from opening newer records.
-	if (version === 3) {
-		checkStores(transaction, stores);
-		return;
-	}
-	if (version === 2) {
-		upgradePairs(transaction);
+	if (version >= 2) {
+		upgradePairs(transaction, version >= 3);
 		return;
 	}
 	if (version === 1) checkStores(transaction, ['hikes']);
@@ -82,6 +79,7 @@ function upgrade(transaction: IDBTransaction, version: number) {
 			const value = withSurfaceRuns(cursor.value);
 			if (!validHike(value)) throw new Error('unreadable');
 			const { summary, detail } = split(value, crypto.randomUUID(), crypto.randomUUID());
+			if (!validSummary(summary)) throw new Error('unreadable');
 			transaction.objectStore('summaries').add(summary);
 			transaction.objectStore('details').add(detail);
 			cursor.continue();
@@ -93,7 +91,7 @@ function upgrade(transaction: IDBTransaction, version: number) {
 
 function open(factory: IDBFactory): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
-		const request = factory.open(databaseName, 4);
+		const request = factory.open(databaseName, 5);
 		let blocked = false;
 		let failure: unknown;
 		request.onblocked = () => {
