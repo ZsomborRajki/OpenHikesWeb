@@ -3,6 +3,8 @@
 	is a screen in the panel.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { provideLanguage } from '#lib/general/language.svelte.ts';
 	import '#lib/design/tokens.css';
 	import '#lib/design/base.css';
 	import { MAP_ENGINE } from '$app/env/public';
@@ -20,12 +22,17 @@
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
 
 	const app = composeApp({ mapEngine: MAP_ENGINE, language: navigator.language });
 	provideApp(app);
 	provideReturn({});
-	provideUnits(new UnitSettings(navigator.language));
+	const language = untrack(() => data.language);
+	provideLanguage(language);
+	provideUnits(new UnitSettings(navigator.language, () => language.locale));
+	$effect(() => {
+		document.documentElement.lang = language.language;
+	});
 	afterNavigate(() => app.scene.showRoutes());
 	function open(address: TrailAddress) {
 		const fragment = trailFragment(address);

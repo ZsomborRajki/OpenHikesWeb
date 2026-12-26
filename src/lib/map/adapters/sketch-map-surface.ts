@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 //
 // A map without a map: a hike drawn to scale on a blank sheet.
 //
@@ -49,10 +50,7 @@ import { project, unproject, viewportShowing, type Viewport } from './sketch-pro
 import './sketch-map-surface.css';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-const NOTE = 'Sketch: the hike to scale, without the map.';
-const HIGHLIGHT_LABEL = 'Position on the hike';
-/** What the sheet is called once it takes presses, and so the focus. */
-const SHEET_LABEL = 'Sketch map';
+
 /** How far a pin has to travel under a pointer before it is dragged rather than pressed. */
 const DRAG_THRESHOLD_PIXELS = 3;
 
@@ -80,6 +78,14 @@ export function createSketchSurface(
 }
 
 class SketchMapSurface implements MapSurface {
+	readonly #note = element('p', 'sketch-note');
+	#sheetLabel = '';
+	setLanguage(_locale: string, t: Catalog) {
+		this.#dot.setAttribute('aria-label', t.hikePosition);
+		this.#note.textContent = t.sketchHint;
+		this.#sheetLabel = t.sketchMap;
+		if (this.#sheet.hasAttribute('aria-label')) this.#sheet.setAttribute('aria-label', t.sketchMap);
+	}
 	readonly #sheet = element('div', 'sketch-map');
 	readonly #ink = new MapDrawing(this.#sheet, {
 		ground: (p) => unproject(p, this.#viewport()),
@@ -138,13 +144,12 @@ class SketchMapSurface implements MapSurface {
 		this.#shown = opening;
 		this.#drawing.setAttribute('aria-hidden', 'true');
 		this.#dot.setAttribute('role', 'img');
-		this.#dot.setAttribute('aria-label', HIGHLIGHT_LABEL);
+
 		this.#dot.hidden = true;
 		this.#crosshair.setAttribute('aria-hidden', 'true');
-		const note = element('p', 'sketch-note');
-		note.textContent = NOTE;
+
 		this.#sheet.id = MAP_FOCUS_ID;
-		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, note);
+		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, this.#note);
 		this.#sheet.addEventListener('click', (event) => {
 			this.#press(event);
 		});
@@ -311,7 +316,7 @@ class SketchMapSurface implements MapSurface {
 		for (const [name, value] of [
 			['tabindex', '0'],
 			['role', 'region'],
-			['aria-label', SHEET_LABEL]
+			['aria-label', this.#sheetLabel]
 		] as const) {
 			if (takesPresses) this.#sheet.setAttribute(name, value);
 			else this.#sheet.removeAttribute(name);

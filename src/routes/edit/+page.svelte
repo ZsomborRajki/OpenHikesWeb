@@ -4,6 +4,7 @@
 	when the page does, and leaves as a GPX file.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { plannerBack } from '../trails/list-return.ts';
 	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
@@ -13,6 +14,9 @@
 	import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 	import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	const { editor, scene, files } = useApp();
 
 	const isOpen = $derived(editor.source?.kind === 'file');
@@ -20,7 +24,9 @@
 	const frame = $derived(openingFrame(editor.line));
 
 	$effect(() => {
-		scene.show(isOpen ? editorMap(editor, frame) : { ...EMPTY_MAP_CONTENT, frame: OPENING_BOUNDS });
+		scene.show(
+			isOpen ? editorMap(t, editor, frame) : { ...EMPTY_MAP_CONTENT, frame: OPENING_BOUNDS }
+		);
 	});
 
 	onDestroy(() => {

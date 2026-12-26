@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 //
 // The map, as the rest of the app is allowed to know it.
 //
@@ -204,6 +205,7 @@ export interface RouteLayer {
 export interface MapSurface {
 	/** Only the vector map needs its paint updated beyond CSS. */
 	setDark?(dark: boolean): void;
+	setLanguage?(locale: string, text: Catalog): void;
 	/** Only maps with basemap point labels need this. */
 	setElevationFeet?(feet: boolean): void;
 	readonly routes?: RouteLayer;
