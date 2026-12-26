@@ -6,18 +6,19 @@
 //
 
 import { boundedTitle } from '#lib/general/bounded-text.ts';
-import type { GpxLine } from '#lib/hikes/gpx/gpx-reader.ts';
+import type { GpxLine, GpxPlace } from '#lib/hikes/gpx/gpx-reader.ts';
 import { routeLengthMeters } from '#lib/hikes/route-statistics.ts';
-import type { SharedHike, SharedPlace } from '#lib/hikes/share-document.ts';
+import type { SharedHike } from '#lib/hikes/share-document.ts';
 import type { EditPoint } from './edit-point.ts';
 import type { DistanceBasis, HikeFigures } from './edited-figures.ts';
 
 export interface EditableLine {
 	readonly title: string;
+	readonly unnamed?: true;
 	readonly notes: string | null;
 	/** Two points or more. */
 	readonly route: readonly EditPoint[];
-	readonly places: readonly SharedPlace[];
+	readonly places: readonly GpxPlace[];
 	/** The app's own figures for the line, as a link's document carries them; `null` for a file. */
 	readonly figures: HikeFigures | null;
 	/** The line's color, "#RRGGBB", or `null` for a file, which has none. */
@@ -44,6 +45,7 @@ export function lineOfGpx(line: GpxLine, fileName: string): EditableLine {
 	const stem = boundedTitle(fileName.replace(/\.gpx$/i, ''));
 	return {
 		title: line.name ?? stem ?? UNNAMED,
+		...(line.name === null && stem === null ? { unnamed: true } : {}),
 		notes: line.notes,
 		route: line.route,
 		places: line.places,

@@ -1,0 +1,169 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { fill, LANGUAGES, type Catalog } from '../src/lib/general/catalog.ts';
+import en from '../src/lib/general/catalogs/en.json' with { type: 'json' };
+import de from '../src/lib/general/catalogs/de.json' with { type: 'json' };
+import ja from '../src/lib/general/catalogs/ja.json' with { type: 'json' };
+import { expect, openHike, test, WALK } from './support/app.ts';
+import { chooseFile, loopFile } from './support/files.ts';
+
+import { violations } from './support/accessibility.ts';
+
+const drawing = '/make#1..opsg7CojpxY4-Jn1e3-JnlS';
+
+async function fitsPanel(page: Page) {
+	const panel = page.locator('#screen-panel');
+	await expect(panel).toBeVisible();
+	expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+}
+
+async function picker(page: Page) {
+	await page.getByText(/Language · English/).press('Enter');
+	return page.getByRole('combobox', { name: en.language, exact: true });
+}
+
+test('loads only the requested language and preserves the choice across navigation until reload', async ({
+	page
+}) => {
+	const reads: string[] = [];
+	page.on('request', (r) => {
+		const found = /\/assets\/([\w-]+)\.[\w-]+\.json$/.exec(r.url());
+		if (found?.[1]) reads.push(found[1]);
+	});
+	await openHike(page);
+	const url = page.url();
+	const languages = await picker(page);
+	await expect(languages.getByRole('option')).toHaveCount(20);
+	await languages.selectOption('de');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(WALK.title);
+	await expect(page.getByRole('img', { name: de.startAndFinish })).toBeVisible();
+	await expect(page.getByRole('definition').first()).toHaveText(/5,3\s*km/);
+	expect(page.url()).toBe(url);
+	expect(reads).toEqual(['en', 'de']);
+	await page.getByRole('link', { name: de.editRoute }).press('Enter');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(de.editRoute);
+	await expect(page.getByRole('slider', { name: de.endRoute })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.editRoute);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	await expect(page.getByRole('slider', { name: en.endRoute })).toHaveAttribute(
+		'aria-valuetext',
+		'5.3 kilometres'
+	);
+});
+
+test('a failed catalog request and a retry leave the local edit and Undo in place', async ({
+	page
+}) => {
+	await page.route('**/assets/ja.*.json', (r) => r.abort(), { times: 1 });
+	await page.goto('/edit');
+	await chooseFile(page, await loopFile());
+	const end = page.getByRole('slider', { name: en.endRoute });
+	const initial = await end.getAttribute('aria-valuenow');
+	await end.press('PageDown');
+	const edited = await end.getAttribute('aria-valuenow');
+	expect(edited).not.toBe(initial);
+	const languages = await picker(page);
+	await languages.selectOption('ja');
+	await expect(page.getByRole('alert')).toContainText(en.languageFailed);
+	await expect(languages).toHaveValue('auto');
+	await expect(end).toHaveAttribute('aria-valuenow', String(edited));
+	await page.getByRole('button', { name: en.tryAgain }).press('Enter');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+	await expect(page.getByRole('slider', { name: ja.endRoute })).toHaveAttribute(
+		'aria-valuenow',
+		String(edited)
+	);
+	await page.getByRole('button', { name: ja.undo, exact: true }).press('Enter');
+	await expect(page.getByRole('slider', { name: ja.endRoute })).toHaveAttribute(
+		'aria-valuenow',
+		String(initial)
+	);
+	await expect(page.getByText('thumsee-loop.gpx', { exact: false })).toBeVisible();
+});
+
+test.describe('a Japanese browser', () => {
+	test.use({ locale: 'ja-JP' });
+	test('falls back to English if the first catalog is unavailable', async ({ page }) => {
+		await page.route('**/assets/ja.*.json', (r) => r.fulfill({ json: { ...ja, newTrail: null } }), {
+			times: 1
+		});
+		await page.goto('/make');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.newTrail);
+		await page.getByRole('alert').getByRole('button', { name: en.tryAgain }).press('Enter');
+		await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(ja.newTrail);
+	});
+});
+
+test('the language picker can show every language without widening the panel or replacing a drawing', async ({
+	page
+}) => {
+	await page.goto(drawing);
+	await expect(page.getByRole('button', { name: 'Stop 1, Start' })).toBeVisible();
+	const original = page.url();
+	await picker(page);
+	let label = en.language;
+	for (const tag of Object.keys(LANGUAGES)) {
+		const path = join(import.meta.dirname, '../src/lib/general/catalogs/', tag + '.json');
+		const words = JSON.parse(readFileSync(path, 'utf8')) as Catalog;
+		await page.getByRole('combobox', { name: label, exact: true }).selectOption(tag);
+		await expect(page.locator('html')).toHaveAttribute('lang', tag);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(words.newTrail);
+		await expect(page.getByRole('region', { name: words.sketchMap })).toBeVisible();
+		await expect(page.getByRole('button', { name: words.downloadGpx })).toBeEnabled();
+		const first = fill(words.stopNumber, { number: 1 });
+		await expect(
+			page.getByRole('button', { name: first + ', ' + words.start, exact: true })
+		).toBeVisible();
+		await fitsPanel(page);
+		label = words.language;
+	}
+	expect(page.url()).toBe(original);
+
+	await page.reload();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.newTrail);
+	await expect(page.getByRole('button', { name: 'Stop 1, Start' })).toBeVisible();
+	expect(page.url()).toBe(original);
+});
+
+for (const [locale, words] of [
+	['de-DE', de],
+	['ja-JP', ja]
+] as const) {
+	test.describe(locale, () => {
+		test.use({ locale });
+		async function audit(page: Page) {
+			await expect(page.locator('html')).toHaveAttribute('lang', locale.slice(0, 2));
+			await fitsPanel(page);
+			expect(await violations(page)).toEqual([]);
+		}
+
+		test('the shared hike, chart and editor fit and pass axe', async ({ page }) => {
+			await openHike(page);
+			await expect(page.getByRole('slider', { name: words.chartHike })).toBeVisible();
+			await audit(page);
+			await page.getByRole('link', { name: words.editRoute }).press('Enter');
+			await expect(page.getByRole('slider', { name: words.startRoute })).toBeVisible();
+			await audit(page);
+		});
+
+		for (const [url, title] of [
+			['/', words.trails],
+			[drawing, words.newTrail],
+			['/edit', words.editFile]
+		] as const) {
+			test(url + ' fits and passes axe', async ({ page }) => {
+				await page.goto(url);
+				await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+				await expect(page.getByRole('region', { name: words.map, exact: true })).toBeVisible();
+				if (url === drawing)
+					await expect(page.getByRole('button', { name: words.downloadGpx })).toBeEnabled();
+				await audit(page);
+			});
+		}
+	});
+}
