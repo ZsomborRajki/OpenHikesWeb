@@ -44,10 +44,9 @@ export class StopRecovery {
 				const place = found.find((p) => samePosition(p, stop.placeAt ?? stop));
 				if (place)
 					places.set(stop.id, {
+						...place,
 						latitude: stop.latitude,
-						longitude: stop.longitude,
-						name: place.name ?? '',
-						symbol: place.symbol ?? 'place'
+						longitude: stop.longitude
 					});
 			}
 			this.#places = places;

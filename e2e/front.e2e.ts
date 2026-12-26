@@ -1,5 +1,5 @@
 import { expect, openHike, test } from './support/app.ts';
-import { mapSurface, hikeLine } from './support/map.ts';
+import { mapSurface, hikeLine, pin } from './support/map.ts';
 import { dayHikeRequests } from './support/tiles.ts';
 
 test('Trails opens without asking for location, photos, forecasts or names', async ({
@@ -149,6 +149,11 @@ test('My Location puts only a rounded map center in the address, even on a small
 
 		await expect(link).toBeInViewport({ ratio: 0.95 });
 	}
+	await page.keyboard.press('/');
+	const field = page.getByRole('combobox', { name: /Search My Hikes/ });
+	await expect(field).toBeFocused();
+	await expect(field).toBeInViewport({ ratio: 0.95 });
+	await expect(page.getByText(/Search text goes to openhikes.app/)).toBeInViewport({ ratio: 0.95 });
 	await page.getByRole('button', { name: 'My Location', exact: true }).press('Enter');
 	await expect(page).toHaveURL(/&map=47\.635,12\.913,\d+\.\d{2}$/);
 	expect(page.url()).not.toContain('47.635271');
@@ -156,6 +161,30 @@ test('My Location puts only a rounded map center in the address, even on a small
 	await page.reload();
 	await expect(page.getByRole('listitem').first()).toBeVisible();
 	await expect(page.getByRole('img', { name: /My Location/ })).toHaveCount(0);
+});
+
+test('a keyboard search reveals its privacy notice over a compact place preview', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 480 });
+	await page.goto('/');
+	const field = page.getByRole('combobox', { name: /Search My Hikes/ });
+	await field.fill('47.63, 12.95');
+	await page.getByRole('option', { name: /47.63/ }).click();
+	await expect(page.getByRole('link', { name: 'Start a Trail Here' })).toBeVisible();
+	const sheet = page.getByRole('main');
+	const resize = page.getByRole('button', { name: 'Resize panel' });
+	const height = async () => (await sheet.boundingBox())?.height ?? 0;
+	const initial = await height();
+	await resize.press('Enter');
+	await expect.poll(height).toBeGreaterThan(initial);
+	await resize.press('Enter');
+	await expect.poll(height).toBeLessThan(initial);
+	await page.keyboard.press('/');
+	await expect(field).toBeFocused();
+	await expect.poll(height).toBe(initial);
+	await expect(field).toBeInViewport({ ratio: 0.95 });
+	await expect(page.getByText(/Search text goes to openhikes.app/)).toBeInViewport({ ratio: 0.95 });
 });
 
 test('a broad map in the address waits for a useful scale', async ({ page }) => {
@@ -278,4 +307,74 @@ test('returning from Import GPX keeps the panel where its link was pressed', asy
 	await page.getByRole('button', { name: 'Trails', exact: true }).click();
 	await expect(link).toBeFocused();
 	await expect.poll(offset).toBe(top);
+});
+
+test('Forward keeps the ordinary maker launcher when a place is also previewed', async ({
+	page
+}) => {
+	await page.goto('/');
+	const field = page.getByRole('combobox');
+	await field.fill('47.63, 12.95');
+	await field.press('Enter');
+	await expect(pin(page, '47.63, 12.95')).toBeVisible();
+	const make = page.getByRole('link', { name: 'Make a Trail' });
+	await make.press('Enter');
+	await expect(page.getByRole('heading', { name: 'New Trail' })).toBeVisible();
+	await mapSurface(page).press('Enter');
+	await expect(page).toHaveURL(/make#/);
+	await page.goBack();
+	await expect(make).toBeFocused();
+	await page.goForward();
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(make).toBeFocused();
+	await expect(make).toBeInViewport();
+});
+
+test('returning to a lower trail restores the clicked row and list offset', async ({ page }) => {
+	await page.goto('/');
+	const row = page.getByRole('listitem').last().getByRole('button');
+	await row.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+	// Keep the row fully visible without aligning it to an edge.
+	const panel = page.locator('#screen-panel');
+	await panel.evaluate((element) => element.scrollBy(0, 10));
+	const offset = () => panel.evaluate((element) => element.scrollTop);
+	const top = await offset();
+	expect(top).toBeGreaterThan(0);
+	await row.click();
+	await page.getByRole('button', { name: 'Trails', exact: true }).click();
+	await expect(row).toBeFocused();
+	await expect(row).toBeInViewport();
+	await expect.poll(offset).toBe(top);
+});
+
+test('a panned preview survives planning and repeats at the original center', async ({ page }) => {
+	await page.goto('/');
+	const line = hikeLine(page).first();
+	await expect(line).toBeVisible();
+	await mapSurface(page).press('ArrowRight');
+	await expect(page).toHaveURL(/&map=/);
+	const path = await line.getAttribute('d');
+	const field = page.getByRole('combobox');
+	const name = '47.63, 12.95';
+	const marker = pin(page, name);
+	const left = () => marker.evaluate((el) => el.getBoundingClientRect().left);
+	await field.fill(name);
+	await field.press('Enter');
+	const initial = await left();
+	const y = await marker.evaluate((el) => el.getBoundingClientRect().top);
+	await page.mouse.move(initial - 50, y);
+	await page.mouse.down();
+	await page.mouse.move(initial + 50, y, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(left).not.toBe(initial);
+	const moved = await left();
+	await page.getByRole('link', { name: 'Import GPX' }).click();
+	await expect(page).toHaveURL('/edit');
+	await page.goBack();
+	await expect.poll(left).toBe(moved);
+	await field.fill(name);
+	await field.press('Enter');
+	await expect.poll(left).toBe(initial);
+	await page.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(line).toHaveAttribute('d', path ?? '');
 });

@@ -14,7 +14,7 @@ function head(shell: string, path: string, value: ReturnType<typeof publication>
 	const title = escape(value.listing.title + ' · OpenHikes');
 	const description = escape(
 		'A hike by ' +
-			value.listing.authorName +
+			(value.listing.authorName || 'Anonymous') +
 			(value.listing.hikeDate ? ' · ' + value.listing.hikeDate : '')
 	);
 	const canonical = 'https://openhikes.app' + path;

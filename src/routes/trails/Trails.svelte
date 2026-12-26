@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack, onDestroy, tick } from 'svelte';
 	import { goto, afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -22,8 +23,14 @@
 
 	import { areaPhotos } from '#lib/places/photos/selection.ts';
 	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
+
+	const privacyId = $props.id();
+	let asked = $state(false);
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { front = false }: { front?: boolean } = $props();
 	const { scene, createTrailBrowser, createGallery, photoSearch, media, publications } = useApp();
+	const notice = $derived(publications ? t.communityPrivacy : t.searchPrivacy);
 	const path = untrack(() => trailPath(front, !!publications));
 	const memory = useReturn();
 	const visitKey = useEntry();
@@ -242,12 +249,14 @@
 		};
 	});
 	const base = $derived(trailMap(browser.trails, highlight, frame, open));
-	const content = $derived(browser.nearby?.map(base, (id) => publish(id, undefined, true)) ?? base);
+	const content = $derived(
+		browser.nearby?.map(t, base, (id) => publish(id, undefined, true)) ?? base
+	);
 	$effect(() => {
 		if (!detail) {
 			const map = place
 				? placeMap(place)
-				: gallery.withPins({ ...content, position, view: position ?? frame ?? bareView });
+				: gallery.withPins(t, { ...content, position, view: position ?? frame ?? bareView });
 			scene.show({ ...map, visit: visitKey });
 		}
 	});
@@ -291,15 +300,28 @@
 		}}
 		previewing={!!place}
 	>
-		{#snippet photos()}<PhotoStrip {gallery} heading="Photos in This Area" />{/snippet}
+		{#snippet photos()}<PhotoStrip {gallery} heading={t.areaPhotos} />{/snippet}
 		{#snippet header()}<ListHeader>
 				<Find
 					{publish}
+					{privacyId}
+					{notice}
+					bind:asked
 					focus={fromLink && restore === undefined}
 					search={prior?.launcher === 'search' && returning}
 					bind:place
 					{navigate}
 				/>
-			</ListHeader>{/snippet}
+			</ListHeader>
+			{#if !asked}<p id={privacyId}>{notice}</p>{/if}
+		{/snippet}
 	</TrailScreen>
 {/if}
+
+<style>
+	p {
+		font: var(--text-footnote);
+		color: var(--secondary-label);
+		overflow-wrap: anywhere;
+	}
+</style>

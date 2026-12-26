@@ -81,6 +81,8 @@ describe('Browser upload rehearsal', () => {
 		lon.value = '10';
 		await preview();
 		expect(element('summary').textContent).toContain('Look for the bridge');
+		expect(element('preview').textContent).toMatch(/search\s+engines can index/);
+		expect(calls.some((url) => url.includes('/parts/'))).toBe(false);
 		await press('back');
 		await preview();
 		await press('send');
@@ -103,6 +105,9 @@ describe('Browser upload rehearsal', () => {
 		await choose();
 		await preview();
 		expect(element('summary').textContent).toContain('No route');
+		expect(element('preview').textContent).toMatch(
+			/photos and your credit.*search\s+engines can index/
+		);
 		fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
 		await press('send');
 		expect(element('error').textContent).toContain('try again');

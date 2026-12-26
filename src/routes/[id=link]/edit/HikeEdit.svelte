@@ -23,6 +23,7 @@
 	import SaveHike from '../../SaveHike.svelte';
 	import { edited } from '#lib/library/save-copy.svelte.ts';
 	import { shared } from '#lib/library/new-hike.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -34,6 +35,9 @@
 	import HikeStatusScreen from '#lib/hikes/HikeStatusScreen.svelte';
 	import type { SharedHike } from '#lib/hikes/share-document.ts';
 	import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		/** The link whose hike is edited, for as long as this editor is open. */
@@ -75,7 +79,7 @@
 	const frame = $derived(openingFrame(editor.line));
 
 	$effect(() => {
-		scene.show(isOpen ? editorMap(editor, frame) : EMPTY_MAP_CONTENT);
+		scene.show(isOpen ? editorMap(t, editor, frame) : EMPTY_MAP_CONTENT);
 	});
 
 	// The edit in the address, replacing the entry: no history entry a change.
@@ -110,12 +114,12 @@
 {#if isOpen}
 	<EditorScreen
 		{editor}
-		back={{ href: resolve('/[id=link]', { id }), label: editor.line?.title ?? 'Hike' }}
+		back={{ href: resolve('/[id=link]', { id }), label: editor.line?.title ?? t.hike }}
 		{linkProblem}
 		onSave={(file) => files.save(file)}
 	>
 		{#snippet saveCopy()}<SaveHike
-				label="Save as a New Hike"
+				label="saveNew"
 				candidate={hike ? edited(editor, shared(id, hike, null)) : null}
 			/>{/snippet}
 	</EditorScreen>

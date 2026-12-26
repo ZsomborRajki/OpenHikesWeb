@@ -26,6 +26,11 @@ describe('the search field', () => {
 		expect(matchHikes(hikes, 'kuhr')).toEqual([hike]);
 		expect(matchHikes(hikes, 'thic')).toEqual(hikes);
 		expect(matchHikes(hikes, ' ')).toEqual([]);
+		expect(matchHikes(hikes, 'hick')).toEqual([]);
+	});
+	it('finds a Japanese peak inside a note without spaces', () => {
+		const hike = { id: 'a', name: '秋', notes: '名古屋から御在所岳を目指す', places: [] };
+		expect(matchHikes([hike], '御在所岳')).toEqual([hike]);
 	});
 	it('never asks for any prefix of coordinates', () => {
 		const pair = ' -47.63, +12.95 ';
@@ -62,6 +67,22 @@ describe('the search field', () => {
 		expect(classifyName('North Ridge 47')).toEqual({ q: 'North Ridge 47' });
 		expect(classifyName('E4')).toEqual({ explicit: 'E4' });
 	});
+	it('offers a title confirmation only for bare digits in the published reader', () => {
+		for (const numeric of ['2', '2026', '０２', '4'.repeat(96)]) {
+			expect(classifyName(' ' + numeric + ' ', true)).toEqual({ numeric });
+			expect(classifyName(numeric)).toBe('incomplete');
+			expect(classifyStop(numeric)).toBe('incomplete');
+		}
+		expect(classifyName('4'.repeat(97), true)).toBe('long');
+		for (const pair of ['47.63, 12.95', '-47.6, +12', '47° 30′ 00″ N, 12° 15′ 00″ E']) {
+			for (let i = 1; i <= pair.length; i++) {
+				const prefix = pair.slice(0, i);
+				const query = classifyName(prefix, true);
+				expect(query).not.toHaveProperty('q');
+				if (!/^\d+$/.test(prefix.trim())) expect(query).not.toHaveProperty('numeric');
+			}
+		}
+	});
 	it('checks the folded length and word budget before asking', () => {
 		expect(classifyName(' ß ')).toEqual({ q: 'ß' });
 		expect(classifyName('山')).toBe('short');
@@ -69,10 +90,12 @@ describe('the search field', () => {
 		expect(classifyName('a'.repeat(97))).toBe('long');
 		expect(classifyName('a '.repeat(9))).toBe('long');
 	});
-	it('previews the named pin without replacing the prior camera', () => {
+	it('keeps a camera for the same preview and recenters a new search at identical coordinates', () => {
 		const place = { name: 'Lake', latitude: 85.051, longitude: 180 };
 		const result = placeMap(place);
 		expect(result.view).toBe(place);
+		expect(placeMap(place).view).toBe(result.view);
+		expect(placeMap({ ...place }).view).not.toBe(result.view);
 		expect(result.frame?.north).toBeCloseTo(85.051);
 		expect(result.markers).toMatchObject([{ coordinate: place, label: 'Lake' }]);
 	});

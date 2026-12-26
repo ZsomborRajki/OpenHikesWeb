@@ -1,3 +1,4 @@
+import { fill, type Catalog } from '#lib/general/catalog.ts';
 import { continuousLongitudes, type Coordinate } from '#lib/general/geodesy.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
 import type { TrailFilters } from '../trail-filters.ts';
@@ -98,7 +99,7 @@ export class Nearby {
 			if (!signal.aborted) this.#status = loaded ? 'partial' : 'failed';
 		}
 	}
-	map(base: MapContent, open: (id: string) => void): MapContent {
+	map(t: Catalog, base: MapContent, open: (id: string) => void): MapContent {
 		const { lines, markers } = base;
 		const shown = this.rows;
 		const result = {
@@ -112,7 +113,7 @@ export class Nearby {
 			result.markers.push({
 				id,
 				coordinate: row,
-				label: 'Published hike: ' + row.title,
+				label: fill(t.publishedPin, { title: row.title }),
 				role: 'place',
 				symbol: null,
 				glyph: null,

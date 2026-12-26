@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { Snippet } from 'svelte';
 	import type { ReadWeather } from '#lib/hikes/weather.ts';
 	import WeatherSection from '#lib/hikes/WeatherSection.svelte';
@@ -14,6 +15,9 @@
 	import type { ShadedRun } from '#lib/hikes/shaded-run.ts';
 	import type { TrailDetail } from './trail-detail.svelte.ts';
 	import TrailFacts from './TrailFacts.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		saveCopy?: Snippet;
@@ -57,34 +61,29 @@
 	$effect(() => {
 		if (returning) document.getElementById(editId)?.focus();
 	});
-	const titles = {
-		loading: 'Opening Trail…',
-		gone: 'Trail Not Found',
-		unavailable: 'Trail Unavailable'
-	};
+	const titles = $derived({
+		loading: t.openingTrail,
+		gone: t.trailNotFound,
+		unavailable: t.trailUnavailable
+	});
 	const title = $derived(
-		!valid
-			? 'Invalid Trail Link'
-			: state.status === 'shown'
-				? state.trail.name
-				: titles[state.status]
+		!valid ? t.invalidTrail : state.status === 'shown' ? state.trail.name : titles[state.status]
 	);
 </script>
 
 <Screen>
 	<ScreenHeader focusBack={!returning} {title} {back} />
 	{#if !valid}
-		<p role="alert">This address doesn’t identify a trail. Check the link or browse the map.</p>
+		<p role="alert">{t.invalidAddress}</p>
 	{:else if state.status === 'gone'}
 		<p role="status">
-			This trail may have moved or been removed from OpenStreetMap. Browse the map to find another
-			trail.
+			{t.missingTrail}
 		</p>
 	{:else if state.status === 'unavailable'}
 		<p role="status">
-			We couldn’t read the trails in this area. Check your connection and try again.
+			{t.unreadableArea}
 		</p>
-		<ActionButton onclick={retry}>Try Again</ActionButton>
+		<ActionButton onclick={retry}>{t.tryAgain}</ActionButton>
 	{:else if state.status === 'shown' && detail.line}
 		{@const facts = state.trail.facts}
 		<HikeMeasurements
@@ -98,12 +97,12 @@
 			{onScrub}
 		/>
 		<div role="status">
-			{#if detail.elevation === 'loading' && coloring !== 'elevation'}<p>Reading elevations…</p>
+			{#if detail.elevation === 'loading' && coloring !== 'elevation'}<p>{t.readingElevations}</p>
 			{:else if detail.elevation === 'unavailable'}<p>
-					Elevations are unavailable. Walking time assumes level ground.
+					{t.noElevations}
 				</p>{/if}
 			{#if detail.measurement.status === 'unavailable'}<p>
-					Surface and difficulty couldn’t be read.
+					{t.noBreakdown}
 				</p>{/if}
 		</div>
 		{@render photos()}
@@ -112,10 +111,10 @@
 		<WeatherSection route={state.trail.route} {readWeather} />
 		<ActionRow>
 			<ActionButton icon={Download} unavailable={pending} onclick={onDownload}>
-				Download GPX
+				{t.downloadGpx}
 			</ActionButton>
 			<ActionButton icon={PenLine} id={editId} unavailable={pending} onclick={edit}>
-				Edit Route
+				{t.editRoute}
 			</ActionButton>
 		</ActionRow>
 		{@render saveCopy?.()}

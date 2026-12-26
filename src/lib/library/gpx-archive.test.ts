@@ -9,7 +9,9 @@ describe('GPX archive', () => {
 			{ ...walk(), title: 'Été' },
 			{ ...walk('two'), title: 'Été', notes: 'Noon' }
 		];
-		const bytes = Buffer.from(await gpxArchive(hikes).contents.arrayBuffer());
+		const archive = gpxArchive(hikes, 'Meine Wanderungen');
+		expect(archive.name).toBe('Meine Wanderungen.zip');
+		const bytes = Buffer.from(await archive.contents.arrayBuffer());
 		expect(bytes.readUInt32LE(-22 + bytes.length)).toBe(0x06054b50);
 		expect(bytes.readUInt16LE(bytes.length - 12)).toBe(2);
 		let index = bytes.readUInt32LE(bytes.length - 6);

@@ -1,3 +1,6 @@
+import type { Catalog } from '#lib/general/catalog.ts';
+import type { GpxPlace } from '#lib/hikes/gpx/gpx-reader.ts';
+import { placeKindName } from '#lib/hikes/hike-figures.ts';
 import type { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
 import type { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
 import type { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
@@ -39,7 +42,7 @@ export function waymarked(detail: TrailDetail, places: readonly SharedPlace[]): 
 	};
 }
 
-export function drawing(maker: TrailMaker): Candidate | null {
+export function drawing(maker: TrailMaker, template?: string, locale?: string): Candidate | null {
 	if (
 		maker.tracing.pending ||
 		maker.awaitsHeights ||
@@ -66,7 +69,7 @@ export function drawing(maker: TrailMaker): Candidate | null {
 		fragment: maker.fragment,
 		hike: {
 			...untimed,
-			title: maker.defaultTitle(),
+			title: maker.defaultTitle(template, locale),
 			source: { kind: 'maker' },
 			route: maker.measuredRoute,
 			places: maker.waypoints,
@@ -90,21 +93,32 @@ function keepsRecording(editor: RouteEditor, base: Candidate) {
 function readyToSave(editor: RouteEditor) {
 	return editor.canMakeSteps && !editor.session?.isSelectingStretch;
 }
-export function edited(editor: RouteEditor, base: Candidate | null = null): Candidate | null {
+function trackTitle(line: NonNullable<RouteEditor['line']>, t?: Catalog) {
+	return line.unnamed && t ? t.hike : line.title;
+}
+function filePlace({ unnamed, ...place }: GpxPlace, t?: Catalog): SharedPlace {
+	return unnamed && t ? { ...place, name: placeKindName(place.kind, t) } : place;
+}
+export function edited(
+	editor: RouteEditor,
+	base: Candidate | null = null,
+	t?: Catalog
+): Candidate | null {
 	const { line, source, figures, editedRoute: route, hasChanges } = editor;
 	if (!line || !source || !figures || !readyToSave(editor)) return null;
 	const timed = route.some((point) => point.seconds !== undefined);
 	const kind = timed ? 'walk' : 'trail';
 	if (source.kind === 'file') {
-		const { title, places, notes, startsAt } = line;
+		const { places, notes, startsAt } = line;
 
 		return {
 			changed: hasChanges,
 			trackName: line.trackName ?? null,
+			trackPlaces: places.map((place) => filePlace(place)),
 			hike: {
 				...untimed,
-				title,
-				places,
+				title: trackTitle(line, t),
+				places: places.map((place) => filePlace(place, t)),
 				notes,
 				route,
 				figures,

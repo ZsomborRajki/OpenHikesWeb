@@ -5,6 +5,8 @@
 	closing actions offer (HikeRouteTrimLink.swift), or get the app.
 -->
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { Snippet } from 'svelte';
 	import type { ReadWeather } from './weather.ts';
 	import WeatherSection from './WeatherSection.svelte';
@@ -25,6 +27,9 @@
 	import type { RouteColoring } from './route-shading.ts';
 	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		hideDate?: boolean;
@@ -73,31 +78,31 @@
 	<ScreenHeader
 		{...back && { back, focusBack: true }}
 		title={hike.title}
-		{...!hideDate && { subtitle: hikeSubtitle(hike) }}
+		{...!hideDate && { subtitle: hikeSubtitle(hike, language.locale, t) }}
 	/>
 
 	{#if hike.sharedBy !== null}
-		<p class="shared-by">Shared by {hike.sharedBy}</p>
+		<p class="shared-by">{fill(t.sharedBy, { name: hike.sharedBy })}</p>
 	{/if}
 
 	<HikeMeasurements {timing} {hike} {coloring} {shades} {trail} {onColor} {onScrub} />
 
 	{#if hike.notes !== null}
 		<section class="section" aria-labelledby="notes-heading">
-			<h2 id="notes-heading">Notes</h2>
+			<h2 id="notes-heading">{t.notes}</h2>
 			<p class="notes">{hike.notes}</p>
 		</section>
 	{/if}
 
 	{#if hike.places.length > 0}
 		<section class="section" aria-labelledby="places-heading">
-			<h2 id="places-heading">Places</h2>
+			<h2 id="places-heading">{t.places}</h2>
 			<GroupedList>
 				{#each hike.places as place, index (index)}
 					<li class="place">
 						<span class="name">{place.name}</span>
 						<span class="detail">
-							{placeKindName(place.kind)}{place.note === null ? '' : ` · ${place.note}`}
+							{placeKindName(place.kind, t)}{place.note === null ? '' : ` · ${place.note}`}
 						</span>
 					</li>
 				{/each}
@@ -109,10 +114,10 @@
 	{@render places()}
 	{#if readWeather}<WeatherSection route={hike.route} {readWeather} />{/if}
 	<ActionRow>
-		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
-		{#if editHref}<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>
+		<ActionButton icon={Download} onclick={onDownload}>{t.downloadGpx}</ActionButton>
+		{#if editHref}<ActionButton icon={PenLine} href={editHref}>{t.editRoute}</ActionButton>
 			<ActionButton variant="prominent" icon={Smartphone} href={APP_STORE_URL}>
-				Get OpenHikes
+				{t.getOpenHikes}
 			</ActionButton>
 		{/if}
 	</ActionRow>

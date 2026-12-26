@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { listBack } from '../../trails/list-return.ts';
 	import SaveHike from '../../SaveHike.svelte';
@@ -14,13 +15,15 @@
 	import Review from '#lib/trails/published/Review.svelte';
 	import { publicID, type publication } from '#lib/trails/published/publication.ts';
 	import type { PageProps } from './$types';
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { params }: PageProps = $props();
 	const { publications: reader, scene, trail, routeColoring, files } = useApp();
 	let result = $state.raw<ReturnType<typeof publication> | 'loading' | 'gone' | 'failed'>(
 		'loading'
 	);
 	let attempt = $state(0);
-	const back = $derived(listBack(false, !!reader));
+	const back = listBack(false, !!reader);
 	$effect(() => {
 		const current = attempt;
 		const id = publicID(params.key);
@@ -60,14 +63,16 @@
 				)
 			: []
 	);
-	$effect(() => scene.show(shown ? hikeMapContent(shown.hike, shades) : EMPTY_MAP_CONTENT, shown));
+	$effect(() =>
+		scene.show(shown ? hikeMapContent(t, shown.hike, shades) : EMPTY_MAP_CONTENT, shown)
+	);
 </script>
 
 {#if shown && reader}
 	{@const data = shown}
 	<HikeScreen
 		{back}
-		hike={data.hike}
+		hike={data.hike.sharedBy === null ? { ...data.hike, sharedBy: t.anonymousAuthor } : data.hike}
 		hideDate={!data.listing.hikeDate}
 		coloring={routeColoring.chosen}
 		{shades}
@@ -81,7 +86,7 @@
 		{/snippet}
 		{#snippet saveCopy()}
 			{#if !data.listing.hikeDate}<p>
-					No hike date was supplied. My Hikes will use the day you save it.
+					{t.missingHikeDate}
 				</p>{/if}
 			<SaveHike
 				candidate={{
@@ -103,18 +108,18 @@
 			{back}
 			focusBack
 			title={result === 'loading'
-				? 'Opening Hike…'
+				? t.openingPersonal
 				: result === 'gone'
-					? 'Hike Not Found'
+					? t.hikeNotFound
 					: result === 'failed'
-						? 'Hike Unavailable'
-						: 'Author Blocked'}
+						? t.personalUnavailable
+						: t.authorBlocked}
 		/>
 		{#if result === 'failed'}
-			<p role="status">We couldn’t open the published hike. Check your connection and try again.</p>
-			<ActionButton onclick={() => attempt++}>Try Again</ActionButton>
+			<p role="status">{t.openPublishedFailed}</p>
+			<ActionButton onclick={() => attempt++}>{t.tryAgain}</ActionButton>
 		{:else if result === 'gone'}<p>
-				This hike may have been removed. Browse Trails for another hike.
+				{t.publishedRemoved}
 			</p>{/if}
 		{#if reader && result !== 'loading'}<Blocked blocks={reader.blocks} />{/if}
 	</Screen>

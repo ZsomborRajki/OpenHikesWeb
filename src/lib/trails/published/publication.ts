@@ -1,3 +1,4 @@
+import { fill, type Catalog } from '#lib/general/catalog.ts';
 import * as z from 'zod/mini';
 import { parseShareDocument } from '#lib/hikes/share-document.ts';
 
@@ -7,7 +8,7 @@ export const author = z.object({
 	authorID: z.string().check(z.regex(/^(?:web-)?[a-f0-9]{64}$/)),
 	authorName: z.pipe(
 		z.string(),
-		z.transform((value) => value.trim() || 'Anonymous')
+		z.transform((value) => value.trim())
 	)
 });
 export type Author = z.infer<typeof author>;
@@ -57,7 +58,7 @@ export function publication(id: string, value: unknown) {
 	return {
 		listing: data.listing,
 		photos: data.photos,
-		hike: { ...result.hike, sharedBy: data.listing.authorName }
+		hike: { ...result.hike, sharedBy: data.listing.authorName || null }
 	};
 }
 
@@ -76,14 +77,16 @@ export function publicID(key: string) {
 	return publicKey(id) === key && listing.shape.id.safeParse(id).success ? id : null;
 }
 
-export function report(id: string, setID?: string) {
-	const body =
-		'Published hike: ' +
-		publicKey(id) +
-		(setID ? '\nPhoto set: ' + setID : '') +
-		'\nPlease describe the problem:\n';
+export function report(t: Catalog, id: string, setID?: string) {
+	const key = publicKey(id);
+	const body = setID
+		? fill(t.reportPhotosBody, { id: key, set: setID })
+		: fill(t.reportBody, { id: key });
 	return (
-		'mailto:zsombor.rajki@gmail.com?subject=OpenHikes%20report&body=' + encodeURIComponent(body)
+		'mailto:zsombor.rajki@gmail.com?subject=' +
+		encodeURIComponent(t.reportSubject) +
+		'&body=' +
+		encodeURIComponent(body)
 	);
 }
 

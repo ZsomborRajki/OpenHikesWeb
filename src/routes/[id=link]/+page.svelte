@@ -3,6 +3,7 @@
 	import SavedLink from './SavedLink.svelte';
 	import SaveHike from '../SaveHike.svelte';
 	import { shared } from '#lib/library/new-hike.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { resolve } from '$app/paths';
 	import PlaceSection from '#lib/places/PlaceSection.svelte';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -13,6 +14,9 @@
 	import { shadedRuns } from '#lib/hikes/route-shading.ts';
 	import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
 	import type { PageProps } from './$types';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	let { params }: PageProps = $props();
 
@@ -44,17 +48,17 @@
 		if (shown !== null) void trail.measure(shown.route);
 	});
 
-	const base = $derived(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(shown, shades));
+	const base = $derived(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(t, shown, shades));
 	// The hike is the subject: its line recolored keeps the place a scrub marks on it.
 	$effect(() => {
-		scene.show(shown === null ? EMPTY_MAP_CONTENT : browser.withPins(base), shown);
+		scene.show(shown === null ? EMPTY_MAP_CONTENT : browser.withPins(t, base), shown);
 	});
 </script>
 
 {#if viewer.state.status === 'shown'}
 	{@const hike = viewer.state.hike}
 	<HikeScreen
-		back={{ href: resolve('/'), label: 'Trails' }}
+		back={{ href: resolve('/'), label: t.trails }}
 		{readWeather}
 		{hike}
 		coloring={routeColoring.chosen}
@@ -69,7 +73,7 @@
 				candidate={trail.measurement.status === 'measuring'
 					? null
 					: shared(params.id, { ...hike, places: browser.waypoints(hike.places) }, analysis)}
-				waiting={trail.measurement.status === 'measuring' ? 'Waiting for trail measurements…' : ''}
+				waiting={trail.measurement.status === 'measuring' ? t.waitingTrail : ''}
 			/>{/snippet}
 		{#snippet places()}<PlaceSection
 				{media}

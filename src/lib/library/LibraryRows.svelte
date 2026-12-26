@@ -1,8 +1,16 @@
 <script lang="ts">
-	import { formatDay, formatDistance, formatElevation } from '#lib/general/formatting.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	import { fill } from '#lib/general/catalog.ts';
+	import { formatDay } from '#lib/general/formatting.ts';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import { sketch } from './library-map.ts';
 	import type { Summary } from './hike-library.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+	const units = useUnits();
+
 	let {
 		restoreRow,
 		rows,
@@ -27,15 +35,24 @@
 	let count = $derived(rows.length ? batch : 0);
 	$effect(() => {
 		const total = rows.length;
-		let frame = 0;
+		if (total <= batch) return;
+		// Yield to the browser between groups without waiting for a full
+		// frame of the map to be painted for every 32 links.
+		const { port1, port2 } = new MessageChannel();
 		let shown = batch;
-		function more() {
+		function stop() {
+			port1.onmessage = null;
+			port1.close();
+			port2.close();
+		}
+		port1.onmessage = () => {
 			shown += batch;
 			count = shown;
-			if (shown < total) frame = requestAnimationFrame(more);
-		}
-		if (total > batch) frame = requestAnimationFrame(more);
-		return () => cancelAnimationFrame(frame);
+			if (shown < total) port2.postMessage(null);
+			else stop();
+		};
+		port2.postMessage(null);
+		return stop;
 	});
 	// A returned row may be in a later batch. Stop once focus is
 	// restored or the reader has moved on.
@@ -62,18 +79,18 @@
 					</svg>
 					<span class="text">
 						<strong>{row.title}</strong>
-						<span>{formatDay(row.date)}</span>
+						<span>{formatDay(row.date, language.locale)}</span>
 						<span>
-							{d === null ? 'Distance unknown' : formatDistance(d)} · {c === null
-								? 'Climb unknown'
-								: formatElevation(c) + ' climb'}
+							{d === null ? t.distanceUnknown : units.format.distance(d)} · {c === null
+								? t.climbUnknown
+								: fill(t.climbValue, { distance: units.format.elevation(c) })}
 						</span>
 					</span>
 				</a>
 				<label>
 					<input
 						type="checkbox"
-						aria-label={'Select ' + row.title}
+						aria-label={fill(t.selectHike, { name: row.title })}
 						checked={selected.get(row.address) === row.revision}
 						onchange={() => onToggle(row.address, row.revision)}
 					/>

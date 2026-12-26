@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import AuthorText from './published/AuthorText.svelte';
 	import { formatDay } from '#lib/general/formatting.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { publicKey } from './published/publication.ts';
@@ -6,6 +8,8 @@
 	import TrailSummary from './TrailSummary.svelte';
 	import type { TrailBrowser } from './trail-browser.svelte.ts';
 	const units = useUnits();
+	const language = useLanguage();
+	const t = $derived(language.text);
 	interface Props {
 		browser: TrailBrowser;
 		publish: (id: string) => void;
@@ -27,7 +31,7 @@
 </script>
 
 {#if current !== undefined}
-	<h2>Trails</h2>
+	<h2>{t.trails}</h2>
 {/if}
 <GroupedList>
 	{#each browser.nearby?.rows ?? [] as row (row.id)}
@@ -36,8 +40,10 @@
 				<span class="published">
 					<strong><bdi>{row.title}</bdi></strong>
 					<span>
-						By <bdi>{row.authorName}</bdi>{#if row.hikeDate}
-							· {formatDay(row.hikeDate)}{/if} · {units.format.roadDistance(row.distanceMeters)}
+						<AuthorText text={t.publishedBy} name={row.authorName} />{#if row.hikeDate}
+							· {formatDay(row.hikeDate, language.locale)}{/if} · {units.format.roadDistance(
+							row.distanceMeters
+						)}
 					</span>
 				</span>
 			</button>

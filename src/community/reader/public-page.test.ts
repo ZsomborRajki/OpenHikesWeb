@@ -34,6 +34,13 @@ describe('published pages', () => {
 		expect(removed.headers.get('x-robots-tag')).toContain('noindex');
 		expect(await removed.text()).toBe('');
 	});
+	it('keeps the English preview credit when the publication supplies no author name', async () => {
+		const { edge, hike, env } = await reader(false);
+		delete hike.values.authorName;
+		await scheduled(env);
+		const html = await (await publishedPage(request(), edge, shell)).text();
+		expect(html).toContain('A hike by Anonymous');
+	});
 	it('never indexes private links, noncanonical requests, failed reads or a broken shell', async () => {
 		const { edge } = await reader();
 		const html = await (await publishedPage(request(), edge, shell)).text();

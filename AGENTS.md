@@ -340,7 +340,7 @@ may depend on:
   it writes its state. Its methods answer with an outcome, not an exception,
   when its source fails: the screen that asked has to say something either
   way.
-- **A screen component owns its copy and takes typed problems**, such as a
+- **A screen component chooses its messages and takes typed problems**, such as a
   `LoadProblem`, never a ready-made sentence.
 - **A route is wiring.** It reads the app from context (`useApp()`), sets what
   the map shows, and passes `resolve()`d links down. Logic worth a test lives
@@ -636,9 +636,16 @@ edit hears of it as it is taken and once more where it is let go.
   trail graph, its breakdown and the leg router, every constant of the
   elevation squares, DIN 33466's paces, every constant of Edit Route and its
   moving time, and the GPX importer's limits.
-- **Copy is a simple explanation**, in English, written in the component that
-  shows it. An empty state says what is missing and what to do next. Use the
-  typographic ’ and “ ” in copy.
+- **Copy is a simple explanation.** An empty state says what is missing and
+  what to do next. `general/catalogs/en.json` defines the keys. Each language
+  of the documents has a matching catalog with the same placeholders. Give
+  translators whole sentences and use the language’s cardinal plural forms
+  for counts. Keep user text and provider names intact.
+- **The layout owns the language choice.** Load the first supported browser
+  preference or English. A choice in the panel lasts through navigation
+  until reload and updates the existing screen and map. Browser regions
+  still decide unit defaults. Keep the choice out of links, storage, files
+  and API requests. A failed switch leaves the current catalog in place.
 - **Figures are formatted per locale** through `general/formatting.ts`.
   Road distances, elevation, speed and wind follow the browser region’s road units.
   Temperature follows its weather units independently. The Units controls
@@ -799,7 +806,10 @@ and mark an incomplete result. A waymark or loop filter requires facts
 that only the waymarked trails carry.
 
 Only canonical `/community/h-<hexadecimal UTF-8 name>` pages with a
-successful fresh public read may be indexed. The standalone
+successful fresh public read may be indexed in this rehearsal. Before enabling
+indexing, review whether consent for existing iOS publications covers search
+engines. Keep them out of search indexes until that consent is confirmed.
+The standalone
 `reader/public-page.ts` handler has no deployed route. Public copies
 in the draft library have a distinct published source. The browser
 stores each blocked name and pseudonymous ID separately in local

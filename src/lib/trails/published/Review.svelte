@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import AuthorText from './AuthorText.svelte';
 	import { tick } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
@@ -6,6 +8,8 @@
 	import { report, type Listing, type PhotoPage } from './publication.ts';
 	import type { Publications } from './nearby.svelte.ts';
 	import Photo from './Photo.svelte';
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { reader, listing, first }: { reader: Publications; listing: Listing; first: PhotoPage } =
 		$props();
 	let page = $derived(first);
@@ -42,33 +46,37 @@
 </script>
 
 <section>
-	<h2 tabindex="-1" bind:this={heading}>Published Hike</h2>
+	<h2 tabindex="-1" bind:this={heading}>{t.publishedHike}</h2>
 	<p>
-		Report opens a draft in your email app. Describe the problem and send it there. Blocking hides
-		this author’s hikes and photos in this browser.
+		{t.reportHint}
 	</p>
 	<ActionRow>
-		<ActionButton href={report(listing.id)}>Report Hike</ActionButton>
-		<ActionButton onclick={() => reader.blocks.change(listing, true)}>Block Author</ActionButton>
+		<ActionButton href={report(t, listing.id)}>{t.reportHike}</ActionButton>
+		<ActionButton onclick={() => reader.blocks.change(listing, true)}>{t.blockAuthor}</ActionButton>
 	</ActionRow>
-	{#if reader.blocks.failed}<p role="alert">We couldn’t save your change in this browser.</p>{/if}
+	{#if reader.blocks.failed}<p role="alert">{t.blocksFailed}</p>{/if}
 	{#each visible as set (set.id)}
 		<h3>
-			Photos by <bdi>{set.authorName}</bdi>{#if set.takenOn}
-				· {formatDay(set.takenOn)}{/if}
+			<AuthorText text={t.photosBy} name={set.authorName} />{#if set.takenOn}
+				· {formatDay(set.takenOn, language.locale)}{/if}
 		</h3>
 		{#if set.photos.length}
 			<ActionButton onclick={() => (active = active === set.id ? undefined : set.id)}>
-				{active === set.id ? 'Hide' : 'Show'} Photos by <bdi>{set.authorName}</bdi> ({set.photos
-					.length})
+				<AuthorText
+					text={(active === set.id ? t.hidePhotosBy : t.showPhotosBy).replace(
+						'{count}',
+						set.photos.length.toLocaleString(language.locale)
+					)}
+					name={set.authorName}
+				/>
 			</ActionButton>
 			{#if active === set.id}
 				<Photo {reader} {set} />
 			{/if}
 		{/if}
 		<ActionRow>
-			<ActionButton href={report(listing.id, set.id)}>
-				Report Photos by <bdi>{set.authorName}</bdi>
+			<ActionButton href={report(t, listing.id, set.id)}>
+				<AuthorText text={t.reportPhotosBy} name={set.authorName} />
 			</ActionButton>
 			{#if set.authorID !== listing.authorID}
 				<ActionButton
@@ -77,14 +85,14 @@
 						heading.focus();
 					}}
 				>
-					Block <bdi>{set.authorName}</bdi>
+					<AuthorText text={t.blockNamed} name={set.authorName} />
 				</ActionButton>
 			{/if}
 		</ActionRow>
 	{/each}
-	{#if failed}<p role="status">We couldn’t open more photos. Try again.</p>{/if}
+	{#if failed}<p role="status">{t.morePhotosFailed}</p>{/if}
 	{#if page.next}<ActionButton unavailable={busy} onclick={() => void more()}>
-			More Photos
+			{t.morePhotos}
 		</ActionButton>{/if}
 </section>
 

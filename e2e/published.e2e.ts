@@ -1,3 +1,6 @@
+import { fill } from '../src/lib/general/catalog.ts';
+import de from '../src/lib/general/catalogs/de.json' with { type: 'json' };
+import en from '../src/lib/general/catalogs/en.json' with { type: 'json' };
 import type { BrowserContext, Page } from '@playwright/test';
 import type { PhotoPage } from '#lib/trails/published/publication.ts';
 import { encodeCoordinates } from '#lib/hikes/polyline.ts';
@@ -5,7 +8,7 @@ import { jpeg } from '../src/community/offline.fixtures.ts';
 import sample from '../src/community/reader/fixtures/detail.json' with { type: 'json' };
 import { test, expect } from './support/app.ts';
 import { mapSurface } from './support/map.ts';
-import { violations } from './support/axe.ts';
+import { violations } from './support/accessibility.ts';
 import { answerDayHikes } from './support/tiles.ts';
 
 const title = 'Orchard <b>walk</b>';
@@ -126,7 +129,7 @@ test('blocking in another tab removes the author from live search, list and map 
 }) => {
 	const { requests } = await preview(context);
 	await page.goto('/?community');
-	const field = page.getByRole('combobox');
+	const field = page.getByRole('combobox', { name: en.searchCommunity });
 	await field.fill('49.3, 8.31');
 	await expect(page.getByRole('option', { name: /Show on map/ })).toBeVisible();
 	await field.fill('Orchard');
@@ -169,7 +172,7 @@ test('an active title search resumes after block storage recovers', async ({ con
 	await other.evaluate(() => localStorage.setItem('openhikes.blocked.broken', 'invalid'));
 	await page.goto('/?community');
 	await expect(page.getByText(/couldn’t read your blocked authors/)).toBeVisible();
-	await page.getByRole('combobox').fill('Orchard');
+	await page.getByRole('combobox', { name: en.searchCommunity }).fill('Orchard');
 	await expect(page.getByText(/No matches. Try another name/)).toBeVisible();
 	await other.evaluate(() => localStorage.removeItem('openhikes.blocked.broken'));
 	await expect(
@@ -324,4 +327,134 @@ test('Back after reloading the saved copy reopens the local published reader and
 	await expect(page.getByRole('link', { name: 'Report Hike' })).toBeVisible();
 	await page.goBack();
 	await expect(row(page)).toBeVisible();
+});
+
+test('switching language keeps the published hike, report identity and local block list', async ({
+	page,
+	context
+}) => {
+	const { requests } = await preview(context);
+	await page.goto('/?community');
+	const field = page.getByRole('combobox', { name: en.searchCommunity });
+	await expect(field).toHaveAccessibleDescription(en.communityPrivacy);
+	await expect(pin(page)).toBeVisible();
+	await page.getByText(/Language · English/).press('Enter');
+	await page.getByRole('combobox', { name: en.language, exact: true }).selectOption('de');
+	await expect(page.getByRole('button', { name: fill(de.publishedPin, { title }) })).toBeVisible();
+	const translated = page.getByRole('combobox', { name: de.searchCommunity });
+	await expect(translated).toHaveAccessibleDescription(de.communityPrivacy);
+	await translated.fill('Orchard');
+	await expect(translated).toHaveAccessibleDescription(de.communityPrivacy);
+	await expect(
+		page.getByRole('group', { name: de.publishedHikes }).getByRole('option')
+	).toContainText(author);
+	await translated.press('Enter');
+	await expect(page.getByRole('heading', { name: title })).toBeVisible();
+	await expect(page.getByText(note)).toBeVisible();
+	await expect(page.getByText(de.missingHikeDate)).toBeVisible();
+	const link = page.getByRole('link', { name: de.reportHike, exact: true });
+	await expect(link).toHaveAttribute('href', /^mailto:/);
+	const mail = new URL((await link.getAttribute('href')) ?? '');
+	expect(mail.searchParams.get('subject')).toBe(de.reportSubject);
+	expect(mail.searchParams.get('body')).toBe(fill(de.reportBody, { id: 'h-6f6c64' }));
+	await page.getByRole('button', { name: de.blockAuthor, exact: true }).press('Enter');
+	await expect(page.getByRole('heading', { name: de.authorBlocked })).toBeVisible();
+	await page.getByText(fill(de.blockedAuthors, { count: 1 })).press('Enter');
+	await page.getByRole('button', { name: fill(de.unblockAuthor, { name: author }) }).press('Enter');
+	await expect(page.getByRole('heading', { name: title })).toBeVisible();
+	expect(requests.filter((path) => path === 'hikes/old')).toHaveLength(1);
+});
+
+test('title search keeps results from the other source and announces each outage', async ({
+	page,
+	context
+}) => {
+	await preview(context);
+	await page.goto('/?community');
+	const field = page.getByRole('combobox', { name: en.searchCommunity });
+	await page.route('**/api/search', (route) => route.fulfill({ status: 503 }));
+	await field.fill('Orchard');
+	await expect(page.getByText(en.searchUnavailable)).toBeVisible();
+	await expect(page.getByRole('option', { name: /Orchard/ })).toBeVisible();
+	await page.unroute('**/api/search');
+	await page.route('**/api/search', (route) =>
+		route.fulfill({
+			json: { trails: [], places: [{ id: 'n1', kind: 'village', name: 'Village', ...point }] }
+		})
+	);
+	await page.route('**/api/community/v1/search', (route) => route.fulfill({ status: 503 }));
+	await field.fill('Village');
+	await expect(page.getByText(en.missingPublished, { exact: false })).toBeVisible();
+	await expect(page.getByRole('option', { name: /Village/ })).toBeVisible();
+	await expect(page.getByRole('group', { name: en.publishedHikes })).toHaveCount(0);
+});
+
+test('only an explicitly confirmed numeric title reaches the published reader', async ({
+	page,
+	context
+}) => {
+	await page.clock.install();
+	await preview(context);
+	const searches: string[] = [];
+	page.on('request', (request) => {
+		if (request.url().endsWith('/search')) searches.push(request.postData() ?? '');
+	});
+	await page.route('**/api/community/v1/search', (route) =>
+		route.fulfill({ json: { items: [{ ...sample.listing, title: '2026' }], next: null } })
+	);
+	await page.goto('/?community');
+	const field = page.getByRole('combobox', { name: en.searchCommunity });
+	const prompt = page.getByRole('option', { name: /Search published hikes/ });
+	for (const value of ['4', '47', '47.63', '47.63, 12.95', '2026']) {
+		await field.fill(value);
+		await page.clock.fastForward(301);
+	}
+	await expect(prompt).toContainText('2026');
+	expect(searches).toEqual([]);
+	await field.press('Enter');
+	await expect(page.getByRole('option', { name: /2026 Test/ })).toBeVisible();
+	expect(searches.map((value) => JSON.parse(value) as unknown)).toEqual([
+		{ title: '2026', limit: 5 }
+	]);
+	await field.fill('202');
+	await expect(prompt).toContainText('202');
+	await page.clock.fastForward(301);
+	expect(searches).toHaveLength(1);
+	await prompt.click();
+	await field.fill('20.2, 1');
+	await page.clock.fastForward(301);
+	await expect(prompt).toHaveCount(0);
+	await expect(page.getByRole('option', { name: /Show on map/ })).toBeVisible();
+	expect(searches.every((value) => !value.includes('20.2'))).toBe(true);
+});
+
+test('typing after navigating the last results restores the field and notice on a short sheet', async ({
+	page,
+	context
+}) => {
+	await page.setViewportSize({ width: 320, height: 480 });
+	await preview(context);
+	const places = Array.from({ length: 5 }, (_, i) => ({
+		...point,
+		id: 'n' + String(i + 1),
+		name: 'Hill ' + String(i),
+		kind: 'village'
+	}));
+	await page.route('**/api/search', (route) => route.fulfill({ json: { trails: [], places } }));
+	await page.goto('/?community');
+	const field = page.getByRole('combobox', { name: en.searchCommunity });
+	await field.fill('Hill');
+	const results = page.getByRole('listbox', { name: en.searchResults });
+	await expect(results.getByRole('option')).toHaveCount(6);
+	for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
+	const last = results.getByRole('option', { name: /Hill 4/ });
+	await expect(last).toHaveAttribute('aria-selected', 'true');
+	await expect(last).toBeInViewport({ ratio: 0.95 });
+	await expect(field).toBeFocused();
+	await page.keyboard.insertText('s');
+	await expect(field).toHaveValue('Hills');
+	await expect(field).toBeInViewport({ ratio: 0.95 });
+	await expect(page.getByText(en.communityPrivacy)).toBeInViewport({ ratio: 0.95 });
+	await last.click();
+	await expect(page.getByRole('link', { name: en.startTrailHere })).toBeVisible();
 });

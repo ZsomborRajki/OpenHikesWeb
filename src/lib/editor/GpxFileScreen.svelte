@@ -13,6 +13,8 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import FileUp from '@lucide/svelte/icons/file-up';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -23,6 +25,9 @@
 	import type { GpxProblem } from '#lib/hikes/gpx/gpx-reader.ts';
 	import EditorScreen from './EditorScreen.svelte';
 	import type { RouteEditor } from './route-editor.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		saveCopyAction: Snippet<[boolean]>;
@@ -47,17 +52,13 @@
 
 	const source = $derived(editor.source?.kind === 'file' ? editor.source : null);
 
-	const PROBLEMS: Readonly<Record<GpxProblem, string>> = {
-		unreadable:
-			'This file couldn’t be read. Check that it’s a GPX file, or export it again from the app it came from.',
-		notGpx: 'This file isn’t a GPX file. Choose a file ending in .gpx, as hiking apps export them.',
-		noTrack:
-			'This GPX file has no track or route in it to edit. Choose one with a recorded or planned line.',
-		tooShort:
-			'This GPX file has only one point, which is a place and not a line. Choose one with a track in it.',
-		tooLarge:
-			'This file is larger than 32 MB, more than a hike’s GPX file is. Choose a smaller one, or split it first.'
-	};
+	const PROBLEMS: Readonly<Record<GpxProblem, string>> = $derived({
+		unreadable: t.fileUnreadable,
+		notGpx: t.notGpx,
+		noTrack: t.noTrack,
+		tooShort: t.onePoint,
+		tooLarge: t.fileTooLarge
+	});
 
 	async function open(file: File | undefined): Promise<void> {
 		if (file === undefined) return;
@@ -114,7 +115,7 @@
 	class="picker"
 	type="file"
 	accept=".gpx,application/gpx+xml"
-	aria-label="GPX file"
+	aria-label={t.gpxFile}
 	tabindex="-1"
 	onchange={choose}
 />
@@ -125,36 +126,34 @@
 
 {#if source === null}
 	<Screen>
-		<ScreenHeader title="Edit a GPX File" {back} />
+		<ScreenHeader title={t.editFile} {back} />
 		<div class="drop" class:dragged={isDraggedOver}>
 			<FileUp size={40} strokeWidth={1.5} aria-hidden="true" />
 			<p>
 				{#if touch.current}
-					Choose a GPX file to cut its ends off, change a stretch or reshape it, then download it
-					again.
+					{t.chooseGpxHint}
 				{:else}
-					Choose a GPX file, or drop one anywhere on this page, to cut its ends off, change a
-					stretch or reshape it, then download it again.
+					{t.dropGpxHint}
 				{/if}
 			</p>
 			<ActionButton variant="prominent" icon={FileUp} onclick={() => picker?.click()}>
-				Choose a GPX File
+				{t.chooseFile}
 			</ActionButton>
 		</div>
-		<p class="status" role="status">{isReading ? 'Reading the file…' : ''}</p>
+		<p class="status" role="status">{isReading ? t.readingFile : ''}</p>
 		{@render problemText()}
 		<p class="footnote">
-			The file stays on this device. Save a copy in My Hikes or download your edit before leaving.
+			{t.filePrivacy}
 		</p>
 	</Screen>
 {:else}
 	<EditorScreen {editor} {back} {onSave}>
 		{#snippet saveCopy()}{@render saveCopyAction(isReading)}{/snippet}
 		<div class="file">
-			<p class="from" tabindex="-1" bind:this={opened}>From the file “{source.name}”.</p>
+			<p class="from" tabindex="-1" bind:this={opened}>{fill(t.fromFile, { name: source.name })}</p>
 			{#if source.lineCount > 1}
 				<label class="track" for="{id}-track">
-					<span>Track</span>
+					<span>{t.track}</span>
 					<select
 						id="{id}-track"
 						value={source.lineIndex}
@@ -163,13 +162,16 @@
 						}}
 					>
 						{#each editor.fileLines as name, index (index)}
-							<option value={index}>{name}</option>
+							<option value={index}>
+								{name ??
+									fill(t.trackNumber, { number: (index + 1).toLocaleString(language.locale) })}
+							</option>
 						{/each}
 					</select>
 				</label>
 			{/if}
-			<ActionButton icon={FileUp} onclick={() => picker?.click()}>Open Another File</ActionButton>
-			<p class="status" role="status">{isReading ? 'Reading the file…' : ''}</p>
+			<ActionButton icon={FileUp} onclick={() => picker?.click()}>{t.openAnotherFile}</ActionButton>
+			<p class="status" role="status">{isReading ? t.readingFile : ''}</p>
 			{@render problemText()}
 		</div>
 	</EditorScreen>

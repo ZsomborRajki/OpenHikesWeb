@@ -1,10 +1,39 @@
 import { expect, test } from './support/app.ts';
 import { hikeLine, mapSurface, pin, stop } from './support/map.ts';
 import { readDraftFragment } from '../src/lib/maker/draft-link.ts';
+import en from '../src/lib/general/catalogs/en.json' with { type: 'json' };
 
 const town = { name: 'Haßloch', kind: 'town', id: 'n42', latitude: 49.3, longitude: 8.31 };
 const trail = { ...town, name: 'Mühlenweg', kind: 'trail', id: 'r29768', relationId: 29768 };
 const names = { places: [town], trails: [trail] };
+
+test('typing again on a short sheet brings the field and the search notice back into view', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 480 });
+	const places = Array.from({ length: 5 }, (_, i) => ({
+		...town,
+		id: 'n' + String(i + 1),
+		name: 'Hill ' + String(i)
+	}));
+	await page.route('**/api/search', (route) => route.fulfill({ json: { trails: [], places } }));
+	await page.goto('/');
+	const field = page.getByRole('combobox', { name: en.searchAll });
+	await field.fill('Hill');
+	const results = page.getByRole('listbox', { name: en.searchResults });
+	await expect(results.getByRole('option')).toHaveCount(5);
+	for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+	const last = results.getByRole('option', { name: /Hill 4/ });
+	await expect(last).toHaveAttribute('aria-selected', 'true');
+	await expect(last).toBeInViewport({ ratio: 0.95 });
+	await expect(field).toBeFocused();
+	await page.keyboard.insertText('s');
+	await expect(field).toHaveValue('Hills');
+	await expect(field).toBeInViewport({ ratio: 0.95 });
+	await expect(page.getByText(en.searchPrivacy)).toBeInViewport({ ratio: 0.95 });
+	await last.click();
+	await expect(page.getByRole('link', { name: en.startTrailHere })).toBeVisible();
+});
 
 test('a keyboard search opens a town, then a nearby trail, and Back returns to the list', async ({
 	page

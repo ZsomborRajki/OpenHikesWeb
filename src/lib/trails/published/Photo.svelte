@@ -1,13 +1,21 @@
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { Publications } from './nearby.svelte.ts';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import type { PhotoPage } from './publication.ts';
 	import ActionRow from '#lib/design/ActionRow.svelte';
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { reader, set }: { reader: Publications; set: PhotoPage['items'][number] } = $props();
 	let index = $state(0);
 	let large = $state(false);
 	let frame: HTMLDivElement;
 	let visible = $state(false);
+	const number = $derived((index + 1).toLocaleString(language.locale));
+	const degrees = $derived(
+		new Intl.NumberFormat(language.locale, { minimumFractionDigits: 5, maximumFractionDigits: 5 })
+	);
 	const coordinate = $derived(set.photos[index]?.coordinate);
 	function move(step: number) {
 		index += step;
@@ -51,26 +59,32 @@
 
 <div bind:this={frame} class:large>
 	{#if failed}
-		<p role="status">This photo couldn’t be opened.</p>
-		<ActionButton onclick={() => attempt++}>Retry Photo</ActionButton>
+		<p role="status">{t.photoFailed}</p>
+		<ActionButton onclick={() => attempt++}>{t.retryPhoto}</ActionButton>
 	{:else if url}
-		<img src={url} alt="Photo {index + 1} by {set.authorName}" onerror={() => (failed = true)} />
+		<img
+			src={url}
+			alt={fill(t.photoBy, { number, name: set.authorName || t.anonymousAuthor })}
+			onerror={() => (failed = true)}
+		/>
 	{/if}
 </div>
 <p role="status">
-	Photo {index + 1} of {set.photos.length}
+	{fill(t.photoPosition, { number, total: set.photos.length.toLocaleString(language.locale) })}
 	{#if coordinate}
-		· {coordinate.latitude.toFixed(5)}, {coordinate.longitude.toFixed(5)}{/if}
+		· {degrees.format(coordinate.latitude)}, {degrees.format(coordinate.longitude)}{/if}
 </p>
 <ActionRow>
 	{#if set.photos.length > 1}
-		<ActionButton unavailable={index === 0} onclick={() => move(-1)}>Previous Photo</ActionButton>
+		<ActionButton unavailable={index === 0} onclick={() => move(-1)}>
+			{t.previousPhoto}
+		</ActionButton>
 		<ActionButton unavailable={index + 1 === set.photos.length} onclick={() => move(1)}>
-			Next Photo
+			{t.nextPhoto}
 		</ActionButton>
 	{/if}
 	<ActionButton onclick={() => (large = !large)}>
-		{large ? 'Thumbnail' : 'Larger Photo'}
+		{large ? t.thumbnail : t.largerPhoto}
 	</ActionButton>
 </ActionRow>
 

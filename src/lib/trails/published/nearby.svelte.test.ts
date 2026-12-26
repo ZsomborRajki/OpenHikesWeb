@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
 import { Blocks } from './blocks.svelte.ts';
 import { Nearby } from './nearby.svelte.ts';
@@ -53,9 +54,15 @@ describe('published hikes near the map', () => {
 		const open = vi.fn();
 		const way = vi.fn();
 		const map = nearby.map(
+			en,
 			{ ...EMPTY_MAP_CONTENT, interaction: { ...EMPTY_MAP_CONTENT.interaction, onLinePress: way } },
 			open
 		);
+		expect(map.markers[0]?.label).toBe('Published hike: ' + row.title);
+		expect(
+			nearby.map({ ...en, publishedPin: '{title} (public)' }, EMPTY_MAP_CONTENT, open).markers[0]
+				?.label
+		).toBe(row.title + ' (public)');
 		expect(map.lines).toHaveLength(1);
 		map.markers[0]?.action?.open();
 		const hit = { lineId: publicKey(row.id), coordinate: center, pieceIndex: 0, segmentIndex: 0 };
@@ -67,7 +74,7 @@ describe('published hikes near the map', () => {
 		// The stand-in does not persist writes. Exercise the same invalidation with a changed store.
 		storage.read = vi.fn().mockReturnValue([row]);
 		reader.blocks.reload();
-		expect(nearby.map(EMPTY_MAP_CONTENT, open).markers).toEqual([]);
+		expect(nearby.map(en, EMPTY_MAP_CONTENT, open).markers).toEqual([]);
 		expect(browser.trails).toHaveLength(25);
 		storage.read = () => [];
 		stop?.();
@@ -83,7 +90,7 @@ describe('published hikes near the map', () => {
 		nearby.retry();
 		nearby.watch(area, ALL_TRAILS);
 		await vi.waitFor(() => expect(nearby.status).toBe('ready'));
-		expect(nearby.map(EMPTY_MAP_CONTENT, vi.fn()).lines).toEqual([]);
+		expect(nearby.map(en, EMPTY_MAP_CONTENT, vi.fn()).lines).toEqual([]);
 		reader.lines.mockResolvedValueOnce([]);
 		nearby.watch(area, ALL_TRAILS);
 		await vi.waitFor(() => expect(nearby.status).toBe('ready'));

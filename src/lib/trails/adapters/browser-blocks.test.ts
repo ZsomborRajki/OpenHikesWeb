@@ -28,6 +28,12 @@ describe('blocked authors', () => {
 		expect(localStorage.length).toBe(0);
 		stop();
 	});
+	it('stores a missing credit without any translated display name', () => {
+		const list = new Blocks(browserBlocks);
+		list.change({ ...person, authorName: '' }, true);
+		expect(new Blocks(browserBlocks).people).toEqual([{ ...person, authorName: '' }]);
+		list.change(person, false);
+	});
 	it('keeps a failed block in this tab and refuses to pretend a saved block was lifted', () => {
 		const list = new Blocks({
 			...browserBlocks,

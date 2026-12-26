@@ -1,34 +1,44 @@
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import AuthorText from './AuthorText.svelte';
 	import { tick } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import type { Blocks } from './blocks.svelte.ts';
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { blocks }: { blocks: Blocks } = $props();
-	let summary: HTMLElement;
+	let summary = $state<HTMLElement>();
 	function remove(index: number) {
 		const person = blocks.people[index];
 		if (!person) return;
 		blocks.change(person, false);
-		void tick().then(() => summary.focus());
+		// Unblocking the open hike replaces this entire screen and focuses its Back button.
+		void tick().then(() => summary?.focus());
 	}
 </script>
 
 <details>
-	<summary bind:this={summary}>Blocked Authors ({blocks.people.length})</summary>
+	<summary bind:this={summary}>
+		{fill(t.blockedAuthors, { count: blocks.people.length.toLocaleString(language.locale) })}
+	</summary>
 	{#if blocks.people.length}
-		<p>Unblock an author to see their hikes and photos again in this browser.</p>
+		<p>{t.unblockHint}</p>
 		{#each blocks.people as person, i (person.authorID)}
-			<ActionButton onclick={() => remove(i)}>Unblock <bdi>{person.authorName}</bdi></ActionButton>
+			<ActionButton onclick={() => remove(i)}>
+				<AuthorText text={t.unblockAuthor} name={person.authorName} />
+			</ActionButton>
 		{/each}
 	{:else}<p>
-			Block an author on a published hike to hide their hikes and photos in this browser.
+			{t.blockHint}
 		</p>{/if}
 </details>
 {#if blocks.unreadable}
-	<p role="alert">We couldn’t read your blocked authors. Published hikes are hidden.</p>
-	<ActionButton onclick={() => blocks.reload()}>Reload Blocked Authors</ActionButton>
+	<p role="alert">{t.blocksUnreadable}</p>
+	<ActionButton onclick={() => blocks.reload()}>{t.reloadBlocks}</ActionButton>
 {:else if blocks.failed}
 	<p role="alert">
-		We couldn’t save this change. Check browser storage. Changes may be lost on reload.
+		{t.blocksFailed}
 	</p>
 {/if}
 
