@@ -1,5 +1,7 @@
 import { boundsOf, continuousLongitudes, type Bounds } from '#lib/general/geodesy.ts';
-import type { MapContent } from '#lib/map/map-content.ts';
+import { nearbyFrame } from './trail-address.ts';
+import type { Place } from './name-search.ts';
+import { EMPTY_MAP_CONTENT, type MapContent } from '#lib/map/map-content.ts';
 import { NO_INTERACTION, type MapLine } from '#lib/map/map-surface.ts';
 import type { CuratedTrail } from './trail-cell-library.ts';
 
@@ -46,4 +48,22 @@ export function sketch(trail: CuratedTrail): string {
 			return x.toFixed(1) + ',' + y.toFixed(1);
 		})
 		.join(' ');
+}
+
+export function placeMap(place: Place): MapContent {
+	return {
+		...EMPTY_MAP_CONTENT,
+		preview: nearbyFrame(place),
+		markers: [
+			{
+				id: 'search-place',
+				coordinate: place,
+				label: place.name,
+				role: 'place',
+				symbol: null,
+				glyph: null,
+				draggable: false
+			}
+		]
+	};
 }
