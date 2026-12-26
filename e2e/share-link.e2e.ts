@@ -3,7 +3,7 @@ import { parseShareDocument } from '#lib/hikes/share-document.ts';
 import { writeLink } from '../src/worker/link-writer.ts';
 import { CountingLimiter, MemoryBucket, sha256 } from '../src/worker/worker.fixtures.ts';
 import { savedHikes } from './support/saved-hikes.ts';
-import { violations } from './support/axe.ts';
+import { violations } from './support/accessibility.ts';
 import { expect, test } from './support/app.ts';
 
 // Even a synthetic bearer should never be part of a trace.

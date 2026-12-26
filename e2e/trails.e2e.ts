@@ -198,7 +198,7 @@ test('a map that loads after the detail returns to nearby trails', async ({ page
 	const held = Promise.withResolvers<undefined>();
 	await page.route('**/_app/immutable/chunks/*.js', async (route) => {
 		const response = await route.fetch();
-		if ((await response.text()).includes('Sketch: the hike to scale')) {
+		if ((await response.text()).includes('sketch-note')) {
 			held.resolve(undefined);
 			await release.promise;
 		}

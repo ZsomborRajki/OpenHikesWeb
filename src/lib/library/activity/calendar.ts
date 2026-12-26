@@ -7,6 +7,7 @@ interface Month {
 	start: number;
 	end: number;
 	name: string;
+	period: string;
 	short: string;
 	distance: number;
 }
@@ -18,18 +19,19 @@ function shift(date: Date, days: number) {
 	return copy;
 }
 
-function yearLabel(calendar: string) {
+function yearLabel(calendar: string, locale: string) {
+	const displayed = new Intl.DateTimeFormat(locale, { year: 'numeric' });
+	if (calendar !== 'chinese' && calendar !== 'dangi') return (date: Date) => displayed.format(date);
 	const year = new Intl.DateTimeFormat('en', { calendar, year: 'numeric' });
 	return (date: Date) => {
 		const fields = year.formatToParts(date);
-		const numeric = fields.find((part) => part.type === 'year');
-		if (numeric) return numeric.value;
+
 		// Intl gives the Gregorian year of the Chinese new year. In
 		// Foundation the cycle starts at 1 in 1984, and again in 2044.
 		const related = fields.find((part) => ['relatedYear'].includes(part.type));
 		return related
-			? String(((((Number(related.value) - 1984) % 60) + 60) % 60) + 1)
-			: year.format(date);
+			? (((((Number(related.value) - 1984) % 60) + 60) % 60) + 1).toLocaleString(locale)
+			: displayed.format(date);
 	};
 }
 
@@ -43,7 +45,7 @@ export function calendarFor(locale: string) {
 		month: 'numeric',
 		day: 'numeric'
 	});
-	const yearName = yearLabel(calendar);
+	const yearName = yearLabel(calendar, locale);
 	const monthName = new Intl.DateTimeFormat(locale, { month: 'long' });
 	const short = new Intl.DateTimeFormat(locale, { month: 'narrow' });
 	const historyName = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' });
@@ -78,6 +80,7 @@ export function calendarFor(locale: string) {
 				start: first.getTime(),
 				end: after.getTime(),
 				name: monthName.format(middle),
+				period: historyName.format(middle),
 				short: short.format(middle),
 				distance: 0
 			});

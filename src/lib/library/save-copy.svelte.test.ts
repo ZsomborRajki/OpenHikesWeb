@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import de from '#lib/general/catalogs/de.json' with { type: 'json' };
 import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
 import { gpxTree, ScriptedGraph } from '#lib/editor/route-editor.fixtures.ts';
 import { aHike, WALK_ID } from '#lib/hikes/hike.fixtures.ts';
@@ -36,7 +37,7 @@ function setup() {
 	};
 	return { storage, services };
 }
-function editorForFile() {
+function editorForFile(file?: ReturnType<typeof gpxTree>) {
 	const track = [
 		{ ...spot(0), time: '2026-03-08T09:00:00Z' },
 		{ ...spot(1), time: '2026-03-08T09:15:00Z' },
@@ -45,7 +46,7 @@ function editorForFile() {
 	return new RouteEditor({
 		router: new ScriptedRouter(),
 		trailGraph: new ScriptedGraph().read,
-		parseXml: () => gpxTree(track, track),
+		parseXml: () => file ?? gpxTree(track, track),
 		now,
 		offsetMinutesAt: () => 0
 	});
@@ -135,11 +136,35 @@ describe('saving source snapshots', () => {
 		await copy.save();
 		expect(copy.problem).toBeNull();
 	});
+	it('saves an unnamed waypoint in the current language under the same file key', async () => {
+		const point = { latitude: 47.63, longitude: 12.95 };
+		const tree = gpxTree([point, { ...point, longitude: 12.96 }]);
+		const waypoint = {
+			...tree,
+			localName: 'wpt',
+			children: [],
+			getAttribute: (name: string) => (name === 'lat' ? '47.63' : name === 'lon' ? '12.95' : null)
+		};
+		const editor = editorForFile({ ...tree, children: [waypoint, ...tree.children] });
+		editor.openFile('', 'loop.gpx');
+		const first = edited(editor);
+		const translated = edited(editor, null, de);
+		if (!first || !translated) throw new Error();
+		const original = { ...point, name: 'Place', kind: 'place', note: null };
+		expect(first.trackPlaces).toEqual([original]);
+		const { storage, services } = setup();
+		const copy = new SaveCopy(translated, services);
+		await copy.save();
+		expect(copy.problem).toBeNull();
+		const id = await key(first);
+		expect(copy.id).toBe(id);
+		expect(value(await storage.load(id)).hike.places).toEqual([{ ...original, name: 'Ort' }]);
+	});
 	it('keeps only a local file name and separates identical tracks, cuts and untimed reversals', async () => {
 		const editor = editorForFile();
 		expect(edited(editor)).toBeNull();
 		editor.openFile('', 'C:\\private\\loop.gpx');
-		const first = edited(editor);
+		const first = edited(editor, null, de);
 		if (!first) throw new Error();
 		const saved = personalCopy(first, 'x', now(), tint());
 		expect(saved).toMatchObject({
@@ -236,7 +261,11 @@ describe('saving source snapshots', () => {
 		schedule.elapse();
 		await heights.answer();
 		const measured = drawing(maker);
-		expect(measured?.hike.route[1]?.elevation).toBe(501);
+		const localized = drawing(maker, 'Weg, {date}', 'de');
+		if (!localized || !measured) throw new Error();
+		expect(localized.hike.title).toMatch(/^Weg, /);
+		expect(await key(localized)).toBe(await key(measured));
+		expect(measured.hike.route[1]?.elevation).toBe(501);
 		maker.clear();
 		maker.setFollowsPaths(false);
 		maker.addStop(spot(0));

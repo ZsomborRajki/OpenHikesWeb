@@ -69,7 +69,21 @@ export class LibraryList {
 		const result = await this.library.list();
 		if (request !== this.#request) return;
 		this.#ready = true;
-		if (result.ok) this.#rows = result.value;
+		// A fresh read on Back returns clones. Replacing an unchanged list
+		// restarts both progressive rendering and map drawing during focus restoration.
+		if (result.ok && !sameSnapshot(this.#rows, result.value)) this.#rows = result.value;
 		this.#problem = result.ok ? null : result.problem;
 	}
+}
+
+function sameSnapshot(current: readonly Summary[], next: readonly Summary[]) {
+	return (
+		current.length === next.length &&
+		current.every((row, index) => {
+			const other = next[index];
+			return (
+				row.id === other?.id && row.address === other.address && row.revision === other.revision
+			);
+		})
+	);
 }

@@ -1,3 +1,4 @@
+import { translationAsset, prefix, marker } from '#lib/app/offline-shell.ts';
 import { shellRoute, prepare, published, stable, pruneUnused, handoff } from './shell.ts';
 import { answerMap, mapResource } from '#lib/app/kept-map.ts';
 import { immutable, assets } from '$app/manifest';
@@ -5,7 +6,6 @@ import { version } from '$app/env';
 
 declare const self: ServiceWorkerGlobalScope;
 
-const prefix = 'openhikes-shell-';
 const current = prefix + version;
 const publicFiles = new Set([
 	'/manifest.webmanifest',
@@ -14,7 +14,7 @@ const publicFiles = new Set([
 	'/icon-512.png'
 ]);
 for (const { path } of assets) if (path.startsWith('map/icons/')) publicFiles.add('/' + path);
-for (const { path } of immutable) publicFiles.add('/' + path);
+for (const { path } of immutable) if (!translationAsset('/' + path)) publicFiles.add('/' + path);
 
 // The registration check protects the transition. Serialize the cache open
 // with any deletion the outgoing worker already started before that check.
@@ -78,7 +78,7 @@ async function navigation(request: Request) {
 	return shell ?? fallback();
 }
 async function latest(signal: AbortSignal) {
-	const response = await fetch('/_app/version.json', {
+	const response = await fetch(marker, {
 		credentials: 'omit',
 		cache: 'no-store',
 		redirect: 'error',
@@ -116,15 +116,14 @@ async function serve(request: Request, path: string, client: string) {
 	// from module loads. These public files have one representation.
 	const key = path === '/' ? '/' : request;
 	const name = clients.get(client) ?? current;
-	const marked =
-		name === current || (await caches.match('/_app/version.json', { cacheName: name }));
+	const marked = name === current || (await caches.match(marker, { cacheName: name }));
 	const cached = marked && (await caches.match(key, { cacheName: name, ignoreVary: true }));
 	if (cached) return cached;
 	if (path.startsWith('/_app/immutable/')) {
 		for (const other of await caches.keys()) {
 			if (!other.startsWith(prefix) || other === name) continue;
 			const old = await caches.match(key, { cacheName: other, ignoreVary: true });
-			if (old && (await caches.match('/_app/version.json', { cacheName: other }))) return old;
+			if (old && (await caches.match(marker, { cacheName: other }))) return old;
 		}
 	}
 	return fetch(request);

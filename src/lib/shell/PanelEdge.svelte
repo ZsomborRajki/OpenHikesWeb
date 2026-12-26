@@ -1,5 +1,9 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { PANEL_WIDTH, type Layout } from './panel-layout.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	let { layout, onResize }: { layout: Layout; onResize: (width: number) => void } = $props();
 	let drag: { id: number; offset: number } | undefined;
@@ -30,8 +34,8 @@
 <div
 	role="separator"
 	aria-controls="screen-panel"
-	aria-label="Panel width"
-	title="Drag or use the arrow keys to resize the panel"
+	aria-label={t.panelWidth}
+	title={t.resizeHint}
 	aria-orientation="vertical"
 	tabindex="0"
 	aria-valuemin={PANEL_WIDTH}

@@ -1,7 +1,5 @@
-// The cache name is allocated before downloading. Only the last write
-// publishes a release. Keep its file list so an older worker checking a
-// new release can detect an evicted chunk without knowing the new build.
-const marker = '/_app/version.json';
+import { fileList, marker } from '#lib/app/offline-shell.ts';
+
 type ShellCache = Pick<Cache, 'match' | 'addAll' | 'put' | 'delete'>;
 
 // A preload alone can't make a relative import work under /hikes/. SvelteKit
@@ -31,23 +29,6 @@ async function checked(cache: ShellCache, version: string, files: string[]) {
 	);
 	if (valid.every(Boolean)) return shell;
 	return;
-}
-
-async function fileList(record: Response | undefined, version: string) {
-	if (!record) return;
-	const data: unknown = await record.json().catch(() => null);
-	if (
-		!data ||
-		typeof data !== 'object' ||
-		!('version' in data) ||
-		data.version !== version ||
-		!('files' in data) ||
-		!Array.isArray(data.files)
-	)
-		return;
-	const files: unknown[] = data.files;
-	if (!files.every((path): path is string => typeof path === 'string')) return;
-	return files;
 }
 
 export async function published(cache: ShellCache, version: string) {

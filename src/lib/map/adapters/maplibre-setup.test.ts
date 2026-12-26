@@ -1,5 +1,5 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { MAP_ATTRIBUTION } from '../style/openhikes-style.ts';
 import { MAP_FOCUS_ID } from '../map-surface.ts';
 import { openMap, styleLoaded } from './maplibre-setup.ts';
 
@@ -25,13 +25,10 @@ vi.mock('maplibre-gl', () => ({
 			return recording.ready;
 		}
 		once = recording.listen;
+		addControl = recording.control;
 		getCanvas() {
 			return recording.canvas;
 		}
-		addControl = recording.control;
-	},
-	AttributionControl: class {
-		constructor(readonly options: unknown) {}
 	}
 }));
 
@@ -53,14 +50,12 @@ describe('opening the map', () => {
 		expect(container.replaceChildren).toHaveBeenCalledOnce();
 	});
 	it('reserves the credits and waits for the style', async () => {
-		const map = start().open();
+		const { map, credits } = start().open();
+		expect(recording.control).toHaveBeenCalledWith(credits, 'top-right');
 		expect(recording.canvas.id).toBe(MAP_FOCUS_ID);
 		const options = recording.settings.mock.lastCall?.[0];
 		expect(options?.pixelRatio).toBe(2);
-		expect(recording.control).toHaveBeenCalledWith(
-			{ options: { compact: true, customAttribution: MAP_ATTRIBUTION } },
-			'top-right'
-		);
+
 		const first = styleLoaded(map);
 		expect(recording.listen.mock.lastCall?.[0]).toBe('style.load');
 		recording.listen.mock.lastCall?.[1]();

@@ -1,11 +1,6 @@
-import {
-	AttributionControl,
-	Map as MapLibreMap,
-	type LngLatBounds,
-	type StyleSpecification
-} from 'maplibre-gl';
+import { Map as MapLibreMap, type LngLatBounds, type StyleSpecification } from 'maplibre-gl';
+import { MapCredits } from './maplibre-language.ts';
 import { MAXIMUM_ZOOM, MAP_FOCUS_ID } from '../map-surface.ts';
-import { MAP_ATTRIBUTION } from '../style/openhikes-style.ts';
 
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
 const MAXIMUM_PIXEL_RATIO = 2;
@@ -36,13 +31,12 @@ export function openMap(
 	// The visible rectangle has north at the top, even with Shift and an arrow.
 	map.keyboard.disableRotation();
 	map.touchZoomRotate.disableRotation();
-	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
+	map.getCanvas().id = MAP_FOCUS_ID;
 	// Reserve the full credit before any source tiles arrive. Otherwise the
 	// uncovered center shifts after opening an addressed camera.
-	const credits = new AttributionControl({ compact: true, customAttribution: MAP_ATTRIBUTION });
+	const credits = new MapCredits();
 	map.addControl(credits, 'top-right');
-	map.getCanvas().id = MAP_FOCUS_ID;
-	return map;
+	return { map, credits };
 }
 
 export function styleLoaded(map: MapLibreMap): Promise<void> {

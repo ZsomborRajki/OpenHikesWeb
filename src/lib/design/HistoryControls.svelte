@@ -8,6 +8,7 @@
 	import ActionRow from './ActionRow.svelte';
 
 	interface Props {
+		t: { undo: string; redo: string };
 		model: {
 			readonly canUndo: boolean;
 			readonly canRedo: boolean;
@@ -18,7 +19,7 @@
 		onRemove?: (id: string) => void;
 	}
 
-	let { model, onEscape, onRemove }: Props = $props();
+	let { t, model, onEscape, onRemove }: Props = $props();
 	const id = $props.id();
 
 	async function travel(direction: 'undo' | 'redo'): Promise<void> {
@@ -72,7 +73,7 @@
 		unavailable={!model.canUndo}
 		onclick={() => void travel('undo')}
 	>
-		Undo
+		{t.undo}
 	</ActionButton>
 	<ActionButton
 		id="{id}-redo"
@@ -81,6 +82,6 @@
 		unavailable={!model.canRedo}
 		onclick={() => void travel('redo')}
 	>
-		Redo
+		{t.redo}
 	</ActionButton>
 </ActionRow>

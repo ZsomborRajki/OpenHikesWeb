@@ -58,6 +58,13 @@ describe('LibraryTotals calendar', () => {
 			new Date(comparison(calendarFor(locale), new Date(2027, 1, 20)).byNow).getFullYear()
 		).toBe(2026);
 	});
+	it('writes the whole month and year together in the display language', () => {
+		const now = new Date(2026, 1, 1);
+		const data = comparison(calendarFor('ja'), now);
+		expect(data.year).toBe('2026年');
+		expect(data.current[1]?.period).toBe('2026年2月');
+		expect(comparison(calendarFor('de-AT'), now).current[0]?.period).toBe('Jänner 2026');
+	});
 	it('gives Pagumen its own bar', () => {
 		const now = new Date(2026, 8, 7);
 		const data = totals([entry(now, 600)], now, 'en-u-ca-ethiopic');

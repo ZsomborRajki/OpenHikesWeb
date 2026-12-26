@@ -2,7 +2,7 @@
 // can return a partial page even when another hundred entries follow.
 function handles(data: DataTransfer) {
 	const files: File[] = [];
-	const refused: string[] = [];
+	const refused: (string | null)[] = [];
 	const entries: FileSystemEntry[] = [];
 	for (const item of data.items) {
 		if (item.kind !== 'file') continue;
@@ -12,7 +12,7 @@ function handles(data: DataTransfer) {
 		const file = entry?.isDirectory ? null : item.getAsFile();
 		if (file) files.push(file);
 		else if (entry) entries.push(entry);
-		else refused.push('File');
+		else refused.push(null);
 	}
 	if (!entries.length && !files.length) for (const file of data.files) files.push(file);
 	return { files, refused, entries };

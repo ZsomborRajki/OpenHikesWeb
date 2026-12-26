@@ -21,7 +21,10 @@
 	});
 	$effect(() => {
 		if (!activity || !list.rows.length) return;
-		const timer = setTimeout(() => (now = new Date()), nextChange(list.rows, now, units.locale));
+		const timer = setTimeout(
+			() => (now = new Date()),
+			nextChange(list.rows, now, units.calendarLocale)
+		);
 		return () => clearTimeout(timer);
 	});
 	const entries = $derived(activity ? outings(list.rows, now.getTime()) : []);

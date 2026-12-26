@@ -91,7 +91,8 @@ export interface App {
 	readonly createTrailBrowser: () => TrailBrowser;
 	readonly readNames: ReadNames;
 	readonly readWeather: ReadWeather;
-	readonly viewer: HikeViewer;
+	/** Incoming routes can mount while the previous screen is still leaving. */
+	readonly createViewer: () => HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
 	/** What a hike's line is colored by, chosen once for every hike the page shows, and every trail drawn. */
@@ -188,7 +189,8 @@ export function composeApp(configuration: AppConfiguration): App {
 			),
 		readNames: httpNames((url, options) => fetch(url, options)),
 		readWeather: httpWeather((url, options) => fetch(url, options)),
-		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url, { cache: 'no-store' }))),
+		createViewer: () =>
+			new HikeViewer(new HttpSharedHikeSource((url) => fetch(url, { cache: 'no-store' }))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
 		maker: trailMaker(squares, router),

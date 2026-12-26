@@ -1,12 +1,16 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { fill } from '#lib/general/catalog.ts';
 	import { tick } from 'svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import LibraryProblem from './LibraryProblem.svelte';
+	import type { Part } from './backup/backup.ts';
 	import type { Backups } from './backup/backups.svelte.ts';
 	import type { Refusal } from './import-file.ts';
 	import type { ImportGpx } from './import-gpx.svelte.ts';
-
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let {
 		passphrase = $bindable(),
 		importer,
@@ -27,25 +31,23 @@
 	let report = $state<HTMLParagraphElement>();
 	const unavailable = $derived(blocked || importer.busy || backups.busy);
 	const result = $derived(backups.result);
-	const reasons: Record<Refusal['problem'], string> = {
-		unreadable: 'The GPX file or saved hike couldn’t be read.',
-		notGpx: 'Choose a .gpx file.',
-		tooShort: 'Only one point.',
-		noTrack: 'No track or route.',
-		tooLarge: 'Over 32 MiB, 500,000 points or 50 tracks, or nested too deeply.',
-		conflict: 'Already saved.',
-		file: 'Couldn’t open this file or folder.',
-		withdrawal:
-			'Some links may still work. Keep your site data. Reconnect and try Stop Sharing or Delete again in a minute.',
-		passphrase:
-			'Enter at least 12 characters for the backup passphrase. For Restore, check the original passphrase and ZIP.',
-		blocked: 'Close other OpenHikes tabs.',
-		full: 'Free space on this device.',
-		unavailable: 'Check storage permissions.',
-		missing: 'The hike disappeared. Try again.',
-		newer: 'Reload OpenHikes.',
-		invalid: 'Check the name and route.'
-	};
+	const reasons: Record<Refusal['problem'], string> = $derived({
+		unreadable: t.refusedUnreadable,
+		notGpx: t.refusedNotGpx,
+		tooShort: t.refusedTooShort,
+		noTrack: t.refusedNoTrack,
+		tooLarge: t.refusedTooLarge,
+		conflict: t.refusedConflict,
+		file: t.refusedFile,
+		withdrawal: t.libraryWithdrawal,
+		passphrase: t.libraryPassphrase,
+		blocked: t.refusedBlocked,
+		full: t.refusedFull,
+		unavailable: t.refusedUnavailable,
+		missing: t.refusedMissing,
+		newer: t.refusedNewer,
+		invalid: t.refusedInvalid
+	});
 	$effect.pre(() => {
 		if (
 			result?.status === 'requested' &&
@@ -58,7 +60,7 @@
 	});
 	async function start(input: File[] | DataTransfer) {
 		if (unavailable) return;
-		await importer.start(input);
+		await importer.start(input, t);
 	}
 	function choose(input: HTMLInputElement) {
 		if (input.files?.length) void start(Array.from(input.files));
@@ -69,6 +71,24 @@
 		event.preventDefault();
 		if (event.type === 'drop') void start(event.dataTransfer);
 	}
+	const number = (n: number) => n.toLocaleString(language.locale);
+	const checked = $derived(
+		language.count(t.checkedFiles, importer.total, { done: number(importer.done) })
+	);
+	function failureName({ name, track }: Refusal) {
+		if (name === null) return t.unnamedFile;
+		if (name === undefined) return t.unnamedFolder;
+		return track === undefined ? name : fill(t.importTrack, { name, number: number(track + 1) });
+	}
+	function range(part: Part, count: number) {
+		return {
+			set: part.set,
+			part: number(part.number),
+			first: number(part.first),
+			last: number(part.first + count - 1),
+			total: number(part.total)
+		};
+	}
 </script>
 
 <svelte:window ondragover={drop} ondrop={drop} />
@@ -77,7 +97,7 @@
 	type="file"
 	multiple
 	accept=".gpx,application/gpx+xml"
-	aria-label="GPX files"
+	aria-label={t.gpxFiles}
 	bind:this={picker}
 	onchange={() => choose(picker)}
 />
@@ -86,7 +106,7 @@
 	type="file"
 	multiple
 	webkitdirectory
-	aria-label="GPX folder"
+	aria-label={t.gpxFolder}
 	bind:this={folder}
 	onchange={() => choose(folder)}
 />
@@ -94,65 +114,57 @@
 	hidden
 	type="file"
 	accept=".zip,application/zip"
-	aria-label="Backup ZIP"
+	aria-label={t.backupZip}
 	bind:this={restore}
 	onchange={() => {
 		const file = restore.files?.[0];
-		if (file && !unavailable) void backups.start(file, passphrase);
+		if (file && !unavailable) void backups.start(language, file, passphrase);
 		restore.value = '';
 	}}
 />
 <ActionRow>
-	<ActionButton {unavailable} onclick={() => picker.click()}>Import GPX Files</ActionButton>
-	<ActionButton {unavailable} onclick={() => folder.click()}>Choose Folder</ActionButton>
+	<ActionButton {unavailable} onclick={() => picker.click()}>{t.importFiles}</ActionButton>
+	<ActionButton {unavailable} onclick={() => folder.click()}>{t.chooseFolder}</ActionButton>
 </ActionRow>
 <p>
-	Or drop files or a folder here. Each track uses its first timed point for the date, or today if
-	untimed.
+	{t.dropHint}
 </p>
 <p tabindex="-1" role="status" bind:this={report}>
 	{#if importer.busy}
-		{importer.total
-			? 'Imported ' +
-				String(importer.added) +
-				' hikes. Checked ' +
-				String(importer.done) +
-				' of ' +
-				String(importer.total) +
-				' files.'
-			: 'Reading folder…'}
+		{#if importer.total}{language.count(t.importedHikes, importer.added)}
+			{checked}{:else}{t.readingFolder}{/if}
 	{:else if importer.refused}
-		{importer.stopped ? 'Import stopped.' : 'Import complete.'}
-		{importer.added} added. {importer.refused.length} skipped. {importer.done} of {importer.total} files
-		checked.
+		{importer.stopped ? t.importStopped : t.importComplete}
+		{language.count(t.addedCount, importer.added)}
+		{language.count(t.skippedCount, importer.refused.length)}
+		{checked}
 	{/if}
 </p>
 {#if importer.busy}
 	<ActionButton id="stop-import" unavailable={importer.stopping} onclick={() => importer.stop()}>
-		{importer.stopping ? 'Stopping…' : 'Stop Import'}
+		{importer.stopping ? t.stopping : t.stopImport}
 	</ActionButton>
 {:else if importer.refused}
 	{#if importer.refused.length}
 		<details>
-			<summary>Skipped files and tracks</summary>
+			<summary>{t.skippedFiles}</summary>
 			<ul>
 				{#each importer.refused as failure, i (i)}
-					<li>{failure.name} — {reasons[failure.problem]}</li>
+					<li>{failureName(failure)} — {reasons[failure.problem]}</li>
 				{/each}
 			</ul>
 		</details>
 	{/if}
 {/if}
 {#if count >= 10}<p>
-		<strong>{count} hikes in this browser.</strong> Keep a recent backup somewhere safe.
+		<strong>{language.count(t.localHikes, count)}</strong>
+		{t.backupHint}
 	</p>{/if}
 <p>
-	Keep the ZIP private. Only link keys are encrypted. It includes all hikes, originals, notes and
-	sources. Restore keeps saved hikes and adds missing link keys. Restored links can be stopped even
-	when their status is unknown.
+	{t.backupPrivate}
 </p>
 <label>
-	Backup passphrase<input
+	{t.backupPassphrase}<input
 		type="password"
 		autocomplete="off"
 		bind:value={passphrase}
@@ -160,99 +172,84 @@
 	/>
 </label>
 <p>
-	For hikes with shared links, enter a unique passphrase of at least 12 characters before backing up
-	or restoring. Keep it safe. It can’t be recovered. Leave blank for hikes without links.
+	{t.passphraseHint}
 </p>
 <ActionRow>
 	<ActionButton
 		unavailable={unavailable || !count}
-		onclick={() => void backups.start(null, passphrase)}
+		onclick={() => void backups.start(language, null, passphrase)}
 	>
-		Back Up My Hikes
+		{t.backupAll}
 	</ActionButton>
-	<ActionButton {unavailable} onclick={() => restore.click()}>Restore</ActionButton>
+	<ActionButton {unavailable} onclick={() => restore.click()}>{t.restore}</ActionButton>
 </ActionRow>
 <p>
-	Android v1 ZIPs import routes, places, dates, notes and tint. The web uses opaque colors and drops
-	Android transparency. Keep the ZIP for photos, raw recordings, walk history and other Android
-	details.
+	{t.androidHint}
 </p>
 {#if backups.busy}
-	<p role="status">Working on your backup…</p>
+	<p role="status">{t.backupBusy}</p>
 {/if}
 {#if result?.status === 'failed'}
 	{#if result.problem === 'damaged'}
 		<p role="alert">
-			This backup is damaged or unsupported. Choose an intact OpenHikes backup ZIP. No hikes were
-			added.
+			{t.backupDamaged}
 		</p>
 	{:else if result.problem === 'large'}
 		<p role="alert">
-			This backup or one of its records is too large. Limits include 10,000 hikes, 192 MiB per web
-			entry and 384 MiB in total before and after compression. Keep the original and try Back Up
-			Selection for smaller groups.
+			{t.backupLarge}
 		</p>
 	{:else}
 		<LibraryProblem problem={result.problem} />
 	{/if}
 {:else if result?.status === 'requested'}
 	<p role="status" tabindex="-1" bind:this={backupReport}>
-		{#if result.part}Set {result.part.set}, part {result.part.number} of this backup. Hikes {result
-				.part.first}–{result.part.first + result.count - 1} of {result.part.total}.{/if}
-		Backup download requested for {result.count}
-		{result.count === 1 ? 'hike' : 'hikes'}. Check your downloads before clearing site data.
+		{#if result.part}{fill(t.backupRange, range(result.part, result.count))}{/if}
+		{language.count(t.backupRequested, result.count)}
+		{t.checkDownloads}
 	</p>
 	{#if result.remaining}
 		<p role="status">
-			Backup incomplete. {result.remaining.length === 1
-				? 'One hike still needs'
-				: String(result.remaining.length) + ' hikes still need'} a backup. Download each numbered ZIP
-			and restore them separately.
+			{language.count(t.backupRemaining, result.remaining.length)}
+			{t.restoreEach}
 		</p>
 		{#if result.failure === 'conflict'}
 			<p role="alert">
-				A hike changed. Start a new backup from the beginning. Keep the new set separate from these
-				files.
+				{t.backupConflict}
 			</p>
 		{:else if result.failure === 'passphrase'}
 			<p role="alert">
-				This part contains link keys. Enter a passphrase of at least 12 characters, then download
-				this part again.
+				{t.backupProtected}
 			</p>
 		{:else if result.failure}
 			<p role="alert">
-				Couldn’t download the next ZIP. Check storage and permissions, then try Download Next ZIP
-				again.
+				{t.backupFailed}
 			</p>
 		{/if}
 		<ActionButton
 			id="next-zip"
 			unavailable={unavailable || result.failure === 'conflict'}
-			onclick={() => void backups.next(passphrase)}
+			onclick={() => void backups.next(language, passphrase)}
 		>
-			Download Next ZIP
+			{t.nextZip}
 		</ActionButton>
 	{/if}
 {:else if result?.status === 'restored'}
 	<p role="status">
 		{#if result.part}
-			Restored part {result.part.number} of set {result.part.set}. This file covers hikes {result
-				.part.first}–{result.part.first + result.added + result.kept.length - 1} of {result.part
-				.total}. Check that you’ve restored every range from 1 to {result.part.total} with this same set
-			ID.
+			{fill(t.restoreRange, range(result.part, result.added + result.kept.length))}
 		{:else}
-			{result.android ? 'Android import' : 'Restore'} complete.
+			{result.android ? t.androidComplete : t.restoreComplete}
 		{/if}
-		{result.added} added. {result.kept.length} already saved. Local versions kept.
+		{language.count(t.addedCount, result.added)}
+		{language.count(t.keptCount, result.kept.length)}
+		{t.localVersions}
 	</p>
 	{#if result.moved.length}
 		<p role="status">
-			{result.moved.length === 1
-				? 'One hike uses a different address'
-				: String(result.moved.length) + ' hikes use different addresses'} in this browser.
+			{language.count(t.movedCount, result.moved.length)}
 		</p>
 		<details>
-			<summary>Changed addresses</summary>
+			<summary>{t.changedAddresses}</summary>
 			<ul>
 				{#each result.moved as move (move.address)}<li>
 						{move.title} · {move.previous} → {move.address}
@@ -262,7 +259,7 @@
 	{/if}
 	{#if result.kept.length}
 		<details>
-			<summary>Hikes kept as they were</summary>
+			<summary>{t.keptHikes}</summary>
 			<ul>
 				{#each result.kept as name, i (i)}<li>{name}</li>{/each}
 			</ul>
@@ -274,6 +271,7 @@
 	label,
 	input {
 		display: block;
+		min-width: 0;
 		width: 100%;
 		min-height: var(--tap-target);
 		font: var(--text-body);

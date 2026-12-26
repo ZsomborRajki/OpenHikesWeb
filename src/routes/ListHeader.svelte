@@ -1,29 +1,33 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import { useReturn } from './trails/list-return.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	let { personal = false, children }: { personal?: boolean; children: Snippet } = $props();
 	const { visit } = useReturn();
 	const trails = visit ? visit.path + visit.hash : resolve('/');
 </script>
 
-<svelte:head><title>{personal ? 'My Hikes' : 'Trails'} · OpenHikes</title></svelte:head>
-<nav aria-label="Hike lists">
+<svelte:head><title>{personal ? t.myHikes : t.trails} · OpenHikes</title></svelte:head>
+<nav aria-label={t.hikeLists}>
 	{#if personal}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the last trail list has its resolved path and checked fragment -->
-		<a id="list-switch" href={trails}>Trails</a>
-		<h1 aria-current="page">My Hikes</h1>
+		<a id="list-switch" href={trails}>{t.trails}</a>
+		<h1 aria-current="page">{t.myHikes}</h1>
 	{:else}
-		<h1 aria-current="page">Trails</h1>
-		<a id="list-switch" href={resolve('/hikes')}>My Hikes</a>
+		<h1 aria-current="page">{t.trails}</h1>
+		<a id="list-switch" href={resolve('/hikes')}>{t.myHikes}</a>
 	{/if}
 </nav>
 {@render children()}
 <div class="plans">
-	<ActionButton id="make-trail" href={resolve('/make')}>Make a Trail</ActionButton>
-	<ActionButton id="import-gpx" href={resolve('/edit')}>Import GPX</ActionButton>
+	<ActionButton id="make-trail" href={resolve('/make')}>{t.makeTrail}</ActionButton>
+	<ActionButton id="import-gpx" href={resolve('/edit')}>{t.importGpx}</ActionButton>
 </div>
 
 <style>

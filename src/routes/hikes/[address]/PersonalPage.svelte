@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import { listBack, useReturn } from '../../trails/list-return.ts';
 	import { page } from '$app/state';
@@ -23,6 +24,10 @@
 	import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
 	import EditorScreen from '#lib/editor/EditorScreen.svelte';
 	import { editorMap, openingFrame } from '#lib/editor/editor-map-content.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	let { address }: { address: string } = $props();
 	const {
 		sharing,
@@ -46,7 +51,7 @@
 		if (from === 'history' || from === 'totals')
 			return {
 				href: resolve('/hikes') + '?view=' + from,
-				label: from === 'history' ? 'History' : 'Totals'
+				label: t[from]
 			};
 		return list;
 	});
@@ -61,7 +66,7 @@
 		const current = browser;
 		return () => current.stop();
 	});
-	const base = $derived(hike ? hikeMapContent(hike, shades) : EMPTY_MAP_CONTENT);
+	const base = $derived(hike ? hikeMapContent(t, hike, shades) : EMPTY_MAP_CONTENT);
 	const editing = $derived(editor.source?.kind === 'library');
 	const frame = $derived(openingFrame(editor.line));
 	let active = true;
@@ -71,11 +76,11 @@
 	$effect(() => {
 		scene.show(
 			editing && model.busy
-				? { ...EMPTY_MAP_CONTENT, frame, lines: editorMap(editor, frame).lines }
+				? { ...EMPTY_MAP_CONTENT, frame, lines: editorMap(t, editor, frame).lines }
 				: editing
-					? editorMap(editor, frame)
+					? editorMap(t, editor, frame)
 					: hike
-						? browser.withPins(base)
+						? browser.withPins(t, base)
 						: EMPTY_MAP_CONTENT
 		);
 	});
@@ -105,8 +110,8 @@
 
 {#if hike && editing && model.busy}
 	<Screen>
-		<ScreenHeader title="Saving Route…" subtitle={hike.title} />
-		<p role="status">Saving changes in this browser…</p>
+		<ScreenHeader title={t.savingRoute} subtitle={hike.title} />
+		<p role="status">{t.savingChanges}</p>
 	</Screen>
 {:else if hike && editing}
 	<EditorScreen
@@ -127,7 +132,7 @@
 				editor.session?.isSelectingStretch === true}
 			onclick={() => void save()}
 		>
-			Save Route
+			{t.saveRoute}
 		</ActionButton>
 		<LibraryProblem problem={model.problem} />
 	</EditorScreen>
@@ -175,12 +180,12 @@
 	</HikeScreen>
 {:else}
 	<Screen>
-		<ScreenHeader title={model.problem ? 'Hike Unavailable' : 'Opening Hike…'} {back} />
+		<ScreenHeader title={model.problem ? t.personalUnavailable : t.openingPersonal} {back} />
 		{#if model.problem}<LibraryProblem problem={model.problem} /><ActionButton
 				unavailable={model.busy}
 				onclick={() => void model.open()}
 			>
-				Try Again
+				{t.tryAgain}
 			</ActionButton>{/if}
 	</Screen>
 {/if}

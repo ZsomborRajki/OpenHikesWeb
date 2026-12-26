@@ -1,3 +1,4 @@
+import de from '#lib/general/catalogs/de.json' with { type: 'json' };
 import { fromGeojsonVt } from '@maplibre/vt-pbf';
 import { hasMapColors } from './live/map-colors.ts';
 import { GROUND } from '#lib/map/style/carto-palette.ts';
@@ -8,7 +9,7 @@ import { walk } from '#lib/library/library.fixtures.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 import { savedHikes } from './support/saved-hikes.ts';
 import { expect, openHike, serveHike, test, WALK } from './support/app.ts';
-import { hikeLine } from './support/map.ts';
+import { hikeLine, marker, pin } from './support/map.ts';
 import type { Page } from '@playwright/test';
 
 test.use({ serviceWorkers: 'allow' });
@@ -109,6 +110,38 @@ test('My Hikes and its map reopen with the network cut and no private cache key'
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 
+test.describe('catalogs offline', () => {
+	test.use({ locale: 'de-AT' });
+	test('keeps only English and requested translations and still follows the browser after reload', async ({
+		page,
+		context
+	}) => {
+		await page.goto('/hikes');
+		await controlled(page);
+		const stored = () =>
+			page.evaluate(async () => {
+				const lists = await Promise.all(
+					(await caches.keys()).map(async (key) => (await caches.open(key)).keys())
+				);
+				return lists
+					.flat()
+					.flatMap((req) => /\/assets\/([\w-]+)\.[\w-]+\.json$/.exec(req.url)?.[1] ?? [])
+					.sort();
+			});
+		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+		await expect.poll(stored).toEqual(['de', 'en']);
+		await page.getByText(/· Deutsch/).press('Enter');
+		await page.getByRole('combobox', { name: de.language, exact: true }).selectOption('ja');
+		await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+		await expect.poll(stored).toEqual(['de', 'en', 'ja']);
+		await context.setOffline(true);
+		await page.reload();
+		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+		await page.getByText(/· Deutsch/).press('Enter');
+		await page.getByRole('combobox', { name: de.language, exact: true }).selectOption('ja');
+		await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+	});
+});
 test('Back after losing the network cannot reopen a shared hike', async ({ page }) => {
 	await openHike(page);
 	await controlled(page);
@@ -127,6 +160,57 @@ test('Back after losing the network cannot reopen a shared hike', async ({ page 
 			WALK.id
 		)
 	).toEqual([false, false]);
+});
+
+test('a visit restored from the page cache must recheck the link before showing it', async ({
+	page
+}) => {
+	await openHike(page);
+	await controlled(page);
+	const start = pin(page, 'Start and finish');
+	await expect(start).toBeVisible();
+	await serveHike(page, WALK.id, 404, '{}');
+	await page.evaluate(() =>
+		window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+	);
+	await expect(page.getByRole('heading', { name: 'Opening Hike' })).toBeVisible();
+	await expect(start).toHaveCount(0);
+	await page.evaluate(() =>
+		window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+	);
+	await expect(page.getByRole('heading', { name: 'Hike Not Found' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Edit Route' })).toHaveCount(0);
+});
+
+test('a restored editor rechecks the link and uses the cut in the restored entry', async ({
+	page
+}) => {
+	await serveHike(page, WALK.id, 200, WALK.text);
+	await page.goto('/' + WALK.id + '/edit');
+	await controlled(page);
+	const end = page.getByRole('slider', { name: 'End of route', exact: true });
+	await end.press('PageDown');
+	await expect(page).toHaveURL(/#1\./);
+	const first = page.url();
+	await end.press('PageDown');
+	await expect(end).toHaveAttribute('aria-valuetext', '4.2 kilometres');
+	await expect(page).not.toHaveURL(first);
+	await page.evaluate(() =>
+		window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+	);
+	await expect(end).toHaveCount(0);
+	await expect(marker(page, 'End handle on the map')).toHaveCount(0);
+	const rechecked = page.waitForRequest('**/api/hikes/' + WALK.id);
+	await page.evaluate((address) => {
+		// A page-cache restore can land on an earlier entry without a hashchange.
+		history.replaceState(history.state, '', address);
+		window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+	}, first);
+	await rechecked;
+	await expect(end).toHaveAttribute('aria-valuetext', '4.7 kilometres');
+	await expect(page).toHaveURL(first);
+	await end.press('PageDown');
+	await expect(page).not.toHaveURL(first);
 });
 
 for (const stopped of [true, false]) {
@@ -171,6 +255,9 @@ test('a failed install keeps the previous shell and a complete update preserves 
 	const server = createServer((request, response) => {
 		const path = request.url;
 		const active = String(Number(version) + generation);
+		// Keep the app's asset layout so optional catalogs stay out of the installation.
+		const asset = /(_app\/immutable\/[\w-]+\/[\w.-]+)(\.\w+)/g;
+		const released = '$1-' + active + '$2';
 		response.setHeader('cache-control', 'no-store');
 		if (path === '/_app/version.json') {
 			response.setHeader('content-type', 'application/json');
@@ -181,7 +268,7 @@ test('a failed install keeps the previous shell and a complete update preserves 
 				source
 					.replaceAll(version, active)
 					.replaceAll('/icon-192.png', rollback ? '/unavailable.png' : '/icon-192.png')
-					.replaceAll(/(?<!\/)_app\/immutable\//g, '_app/immutable/' + active + '/')
+					.replaceAll(asset, released)
 			);
 		} else if (path === '/') {
 			response.setHeader('content-type', 'text/html');
@@ -192,7 +279,7 @@ test('a failed install keeps the previous shell and a complete update preserves 
 					active +
 					' ' +
 					readFileSync('build/index.html', 'utf8')
-						.replaceAll('_app/immutable/', '_app/immutable/' + active + '/')
+						.replaceAll(asset, released)
 						.split('\n')
 						.filter((line) => line.includes('/entry/'))
 						.join(' ') +
@@ -216,12 +303,12 @@ test('a failed install keeps the previous shell and a complete update preserves 
 			await navigator.serviceWorker.register('/service-worker.js', { type: 'module' });
 		});
 		await controlled(page);
-		const lazy = await page.evaluate(
-			async () =>
-				(await (await caches.open((await caches.keys())[0] ?? '')).keys()).find((req) =>
-					req.url.includes('/nodes/')
-				)?.url
+		const assets = await page.evaluate(async () =>
+			(await (await caches.open((await caches.keys())[0] ?? '')).keys()).map((req) => req.url)
 		);
+		const catalogs = assets.filter((url) => url.includes('/assets/') && url.endsWith('.json'));
+		expect(catalogs).toEqual([expect.stringMatching(/\/assets\/en\.[\w-]+\.json$/)]);
+		const lazy = assets.find((url) => url.includes('/nodes/'));
 		if (!lazy) throw new Error('Missing lazy chunk');
 		// The release number can reach this edge before the worker script.
 		// Simulate interruption just after storing the HTML in an unmarked cache.

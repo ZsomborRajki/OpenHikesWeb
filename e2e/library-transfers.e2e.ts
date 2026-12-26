@@ -182,7 +182,7 @@ test('Stop interrupts a worker that cannot process another message and retains t
 		route.fulfill({ contentType: 'text/javascript', body: 'self.onmessage = () => {}' })
 	);
 	await dropFile(page, driveThenWalk());
-	const status = await page.getByText('Checked 0 of 1 files.').elementHandle();
+	const status = await page.getByText('Checked 0 of 1 file.').elementHandle();
 	await page.getByRole('button', { name: 'Stop Import' }).press('Enter');
 	await expect(page.getByText('Import stopped.')).toBeFocused();
 	expect(await status.textContent()).toContain('Import stopped.');

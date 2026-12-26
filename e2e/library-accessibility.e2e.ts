@@ -1,6 +1,6 @@
 import { walk } from '#lib/library/library.fixtures.ts';
 import { savedHikes } from './support/saved-hikes.ts';
-import { violations } from './support/axe.ts';
+import { violations } from './support/accessibility.ts';
 import { chooseFile, driveThenWalk } from './support/files.ts';
 import { expect, openHike, test } from './support/app.ts';
 

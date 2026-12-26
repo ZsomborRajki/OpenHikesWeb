@@ -19,6 +19,7 @@
 	import SaveHike from '../SaveHike.svelte';
 	import { drawing } from '#lib/library/save-copy.svelte.ts';
 
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { MapInteraction } from '#lib/map/map-surface.ts';
 	import { goto } from '$app/navigation';
 	import { listBack } from '../trails/list-return.ts';
@@ -28,6 +29,9 @@
 	import { useApp } from '#lib/app/app-context.ts';
 	import { draftFrame, makerMapContent } from '#lib/maker/maker-map-content.ts';
 	import MakerScreen from '#lib/maker/MakerScreen.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	const { media, maker, scene, files, routeColoring, createPlaces, locate, readNames } = useApp();
 
@@ -51,24 +55,20 @@
 	$effect(() => {
 		scene.show(
 			places.withPins(
-				makerMapContent(
-					maker.draft,
-					shades,
-					frame,
-					{
-						onDraw: draw ? stroke : undefined,
-						onAddStop: (at, onLeg) => {
-							maker.addStop(at, onLeg);
-						},
-						onMoveStop: (index, to) => {
-							maker.moveStop(index, to);
-						},
-						onChooseAlternative: (leg, alternative) => {
-							maker.chooseAlternative(leg, alternative);
-						}
+				t,
+				makerMapContent(t, maker.draft, shades, frame, {
+					dragOrigin: maker.dragOrigin,
+					onDraw: draw ? stroke : undefined,
+					onAddStop: (at, onLeg) => {
+						maker.addStop(at, onLeg);
 					},
-					maker.dragOrigin
-				)
+					onMoveStop: (index, to) => {
+						maker.moveStop(index, to);
+					},
+					onChooseAlternative: (leg, alternative) => {
+						maker.chooseAlternative(leg, alternative);
+					}
+				})
 			)
 		);
 	});
@@ -131,14 +131,14 @@
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
 	>
 		{#snippet saveCopy()}<SaveHike
-				label="Save"
-				candidate={drawing(maker)}
+				label="save"
+				candidate={drawing(maker, t.defaultTrail, language.locale)}
 				waiting={maker.tracing.pending || maker.awaitsHeights
-					? 'Waiting for paths and elevations…'
+					? t.waitingPaths
 					: maker.recovery === 'pending'
-						? 'Looking up stop names…'
+						? t.checkingStops
 						: maker.recovery === 'partial'
-							? 'Some stop names couldn’t be checked. Save keeps the available waypoints.'
+							? t.saveStops
 							: ''}
 			/>{/snippet}
 	</MakerScreen>

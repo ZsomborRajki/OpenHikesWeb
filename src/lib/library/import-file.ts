@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 import { distanceBasis, lineOfGpx, localFileName } from '#lib/editor/editable-line.ts';
 import { editedFigures } from '#lib/editor/edited-figures.ts';
 import {
@@ -7,22 +8,25 @@ import {
 	type GpxRead
 } from '#lib/hikes/gpx/gpx-reader.ts';
 import type { Problem, HikeLibrary } from './hike-library.ts';
-import { type Candidate, copyKey, personalCopy } from './new-hike.ts';
+import { type Candidate, fileLabels, copyKey, personalCopy } from './new-hike.ts';
 
 export interface Refusal {
-	name: string;
+	name?: string | null;
+	track?: number;
 	problem: Problem | GpxProblem | 'file';
 }
-function trackCopy(line: GpxLine, track: number, fileName: string): Candidate {
+function trackCopy(line: GpxLine, track: number, fileName: string, t?: Catalog): Candidate {
 	const name = localFileName(fileName);
 	const source = lineOfGpx(line, name);
+	const { title, places, trackPlaces } = fileLabels(source, t);
 	return {
 		trackName: line.name,
+		trackPlaces,
 		changed: false,
 		hike: {
-			title: source.title,
+			title,
 			notes: line.notes,
-			places: line.places,
+			places,
 			route: line.route,
 			startsAt: line.startsAt,
 			source: { kind: 'file', name, track },
@@ -47,6 +51,7 @@ interface Services {
 	digest: (text: string) => Promise<string>;
 	now: Date;
 	tint: string;
+	text?: Catalog;
 	ready?: () => Promise<void>;
 }
 
@@ -75,15 +80,16 @@ export async function importFile(
 	const result: Imported = {
 		added: 0,
 		refused: (read.skipped ?? []).map(({ track, problem }) => ({
-			name: name + ' · track ' + String(track + 1),
+			name,
+			track,
 			problem
 		}))
 	};
 	for (const [index, line] of read.lines.entries()) {
 		const track = line.trackIndex ?? index;
-		const label = name + ' · track ' + String(track + 1);
+
 		try {
-			const candidate = { ...trackCopy(line, track, name), drawableIndex: index };
+			const candidate = { ...trackCopy(line, track, name, services.text), drawableIndex: index };
 			const id = await copyKey(candidate, services.digest, signal);
 			if (signal.aborted) break;
 			const saved = await services.library.save(
@@ -91,10 +97,10 @@ export async function importFile(
 				null
 			);
 			if (saved.ok) result.added++;
-			else result.refused.push({ name: label, problem: saved.problem });
+			else result.refused.push({ name, track, problem: saved.problem });
 		} catch {
 			if (signal.aborted) break;
-			result.refused.push({ name: label, problem: 'unavailable' });
+			result.refused.push({ name, track, problem: 'unavailable' });
 		}
 	}
 	return result;

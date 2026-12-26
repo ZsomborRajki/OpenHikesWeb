@@ -1,10 +1,15 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { fill } from '#lib/general/catalog.ts';
+	import { formatDay } from '#lib/general/formatting.ts';
 	import { tick, untrack } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
 	import LibraryProblem from './LibraryProblem.svelte';
 	import type { LibraryHike, Problem, Version } from './hike-library.ts';
 	import { publication, type Published, type Sharing } from './sharing.ts';
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let {
 		sharing,
 		hike,
@@ -18,7 +23,9 @@
 	let busy = $state(false);
 	let links = $state.raw<Published[]>([]);
 	let problem = $state<Problem | null>(null);
-	let message = $state('');
+	let message = $state<
+		'linkStopping' | 'linkCreating' | 'linkSize' | 'linkStopped' | 'linkReady'
+	>();
 	let ready = $state('');
 	let report = $state<HTMLParagraphElement>();
 	let refresh = 0;
@@ -49,7 +56,7 @@
 		times = false;
 		credit = '';
 		problem = null;
-		message = '';
+		message = undefined;
 		links = [];
 		ready = '';
 		open = true;
@@ -64,19 +71,13 @@
 		busy = true;
 		problem = null;
 		ready = '';
-		message = id ? 'Stopping sharing…' : 'Creating link…';
+		message = id ? 'linkStopping' : 'linkCreating';
 		const result = await submit(id);
-		if (!result)
-			message =
-				'This link won’t fit. Check the route and place names, use up to 500 places and a credit of up to 64 characters, or try leaving notes out.';
+		if (!result) message = 'linkSize';
 		else {
 			if (!result.ok) problem = result.problem;
 			else if (typeof result.value === 'string') ready = result.value;
-			message = result.ok
-				? id
-					? 'Link stopped. Cached copies may work for five more minutes.'
-					: 'Link ready.'
-				: '';
+			message = result.ok ? (id ? 'linkStopped' : 'linkReady') : undefined;
 			await load();
 		}
 		busy = false;
@@ -85,72 +86,58 @@
 	}
 </script>
 
-<ActionButton unavailable={disabled} onclick={begin}>Share Link</ActionButton>
-<Dialog
-	bind:open
-	title="Share Link"
-	message="Anyone with the link can see and download this copy. Share only what you have permission to publish."
->
+<ActionButton unavailable={disabled} onclick={begin}>{t.shareLink}</ActionButton>
+<Dialog bind:open title={t.shareLink} message={t.sharePermission}>
 	{#if open}
 		<p>
-			OpenHikes stores on Cloudflare “{hike.title}”, its date ({hike.date}), type, whether OpenHikes
-			recorded it, color, route with breaks and available heights, distance and elevation figures,
-			walking estimate and {hike.places.length} saved places with names, kinds and coordinates. Long routes
-			may use fewer points.
+			{fill(t.shareFields, { title: hike.title, date: formatDay(hike.date, language.locale) })}
+			{language.count(t.sharePlaces, hike.places.length)}
 		</p>
 		{#if !!hike.notes || hike.places.some((p) => p.note)}<label>
-				<input type="checkbox" bind:checked={notes} disabled={busy} />Include hike and place notes
+				<input type="checkbox" bind:checked={notes} disabled={busy} />{t.includeNotes}
 			</label>{/if}
 		{#if hasTimes}<label>
-				<input type="checkbox" bind:checked={times} disabled={busy} />Include available elapsed and
-				moving times and relative point times
+				<input type="checkbox" bind:checked={times} disabled={busy} />{t.includeTimes}
 			</label>{/if}
 		<label>
-			Credit name (optional, up to 64 characters)<input
-				type="text"
-				autocomplete="off"
-				bind:value={credit}
-				readonly={busy}
-			/>
+			{t.creditName}<input type="text" autocomplete="off" bind:value={credit} readonly={busy} />
 		</label>
 		<p>
-			No start time, original track, source or photos. Each new link leaves earlier copies
-			unchanged.
+			{t.shareExcluded}
 		</p>
 		<p>
-			Keep this library or a backup with its passphrase. Without the private key you can’t stop the
-			link. Deleting the hike stops all its links permanently, even if you undo.
+			{t.keepKey}
 		</p>
 		<ActionButton
 			variant="prominent"
 			unavailable={unavailable || unresolved}
 			onclick={() => void change()}
 		>
-			Create Link
+			{t.createLink}
 		</ActionButton>
-		<p tabindex="-1" role="status" bind:this={report}>{message}</p>
+		<p tabindex="-1" role="status" bind:this={report}>{message ? t[message] : ''}</p>
 		<LibraryProblem {problem} />
 		{#each links.toSorted((a, b) => Number(b.id === ready) - Number(a.id === ready)) as link (link.id)}
 			{@const url = sharing.url(link.id)}
-			<section aria-label={'Link ' + link.id}>
+			<section aria-label={fill(t.linkId, { id: link.id })}>
 				{#if link.state === 'published'}
 					<a href={url}>{url}</a>
-					<img src={sharing.code(url)} alt="QR code for this hike link" />
+					<img src={sharing.code(url)} alt={t.linkQr} />
 				{:else}
 					<p>
 						{link.id} · {link.state === 'restored'
-							? 'Restored key. Link status unknown.'
+							? t.linkRestored
 							: link.state === 'stopping'
-								? 'Withdrawal pending. Retry Stop Sharing.'
-								: 'Publication unconfirmed. Stop this link before trying again.'}
+								? t.linkPending
+								: t.linkUnconfirmed}
 					</p>
 				{/if}
 				<ActionButton variant="destructive" {unavailable} onclick={() => void change(link.id)}>
-					Stop Sharing
+					{t.stopSharing}
 				</ActionButton>
 			</section>
 		{/each}
-		<ActionButton onclick={() => (open = false)}>Close</ActionButton>
+		<ActionButton onclick={() => (open = false)}>{t.close}</ActionButton>
 	{/if}
 </Dialog>
 
@@ -171,6 +158,7 @@
 
 	input[type='text'] {
 		display: block;
+		min-width: 0;
 		width: 100%;
 		min-height: var(--tap-target);
 		font: var(--text-body);

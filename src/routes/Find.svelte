@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { useEntry } from './trails/list-return.ts';
 	import { goto } from '$app/navigation';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { tick, onMount } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -14,12 +15,19 @@
 	import { searchArea, searchFragment } from '#lib/trails/trail-search-link.ts';
 	import { ALL_TRAILS } from '#lib/trails/trail-filters.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	let {
+		privacyId,
+		asked = $bindable(),
 		focus,
 		search,
 		place = $bindable(),
 		navigate
 	}: {
+		privacyId: string;
+		asked: boolean;
 		focus: boolean;
 		search: boolean;
 		place: Place | undefined;
@@ -28,7 +36,6 @@
 	const { scene, photoSearch, media, readNames, library } = useApp();
 	// A visit that never uses search need not open or migrate the library.
 	const list = new LibraryList(library);
-	let asked = $state(false);
 	$effect(() => (asked ? list.watch() : undefined));
 	const hikes = $derived(
 		list.rows.map((row) => ({
@@ -78,6 +85,8 @@
 <NameField
 	bind:this={field}
 	local={{
+		privacyId,
+		notice: asked ? t.searchPrivacy : undefined,
 		hikes,
 		open: saved,
 		start: () => {
@@ -100,10 +109,10 @@
 	<strong>{chosen.name}</strong>
 	<ActionRow>
 		<ActionButton {id} variant="prominent" onclick={() => nearby(chosen)}>
-			Search This Area
+			{t.searchArea}
 		</ActionButton>
 		<ActionButton id="start-here" href={resolve('/make') + '#' + draft}>
-			Start a Trail Here
+			{t.startTrailHere}
 		</ActionButton>
 		<ActionButton
 			onclick={() => {
@@ -111,7 +120,7 @@
 				field.focus();
 			}}
 		>
-			Close
+			{t.close}
 		</ActionButton>
 	</ActionRow>
 {/if}

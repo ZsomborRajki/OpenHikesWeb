@@ -72,16 +72,32 @@ export function unproject(point: Point, viewport: Viewport): Coordinate {
 	};
 }
 
+function pixel(value: number) {
+	const rounded = value.toFixed(1);
+	// Points on opposite sides of the edge can both land on zero.
+	return rounded === '-0.0' ? '0.0' : rounded;
+}
+
 /** Each piece starts a new path. A single isolated point still needs a stroke. */
-export function pathData(pieces: MapLine['pieces'], viewport: Viewport): string {
-	return pieces
-		.map((piece) =>
-			piece
-				.map((coordinate, index) => {
-					const { x, y } = project(coordinate, viewport);
-					return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}${piece.length === 1 ? 'h0' : ''}`;
-				})
-				.join(' ')
-		)
-		.join(' ');
+export function pathData(pieces: MapLine['pieces'], viewport: Viewport, dots?: Point[]): string {
+	const paths: string[] = [];
+	for (const piece of pieces) {
+		const data: string[] = [];
+		let first = '';
+		let collapsed = true;
+		for (const coordinate of piece) {
+			const { x, y } = project(coordinate, viewport);
+			const pair = pixel(x) + ',' + pixel(y);
+			if (!first) first = pair;
+			else if (pair !== first) collapsed = false;
+			data.push((data.length ? 'L' : 'M') + pair);
+		}
+		// Canvas can discard a zero-length subpath. Check after rounding,
+		// since several distinct fixes can land on the same tenth of a pixel.
+		if (dots && collapsed && first) {
+			const [x, y] = first.split(',');
+			dots.push({ x: Number(x), y: Number(y) });
+		} else paths.push(data.join(' ') + (piece.length === 1 ? 'h0' : ''));
+	}
+	return paths.join(' ');
 }

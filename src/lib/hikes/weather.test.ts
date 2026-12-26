@@ -1,5 +1,6 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, it, expect } from 'vitest';
-import { forecastPoint } from './weather.ts';
+import { forecastPoint, conditionName, conditions } from './weather.ts';
 import { formatWind, formatWeekday, formatTemperature } from '#lib/general/formatting.ts';
 
 describe('the forecast point', () => {
@@ -13,6 +14,11 @@ describe('the forecast point', () => {
 			])
 		).toEqual({ latitude: 0, longitude: -180 });
 		expect(forecastPoint([])).toBeNull();
+	});
+	it('recognizes every forecast code and preserves unknown data', () => {
+		for (const value of conditions.values()) expect(conditionName(en, value)).toBe(value);
+		expect(conditionName({ ...en, weather0: 'Klar' }, 'Clear')).toBe('Klar');
+		expect(conditionName(en, 'Custom condition')).toBe('Custom condition');
 	});
 	it('formats figures and local calendar days in the reader’s locale', () => {
 		expect(formatWind(11.9, 'en-GB')).toContain('12');

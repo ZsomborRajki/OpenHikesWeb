@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { fill, type Label } from '#lib/general/catalog.ts';
 	import { onMount, tick } from 'svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
@@ -21,11 +23,13 @@
 		) => Promise<void>;
 		watch: (refresh: () => void) => () => void;
 	}
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { maps, hike, version }: { maps: Maps; hike: LibraryHike; version: Version } = $props();
 	let info = $state.raw<Info>();
-	let problem = $state('');
-	let notice = $state('');
-	let progress = $state('');
+	let problem = $state<Label>();
+	let notice = $state<'mapRemoved' | 'mapSaved' | 'mapCanceled'>();
+	let progress = $state.raw<{ done: number; total: number }>();
 	let running = $state.raw<AbortController>();
 	let removing = $state(false);
 	let request = 0;
@@ -39,7 +43,7 @@
 			if (ticket !== request) return;
 			info = undefined;
 			running?.abort();
-			problem = 'Couldn’t check this map. Reopen the hike to try again.';
+			problem = 'mapCheckFailed';
 		}
 	}
 	onMount(() => {
@@ -51,27 +55,23 @@
 			running?.abort();
 		};
 	});
-	function explain(error: unknown) {
+	function explain(error: unknown): Label {
 		if (error instanceof Error) {
-			if (error.name === 'QuotaExceededError' || error.message === 'full')
-				return 'There’s too little room for this map. Free some space and try again.';
-			if (error.message === 'size')
-				return 'This route is too large for an offline map. Try a shorter hike.';
-			if (error.message === 'conflict')
-				return 'The hike or its map changed. Reopen the hike and try again.';
-			if (error.message === 'worker')
-				return 'Offline access isn’t ready. Reopen this site online and allow site storage.';
+			if (error.name === 'QuotaExceededError' || error.message === 'full') return 'mapFull';
+			if (error.message === 'size') return 'mapTooLarge';
+			if (error.message === 'conflict') return 'mapConflict';
+			if (error.message === 'worker') return 'mapOfflineUnavailable';
 		}
-		return 'Couldn’t update the offline map. Check the connection and try again.';
+		return 'mapChangeFailed';
 	}
 	async function change(remove: boolean) {
 		if (!info || running) return;
 		const controller = new AbortController();
 		running = controller;
 		removing = remove;
-		problem = '';
-		notice = '';
-		progress = remove ? 'Removing…' : 'Checking space…';
+		problem = undefined;
+		notice = undefined;
+		progress = undefined;
 		try {
 			await maps.change(
 				version,
@@ -79,12 +79,12 @@
 				remove ? null : hike,
 				controller.signal,
 				(done, total) => {
-					progress = 'Downloading ' + String(done) + ' of ' + String(total) + '…';
+					progress = { done, total };
 				}
 			);
-			notice = remove ? 'Offline map removed.' : 'Map saved in this browser.';
+			notice = remove ? 'mapRemoved' : 'mapSaved';
 		} catch (error) {
-			if (controller.signal.aborted) notice = 'Download canceled.';
+			if (controller.signal.aborted) notice = 'mapCanceled';
 			else problem = explain(error);
 		} finally {
 			await refresh();
@@ -96,7 +96,7 @@
 		}
 	}
 	function size(bytes: number) {
-		return new Intl.NumberFormat(undefined, {
+		return new Intl.NumberFormat(language.locale, {
 			style: 'unit',
 			unit: 'kilobyte',
 			maximumFractionDigits: 0
@@ -105,15 +105,13 @@
 </script>
 
 <section aria-labelledby="offline-heading">
-	<h2 id="offline-heading">Offline Map</h2>
+	<h2 id="offline-heading">{t.offlineMap}</h2>
 	<p>
-		Keep the map along this route up to zoom {MAP_ZOOM}, where available. Changing the line or
-		deleting the hike removes its map. Shared tiles stay until the last map using them is removed.
+		{fill(t.keepMapHint, { zoom: MAP_ZOOM.toLocaleString(language.locale) })}
 	</p>
 	{#if info?.stamp}
 		<p>
-			This map uses {size(info.bytes)}. All saved maps use {size(info.total)} together. Refresh online
-			for newer tiles.
+			{fill(t.mapSizeHint, { size: size(info.bytes), total: size(info.total) })}
 		</p>
 	{/if}
 	<ActionRow>
@@ -121,20 +119,29 @@
 			unavailable={!info || (removing && !!running)}
 			onclick={() => (running ? running.abort() : void change(false))}
 		>
-			{running && !removing
-				? 'Cancel Download'
-				: info?.stamp
-					? 'Refresh Map'
-					: 'Keep Map for This Hike'}
+			{running && !removing ? t.mapCancel : info?.stamp ? t.mapRefresh : t.mapKeep}
 		</ActionButton>
 		{#if info?.stamp}
 			<ActionButton unavailable={!!running} onclick={() => void change(true)}>
-				Remove Offline Map
+				{t.removeMap}
 			</ActionButton>
 		{/if}
 	</ActionRow>
-	<p bind:this={message} tabindex="-1" role="status">{running ? progress : notice}</p>
-	{#if problem}<p role="alert">{problem}</p>{/if}
+	<p bind:this={message} tabindex="-1" role="status">
+		{running
+			? progress
+				? fill(t.mapDownloading, {
+						done: progress.done.toLocaleString(language.locale),
+						total: progress.total.toLocaleString(language.locale)
+					})
+				: removing
+					? t.mapRemoving
+					: t.mapChecking
+			: notice
+				? t[notice]
+				: ''}
+	</p>
+	{#if problem}<p role="alert">{t[problem]}</p>{/if}
 </section>
 
 <style>

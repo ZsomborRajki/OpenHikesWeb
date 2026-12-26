@@ -1,3 +1,5 @@
+import { translationAsset, keepTranslation, marker, prefix } from '#lib/app/offline-shell.ts';
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, it, expect, vi } from 'vitest';
 import {
 	shellRoute,
@@ -65,6 +67,57 @@ describe('The offline shell', () => {
 			hike + '?from=totals&record=private'
 		])
 			expect(matches(path)).toBe(false);
+	});
+	it('keeps only selected translations beside a published shell, preserving a rollback and its English fallback', async () => {
+		const english = '/_app/immutable/assets/en.abc123.json';
+		const german = '/_app/immutable/assets/de.-_abc123.json';
+		const portuguese = '/_app/immutable/assets/pt-BR.abc123.json';
+		const required = [...files, english, german, portuguese].filter(
+			(path) => !translationAsset(path)
+		);
+		expect(required).toEqual([...files, english]);
+		const old = setup(),
+			next = setup();
+		const versions = new Map([
+			[prefix + version, old.cache],
+			[prefix + '456', next.cache]
+		]);
+		const storage = {
+			has: (key: string) => Promise.resolve(versions.has(key)),
+			open: vi.fn((key: string) => Promise.resolve(versions.get(key) ?? old.cache))
+		};
+		for (const path of [
+			english,
+			chunk,
+			german + '?filter=private',
+			'/api/hikes/',
+			'/_app/immutable/assets/zz.abc.json',
+			'/private.gpx',
+			'https://other.invalid' + german
+		]) {
+			await keepTranslation(storage, version, path, en);
+		}
+		await keepTranslation(storage, 'missing', german, en);
+		expect(storage.open).not.toHaveBeenCalled();
+		await prepare(old.cache, version, required, request);
+		await keepTranslation(storage, version, german, en);
+		expect(await old.values.get(german)?.clone().json()).toEqual(en);
+		expect(old.values.has(portuguese)).toBe(false);
+		expect((await published(old.cache, version))?.files).toEqual(required);
+		await keepTranslation(storage, '456', german, en);
+		expect(next.values.has(german)).toBe(false);
+		next.values.set(marker, Response.json({ version, files: required }));
+		await keepTranslation(storage, '456', german, en);
+		expect(next.values.has(german)).toBe(false);
+		await expect(prepare(next.cache, '456', required, request)).rejects.toThrow(
+			'Incomplete release'
+		);
+		expect(await published(next.cache, '456')).toBeUndefined();
+		await prepare(old.cache, version, required, request);
+		expect(old.cache.addAll).toHaveBeenCalledOnce();
+		expect(old.values.has(german)).toBe(true);
+		old.values.delete(english);
+		expect(await published(old.cache, version)).toBeUndefined();
 	});
 	it('protects the rollback target if a transition begins during an earlier deletion', async () => {
 		const active = { state: 'activated' };

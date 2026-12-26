@@ -3,6 +3,7 @@
 	import SaveHike from '../SaveHike.svelte';
 	import { edited, waymarked } from '#lib/library/save-copy.svelte.ts';
 
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -21,6 +22,9 @@
 
 	import { trailPhotos } from '#lib/places/photos/selection.ts';
 	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	interface Props {
 		address: TrailAddress | null;
 		comparing: boolean;
@@ -62,14 +66,10 @@
 	);
 	const candidate = $derived(waymarked(detail, browser.waypoints([])));
 	const waiting = $derived(
-		detail.elevationFailed
-			? 'Elevations couldn’t be read. Reload the trail to try again before saving.'
-			: !candidate
-				? 'Waiting for elevations and trail measurements…'
-				: ''
+		detail.elevationFailed ? t.elevationsFailed : !candidate ? t.waitingMeasurements : ''
 	);
 
-	const hike = $derived(line ? hikeMapContent(line, shades) : EMPTY_MAP_CONTENT);
+	const hike = $derived(line ? hikeMapContent(t, line, shades) : EMPTY_MAP_CONTENT);
 	const editing = $derived(
 		page.state.editingTrail === true && line !== null && detail.elevation !== 'loading'
 	);
@@ -107,8 +107,8 @@
 		}
 
 		const content = editing
-			? editorMap(editor, hike.frame)
-			: gallery.withPins(browser.withPins(hike));
+			? editorMap(t, editor, hike.frame)
+			: gallery.withPins(t, browser.withPins(t, hike));
 		// A direct address has no previous list camera to preserve.
 		scene.show(
 			comparing ? { ...content, frame, preview: hike.frame } : content,
@@ -124,7 +124,7 @@
 		onSave={(file) => files.save(file)}
 	>
 		{#snippet saveCopy()}<SaveHike
-				label="Save as a New Hike"
+				label="saveNew"
 				candidate={edited(editor, candidate)}
 				{waiting}
 			/>{/snippet}
@@ -136,7 +136,7 @@
 		{detail}
 		valid={address !== null}
 		{returning}
-		back={{ label: page.state.fromLibrary ? 'My Hikes' : 'Trails', onclick: back }}
+		back={{ label: page.state.fromLibrary ? t.myHikes : t.trails, onclick: back }}
 		retry={open}
 		{edit}
 		coloring={routeColoring.chosen}
@@ -154,7 +154,7 @@
 					? originalKey({ kind: 'trail', relationId: address.relationId })
 					: null}
 			/>{/snippet}
-		{#snippet photos()}<PhotoStrip {gallery} heading="Photos Along the Trail" />{/snippet}
+		{#snippet photos()}<PhotoStrip {gallery} heading={t.trailPhotos} />{/snippet}
 		{#snippet places()}{#if line}<PlaceSection
 					{media}
 					{browser}

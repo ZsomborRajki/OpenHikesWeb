@@ -1,6 +1,6 @@
 import { walk } from '#lib/library/library.fixtures.ts';
 import { savedHikes } from './support/saved-hikes.ts';
-import { violations } from './support/axe.ts';
+import { violations } from './support/accessibility.ts';
 import { expect, test } from './support/app.ts';
 
 test('one hike fills its own month, and the chart, table and records work by keyboard and pointer', async ({

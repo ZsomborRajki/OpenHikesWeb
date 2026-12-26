@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import { gpxDocument } from '#lib/hikes/gpx/gpx-writer.ts';
@@ -235,10 +236,19 @@ describe('Library backup', () => {
 		]) {
 			expect(await run(store, archive(rows).contents)).toEqual(damaged);
 		}
-		expect(await run(store, archive([header, photo, hike, end]).contents)).toMatchObject({
+		expect(
+			await transfer(
+				store,
+				archive([header, photo, hike, end]).contents,
+				inflateRaw,
+				() => crypto.randomUUID(),
+				{ text: { ...en, place: 'Ort' } }
+			)
+		).toMatchObject({
 			added: 1
 		});
 		expect(value(await store.load('android/h')).hike.route[1]?.inferred).toBe(true);
+		expect(value(await store.load('android/h')).hike.places[0]?.name).toBe('Ort');
 	});
 	it.each(['partial-photo', 'alpha', 'mixed'])(
 		'reads the Android writer’s %s archive',

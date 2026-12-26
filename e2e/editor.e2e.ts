@@ -91,10 +91,19 @@ test.describe('Edit Route on a shared hike', () => {
 		page
 	}) => {
 		await openHike(page, WALK);
-		// Each visit asks for the link again, and neither screen waits on the answer: none comes.
-		await page.route(`**/api/hikes/${WALK.id}`, () => undefined);
+		const edit = Promise.withResolvers<undefined>();
+		const view = Promise.withResolvers<undefined>();
+		let checks = 0;
+		await page.route(`**/api/hikes/${WALK.id}`, async (route) => {
+			await (++checks === 1 ? edit : view).promise;
+			await route.fallback();
+		});
 
 		await page.getByRole('link', { name: 'Edit Route' }).click();
+		await expect(page.getByRole('heading', { name: 'Opening Hike' })).toBeVisible();
+		await expect(hikeLine(page)).toHaveCount(0);
+		await expect(marker(page, 'Start handle on the map')).toHaveCount(0);
+		edit.resolve(undefined);
 
 		await expect(page.getByRole('heading', { name: 'Edit Route', level: 1 })).toBeVisible();
 		await expect(page).toHaveTitle('Edit Route · OpenHikes');
@@ -105,7 +114,12 @@ test.describe('Edit Route on a shared hike', () => {
 
 		await page.getByRole('link', { name: 'Thumsee Loop' }).click();
 
+		await expect(page.getByRole('heading', { name: 'Opening Hike' })).toBeVisible();
+		await expect(hikeLine(page)).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Edit Route' })).toHaveCount(0);
+		view.resolve(undefined);
 		await expect(page.getByRole('heading', { name: 'Thumsee Loop', level: 1 })).toBeVisible();
+		expect(checks).toBe(2);
 	});
 
 	test('opens the hike a link to another hike’s editor names', async ({ page }) => {
