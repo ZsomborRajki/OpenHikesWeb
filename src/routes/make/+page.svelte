@@ -37,17 +37,23 @@
 
 	$effect(() => {
 		scene.show(
-			makerMapContent(maker.draft, shades, frame, {
-				onAddStop: (at, onLeg) => {
-					maker.addStop(at, onLeg);
+			makerMapContent(
+				maker.draft,
+				shades,
+				frame,
+				{
+					onAddStop: (at, onLeg) => {
+						maker.addStop(at, onLeg);
+					},
+					onMoveStop: (index, to) => {
+						maker.moveStop(index, to);
+					},
+					onChooseAlternative: (leg, alternative) => {
+						maker.chooseAlternative(leg, alternative);
+					}
 				},
-				onMoveStop: (index, to) => {
-					maker.moveStop(index, to);
-				},
-				onChooseAlternative: (leg, alternative) => {
-					maker.chooseAlternative(leg, alternative);
-				}
-			})
+				maker.dragOrigin
+			)
 		);
 	});
 

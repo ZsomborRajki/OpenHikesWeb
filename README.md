@@ -10,7 +10,9 @@ A hiker shares a hike from the app and sends the link. Whoever opens it sees
 the hike without installing anything:
 
 - **The line on the OpenHikes map**, with its start, its finish and its
-  places.
+  places. Zoom in or out, read distances on the scale, or choose Fit to
+  Trail to see the whole hike again. My Location asks the browser for your
+  position once per press and shows how accurate it is.
 - **How steep or how hard it is**: the line colored from green to black, on
   the map and along its elevation, by its grade, black from 40%, or by the
   OpenStreetMap difficulty grade of the trail under it, from hiking to
@@ -24,6 +26,16 @@ the hike without installing anything:
 - **The hiker's notes**, when they chose to share them.
 - **A GPX file** to take into another app.
 - **Edit Route**, to make the hike one's own: see below.
+
+[Browse Trails](https://openhikes.app/trails) shows waymarked day hikes from
+OpenStreetMap, nearest the middle of the visible map first. Move the map
+with a drag or the arrow keys, then choose **Search This Area**. Zoom in
+if the map spans more than 200 km. Point at a row or tab to it to highlight
+its line. Open a row or press a line to see the trail, its waymark and
+who maintains it. The address opens the same trail again. See the climb,
+walking time and trail surface, color the line by steepness or difficulty,
+or choose **Edit Route**. Use **Download GPX** to keep an edit before
+leaving the editor. Back returns to the list and the map you were looking at.
 
 Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make):
 
@@ -48,17 +60,23 @@ page.
 - **Pull the line onto another path**: click it on the map and drag the spot
   where it should go.
 - **Change the whole route**: reverse it, double it back, close it into a
-  loop, or begin a loop somewhere else. Undo takes a step back, and Start
-  Over takes them all.
+  loop, or begin a loop somewhere else.
 - **See what it adds up to** as it changes, and **download it as a GPX
   file**, an edited file still with the times it had. The shared hike itself
   is never changed.
 
-The site keeps nothing but the hikes shared by link. A link works for as long
-as the hiker shares it, and a trail being drawn or a hike being edited lives
-in the page's address alone: a reload keeps it, and sending the address sends
-it. A GPX file being edited never leaves the browser, and its edit goes when
-the page does.
+When drawing or editing, **Undo** takes back the last change, even **Start
+Over**, and **Redo** puts it back. Press Command-Z to undo and Shift-Command-Z
+to redo, or use Control in place of Command on Windows and Linux. Delete
+removes the focused stop. Escape cancels a drag or lets go of the line.
+Back and Forward still take you between pages.
+
+A shared link works for as long as the hiker shares it. The page’s address
+keeps the current stops of a drawing or the current edit of a shared hike.
+Reloading the page restores that version. Anyone you send the address to
+can open it too. Undo and Redo keep earlier versions only in the page’s
+memory. Reloading or closing the page clears that history and any GPX file
+being edited. The file never leaves the browser.
 
 There is no personal library or Google sign-in on the site.
 [The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a

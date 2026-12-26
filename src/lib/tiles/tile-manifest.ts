@@ -38,14 +38,16 @@ const MAXIMUM_NAME_LENGTH = 64;
  * The sets of pre-built squares this build reads, each with the generation of
  * the files its tiles hold and the zoom they are at: the trail graph, one
  * slippy-map tile of zoom 12 a region (RoutingGraphArchive.swift:50-55,
- * TrailGraphSquareGrid.swift:97-103), and the heights, an eighth of a degree
+ * TrailGraphSquareGrid.swift:97-103), the heights, an eighth of a degree
  * a square, filed at zoom 12 by column and row (ElevationSquareGrid.swift:75,
- * SquareArchive.swift:221-240). The manifest lists each set's archives under
- * the set's own name.
+ * SquareArchive.swift:221-240), and waymarked day hikes by column and row
+ * at zoom 11 (TrailCellGrid.swift, SquareArchive.swift). The manifest lists
+ * each set's archives under the set's own name.
  */
 const SQUARE_SETS = [
 	{ set: 'routing', generation: 1, zoom: 12 },
-	{ set: 'elevation', generation: 1, zoom: 12 }
+	{ set: 'elevation', generation: 1, zoom: 12 },
+	{ set: 'trails', generation: 1, zoom: 11 }
 ] as const;
 
 /** A set of pre-built squares on the tile server. */

@@ -10,6 +10,8 @@ import {
 export interface MapContent {
 	readonly lines: readonly MapLine[];
 	readonly markers: readonly MapMarker[];
+	/** A drag belongs to one edit. A different edit cancels it even if the same marker survives. */
+	readonly dragOrigin?: object;
 	/**
 	 * What the camera should take in, or `null` to leave it where it is. The
 	 * camera moves when it is handed other bounds than it last framed, so a
@@ -17,6 +19,8 @@ export interface MapContent {
 	 * a hike whose line changes color stays where the reader moved the map.
 	 */
 	readonly frame: Bounds | null;
+	/** Temporarily frame one subject, restoring the reader's view on return. */
+	readonly preview?: Bounds | null;
 	/** What a press, a press on a line and a marker moved are reported to, while this is shown. */
 	readonly interaction: MapInteraction;
 }

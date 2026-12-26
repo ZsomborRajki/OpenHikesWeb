@@ -20,7 +20,7 @@ import {
 } from './support/app.ts';
 import { chooseFile, driveThenWalk } from './support/files.ts';
 import { mapSurface, marker, pressLine } from './support/map.ts';
-import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
+import { answerDayHikes, failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 
 /** Three stops along the golden walk, as the maker's address holds them. */
 const WALK_STOPS = '1..opsg7CojpxY4-Jn1e3-JnlS';
@@ -43,10 +43,84 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	for (const [answer, copy] of [
+		['wait', 'Looking for waymarked trails'],
+		['empty', 'No waymarked trails'],
+		['partial', 'Some trails may be missing'],
+		['fail', 'We couldn’t search for trails']
+	] as const) {
+		test('waymarked trails: ' + answer, async ({ page }) => {
+			const release = await answerDayHikes(page, answer);
+			await page.goto('/trails');
+			await expect(page.getByText(copy)).toBeVisible();
+			expect(await violations(page)).toEqual([]);
+			release();
+		});
+	}
+	for (const [answer, title] of [
+		['wait', 'Opening Trail…'],
+		['empty', 'Trail Not Found'],
+		['fail', 'Trail Unavailable']
+	] as const) {
+		test('waymarked trail link: ' + answer, async ({ page }) => {
+			const release = await answerDayHikes(page, answer);
+			await page.goto('/trails#29768@49.35,8.27');
+			await expect(page.getByRole('heading', { name: title })).toBeVisible();
+			expect(await violations(page)).toEqual([]);
+			release();
+		});
+	}
+	test('an invalid trail address', async ({ page }) => {
+		await page.goto('/trails#0@90,190');
+		await expect(page.getByRole('heading', { name: 'Invalid Trail Link' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
+	test('waymarked trails, detail, moved map and zoom limit', async ({ page }) => {
+		await page.goto('/trails');
+		const row = page.getByRole('listitem').first().getByRole('button');
+		await expect(row).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		await row.click();
+		await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		await page.getByRole('button', { name: 'Edit Route' }).click();
+		await expect(page.getByRole('slider', { name: 'Start of route' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		await page.goBack();
+		await expect(page.getByRole('heading', { name: 'On the Trail' })).toBeVisible();
+		await page.goBack();
+		await expect(row).toBeFocused();
+		const zoom = page.getByRole('button', { name: 'Zoom out' });
+		await zoom.click();
+		await expect(page.getByRole('button', { name: 'Search This Area' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		for (let i = 0; i < 4; i++) await zoom.click();
+		await expect(page.getByText(/Zoom in to search/)).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('the front page', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.getByRole('heading', { name: 'Shared Hikes' })).toBeVisible();
+		await expect(page.getByRole('img', { name: /^Map scale,/ })).toBeVisible();
 
+		expect(await violations(page)).toEqual([]);
+	});
+
+	test('the map controls, with location refused and then allowed', async ({
+		page,
+		context,
+		browserName
+	}) => {
+		await openHike(page);
+		const locate = page.getByRole('button', { name: 'My Location' });
+		await locate.click();
+		await expect(page.getByRole('alert')).toContainText('Allow location access');
+		expect(await violations(page)).toEqual([]);
+		await context.grantPermissions(['geolocation']);
+		await context.setGeolocation({ latitude: 47, longitude: 10, accuracy: 50 });
+		if (browserName === 'webkit') await page.reload();
+		await locate.click();
+		await expect(page.getByRole('img', { name: 'My Location, accurate to 50 m' })).toBeInViewport();
 		expect(await violations(page)).toEqual([]);
 	});
 
@@ -228,11 +302,11 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('Edit Route asking before it starts over', async ({ page }) => {
+	test('Edit Route ready to undo Start Over', async ({ page }) => {
 		await openEditor(page);
 		await page.getByRole('slider', { name: 'Start of route' }).press('PageUp');
 		await page.getByRole('button', { name: 'Start Over' }).click();
-		await expect(page.getByRole('dialog', { name: 'Start Over?' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 
 		expect(await violations(page)).toEqual([]);
 	});

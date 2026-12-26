@@ -28,7 +28,12 @@ import {
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import {
+	distanceMeters,
+	longitudeNear,
+	type Bounds,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import {
 	archivesIn,
 	DEFAULT_ARCHIVES,
@@ -44,6 +49,8 @@ import {
 	type Insets,
 	type LinePoint,
 	type MapInteraction,
+	type MapCamera,
+	type MapArea,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -100,6 +107,8 @@ export async function createMapLibreSurface(
 		container.replaceChildren();
 		throw error;
 	}
+	// The visible rectangle has north at the top, even with Shift and an arrow.
+	map.keyboard.disableRotation();
 	map.touchZoomRotate.disableRotation();
 	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
 	map.addControl(new AttributionControl({ compact: true }), 'top-right');
@@ -147,6 +156,7 @@ class MapLibreMapSurface implements MapSurface {
 	#framed: Bounds | null = null;
 	/** Whether the reader has moved the map since it was framed, which a new frame must not undo. */
 	#readerMoved = false;
+	#reportCamera: (() => void) | null = null;
 	/** The hike's line, kept to draw into a style set anew. */
 	#lines: readonly MapLine[] = [];
 	#archives: TileArchives;
@@ -190,6 +200,89 @@ class MapLibreMapSurface implements MapSurface {
 		});
 	}
 
+	saveView(): () => void {
+		const map = this.#map;
+		const center = map.getCenter();
+		const zoom = map.getZoom();
+		const frame = this.#framed;
+		const moved = this.#readerMoved;
+		return () => {
+			this.#framed = frame;
+			this.#readerMoved = moved;
+			map.jumpTo({ center, zoom });
+		};
+	}
+
+	zoomBy(step: 1 | -1): void {
+		this.#readerMoved = true;
+		const { x, y } = this.#uncoveredMiddle();
+		const map = this.#map;
+		map.zoomTo(map.getZoom() + step, { around: map.unproject([x, y]), animate: false });
+	}
+
+	#settled: (() => void) | null = null;
+	observeArea(report: (area: MapArea | undefined) => void): () => void {
+		const map = this.#map;
+		const update = () => {
+			if (map.isMoving()) return;
+			const { clientWidth, clientHeight } = map.getContainer();
+			const { left, top, right, bottom } = this.#coveredInsets();
+			const { x, y } = this.#uncoveredMiddle();
+			const nw = map.unproject([left, top]);
+			const se = map.unproject([clientWidth - right, clientHeight - bottom]);
+			const middle = map.unproject([x, y]);
+			report({
+				center: { latitude: middle.lat, longitude: middle.lng },
+				bounds: { north: nw.lat, west: nw.lng, south: se.lat, east: se.lng }
+			});
+		};
+		this.#settled = update;
+		const moving = () => {
+			report(undefined);
+		};
+		const start = map.on('movestart', moving);
+		// The wheel handler can wait for another tick before starting a zoom.
+		const wheel = map.on('wheel', ({ originalEvent: { deltaY } }) => {
+			if (
+				deltaY < 0
+					? map.getZoom() < map.getMaxZoom()
+					: deltaY > 0 && map.getZoom() > map.getMinZoom()
+			)
+				moving();
+		});
+		const subscription = map.on('moveend', update);
+		update();
+		return () => {
+			this.#settled = null;
+			start.unsubscribe();
+			wheel.unsubscribe();
+			subscription.unsubscribe();
+		};
+	}
+
+	observeCamera(report: (camera: MapCamera) => void): () => void {
+		const map = this.#map;
+		const update = () => {
+			const { x, y } = this.#uncoveredMiddle();
+			const center = map.unproject([x, y]);
+			report({
+				metersPerPixel: distanceMeters(
+					coordinateOf(center),
+					coordinateOf(map.unproject([x + 1, y]))
+				),
+				project: ({ longitude, latitude }) =>
+					map.project([longitudeNear(longitude, center.lng), latitude])
+			});
+		};
+		update();
+		this.#reportCamera = update;
+		const subscription = map.on('move', update);
+		return () => {
+			this.#reportCamera = null;
+			subscription.unsubscribe();
+		};
+	}
+
 	setLines(lines: readonly MapLine[]): void {
 		this.#lines = lines;
 		this.#drawLines();
@@ -197,15 +290,18 @@ class MapLibreMapSurface implements MapSurface {
 
 	setInteraction(interaction: MapInteraction): void {
 		this.#interaction = interaction;
-		this.#crosshair.classList.toggle('maplibre-crosshair-active', interaction.onMapPress !== null);
+		this.#crosshair.classList.toggle(
+			'maplibre-crosshair-active',
+			interaction.onMapPress !== null || interaction.onLinePress !== null
+		);
 	}
 
 	#drawLines(): void {
 		drawRouteLines(this.#map, this.#lines, this.#palette, this.#token);
 	}
 
-	setMarkers(markers: readonly MapMarker[]): void {
-		this.#pins.show(markers);
+	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void {
+		this.#pins.show(markers, dragOrigin);
 	}
 
 	setHighlight(coordinate: Coordinate | null): void {
@@ -221,7 +317,12 @@ class MapLibreMapSurface implements MapSurface {
 	setInsets(insets: Insets): void {
 		this.#insets = insets;
 		this.#placeCrosshair();
-		if (this.#framed === null || this.#readerMoved) return;
+		if (this.#framed === null || this.#readerMoved) {
+			// The exposed center can change latitude without moving the camera.
+			this.#reportCamera?.();
+			this.#settled?.();
+			return;
+		}
 		// The window may have changed size with the layout, before MapLibre has looked.
 		this.#map.resize();
 		this.#fit(this.#framed);
@@ -257,7 +358,11 @@ class MapLibreMapSurface implements MapSurface {
 
 	/** Enter or Space on the map: a press in the middle of what is uncovered. */
 	#pressByKey(event: KeyboardEvent): void {
-		if (this.#interaction.onMapPress === null || !pressesMap(event.key)) return;
+		if (
+			(this.#interaction.onMapPress === null && this.#interaction.onLinePress === null) ||
+			!pressesMap(event.key)
+		)
+			return;
 		event.preventDefault();
 		const middle = this.#uncoveredMiddle();
 		this.#pressAt(middle, coordinateOf(this.#map.unproject([middle.x, middle.y])));
@@ -293,7 +398,10 @@ class MapLibreMapSurface implements MapSurface {
 
 	#lineAt(point: ScreenPoint): LinePoint | null {
 		if (this.#interaction.onLinePress === null) return null;
-		return linePointAt(this.#lines, point, (coordinate) => this.#map.project(lngLat(coordinate)));
+		const center = this.#map.getCenter().lng;
+		return linePointAt(this.#lines, point, ({ longitude, latitude }) =>
+			this.#map.project([longitudeNear(longitude, center), latitude])
+		);
 	}
 
 	/**
@@ -370,13 +478,7 @@ async function iconPixels(url: string): Promise<ImageData> {
 	return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** The share of the map, across and down, that framing keeps clear whatever covers the rest. */
-const CLEAR_SHARE = 0.25;
-
-/**
- * What covers the map, and a margin, given up only so far as to leave a
- * quarter of the map to frame in: MapLibre refuses padding that leaves none.
- */
+/** Keep the entire panel clear even on a narrow map. MapLibre requires positive space inside the padding. */
 function framePadding(insets: Insets, container: HTMLElement): Insets {
 	const [top, bottom] = shrunk(insets.top, insets.bottom, container.clientHeight);
 	const [left, right] = shrunk(insets.left, insets.right, container.clientWidth);
@@ -385,7 +487,7 @@ function framePadding(insets: Insets, container: HTMLElement): Insets {
 
 function shrunk(start: number, end: number, size: number): [number, number] {
 	const [first, second] = [start + FRAME_MARGIN, end + FRAME_MARGIN];
-	const scale = Math.min(1, (size * (1 - CLEAR_SHARE)) / (first + second));
+	const scale = Math.min(1, Math.max(0, size - 1) / (first + second));
 	return [first * scale, second * scale];
 }
 

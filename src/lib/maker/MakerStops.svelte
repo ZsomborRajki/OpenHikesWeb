@@ -108,6 +108,11 @@
 		void focusAfterwards(buttonId(onward, stop.id), buttonId(back, stop.id));
 	}
 
+	export function removeStop(stopId: string): void {
+		const index = draft.stops.findIndex((stop) => stop.id === stopId);
+		if (index >= 0) remove(index);
+	}
+
 	/** Takes a stop out, and puts the focus on the Remove button of the row that took its place. */
 	function remove(index: number): void {
 		maker.removeStop(index);
@@ -178,7 +183,7 @@
 				{@const leg = legInto(draft, slot.index)}
 				{#if stop}
 					{@const detail = stopDetail(stop, role, maker.distancesAlongLine[slot.index] ?? 0)}
-					<li class="row">
+					<li class="row" data-stop-id={stop.id}>
 						<span class="dot" aria-hidden="true">{slot.index + 1}</span>
 						<span class="words">
 							<span class="heading">{stopHeading(stop, role)}</span>

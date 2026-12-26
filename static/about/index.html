@@ -62,8 +62,7 @@
     "https://openhikes.app/about/images/04-following-the-trail.webp",
     "https://openhikes.app/about/images/02-recording-a-hike.webp",
     "https://openhikes.app/about/images/06-draw-your-own-trail.webp",
-    "https://openhikes.app/about/images/03-nearby-trails.webp",
-    "https://openhikes.app/about/images/05-choose-your-map.webp"
+    "https://openhikes.app/about/images/03-nearby-trails.webp"
   ],
   "operatingSystem": "iOS 18.4 or later, iPadOS 18.4 or later, watchOS 11 or later",
   "applicationCategory": "TravelApplication",
@@ -223,15 +222,13 @@
     box-shadow: var(--shadow);
   }
 
-  .more { padding-top: 3.5rem; }
-  .trio { display: grid; gap: 2.5rem; }
-  .trio section { padding-top: 0; }
-  .trio h2 { margin-bottom: 0.75rem; font-size: 1.375rem; }
-  .trio p { margin: 0 0 0.75rem; }
+  .more { display: grid; gap: 2.5rem; padding-top: 3.5rem; }
+  .more section { padding-top: 0; }
+  .more h2 { margin-bottom: 0.75rem; font-size: 1.375rem; }
+  .more p { margin: 0 0 0.75rem; }
 
   @media (min-width: 52rem) {
-    .watch, .offline { grid-template-columns: 1fr 1fr; }
-    .trio { grid-template-columns: repeat(3, 1fr); }
+    .watch, .offline, .more { grid-template-columns: 1fr 1fr; }
   }
 
   footer { margin-top: 4rem; padding-block: 1.5rem 3rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.875rem; }
@@ -301,11 +298,6 @@
         <img src="/about/images/03-nearby-trails.webp" width="600" height="1304" loading="lazy" decoding="async"
           alt="Hikes other people published and a waymarked route from OpenStreetMap, listed under the map with their lines drawn on it.">
         <figcaption>Find trails other hikers published</figcaption>
-      </figure>
-      <figure>
-        <img src="/about/images/05-choose-your-map.webp" width="600" height="1304" loading="lazy" decoding="async"
-          alt="Map Modes open over a trail beside a lake, with the four OpenHikes maps side by side, a lock on the two dark ones, and the marked hiking routes drawn over the map behind it.">
-        <figcaption>Choose your map, and draw marked trails over it</figcaption>
       </figure>
     </div>
   </div>
@@ -383,23 +375,16 @@
 </section>
 
 <div class="wrap more">
-  <div class="trio">
-    <section aria-labelledby="privacy-title">
-      <h2 id="privacy-title">Your hikes stay yours</h2>
-      <p>There is no OpenHikes account and no server holding your hikes. They sync through your own private iCloud, while photographs and downloaded maps stay on the device they came from. The app contains no analytics, no advertising and no tracking of any kind.</p>
-      <p>Nothing you record reaches other people unless you publish it to the community or share a link to it. The <a href="/privacy/">Privacy Policy</a> describes exactly what the app sends, and where.</p>
-    </section>
-    <section aria-labelledby="pro-title">
-      <h2 id="pro-title">Free, with an optional Pro</h2>
-      <p>Recording, the OpenHikes map and its downloads of whole countries, GPX, photos, community trails, the widget, the Live Activity, the Apple Watch app and iCloud sync are all free.</p>
-      <p>OpenHikes Pro is a monthly subscription with a free trial. It adds OpenHikes Dark and OpenHikes Terrain Dark, the OpenHikes map in dark colors without and with its shaded hills, both drawn on the countries you download too; commercial map styles with hillshading and contour lines; a whole route’s map downloaded before you leave; and drawing a route on the map with your finger when you make a trail. The commercial services bill OpenHikes for every use, and paying for them is what keeps the free map free.</p>
-    </section>
-    <section aria-labelledby="source-title">
-      <h2 id="source-title">Open source</h2>
-      <p>OpenHikes is made by one person and is open source under the MIT license. If you would rather know what it does than take a policy’s word for it, <a href="https://github.com/ZsomborRajki/OpenHikes">the whole app is on GitHub</a>, along with what is being worked on next.</p>
-      <p>Something broken, unclear or missing? The <a href="/support/">support page</a> says how to get in touch, and answers the common questions.</p>
-    </section>
-  </div>
+  <section aria-labelledby="privacy-title">
+    <h2 id="privacy-title">Your hikes stay yours</h2>
+    <p>There is no OpenHikes account and no server holding your hikes. They sync through your own private iCloud, while photographs and downloaded maps stay on the device they came from. The app contains no analytics, no advertising and no tracking of any kind.</p>
+    <p>Nothing you record reaches other people unless you publish it to the community or share a link to it. The <a href="/privacy/">Privacy Policy</a> describes exactly what the app sends, and where.</p>
+  </section>
+  <section aria-labelledby="source-title">
+    <h2 id="source-title">Open source</h2>
+    <p>OpenHikes is made by one person and is open source under the MIT license. If you would rather know what it does than take a policy’s word for it, <a href="https://github.com/ZsomborRajki/OpenHikes">the whole app is on GitHub</a>, along with what is being worked on next.</p>
+    <p>Something broken, unclear or missing? The <a href="/support/">support page</a> says how to get in touch, and answers the common questions.</p>
+  </section>
 </div>
 
 </main>
@@ -411,7 +396,7 @@
     <a href="/terms/">Terms &amp; Conditions</a>
     <a href="https://github.com/ZsomborRajki/OpenHikes">OpenHikes on GitHub</a>
   </nav>
-  <p>The maps in the screenshots are drawn from data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and © <a href="https://creativecommons.org/licenses/by/4.0/">ESA WorldCover</a>, and their shaded hills from the <a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM">Copernicus DEM</a>. The previews of the other maps on offer are credited in the screenshot that shows them.</p>
+  <p>The maps in the screenshots are drawn from data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and © <a href="https://creativecommons.org/licenses/by/4.0/">ESA WorldCover</a>, and their shaded hills from the <a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM">Copernicus DEM</a>.</p>
   <p>Apple, the Apple logo, iPhone, iPad and Apple Watch are trademarks of Apple Inc., registered in the U.S. and other countries and regions. App Store is a service mark of Apple Inc.</p>
 </footer>
 

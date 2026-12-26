@@ -68,7 +68,7 @@
 	interface Drag {
 		readonly handle: CutHandle;
 		readonly pointerId: number;
-		readonly line: EditSession['line'];
+		readonly session: EditSession;
 		readonly originMeters: number;
 		readonly originX: number;
 		readonly meters: number;
@@ -81,7 +81,7 @@
 	const handles = $state<Partial<Record<CutHandle, HTMLElement>>>({});
 
 	/** A drag on the line on show: none once a step has redrawn the line under it. */
-	const held = $derived(drag?.line === session.line ? drag : null);
+	const held = $derived(drag?.session === session ? drag : null);
 	/** The edit as the chart shows it: with the cut under the pointer where the pointer has it. */
 	const shown = $derived(held === null ? session : movingCut(session, held.handle, held.meters));
 	const total = $derived(session.line.totalMeters);
@@ -113,7 +113,7 @@
 		drag = {
 			handle,
 			pointerId: event.pointerId,
-			line: session.line,
+			session,
 			originMeters: meters,
 			originX: event.clientX,
 			meters,
@@ -136,6 +136,12 @@
 		const isOnLine = held !== null;
 		drag = null;
 		if (isOnLine && meters !== originMeters) onMove(handle, meters);
+	}
+
+	export function cancelDrag(): boolean {
+		if (drag === null) return false;
+		drag = null;
+		return true;
 	}
 
 	function cancel(event: PointerEvent): void {

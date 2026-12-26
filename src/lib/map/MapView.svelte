@@ -7,20 +7,30 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import MapControls from './MapControls.svelte';
+	import type { Locate } from './map-controls.ts';
 	import type { MapScene } from './map-scene.svelte.ts';
-	import type { Insets, MapSurfaceFactory } from './map-surface.ts';
+	import type { Insets, MapSurface, MapSurfaceFactory } from './map-surface.ts';
 	import { syncScene } from './scene-sync.svelte.ts';
 
 	interface Props {
 		scene: MapScene;
+		locate: Locate;
+		covered: boolean;
+		shortMap: boolean;
 		createSurface: MapSurfaceFactory;
 		/** The edges of the map that the panel covers. */
 		insets: Insets;
 	}
 
-	let { scene, createSurface, insets }: Props = $props();
+	let { locate, shortMap, covered, scene, createSurface, insets }: Props = $props();
 
 	let container = $state<HTMLDivElement>();
+	let ready = $state.raw<MapSurface>();
+	// Leave the buttons clear of a framed line and the keyboard's markers.
+	const columnWidth = 56;
+	const controlWidth = $derived(shortMap ? 2 * columnWidth : columnWidth);
+	const clear = $derived({ ...insets, right: insets.right + controlWidth });
 	let failed = $state(false);
 
 	onMount(() => {
@@ -34,7 +44,8 @@
 					surface.destroy();
 					return;
 				}
-				const stopSync = syncScene(scene, surface, () => insets);
+				ready = surface;
+				const stopSync = syncScene(scene, surface, () => clear);
 				tearDown = () => {
 					stopSync();
 					surface.destroy();
@@ -52,8 +63,11 @@
 	});
 </script>
 
-<section class="map" aria-label="Map">
+<section class="map" aria-label="Map" style:--map-control-width="{controlWidth}px">
 	<div class="surface" bind:this={container}></div>
+	{#if ready}
+		<MapControls {shortMap} surface={ready} {scene} {locate} {insets} {covered} />
+	{/if}
 	{#if failed}
 		<p class="failure" role="alert">
 			The map couldn’t load. Check the connection, then reload the page.

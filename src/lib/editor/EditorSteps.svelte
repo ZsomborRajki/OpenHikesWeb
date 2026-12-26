@@ -1,15 +1,13 @@
 <!--
 	What Edit Route offers beyond cutting the ends off, with two faces so the
 	screen never offers both, as the iOS app's steps card has
-	(RouteStepsCard.swift): Change a Stretch, the Whole Route menu, and Undo
-	once there is something to take back; and while a stretch is picked out,
-	what can be done with it — Follow Trails, Straighten, Remove — and Done.
+	(RouteStepsCard.swift): Change a Stretch, the Whole Route menu,
+	and while picking a stretch, Follow Trails, Straighten, Remove and Done.
 
 	Every row is held while a way is being found, one change at a time, and
 	says so under the card. A row the keyboard was on that goes away leaves
 	the focus on the row that does the next thing: Change a Stretch, once a
-	stretch is done with or Undo has nothing left to take back. Picking a
-	stretch out puts it on the chart's first handle, which picks it.
+	stretch is done with. Picking a stretch puts it on the first handle.
 -->
 <script lang="ts">
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
@@ -21,7 +19,6 @@
 	import Scissors from '@lucide/svelte/icons/scissors';
 	import Slash from '@lucide/svelte/icons/slash';
 	import Spline from '@lucide/svelte/icons/spline';
-	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import { tick } from 'svelte';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import { canStartLoopAtCut, keptEndsMeet, picksWholeLine } from './edit-session.ts';
@@ -88,11 +85,6 @@
 		await verb();
 		await focusAfterwards(changeId);
 	}
-
-	async function undo(): Promise<void> {
-		editor.undo();
-		await focusAfterwards(changeId);
-	}
 </script>
 
 {#if session !== null}
@@ -142,14 +134,6 @@
 					onclick={() => void beginStretch()}
 				/>
 				<WholeRouteMenu {items} unavailable={held} busy={editor.isRouting} />
-				{#if session.steps.length > 0}
-					<EditorRow
-						label="Undo"
-						icon={Undo2}
-						unavailable={!editor.canUndo}
-						onclick={() => void undo()}
-					/>
-				{/if}
 			</GroupedList>
 		{/if}
 		<p class="status" role="status">{editor.isRouting ? 'Finding a path…' : ''}</p>

@@ -48,6 +48,11 @@ describe('sketch projection', () => {
 		expect(eastward / northward).toBeCloseTo(0.5, 6);
 	});
 
+	it('draws a trail on the visible side of the date line', () => {
+		const viewport = viewportShowing({ ...WIDE, west: 175, east: 185 }, SIZE, NO_INSETS);
+		expect(project({ latitude: 0, longitude: -179 }, viewport).x).toBeCloseTo(600);
+	});
+
 	it('survives a sheet with no room left', () => {
 		const viewport = viewportShowing(
 			WIDE,

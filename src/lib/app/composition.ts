@@ -8,7 +8,7 @@
 //
 
 import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
-import { readHeights } from '#lib/elevation/elevation-loader.ts';
+import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.ts';
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { domXmlParser } from '#lib/hikes/adapters/dom-xml-parser.ts';
@@ -17,6 +17,8 @@ import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
 import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
+import { browserLocation } from '#lib/map/adapters/browser-location.ts';
+import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
@@ -25,6 +27,9 @@ import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
+import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
+import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
+import { readTrails } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /**
@@ -45,6 +50,8 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly createTrailDetail: () => TrailDetail;
+	readonly createTrailBrowser: () => TrailBrowser;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
@@ -54,6 +61,7 @@ export interface App {
 	readonly maker: TrailMaker;
 	/** The hike, or the file, being edited at /<id>/edit and /edit. */
 	readonly editor: RouteEditor;
+	readonly locate: Locate;
 	readonly scene: MapScene;
 	readonly files: FileSaver;
 	readonly createMapSurface: MapSurfaceFactory;
@@ -73,11 +81,23 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		createTrailDetail: () =>
+			new TrailDetail(
+				(address, signal) =>
+					readTrails(address, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)),
+				heightReader(squares),
+				trailAnalysis(squares)
+			),
+		createTrailBrowser: () =>
+			new TrailBrowser((search, signal) =>
+				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
+			),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
 		maker: trailMaker(squares, router),
 		editor: routeEditor(squares, router),
+		locate: browserLocation,
 		scene: new MapScene(),
 		files: new BrowserFileSaver(),
 		createMapSurface: mapSurfaceFactory(configuration)
@@ -100,6 +120,17 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 	});
 }
 
+function heightReader(squares: SquareSource): HeightReader {
+	return (coordinates, signal) => {
+		const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
+		return readHeights(
+			coordinates,
+			{ squares, inflate: inflateRaw },
+			signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+		);
+	};
+}
+
 /**
  * The trail maker, routing over the routing archive's squares and measuring
  * over the elevation archive's, both from the tile server, with the
@@ -109,14 +140,7 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
-		heights: (coordinates, signal) => {
-			const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
-			return readHeights(
-				coordinates,
-				{ squares, inflate: inflateRaw },
-				signal === undefined ? deadline : AbortSignal.any([signal, deadline])
-			);
-		},
+		heights: heightReader(squares),
 		schedule: (task, delay) => {
 			const timer = setTimeout(task, delay);
 			return () => {

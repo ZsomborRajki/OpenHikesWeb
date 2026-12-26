@@ -1,9 +1,9 @@
 import { WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
 import type { Fetch } from './cloudkit-lookup.ts';
-import type { EdgeCache } from './hike-reader.ts';
+import type { EdgeCache } from './edge-cache.ts';
 import type { Digest } from './link-key.ts';
 import type { LinkBucket } from './link-store.ts';
-import type { RateLimiter } from './link-writer.ts';
+import type { RateLimiter } from './budget.ts';
 
 /** The single-page app's shell, cut down to what the Worker rewrites. */
 export const SHELL =

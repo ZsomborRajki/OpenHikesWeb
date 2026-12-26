@@ -215,9 +215,10 @@
 
 <h2 id="web">OpenHikes webbplats</h2>
 <p>När du öppnar en delad länk skickas länkens id till <code>openhikes.app</code>, som sparar vandringen i cacheminnet i fem minuter. Under <a href="#links">iOS</a> eller <a href="#android-links">Android</a> kan du läsa var den sparas och hur du slutar dela den.</p>
-<p>Webbläsaren skriver de stopp du markerar och ändringar av en delad rutt efter tecknet <code>#</code> i adressen. Den skickar aldrig den delen till servern. Den som får hela adressen av dig får också den delen. Ta bort adressen ur historiken och bokmärkena för att radera de kopiorna.</p>
+<p>Webbläsaren skriver de stopp du markerar och ändringar av en delad rutt efter tecknet <code>#</code> i adressen. Den skickar aldrig den delen till servern. Den som får hela adressen av dig får också den delen. Ta bort adressen ur historiken och bokmärkena för att radera de kopiorna. För att du ska kunna ångra och göra om ändringar sparar sidan också tidigare versioner i webbläsarens minne, inklusive borttagna stopp. Den här ändringshistoriken skickas aldrig till servern och ingår inte i adressen. Den raderas när du laddar om eller stänger sidan.</p>
 <p>Sidan läser en GPX-fil utan att ladda upp den. När du stänger sidan försvinner arbetskopian. Filer du laddar ner finns kvar tills du tar bort dem.</p>
-<p>Sidan ber bara webbläsaren om din position om du trycker på <em lang="en">My Location</em>. Koordinaterna stannar på sidan. När sidan hämtar kartor, leder och höjddata får <code>tiles.openhikes.app</code> din IP-adress och uppgifter om vilka kartrutor som efterfrågas.</p>
+<p>Sidan ber bara webbläsaren om din position om du trycker på <em lang="en">My Location</em>. Koordinaterna stannar på sidan. När sidan hämtar kartor, leder och höjddata får <code>tiles.openhikes.app</code> din IP-adress och uppgifter om vilka kartrutor som efterfrågas. När du söker efter markerade vandringsleder begär sidan kartrutor för det synliga området och dess omgivningar.</p>
+<p>När du öppnar en markerad vandringsled via en länk begär sidan kartrutor runt mittpunkten som anges i länken. När du öppnar en led hämtar sidan även uppgifter om stigar och höjder längs rutten. Ändringar av en markerad vandringsled finns kvar på sidan tills du lämnar redigeraren.</p>
 <p>Kartrutorna kan visa vilket område du tittar på eller var din rutt går. Om du tillåter åtkomst till din position kan kartan begära rutor i din närhet. Webbläsaren kan spara kopior även när du har stängt sidan. Rensa webbläsarens cacheminne för att ta bort dem.</p>
 
 <h2>Barn</h2>

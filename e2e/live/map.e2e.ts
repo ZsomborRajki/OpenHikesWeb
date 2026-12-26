@@ -166,24 +166,35 @@ test('routes a leg clicked onto the OpenHikes map along the paths under it', asy
 	const start = page.getByRole('button', { name: 'Stop 1, Start' });
 	const destination = page.getByRole('button', { name: 'Stop 2, Destination' });
 	await expect(destination).toBeVisible();
-	// The map may still frame them again inside the panel: wait until the pins stand still.
+	// MapLibre can reframe both pins while the first tiles draw. Keep the
+	// positions we saw stand still, before Start Over removes the pins.
+	const points: { x: number; y: number }[] = [];
 	let last = '';
 	await expect
-		.poll(async () => {
-			const boxes = JSON.stringify([await start.boundingBox(), await destination.boundingBox()]);
-			const isStill = boxes === last;
-			last = boxes;
-			return isStill;
-		})
+		.poll(
+			async () => {
+				const [from, to] = await Promise.all([start.boundingBox(), destination.boundingBox()]);
+				if (from === null || to === null) {
+					last = '';
+					return false;
+				}
+				const boxes = JSON.stringify([from, to]);
+				if (last !== boxes) {
+					last = boxes;
+					return false;
+				}
+				for (const box of [from, to]) {
+					points.push({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+				}
+				return true;
+			},
+			{ timeout: 20_000 }
+		)
 		.toBe(true);
-	const points = await Promise.all([start.boundingBox(), destination.boundingBox()]);
 	await page.getByRole('button', { name: 'Start Over' }).click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Start Over' }).click();
 	await expect(start).toHaveCount(0);
 
-	for (const box of points) {
-		if (box !== null) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-	}
+	for (const { x, y } of points) await page.mouse.click(x, y);
 
 	await expect(destination).toBeVisible();
 	// The climb is measured once no leg is waiting for its path: distance, ascent and descent.
@@ -244,17 +255,15 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	const atStart = await centerOf(startHandle);
 	await start.press('ArrowRight');
 	await expect.poll(() => centerOf(startHandle)).not.toEqual(atStart);
-	const onward = await centerOf(startHandle);
 	await start.press('Home');
 	await expect.poll(() => centerOf(startHandle)).toEqual(atStart);
-	const away = Math.hypot(onward.x - atStart.x, onward.y - atStart.y);
-	const behind = {
-		x: atStart.x - (15 * (onward.x - atStart.x)) / away,
-		y: atStart.y - (15 * (onward.y - atStart.y)) / away
-	};
+	// The walk turns west from its easternmost point. Drag out to the east,
+	// clear of the returning leg even when the map controls change the scale.
+	const behind = { x: atStart.x + 15, y: atStart.y };
 	await page.mouse.move(atStart.x, atStart.y);
 	await page.mouse.down();
 	await page.mouse.move(behind.x, behind.y, { steps: 5 });
+	await expect.poll(async () => (await centerOf(startHandle)).x).toBeGreaterThan(atStart.x + 5);
 	await page.mouse.up();
 	await expect(start).toHaveAttribute('aria-valuetext', '0 m');
 	await expect.poll(() => centerOf(startHandle)).toEqual(atStart);
@@ -269,8 +278,123 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	await expect.poll(() => orangePixels(page)).toBeGreaterThan(orangeBefore + 400);
 	await page.getByRole('button', { name: 'Follow Trails' }).click();
 
-	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled({ timeout: 30_000 });
 	const hosts = new Set(requested.map((url) => new URL(url).hostname));
 	expect([...hosts].sort()).toEqual(['localhost', 'tiles.openhikes.app']);
 	expect(problems).toEqual([]);
+});
+
+test('zooms around a fix on the visible map and returns to the hike', async ({ page, context }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.77, longitude: 12.9, accuracy: 35 });
+	await serveWalk(page);
+	await page.goto(`/${WALK_ID}`);
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+	const start = page.getByRole('img', { name: 'Start and finish' });
+	await expect(start).toBeInViewport();
+	const dot = page.getByRole('img', { name: 'My Location, accurate to 35 m' });
+	const scale = page.getByRole('img', { name: /^Map scale,/ });
+	await page.getByRole('button', { name: 'My Location' }).click();
+	await expect(dot).toBeInViewport();
+	await expect(start).not.toBeInViewport();
+	const before = await centerOf(dot);
+	const label = await scale.innerText();
+	await page.getByRole('button', { name: 'Zoom in' }).press('Enter');
+	await expect(scale).not.toHaveText(label);
+	const after = await centerOf(dot);
+	expect(Math.abs(after.x - before.x)).toBeLessThan(3);
+	expect(Math.abs(after.y - before.y)).toBeLessThan(3);
+	await page.getByRole('button', { name: 'Zoom out' }).click();
+	await expect(scale).toHaveText(label);
+	await page.getByRole('button', { name: 'Fit to Trail' }).click();
+	await expect(start).toBeInViewport();
+	await expect(dot).not.toBeInViewport();
+});
+
+test('updates scale at the exposed latitude when a zoomed map stays still', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/make');
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+	const zoom = page.getByRole('button', { name: 'Zoom out' });
+	for (let step = 0; step < 4; step++) await zoom.click();
+	const scale = page.getByRole('img', { name: /Map scale/ });
+	const read = async () => [
+		await scale.innerText(),
+		(await scale.locator('div').boundingBox())?.width
+	];
+	const before = await read();
+	const resize = page.getByRole('button', { name: 'Resize panel' });
+	await resize.click();
+	await expect(scale).toBeHidden();
+	await resize.click();
+	await expect(scale).toBeVisible();
+	await expect.poll(read).not.toEqual(before);
+});
+
+test('shows a location above the sheet in a short narrow window and refuses polar fixes', async ({
+	page,
+	context
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 390, height: 400 });
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.77, longitude: 12.9, accuracy: 35 });
+	await page.goto('/make');
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+	const locate = page.getByRole('button', { name: 'My Location' });
+	await locate.click();
+	const dot = page.getByRole('img', { name: /My Location/ });
+	await expect(dot).toBeInViewport({ ratio: 1 });
+	expect((await centerOf(dot)).y).toBeLessThan(
+		(await page.getByRole('main').boundingBox())?.y ?? 0
+	);
+	await context.setGeolocation({ latitude: 85.1, longitude: 12.9, accuracy: 35 });
+	await locate.click();
+	await expect(page.getByRole('alert')).toContainText('beyond the northern or southern edge');
+	await expect(dot).toHaveCount(0);
+});
+
+test('shows nearby waymarked trails and searches only after the camera settles and the hiker asks', async ({
+	page
+}) => {
+	const searches: string[] = [];
+	page.on('request', (request) => {
+		if (request.url().startsWith(TILE_SERVER + '/trails-')) searches.push(request.url());
+	});
+	await page.goto('/trails');
+	const row = page.getByRole('listitem').first().getByRole('button');
+	await expect(row).toBeVisible({ timeout: 20000 });
+	const asked = searches.length;
+	expect(asked).toBeGreaterThan(0);
+	const map = page.locator('canvas.maplibregl-canvas');
+	await map.press('ArrowRight');
+	const search = page.getByRole('button', { name: 'Search This Area' });
+	await expect(search).toBeEnabled({ timeout: 20_000 });
+	expect(searches).toHaveLength(asked);
+	// A trip back to the test process between checking the button and
+	// pressing it can outlast the zoom. Press on the very change to disabled.
+	await page.mouse.move(900, 300);
+	const attempt = await search.evaluateHandle((button: HTMLButtonElement) => {
+		const pressed = new Promise<void>((resolve) => {
+			const observer = new MutationObserver(() => {
+				if (button.getAttribute('aria-disabled') !== 'true') return;
+				observer.disconnect();
+				button.click();
+				resolve();
+			});
+			observer.observe(button, { attributes: true, attributeFilter: ['aria-disabled'] });
+		});
+		return { pressed };
+	});
+	await page.mouse.wheel(0, 400);
+	await attempt.evaluate(({ pressed }) => pressed);
+	await attempt.dispose();
+	await expect(search).toBeEnabled({ timeout: 20_000 });
+	expect(searches).toHaveLength(asked);
+	await search.click();
+	await expect(row).toBeVisible({ timeout: 20000 });
+	await row.click();
+	await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
 });

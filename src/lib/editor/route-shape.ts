@@ -14,6 +14,7 @@
 //
 
 import {
+	CLOSING_TOLERANCE_METERS,
 	distanceMeters,
 	EARTH_RADIUS_METERS,
 	shortestLongitudeDelta,
@@ -25,8 +26,6 @@ import { at } from './route-trim.ts';
 
 export type RouteShape = 'loop' | 'outAndBack' | 'pointToPoint';
 
-/** How far apart a line's two ends may be for it to have come back (RouteShape.swift:102). */
-export const CLOSING_TOLERANCE_METERS = 150;
 /** The share of the way back that has to run along the way out (RouteShape.swift:105). */
 const RETRACED_SHARE = 0.5;
 /** How far apart the samples are, where the line is short enough (RouteShape.swift:108). */
