@@ -128,8 +128,24 @@ There is no personal library or Google sign-in on the live site.
 In this draft, **Add to My Hikes** keeps a copy of a shared hike or
 waymarked trail even after the original link stops working. Choose **Save**
 for a drawing or **Save as a New Hike** for an edit. **Open in My Hikes**
-returns to that copy. Saving uploads nothing. Keep a GPX file too, since
-this browser can remove saved hikes.
+returns to that copy. Saving uploads nothing.
+
+In **My Hikes**, choose **Import GPX Files**, choose a folder or drop it
+onto the page. Each track becomes a hike. Stop keeps completed imports.
+For a copy outside the browser, **Back Up My Hikes** downloads an
+unencrypted ZIP. Keep it private and check that the download finished.
+For a large library, choose **Download Next ZIP** until all numbered files
+are saved. Restore each separately. Even if renamed, each part shows its set
+ID and the range of hikes it covers. Check that the ranges for the same set
+cover every hike from 1 through the total. If a download fails, retry it
+before leaving the page. If a remaining hike changed, start a new backup.
+You can also use **Back Up Selection**
+for smaller groups. **Restore** adds missing hikes and keeps the local version of each hike
+already saved. It also reads routes and places from Android v1 ZIPs.
+Android colors become opaque. Keep the Android original for photos, raw
+recordings and walk history.
+For a selection of tracks to use in another app, choose **Download GPX**.
+
 The draft tests local storage with synthetic hikes, including a
 [separate Safari retention check](e2e/library.md).
 [The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a

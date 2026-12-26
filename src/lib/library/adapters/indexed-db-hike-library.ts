@@ -18,6 +18,7 @@ async function change(tx: IDBTransaction, changes: Change[]) {
 		const { id, next } = change;
 		const current = await readPair(tx, id);
 		compare(current, change);
+		if (next === undefined) continue;
 		if (next) {
 			summaries.put(next.summary);
 			details.put(next.detail);
@@ -29,7 +30,8 @@ async function change(tx: IDBTransaction, changes: Change[]) {
 	}
 	const settings = tx.objectStore('settings');
 	const firstSave =
-		removed.length === 0 && (await readRequest(settings.get('persistence'))) === undefined;
+		changes.some(({ next }) => !!next) &&
+		(await readRequest(settings.get('persistence'))) === undefined;
 	if (firstSave) settings.add({ id: 'persistence' });
 	return { firstSave, removed };
 }

@@ -1,6 +1,7 @@
 // Version one stored a LibraryHike by id. Version two separates its list
 // fields from its detail. A new field needs a migration: an older reader
 // must never silently discard it on the next save.
+import { recordArray } from './record-array.ts';
 import { COLORS } from '#lib/trails/curated-trail-facts.ts';
 import * as z from 'zod/mini';
 import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
@@ -57,7 +58,9 @@ const figures = z.strictObject({
 function breakdown(categories: readonly string[]) {
 	return z.nullable(
 		z.strictObject({
-			shares: z.array(z.strictObject({ category: z.enum(categories), meters: count, fraction })),
+			shares: recordArray(
+				z.strictObject({ category: z.enum(categories), meters: count, fraction })
+			),
 			totalMeters: count,
 			// breakdownOf sums rounded shares. A fully surveyed route may exceed one by a few ulps.
 			surveyedFraction: count.check(z.lte(1 + Number.EPSILON * categories.length))
@@ -66,14 +69,14 @@ function breakdown(categories: readonly string[]) {
 }
 const analysis = z.strictObject({
 	surface: breakdown(SURFACES),
-	surfaceRuns: z
-		.array(z.strictObject({ category: z.enum(SURFACES), end: count }))
-		.check(z.refine((runs) => runs.every((run, i) => run.end >= (runs[i - 1]?.end ?? 0)))),
+	surfaceRuns: recordArray(z.strictObject({ category: z.enum(SURFACES), end: count })).check(
+		z.refine((runs) => runs.every((run, i) => run.end >= (runs[i - 1]?.end ?? 0)))
+	),
 	difficulty: breakdown(DIFFICULTIES),
-	difficultyRuns: z.array(
+	difficultyRuns: recordArray(
 		z.strictObject({
 			category: z.enum(DIFFICULTIES.filter((value) => value !== 'unknown' && value !== 'unmapped')),
-			coordinates: z.array(z.object(coordinates)),
+			coordinates: recordArray(z.object(coordinates)),
 			meters: z.strictObject({ start: count, end: count })
 		})
 	)
@@ -88,13 +91,13 @@ const header = {
 	figures
 };
 const body = {
-	route: z.array(point).check(z.minLength(2)),
+	route: recordArray(point).check(z.minLength(2)),
 	startsAt: z.nullable(z.number()),
 	analysis: z.nullable(analysis),
 	recorded: z.boolean(),
 	sharedBy: z.nullable(text),
 	notes: z.nullable(z.string()),
-	places: z.array(
+	places: recordArray(
 		z.strictObject({ ...coordinates, name: text, kind: text, note: z.nullable(z.string()) })
 	)
 };

@@ -2,13 +2,12 @@ import { SvelteMap } from 'svelte/reactivity';
 import type { HikeLibrary, LibraryHike, Result, Summary } from '#lib/library/hike-library.ts';
 import { type Candidate } from '#lib/library/new-hike.ts';
 import { SaveCopy } from '#lib/library/save-copy.svelte.ts';
+import { digest } from './digest.ts';
 
-async function digest(text: string) {
-	const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-	return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+export function savedTint() {
+	return getComputedStyle(document.documentElement).getPropertyValue('--saved-route').trim();
 }
-
-function persist() {
+export function persist() {
 	try {
 		void navigator.storage.persist().catch(() => undefined);
 	} catch {
@@ -45,8 +44,7 @@ export function saveLocal(library: HikeLibrary, pause: () => Promise<void> | und
 			pending,
 			digest,
 			now: () => new Date(),
-			tint: () =>
-				getComputedStyle(document.documentElement).getPropertyValue('--saved-route').trim(),
+			tint: savedTint,
 			create: (hike) =>
 				hike.route.length > 8192 ? largeCopy(hike, pause) : library.save(hike, null)
 		});

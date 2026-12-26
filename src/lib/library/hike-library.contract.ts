@@ -39,6 +39,17 @@ export function describeLibrary(name: string, make: () => HikeLibrary) {
 			expect(value(await store.open(second.address)).hike.notes).toBe('Clouds');
 			expect(await store.removeMany([first])).toEqual(conflict);
 		});
+		it('checks versions of skipped rows inside the same restore transaction', async () => {
+			const store = make();
+			const old = value(await store.save(walk(), null));
+			const latest = value(await store.save({ ...walk(), title: 'Changed' }, old.revision));
+			const add = [{ hike: walk('added'), address: crypto.randomUUID() }];
+			expect(await store.restore(add, [old])).toEqual({ ok: false, problem: 'conflict' });
+			expect(value(await store.list())).toEqual([latest]);
+			value(await store.restore(add, [latest]));
+			expect(value(await store.load(old.id)).revision).toBe(latest.revision);
+			expect(value(await store.list())).toHaveLength(2);
+		});
 		it('keeps the original times, pauses, measurements and places after a rename', async () => {
 			const store = make();
 			const hike = walk();

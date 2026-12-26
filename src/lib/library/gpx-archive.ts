@@ -7,21 +7,21 @@ const table = Uint32Array.from({ length: 256 }, (_, value) => {
 	for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
 	return value;
 });
-function checksum(bytes: Uint8Array) {
+export function checksum(bytes: Uint8Array) {
 	let crc = 0xffffffff;
 	for (const byte of bytes) crc = (crc >>> 8) ^ (table[(crc ^ byte) & 255] ?? 0);
-	return crc ^ 0xffffffff;
+	return (crc ^ 0xffffffff) >>> 0;
 }
 
-function headers(name: Uint8Array, data: Uint8Array, offset: number) {
+function headers(name: Uint8Array, data: Blob, crc: number, offset: number) {
 	const local = new DataView(new ArrayBuffer(30));
 	local.setUint32(0, 0x04034b50, true);
 	local.setUint16(4, 20, true);
 	local.setUint16(6, 0x800, true); // UTF-8
 	local.setUint16(12, 33, true); // DOS epoch
-	local.setUint32(14, checksum(data), true);
-	local.setUint32(18, data.length, true);
-	local.setUint32(22, data.length, true);
+	local.setUint32(14, crc, true);
+	local.setUint32(18, data.size, true);
+	local.setUint32(22, data.size, true);
 	local.setUint16(26, name.length, true);
 	const directory = new DataView(new ArrayBuffer(46));
 	directory.setUint32(0, 0x02014b50, true);
@@ -31,32 +31,52 @@ function headers(name: Uint8Array, data: Uint8Array, offset: number) {
 	return { local, directory };
 }
 
+// A Blob per entry lets a large backup release each hike's JSON and XML
+// before reading the next record.
+export class ZipWriter {
+	readonly #entries: { name: Uint8Array<ArrayBuffer>; data: Blob; crc: number }[] = [];
+	#bytes = 22;
+	get bytes() {
+		return this.#bytes;
+	}
+	add(path: string, text: string, first = false) {
+		const encoder = new TextEncoder();
+		const name = encoder.encode(path);
+		const data = encoder.encode(text);
+		const entry = { name, data: new Blob([data]), crc: checksum(data) };
+		if (first) this.#entries.unshift(entry);
+		else this.#entries.push(entry);
+		this.#bytes += 76 + 2 * name.length + data.length;
+		return data.length;
+	}
+	finish() {
+		const count = this.#entries.length;
+		if (count >= 65535 || this.bytes >= 0xffffffff) throw new RangeError();
+		const parts: BlobPart[] = [];
+		const index: BlobPart[] = [];
+		let offset = 0;
+		for (const { name, data, crc } of this.#entries) {
+			const { local, directory } = headers(name, data, crc, offset);
+			parts.push(local, name, data);
+			index.push(directory, name);
+			offset += local.byteLength + name.length + data.size;
+		}
+		const end = new DataView(new ArrayBuffer(22));
+		end.setUint32(0, 0x06054b50, true);
+		end.setUint16(8, count, true);
+		end.setUint16(10, count, true);
+		end.setUint32(12, this.bytes - offset - 22, true);
+		end.setUint32(16, offset, true);
+		return new Blob([...parts, ...index, end]);
+	}
+}
+
 export function gpxArchive(hikes: readonly LibraryHike[]) {
-	const encoder = new TextEncoder();
-	const parts: BlobPart[] = [];
-	const index: BlobPart[] = [];
-	let offset = 0;
-	let size = 0;
+	const archive = new ZipWriter();
 	for (const [i, hike] of hikes.entries()) {
 		const file = gpxFile(hike);
-		const name = encoder.encode(
-			String(i + 1) + ' ' + Array.from(file.name.slice(0, -4)).slice(0, 58).join('') + '.gpx'
-		);
-		const data = encoder.encode(file.contents);
-		const { local, directory } = headers(name, data, offset);
-		parts.push(local, name, data);
-		index.push(directory, name);
-		offset += local.byteLength + name.length + data.length;
-		size += directory.byteLength + name.length;
+		const stem = Array.from(file.name.slice(0, -4)).slice(0, 58).join('');
+		archive.add(String(i + 1) + ' ' + stem + '.gpx', file.contents);
 	}
-	// Fail before a ZIP64 count or offset could wrap and hide a track.
-	if (hikes.length >= 65535 || offset + size >= 0xffffffff) throw new RangeError();
-	const end = new DataView(new ArrayBuffer(22));
-	end.setUint32(0, 0x06054b50, true);
-	end.setUint16(8, hikes.length, true);
-	end.setUint16(10, hikes.length, true);
-	end.setUint32(12, size, true);
-	end.setUint32(16, offset, true);
-	const contents = new Blob([...parts, ...index, end]);
-	return { name: 'My Hikes.zip', mimeType: 'application/zip', contents };
+	return { name: 'My Hikes.zip', mimeType: 'application/zip', contents: archive.finish() };
 }

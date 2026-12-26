@@ -36,7 +36,8 @@ async function outcome<T>(operation: () => Promise<T>): Promise<Result<T>> {
 export interface Change {
 	id: string;
 	revision: string | null;
-	next: Records | null;
+	/** null deletes. undefined checks a skipped row without changing it. */
+	next: Records | null | undefined;
 }
 
 export function compare(current: Records | null, change: Change) {
@@ -106,7 +107,7 @@ export abstract class LibraryStore implements HikeLibrary {
 			return removed.map((pair) => ({ hike: join(pair), address: pair.summary.address }));
 		});
 	}
-	restore(rows: readonly Removed[]) {
+	restore(rows: readonly Removed[], keep: readonly Version[] = []) {
 		return outcome(async () => {
 			const changes = rows.map(({ hike, address }) => {
 				if (!validHike(hike)) throw new Error('invalid');
@@ -114,8 +115,11 @@ export abstract class LibraryStore implements HikeLibrary {
 				if (!validSummary(next.summary)) throw new Error('invalid');
 				return { id: hike.id, revision: null, next };
 			});
-			await this.write(changes);
-			this.changed();
+			await this.write([
+				...changes,
+				...keep.map(({ id, revision }) => ({ id, revision, next: undefined }))
+			]);
+			if (rows.length) this.changed();
 		});
 	}
 }

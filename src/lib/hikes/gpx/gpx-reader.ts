@@ -17,8 +17,8 @@
 // A dropped file was chosen by its reader, but whoever wrote it is anyone,
 // so the app's limits hold: 32 MiB, half a million points and 50 tracks.
 //
-// Reading the XML needs the browser (`XmlParser`, handed in). Everything
-// after it is here, and judges the elements it is handed.
+// The editor hands in a DOM parser. Bulk import runs in a worker,
+// where a streaming parser feeds the same document reader.
 //
 
 import { boundedText, boundedTitle } from '#lib/general/bounded-text.ts';
@@ -28,6 +28,7 @@ import type { SharedPlace } from '../share-document.ts';
 import {
 	parsedDocument,
 	type ContainerWords,
+	type DocumentRead,
 	type ParsedDocument,
 	type ParsedPoint,
 	type ParsedSegment,
@@ -41,6 +42,7 @@ export type XmlParser = (text: string) => XmlElement | null;
 
 /** One line of a file. */
 export interface GpxLine {
+	readonly trackIndex?: number;
 	readonly name: string | null;
 	readonly notes: string | null;
 	/** Two points or more. */
@@ -61,13 +63,17 @@ export interface GpxLine {
 export type GpxProblem = 'unreadable' | 'notGpx' | 'noTrack' | 'tooShort' | 'tooLarge';
 
 export type GpxRead =
-	| { readonly ok: true; readonly lines: readonly GpxLine[] }
+	| {
+			readonly ok: true;
+			readonly lines: readonly GpxLine[];
+			readonly skipped?: readonly { track: number; problem: 'tooShort' | 'noTrack' }[];
+	  }
 	| { readonly ok: false; readonly problem: GpxProblem };
 
 /** What one file may cost (GPXImport+Limits.swift:52-65). */
 export const MAXIMUM_GPX_BYTES = 32 * 1024 * 1024;
 const MAXIMUM_POINTS = 500_000;
-const MAXIMUM_TRACKS = 50;
+
 /** As many places as a share document holds. */
 const MAXIMUM_PLACES = 500;
 // GPXImport.swift on iOS 1.8 reads only the first 200 waypoints.
@@ -78,11 +84,20 @@ const PLACE_NOTE_CHARACTERS = 1024;
 /** What the app writes a photograph's waypoint as (GPXExport.swift:179-182). */
 const PHOTOGRAPH_LABEL = 'photo';
 
+export type StreamParser = (
+	text: string,
+	limit: number
+) => DocumentRead | { ok: false; problem: 'notGpx' | 'unreadable' };
 /** The lines in `text`, a GPX file, parsed by `parseXml`, its times read by `clock`. */
-export function readGpx(text: string, parseXml: XmlParser, clock: GpxClock): GpxRead {
+export function readGpx(
+	text: string,
+	parseXml: XmlParser | StreamParser,
+	clock: GpxClock
+): GpxRead {
 	if (isTooLarge(text)) return { ok: false, problem: 'tooLarge' };
-	const root = parseXml(text);
+	const root = parseXml(text, MAXIMUM_POINTS);
 	if (root === null) return { ok: false, problem: 'unreadable' };
+	if ('ok' in root) return root.ok ? linesOf(root.document, clock) : root;
 	if (root.localName !== 'gpx') return { ok: false, problem: 'notGpx' };
 	const read = parsedDocument(root, MAXIMUM_POINTS);
 	return read.ok ? linesOf(read.document, clock) : read;
@@ -119,13 +134,37 @@ function linesOf(document: ParsedDocument, clock: GpxClock): GpxRead {
 	if (containers.length === 0) return { ok: false, problem: 'noTrack' };
 	const lines = containers.filter((container) => pointCount(container) >= 2);
 	if (lines.length === 0) return { ok: false, problem: 'tooShort' };
-	if (lines.length > MAXIMUM_TRACKS) return { ok: false, problem: 'tooLarge' };
+
 	// A file whose waypoints are its line has just read them as the line, not as places.
 	const places =
 		hasTrackPoints || hasRoutePoints
 			? document.waypoints.flatMap((point) => placeOf(point, clock) ?? [])
 			: [];
-	return { ok: true, lines: withPlaces(lines, words, document, places) };
+	const built = withPlaces(lines, words, document, places);
+	if (!hasTrackPoints && !hasRoutePoints) return { ok: true, lines: built };
+	return indexedTracks(words, containers, lines, built);
+}
+
+// The editor selects by position among surviving lines. Source attribution
+// and bulk refusal labels instead count every original track.
+function indexedTracks(
+	words: ReadonlyMap<number, ContainerWords>,
+	containers: Container[],
+	lines: Container[],
+	built: GpxLine[]
+): GpxRead {
+	const counts = new Map(containers.map((line) => [line.container, pointCount(line)]));
+	const skipped: { track: number; problem: 'tooShort' | 'noTrack' }[] = [];
+	for (const track of words.keys()) {
+		const count = counts.get(track) ?? 0;
+		if (count < 2) skipped.push({ track, problem: count ? 'tooShort' : 'noTrack' });
+	}
+	if (!skipped.length) return { ok: true, lines: built };
+	return {
+		ok: true,
+		skipped,
+		lines: built.map((line, i) => ({ ...line, trackIndex: lines[i]?.container ?? i }))
+	};
 }
 
 /**

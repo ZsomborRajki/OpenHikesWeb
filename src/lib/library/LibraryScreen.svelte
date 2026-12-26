@@ -11,7 +11,12 @@
 	import LibraryRows from './LibraryRows.svelte';
 	import LibraryProblem from './LibraryProblem.svelte';
 	import LibraryFeedback from './LibraryFeedback.svelte';
+	import LibraryTransfers from './LibraryTransfers.svelte';
+	import type { ImportGpx } from './import-gpx.svelte.ts';
+	import type { Backups } from './backup/backups.svelte.ts';
 	interface Props {
+		importer: ImportGpx;
+		backups: Backups;
 		list: LibraryList;
 		actions: LibraryActions;
 		home: string;
@@ -20,7 +25,7 @@
 		make: string;
 		href: (address: string) => string;
 	}
-	let { list, actions, home, edit, trails, make, href }: Props = $props();
+	let { list, actions, importer, backups, home, edit, trails, make, href }: Props = $props();
 	let order = $state<Order>('newest');
 	let query = $state('');
 	const rows = $derived.by(() => {
@@ -47,10 +52,13 @@
 <Screen>
 	<ScreenHeader title="My Hikes" back={{ label: 'Home', href: home }} />
 	<LibraryFeedback {actions} />
-	<p class="hint">
-		Saved only in this browser. The browser may remove hikes, even with persistent storage. Download
-		a copy to keep.
-	</p>
+	<p class="hint">Saved only in this browser. It can remove hikes even with persistent storage.</p>
+	<LibraryTransfers
+		{importer}
+		{backups}
+		count={list.rows.length}
+		blocked={!list.ready || !!list.problem || actions.busy}
+	/>
 	{#if list.problem}
 		<LibraryProblem problem={list.problem} />
 		<ActionButton onclick={() => void list.refresh()}>Try Again</ActionButton>
@@ -98,8 +106,14 @@
 				Download GPX
 			</ActionButton>
 			<ActionButton
+				unavailable={stale || !picks.length || actions.busy || backups.busy || importer.busy}
+				onclick={() => void backups.start(picks.map(({ id, revision }) => ({ id, revision })))}
+			>
+				Back Up Selection
+			</ActionButton>
+			<ActionButton
 				variant="destructive"
-				unavailable={stale || !picks.length || !actions.canDelete}
+				unavailable={stale || !picks.length || !actions.canDelete || importer.busy || backups.busy}
 				onclick={() => void remove()}
 			>
 				Delete
