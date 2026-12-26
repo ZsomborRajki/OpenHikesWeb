@@ -24,6 +24,7 @@
 	let { front = false }: { front?: boolean } = $props();
 	const path = untrack(() => (front ? resolve('/') : resolve('/trails')));
 	const memory = useReturn();
+	const entry = untrack(() => page.state.listEntry ?? 0);
 
 	async function navigate(fragment: string, id?: number): Promise<void> {
 		fromLink = id !== undefined;
@@ -41,7 +42,7 @@
 		await goto(path + fragment, {
 			shallow: true,
 			persistState: id !== undefined,
-			state: id ? { trailId: id } : {}
+			state: id ? { trailId: id } : { listEntry: entry }
 		});
 	}
 	const { scene, createTrailBrowser, createGallery, photoSearch, media } = useApp();
@@ -50,14 +51,20 @@
 		if (!media.saveData()) photoSearch.request(browser.fragment);
 	}
 	let hash = $derived((page.shallow?.url ?? page.url).hash);
-	const prior = untrack(() =>
-		memory.visit?.path === path && memory.visit.hash === hash ? memory.visit : undefined
-	);
+	const prior = untrack(() => {
+		const visit = memory.entries.get(entry);
+		return visit?.path === path && visit.hash === hash ? visit : undefined;
+	});
 	let place = $state.raw<Place | undefined>(prior?.place);
-	const browser = prior?.browser ?? createTrailBrowser();
-	if (prior && browser.status === 'looking') void browser.retry();
+	const cached = prior && prior === memory.visit ? memory.browser : undefined;
+	const browser = cached ?? createTrailBrowser();
+	if (cached?.status === 'looking') void cached.retry();
 	const list = $derived(readList(hash));
 	const shared = $derived(list?.shared);
+	if (prior && !cached) {
+		const link = untrack(() => shared);
+		if (link) browser.restore(link.area, link.filters);
+	}
 	const detail = $derived(!list);
 	const requested = $derived(!place && shared && photoSearch.requested(hash));
 	$effect(() => {
@@ -82,14 +89,18 @@
 	rememberList(
 		false,
 		(launcher) => {
-			memory.visit = { path, hash, browser, frame, position, bareView, place, launcher };
+			const restoreControl = rememberRow(launcher);
+			memory.visit = { path, hash, frame, position, bareView, place, launcher, restoreControl };
+			memory.browser = browser;
+			memory.entries.set(entry, memory.visit);
 		},
 		() => !detail
 	);
+	let returning = $state(!!prior);
 	afterNavigate(() => {
-		if (!prior || memory.visit !== prior) return;
-		delete memory.visit;
-		document.getElementById(prior.launcher)?.focus();
+		if (!returning || !prior) return;
+		returning = false;
+		prior.restoreControl();
 	});
 	let returnToBare: (() => void) | undefined;
 	let lastList = prior?.hash ?? '';
@@ -99,7 +110,7 @@
 		if (!fragment || fragment === hash) return;
 		lastList = fragment;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the search to the resolved list
-		void goto(path + fragment, { shallow: true, replace: true });
+		void goto(path + fragment, { shallow: true, replace: true, state: { listEntry: entry } });
 	}
 	$effect(() => {
 		if (!detail && hash === lastList) return;
@@ -165,7 +176,7 @@
 	function back(): void {
 		if (address && page.state.trailId === address.relationId) history.back();
 		else {
-			void goto(path, { shallow: true, replace: true });
+			void goto(path, { shallow: true, replace: true, state: { listEntry: entry } });
 		}
 	}
 	$effect(() => {
@@ -234,7 +245,7 @@
 		{#snippet header()}<ListHeader>
 				<Find
 					focus={fromLink && restore === undefined}
-					search={prior?.launcher === 'search' && memory.visit === prior}
+					search={prior?.launcher === 'search' && returning}
 					bind:place
 					{navigate}
 				/>

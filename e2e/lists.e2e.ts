@@ -1,7 +1,7 @@
 import { walk } from '#lib/library/library.fixtures.ts';
 import { test, expect } from './support/app.ts';
 import { savedHikes } from './support/saved-hikes.ts';
-import { hikeLine, mapSurface, pin, pressLine } from './support/map.ts';
+import { hikeLine, mapSurface, pin, pointAlong, pressLine } from './support/map.ts';
 import { overlappingRoutes } from './support/tiles.ts';
 import { violations } from './support/axe.ts';
 
@@ -106,8 +106,57 @@ test('a saved map line returns keyboard focus to the map', async ({ page }) => {
 	await savedHikes(page, [walk()]);
 	await expect(page.getByRole('listitem')).toHaveCount(1);
 	await pressLine(page, 0.5);
-	await page.getByRole('button', { name: 'My Hikes', exact: true }).press('Enter');
+	const back = page.getByRole('button', { name: 'My Hikes', exact: true });
+	await back.press('Enter');
 	await expect(mapSurface(page)).toBeFocused();
+	await page.goForward();
+	await back.press('Enter');
+	await expect(mapSurface(page)).toBeFocused();
+});
+
+test('opening a line on the map keeps the offset in a long personal list', async ({ page }) => {
+	await savedHikes(page, [walk()], 72);
+	const rows = page.getByRole('listitem');
+	await expect(rows).toHaveCount(72);
+	await rows.nth(62).evaluate((row) => row.scrollIntoView({ block: 'center' }));
+	const offset = () => page.locator('#screen-panel').evaluate((panel) => panel.scrollTop);
+	const top = await offset();
+	expect(top).toBeGreaterThan(0);
+	const at = await pointAlong(hikeLine(page).first(), 0.5);
+	await page.mouse.click(at.x, at.y);
+	const back = page.getByRole('button', { name: 'My Hikes', exact: true });
+	await back.press('Enter');
+	await expect(mapSurface(page)).toBeFocused();
+	await expect.poll(offset).toBe(top);
+});
+
+test('Back distinguishes previews on multiple visits to the same trail list URL', async ({
+	page
+}) => {
+	await page.goto('/');
+	const field = page.getByRole('combobox', { name: /Search My Hikes/ });
+	const personal = page.getByRole('link', { name: 'My Hikes', exact: true });
+	const trails = page.getByRole('link', { name: 'Trails', exact: true });
+	for (const coordinate of ['47.63, 12.95', '47.55, 12.89']) {
+		if (coordinate === '47.55, 12.89') {
+			await trails.press('Enter');
+			await expect(pin(page, '47.63, 12.95')).toBeVisible();
+		}
+		await field.fill(coordinate);
+		await field.press('Enter');
+		await expect(pin(page, coordinate)).toBeVisible();
+		await expect(page).toHaveURL('/');
+		expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('47.');
+		await personal.press('Enter');
+		await expect(trails).toBeVisible();
+	}
+	await page.goBack();
+	await expect(pin(page, '47.55, 12.89')).toBeVisible();
+	await page.goBack();
+	await expect(trails).toBeVisible();
+	await page.goBack();
+	await expect(pin(page, '47.63, 12.95')).toBeVisible();
+	await expect(personal).toBeFocused();
 });
 
 test('a waymarked route picked on the My Hikes map returns to that map', async ({ page }) => {

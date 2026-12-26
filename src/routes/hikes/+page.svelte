@@ -13,24 +13,24 @@
 	const list = memory.library;
 	const launcher = memory.launcher;
 	const restoreRow = memory.restoreRow;
-	let fromMap = false;
 	rememberList(true, (target, url) => {
 		const route = url.pathname === resolve('/trails') && readTrailAddress(url.hash) !== null;
-		memory.launcher = fromMap || route ? MAP_FOCUS_ID : target;
-		if (memory.launcher.startsWith('saved-')) memory.restoreRow = rememberRow(target);
-		else delete memory.restoreRow;
+		memory.launcher = route ? MAP_FOCUS_ID : target;
+		memory.restoreMap = rememberRow(MAP_FOCUS_ID);
+		memory.restoreRow = rememberRow(memory.launcher);
 	});
 	afterNavigate(() => {
 		if (!launcher || memory.launcher !== launcher) return;
 		delete memory.launcher;
 		delete memory.restoreRow;
-		if (!restoreRow && !actions.removed) document.getElementById(launcher)?.focus();
+		if (actions.removed) return;
+		if (!restoreRow) document.getElementById(launcher)?.focus();
+		else if (!list.rows.length || !list.ready) restoreRow(true);
 	});
 	$effect(() => list.watch());
 	function open(address: string) {
-		fromMap = true;
 		void goto(resolve('/hikes/[address]', { address }), {
-			state: { fromLibrary: true },
+			state: { fromLibrary: true, fromMap: true },
 			persistState: true
 		});
 	}

@@ -25,7 +25,12 @@
 
 	const app = composeApp({ mapEngine: MAP_ENGINE, language: navigator.language });
 	provideApp(app);
-	provideReturn({ maker: 'make-trail', library: new LibraryList(app.library) });
+	provideReturn({
+		maker: 'make-trail',
+		library: new LibraryList(app.library),
+		entries: new Map(),
+		nextEntry: 0
+	});
 	provideUnits(new UnitSettings(navigator.language));
 	afterNavigate(() => app.scene.showRoutes());
 	function open(address: TrailAddress) {
