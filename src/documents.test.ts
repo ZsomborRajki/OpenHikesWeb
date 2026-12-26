@@ -291,6 +291,8 @@ describe('the documents both apps link', () => {
 							'My Location',
 							'Open-Meteo',
 							'https://open-meteo.com/en/terms',
+							'Wikimedia',
+							'24',
 							'90',
 							'U.S. National Weather Service'
 						]
@@ -298,6 +300,9 @@ describe('the documents both apps link', () => {
 							'openstreetmap.org/copyright',
 							'https://open-meteo.com/',
 							'https://www.weather.gov/',
+							'https://commons.wikimedia.org/',
+							'https://www.wikipedia.org/',
+							'https://creativecommons.org/licenses/by-sa/4.0/',
 							'ESA WorldCover',
 							'creativecommons.org/licenses/by/4.0/',
 							'OpenStreetMap Carto',
