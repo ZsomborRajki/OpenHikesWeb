@@ -41,7 +41,7 @@
 		trail: TrailMeasurement;
 		/** Where its route is edited. */
 		editHref?: string;
-		back?: { href: string; label: string };
+		back?: { href: string; label: string } | { onclick: () => void; label: string };
 		children?: Snippet;
 		onColor: (coloring: RouteColoring) => void;
 		onDownload: () => void;

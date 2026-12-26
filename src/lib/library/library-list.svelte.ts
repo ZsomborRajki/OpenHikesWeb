@@ -1,3 +1,5 @@
+import { SvelteMap } from 'svelte/reactivity';
+import type { Order } from './hike-order.ts';
 import type { HikeLibrary, Problem, Summary } from './hike-library.ts';
 
 /** Keep the last good list on a failed refresh. Only the latest request may replace it. */
@@ -5,6 +7,34 @@ export class LibraryList {
 	#rows = $state.raw<readonly Summary[]>([]);
 	#problem = $state<Problem | null>(null);
 	#request = 0;
+	#query = $state('');
+	#order = $state<Order>('newest');
+	readonly #selected = new SvelteMap<string, string>();
+	get selected(): ReadonlyMap<string, string> {
+		return this.#selected;
+	}
+	toggle(address: string, revision: string) {
+		if (this.#selected.get(address) === revision) this.#selected.delete(address);
+		else this.#selected.set(address, revision);
+	}
+	clearSelection() {
+		this.#selected.clear();
+	}
+
+	get query() {
+		return this.#query;
+	}
+	filter(text: string) {
+		this.#query = text;
+		this.clearSelection();
+	}
+	get order() {
+		return this.#order;
+	}
+	sort(order: Order) {
+		this.#order = order;
+	}
+
 	#ready = $state(false);
 	get ready() {
 		return this.#ready;

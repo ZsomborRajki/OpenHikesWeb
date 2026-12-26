@@ -19,11 +19,11 @@
 import { MapDrawing } from './map-drawing.ts';
 import {
 	AJAXError,
-	AttributionControl,
 	LngLatBounds,
-	Map as MapLibreMap,
+	type Map as MapLibreMap,
 	Marker,
 	setWorkerUrl,
+	type LngLatLike,
 	type MapMouseEvent,
 	type StyleSpecification
 } from 'maplibre-gl';
@@ -47,16 +47,19 @@ import { nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
 	NO_INTERACTION,
+	MAXIMUM_ZOOM,
 	type Insets,
 	type LinePoint,
 	type MapInteraction,
 	type MapCamera,
 	type MapArea,
+	type MapPosition,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
+import { openMap, styleLoaded } from './maplibre-setup.ts';
 import { openHikesStyle } from '../style/openhikes-style.ts';
 import { loadIcons, installIcons } from './maplibre-icons.ts';
 import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
@@ -71,10 +74,6 @@ import {
 } from './maplibre-route-layers.ts';
 import './maplibre-map-surface.css';
 
-/** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
-const MAXIMUM_PIXEL_RATIO = 2;
-/** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
-const MAXIMUM_ZOOM = 18;
 const HIGHLIGHT_LABEL = 'Position on the hike';
 
 /**
@@ -90,28 +89,12 @@ export async function createMapLibreSurface(
 	setWorkerUrl(workerUrl);
 	const [archives, icons] = await Promise.all([readArchives(), loadIcons()]);
 	const dark = container.dataset.darkMap === 'true';
-	let map: MapLibreMap;
-	try {
-		map = new MapLibreMap({
-			container,
-			style: styleOf(archives, language, dark),
-			bounds: lngLatBounds(withBreathingRoom(opening)),
-			pixelRatio: Math.min(window.devicePixelRatio, MAXIMUM_PIXEL_RATIO),
-			maxZoom: MAXIMUM_ZOOM,
-			attributionControl: false,
-			dragRotate: false,
-			pitchWithRotate: false,
-			touchPitch: false
-		});
-	} catch (error) {
-		container.replaceChildren();
-		throw error;
-	}
-	// The visible rectangle has north at the top, even with Shift and an arrow.
-	map.keyboard.disableRotation();
-	map.touchZoomRotate.disableRotation();
-	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
-	map.addControl(new AttributionControl({ compact: true }), 'top-right');
+	const map = openMap(
+		container,
+		lngLatBounds(withBreathingRoom(opening)),
+		styleOf(archives, language, dark),
+		window.devicePixelRatio
+	);
 	const recolor = installIcons(map, icons, dark);
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
 	const surface = new MapLibreMapSurface(map, archives, language, start, { dark, recolor });
@@ -129,13 +112,6 @@ function styleOf(archives: TileArchives, language: string, dark: boolean): Style
 		archives,
 		language
 	}) as unknown as StyleSpecification;
-}
-
-function styleLoaded(map: MapLibreMap): Promise<void> {
-	return new Promise((resolve) => {
-		if (map.isStyleLoaded() === true) resolve();
-		else map.once('style.load', () => resolve());
-	});
 }
 
 class MapLibreMapSurface implements MapSurface {
@@ -280,15 +256,23 @@ class MapLibreMapSurface implements MapSurface {
 				this.#fit(frame, false);
 				return;
 			}
-			const { x, y } = this.#uncoveredMiddle();
-			const { clientWidth, clientHeight } = map.getContainer();
-			map.easeTo({
-				center,
-				zoom,
-				offset: [x - clientWidth / 2, y - clientHeight / 2],
-				animate: false
-			});
+			this.#position(center, zoom);
 		};
+	}
+	moveTo(position: MapPosition): void {
+		this.#framed = null;
+		this.#readerMoved = true;
+		this.#position(lngLat(position.center), position.zoom);
+	}
+	#position(center: LngLatLike, zoom: number): void {
+		const { x, y } = this.#uncoveredMiddle();
+		const { clientWidth, clientHeight } = this.#map.getContainer();
+		this.#map.easeTo({
+			center,
+			zoom,
+			offset: [x - clientWidth / 2, y - clientHeight / 2],
+			animate: false
+		});
 	}
 
 	zoomBy(step: 1 | -1): void {
@@ -311,6 +295,7 @@ class MapLibreMapSurface implements MapSurface {
 			const middle = map.unproject([x, y]);
 			report({
 				center: { latitude: middle.lat, longitude: middle.lng },
+				zoom: map.getZoom(),
 				bounds: { north: nw.lat, west: nw.lng, south: se.lat, east: se.lng }
 			});
 		};

@@ -76,24 +76,28 @@ describe('HikeViewer', () => {
 		expect(viewer.state).toEqual({ status: 'failed', problem: 'notFound' });
 	});
 
-	it('asks again for a link on show, and keeps showing the same hike while it is shared', async () => {
+	it('waits for confirmation on every visit and withholds an unverified hike offline', async () => {
 		const source = new ScriptedSource();
 		const viewer = new HikeViewer(source);
 		const opening = viewer.open(WALK_ID);
 		await source.answer(WALK_ID);
 		await opening;
-		const shown = viewer.state;
 
 		const visit = viewer.open(WALK_ID);
-		expect(viewer.state).toBe(shown);
+		expect(viewer.state.status).toBe('loading');
 		await source.answer(WALK_ID);
 		await visit;
-		expect(viewer.state).toBe(shown);
+		expect(viewer.state.status).toBe('shown');
 		const offline = viewer.open(WALK_ID);
 		await source.answer(WALK_ID, { ok: false, problem: 'unavailable' });
 		await offline;
 
-		expect(viewer.state).toBe(shown);
+		expect(viewer.state).toEqual({ status: 'failed', problem: 'unavailable' });
+		const stale = viewer.open(WALK_ID);
+		viewer.leave();
+		await source.answer(WALK_ID);
+		await stale;
+		expect(viewer.state.status).toBe('loading');
 	});
 
 	it('shows a link on show as stopped once a visit finds it stopped', async () => {

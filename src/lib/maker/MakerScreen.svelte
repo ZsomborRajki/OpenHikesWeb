@@ -60,7 +60,7 @@
 		shades: readonly ShadedRun[];
 		/** Why the address's trail could not be drawn, or `null` when it could. */
 		linkProblem: DraftLinkProblem | null;
-		homeHref: string;
+		back: { href: string; label: string } | { onclick: () => void; label: string };
 		onColor: (coloring: RouteColoring) => void;
 		onSave: (file: TextFile) => void;
 		onScrub: (coordinate: Coordinate | null) => void;
@@ -81,7 +81,7 @@
 		coloring,
 		shades,
 		linkProblem,
-		homeHref,
+		back,
 		onColor,
 		onSave,
 		onScrub
@@ -173,7 +173,7 @@
 </script>
 
 <Screen>
-	<ScreenHeader title="New Trail" back={{ href: homeHref, label: 'Shared Hikes' }} />
+	<ScreenHeader title="New Trail" {back} />
 
 	{#if linkProblem !== null && draft.stops.length === 0}
 		<p class="problem" role="alert">{linkProblemText(linkProblem)}</p>

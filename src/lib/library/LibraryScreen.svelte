@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { words, matchesWords } from '#lib/general/name-words.ts';
-	import { SvelteMap } from 'svelte/reactivity';
+	import type { Snippet } from 'svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Screen from '#lib/design/Screen.svelte';
-	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
+
 	import { ordered, type Order } from './hike-order.ts';
 	import type { LibraryList } from './library-list.svelte.ts';
 	import type { LibraryActions } from './library-actions.svelte.ts';
@@ -19,19 +19,16 @@
 		backups: Backups;
 		list: LibraryList;
 		actions: LibraryActions;
-		home: string;
 		totals: string;
 		history: string;
-		edit: string;
-		trails: string;
-		make: string;
+		header: Snippet<[Snippet]>;
+		restoreRow: ((complete: boolean) => boolean) | undefined;
 		href: (address: string) => string;
 	}
-	let passphrase = $state('');
-	let { list, actions, importer, backups, totals, history, home, edit, trails, make, href }: Props =
+	let { list, actions, importer, backups, totals, history, header, restoreRow, href }: Props =
 		$props();
-	let order = $state<Order>('newest');
-	let query = $state('');
+	const query = $derived(list.query);
+	let passphrase = $state('');
 	const rows = $derived.by(() => {
 		const parts = words(query);
 		const visible = query.trim()
@@ -39,22 +36,29 @@
 					matchesWords(parts, [row.title, row.notes ?? '', ...row.placeNames])
 				)
 			: list.rows;
-		return ordered(visible, order);
+		return ordered(visible, list.order);
 	});
-	const selected = new SvelteMap<string, string>();
+	const selected = $derived(list.selected);
 	const picks = $derived(rows.filter((row) => selected.get(row.address) === row.revision));
 	const stale = $derived(picks.length !== selected.size);
-	function toggle(address: string, revision: string) {
-		if (selected.get(address) === revision) selected.delete(address);
-		else selected.set(address, revision);
-	}
 	async function remove() {
-		if (await actions.remove(picks)) selected.clear();
+		if (await actions.remove(picks)) list.clearSelection();
 	}
 </script>
 
+{#snippet search()}
+	<input
+		type="search"
+		aria-label="Filter My Hikes"
+		autocomplete="off"
+		spellcheck="false"
+		placeholder="Filter names, notes and places"
+		value={query}
+		oninput={(event) => list.filter(event.currentTarget.value)}
+	/>
+{/snippet}
 <Screen>
-	<ScreenHeader title="My Hikes" back={{ label: 'Home', href: home }} />
+	{@render header(search)}
 	<ActionRow>
 		<ActionButton id="open-totals" href={totals}>Totals</ActionButton>
 		<ActionButton id="open-history" href={history}>History</ActionButton>
@@ -75,24 +79,16 @@
 	{#if !list.ready}
 		<p role="status">Opening My Hikes…</p>
 	{:else if list.rows.length}
-		<label>
-			Filter My Hikes
-			<input
-				type="search"
-				autocomplete="off"
-				spellcheck="false"
-				placeholder="Names, notes and places"
-				bind:value={query}
-				oninput={() => selected.clear()}
-			/>
-		</label>
 		<p class="hint" role="status">
 			{rows.length ? rows.length.toLocaleString() + ' shown.' : 'No matches. Try another word.'} This
 			filter stays in your browser.
 		</p>
 		<div class="tools">
 			<label>
-				Sort by <select bind:value={order}>
+				Sort by <select
+					value={list.order}
+					onchange={(event) => list.sort(event.currentTarget.value as Order)}
+				>
 					<option value="newest">Newest</option>
 					<option value="name">Name</option>
 					<option value="longest">Longest</option>
@@ -105,7 +101,10 @@
 				Your selection changed in another tab. Clear it and select the hikes again.
 			</p>{/if}
 		<ActionRow>
-			<ActionButton unavailable={actions.busy || !selected.size} onclick={() => selected.clear()}>
+			<ActionButton
+				unavailable={actions.busy || !selected.size}
+				onclick={() => list.clearSelection()}
+			>
 				Clear Selection
 			</ActionButton>
 			<ActionButton
@@ -136,18 +135,19 @@
 			Deleting stops shared links permanently, even if you undo. Keep this page open until it
 			finishes.
 		</p>
-		<LibraryRows {rows} {href} {selected} onToggle={toggle} />
+		<LibraryRows
+			{restoreRow}
+			{rows}
+			{href}
+			{selected}
+			onToggle={(address, revision) => list.toggle(address, revision)}
+		/>
 	{:else if !list.problem}
 		<h2>No Hikes Yet</h2>
 		<p>
 			Your saved walks and trails appear here. Start with a GPX file, a waymarked trail or a trail
 			you draw.
 		</p>
-		<ActionRow>
-			<ActionButton variant="prominent" href={edit}>Import a GPX File</ActionButton>
-			<ActionButton href={trails}>Browse Trails</ActionButton>
-			<ActionButton href={make}>Make a Trail</ActionButton>
-		</ActionRow>
 	{/if}
 </Screen>
 
@@ -155,6 +155,7 @@
 	input {
 		display: block;
 		width: 100%;
+		min-width: 0;
 	}
 
 	.tools {
