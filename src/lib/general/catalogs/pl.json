@@ -764,7 +764,7 @@
 	"skippedFiles": "Pominięte pliki i ślady",
 	"backupHint": "Przechowuj aktualną kopię zapasową w bezpiecznym miejscu.",
 	"backupPrivate": "Nie udostępniaj pliku ZIP. Zaszyfrowane są tylko klucze linków. Plik zawiera wszystkie wędrówki, oryginały, notatki i źródła. Przywracanie zachowuje zapisane wędrówki i dodaje brakujące klucze linków. Przywrócone linki można wyłączyć nawet wtedy, gdy ich stan jest nieznany.",
-	"backupPassphrase": "Hasło kopii zapasowej",
+	"backupLockLabel": "Hasło kopii zapasowej",
 	"passphraseHint": "W przypadku wędrówek z udostępnionymi linkami przed utworzeniem lub przywróceniem kopii wpisz unikatowe hasło złożone z co najmniej 12 znaków. Przechowuj je w bezpiecznym miejscu. Nie da się go odzyskać. W przypadku wędrówek bez linków pozostaw pole puste.",
 	"backupAll": "Utwórz kopię moich wędrówek",
 	"androidHint": "Z archiwów ZIP w wersji 1 z Androida importowane są trasy, miejsca, daty, notatki i odcień koloru. Strona używa nieprzezroczystych kolorów i pomija przezroczystość z Androida. Zachowaj plik ZIP ze zdjęciami, surowymi nagraniami, historią spacerów i innymi danymi z Androida.",

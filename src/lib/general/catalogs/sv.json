@@ -750,7 +750,7 @@
 	"skippedFiles": "Överhoppade filer och spår",
 	"backupHint": "Förvara en aktuell säkerhetskopia på en säker plats.",
 	"backupPrivate": "Dela inte ZIP-filen med någon. Bara länknycklarna är krypterade. Filen innehåller alla vandringar, original, anteckningar och källor. Vid återställning behålls sparade vandringar och länknycklar som saknas läggs till. Du kan inaktivera återställda länkar även om deras status är okänd.",
-	"backupPassphrase": "Lösenfras för säkerhetskopian",
+	"backupLockLabel": "Lösenfras för säkerhetskopian",
 	"passphraseHint": "För vandringar med delade länkar anger du en unik lösenfras på minst 12 tecken innan du säkerhetskopierar eller återställer. Förvara den säkert. Den går inte att återskapa. Lämna fältet tomt för vandringar utan länkar.",
 	"backupAll": "Säkerhetskopiera mina vandringar",
 	"androidHint": "Från ZIP-filer för Android i version 1 importeras rutter, platser, datum, anteckningar och nyans. Webbplatsen använder täckande färger och tar bort genomskinligheten från Android. Behåll ZIP-filen för foton, råinspelningar, promenadhistorik och andra Android-uppgifter.",

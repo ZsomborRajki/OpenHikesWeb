@@ -750,7 +750,7 @@
 	"skippedFiles": "Kihagyott fájlok és nyomvonalak",
 	"backupHint": "Tartson biztonságos helyen egy friss biztonsági mentést.",
 	"backupPrivate": "A ZIP-fájlt ne ossza meg másokkal. Csak a hivatkozások kulcsai vannak titkosítva. A fájl minden túrát, eredetit, jegyzetet és forrást tartalmaz. Visszaállításkor a mentett túrák megmaradnak, a hivatkozások hiányzó kulcsai pedig bekerülnek a gyűjteménybe. A visszaállított hivatkozásokat akkor is letilthatja, ha az állapotuk ismeretlen.",
-	"backupPassphrase": "A biztonsági mentés jelmondata",
+	"backupLockLabel": "A biztonsági mentés jelmondata",
 	"passphraseHint": "Megosztott hivatkozással rendelkező túráknál a biztonsági mentés vagy a visszaállítás előtt adjon meg egy legalább 12 karakteres, egyedi jelmondatot. Őrizze biztonságos helyen, mert nem állítható helyre. Ha a túrákhoz nem tartozik hivatkozás, hagyja üresen a mezőt.",
 	"backupAll": "Saját túrák biztonsági mentése",
 	"androidHint": "Az androidos ZIP-fájlok 1-es verziójából az útvonalak, a helyek, a dátumok, a jegyzetek és a színárnyalat importálhatók. A weboldal fedőszíneket használ, így az androidos átlátszóság elvész. A fotók, a nyers felvételek, a séták előzményei és az egyéb androidos adatok megőrzéséhez tartsa meg a ZIP-fájlt.",

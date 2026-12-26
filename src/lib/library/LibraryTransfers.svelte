@@ -11,6 +11,7 @@
 	import type { ImportGpx } from './import-gpx.svelte.ts';
 	const language = useLanguage();
 	const t = $derived(language.text);
+	const hintId = $props.id();
 	let {
 		passphrase = $bindable(),
 		importer,
@@ -164,14 +165,15 @@
 	{t.backupPrivate}
 </p>
 <label>
-	{t.backupPassphrase}<input
+	{t.backupLockLabel}<input
 		type="password"
+		aria-describedby={hintId}
 		autocomplete="off"
 		bind:value={passphrase}
 		readonly={unavailable}
 	/>
 </label>
-<p>
+<p id={hintId}>
 	{t.passphraseHint}
 </p>
 <ActionRow>

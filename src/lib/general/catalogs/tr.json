@@ -750,7 +750,7 @@
 	"skippedFiles": "Atlanan Dosyalar ve İzler",
 	"backupHint": "Güncel bir yedeği güvenli bir yerde sakla.",
 	"backupPrivate": "ZIP dosyasını kimseyle paylaşma. Yalnızca bağlantı anahtarları şifrelenir. Dosya tüm yürüyüşleri, özgün kayıtları, notları ve kaynakları içerir. Geri yükleme sırasında kayıtlı yürüyüşler korunur ve eksik bağlantı anahtarları eklenir. Geri yüklenen bağlantıları durumları bilinmese bile devre dışı bırakabilirsin.",
-	"backupPassphrase": "Yedek Parolası",
+	"backupLockLabel": "Yedek Parolası",
 	"passphraseHint": "Paylaşılan bağlantıları olan yürüyüşleri yedeklemeden veya geri yüklemeden önce en az 12 karakterlik benzersiz bir parola gir. Parolayı güvenli bir yerde sakla. Unutursan kurtaramazsın. Bağlantısı olmayan yürüyüşler için alanı boş bırak.",
 	"backupAll": "Yürüyüşlerimi Yedekle",
 	"androidHint": "Android v1 ZIP dosyalarından rotalar, yerler, tarihler, notlar ve renk tonu içe aktarılır. Web sitesi opak renkler kullanır ve Android’deki saydamlığı korumaz. Fotoğraflar, ham kayıtlar, yürüyüş geçmişi ve diğer Android verileri için ZIP dosyasını sakla.",

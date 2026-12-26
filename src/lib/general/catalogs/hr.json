@@ -757,7 +757,7 @@
 	"skippedFiles": "Preskočene datoteke i tragovi",
 	"backupHint": "Čuvaj noviju sigurnosnu kopiju na sigurnom mjestu.",
 	"backupPrivate": "Nemoj dijeliti ZIP datoteku. Šifrirani su samo ključevi poveznica. Datoteka sadrži sve ture, izvornike, bilješke i izvore. Pri vraćanju se zadržavaju spremljene ture i dodaju ključevi poveznica koji nedostaju. Vraćene poveznice možeš deaktivirati i kad im je status nepoznat.",
-	"backupPassphrase": "Lozinka za sigurnosnu kopiju",
+	"backupLockLabel": "Lozinka za sigurnosnu kopiju",
 	"passphraseHint": "Za ture s dijeljenim poveznicama prije izrade ili vraćanja sigurnosne kopije unesi jedinstvenu lozinku od najmanje 12 znakova. Čuvaj je na sigurnom. Ne može se oporaviti. Za ture bez poveznica ostavi polje prazno.",
 	"backupAll": "Izradi sigurnosnu kopiju mojih tura",
 	"androidHint": "Iz ZIP datoteka za Android verzije 1 uvoze se rute, mjesta, datumi, bilješke i nijansa boje. Web koristi neprozirne boje i zanemaruje prozirnost s Androida. Sačuvaj ZIP zbog fotografija, neobrađenih snimki, povijesti šetnji i drugih podataka s Androida.",

@@ -764,7 +764,7 @@
 	"skippedFiles": "Přeskočené soubory a stopy",
 	"backupHint": "Uchovávej aktuální zálohu na bezpečném místě.",
 	"backupPrivate": "Soubor ZIP s nikým nesdílej. Šifrované jsou jen klíče k odkazům. Soubor obsahuje všechny túry, originály, poznámky a zdroje. Obnovení zachová uložené túry a doplní chybějící klíče k odkazům. Obnovené odkazy můžeš zneplatnit i bez znalosti jejich stavu.",
-	"backupPassphrase": "Heslo k záloze",
+	"backupLockLabel": "Heslo k záloze",
 	"passphraseHint": "U túr se sdílenými odkazy zadej před zálohováním nebo obnovením jedinečné heslo o alespoň 12 znacích. Bezpečně ho uschovej. Nelze ho obnovit. U túr bez odkazů nech pole prázdné.",
 	"backupAll": "Zálohovat moje túry",
 	"androidHint": "Ze souborů ZIP pro Android ve verzi 1 se importují trasy, místa, data, poznámky a odstín. Web používá neprůhledné barvy a průhlednost z Androidu zahodí. ZIP si ponech kvůli fotkám, původním záznamům, historii procházek a dalším údajům z Androidu.",

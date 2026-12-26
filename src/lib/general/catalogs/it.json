@@ -757,7 +757,7 @@
 	"skippedFiles": "File e tracce ignorati",
 	"backupHint": "Conserva una copia di sicurezza recente in un luogo sicuro.",
 	"backupPrivate": "Non condividere il file ZIP. Solo le chiavi dei link sono cifrate. Il file include tutte le escursioni, gli originali, le note e le fonti. Il ripristino conserva le escursioni salvate e aggiunge le chiavi dei link mancanti. Puoi disattivare i link ripristinati anche se il loro stato è sconosciuto.",
-	"backupPassphrase": "Frase segreta della copia di sicurezza",
+	"backupLockLabel": "Frase segreta della copia di sicurezza",
 	"passphraseHint": "Per le escursioni con link condivisi, inserisci una frase segreta univoca di almeno 12 caratteri prima di creare o ripristinare la copia. Conservala al sicuro. Non è possibile recuperarla. Per le escursioni senza link lascia il campo vuoto.",
 	"backupAll": "Crea una copia di sicurezza delle mie escursioni",
 	"androidHint": "Dai file ZIP Android v1 si importano percorsi, luoghi, date, note e tonalità. Il sito usa colori opachi e ignora la trasparenza di Android. Conserva lo ZIP per le foto, le registrazioni grezze, la cronologia delle camminate e gli altri dati di Android.",

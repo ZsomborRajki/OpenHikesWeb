@@ -750,7 +750,7 @@
 	"skippedFiles": "Overgeslagen bestanden en sporen",
 	"backupHint": "Bewaar een recente reservekopie op een veilige plek.",
 	"backupPrivate": "Deel het ZIP-bestand met niemand. Alleen de sleutels van de links zijn versleuteld. Het bestand bevat alle wandelingen, originelen, notities en bronnen. Bij herstel blijven opgeslagen wandelingen behouden en worden ontbrekende linksleutels toegevoegd. Je kunt herstelde links ook uitschakelen als hun status onbekend is.",
-	"backupPassphrase": "Wachtzin voor de reservekopie",
+	"backupLockLabel": "Wachtzin voor de reservekopie",
 	"passphraseHint": "Voer voor wandelingen met gedeelde links een unieke wachtzin van minstens 12 tekens in voordat je een reservekopie maakt of terugzet. Bewaar de wachtzin veilig. Je kunt hem niet herstellen. Laat het veld leeg voor wandelingen zonder links.",
 	"backupAll": "Maak een reservekopie van mijn wandelingen",
 	"androidHint": "Uit Android-ZIP-bestanden van versie 1 worden routes, plaatsen, datums, notities en kleurtint geïmporteerd. De website gebruikt dekkende kleuren en neemt de transparantie van Android niet over. Bewaar het ZIP-bestand voor foto’s, onbewerkte opnamen, wandelgeschiedenis en andere Android-gegevens.",

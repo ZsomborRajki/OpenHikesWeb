@@ -239,7 +239,9 @@ for (const [locale, words] of [
 			await page.goto('/hikes');
 			await chooseFile(page, driveThenWalk(), words.importFiles);
 			await expect(page.getByText(words.importComplete, { exact: false })).toBeVisible();
-			await expect(page.getByLabel(words.backupPassphrase)).toBeVisible();
+			const lock = page.getByLabel(words.backupLockLabel);
+			await expect(lock).toBeVisible();
+			await expect(lock).toHaveAccessibleDescription(words.passphraseHint);
 			await audit(page);
 			await page.getByRole('link', { name: words.totals, exact: true }).click();
 			const chart = page.getByRole('slider', { name: words.monthlyDistance });

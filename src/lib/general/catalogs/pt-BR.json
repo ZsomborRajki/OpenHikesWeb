@@ -757,7 +757,7 @@
 	"skippedFiles": "Arquivos e trajetos ignorados",
 	"backupHint": "Guarde uma cópia de segurança recente em um local seguro.",
 	"backupPrivate": "Não compartilhe o ZIP. Só as chaves dos links são criptografadas. O arquivo contém todas as trilhas, os originais, as notas e as fontes. A restauração mantém as trilhas salvas e adiciona as chaves de links que faltam. Você pode desativar os links restaurados mesmo que o estado deles seja desconhecido.",
-	"backupPassphrase": "Frase secreta da cópia de segurança",
+	"backupLockLabel": "Frase secreta da cópia de segurança",
 	"passphraseHint": "Para trilhas com links compartilhados, insira uma frase secreta exclusiva de pelo menos 12 caracteres antes de criar ou restaurar a cópia. Guarde-a em local seguro. Não é possível recuperá-la. Para trilhas sem links, deixe o campo em branco.",
 	"backupAll": "Criar cópia de segurança de Minhas Trilhas",
 	"androidHint": "Dos arquivos ZIP do Android v1 são importados rotas, lugares, datas, notas e tonalidade. O site usa cores opacas e descarta a transparência do Android. Guarde o ZIP para manter fotos, gravações brutas, histórico de caminhadas e outros dados do Android.",

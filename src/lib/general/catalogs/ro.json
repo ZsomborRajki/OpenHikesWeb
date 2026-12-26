@@ -757,7 +757,7 @@
 	"skippedFiles": "Fișiere și urme omise",
 	"backupHint": "Păstrează o copie de siguranță recentă într-un loc sigur.",
 	"backupPrivate": "Nu distribui arhiva ZIP. Sunt criptate doar cheile linkurilor. Arhiva include toate drumețiile, originalele, notițele și sursele. Restaurarea păstrează drumețiile salvate și adaugă cheile lipsă ale linkurilor. Poți dezactiva linkurile restaurate chiar dacă starea lor este necunoscută.",
-	"backupPassphrase": "Fraza de acces pentru copia de siguranță",
+	"backupLockLabel": "Fraza de acces pentru copia de siguranță",
 	"passphraseHint": "Pentru drumețiile cu linkuri partajate, introdu o frază de acces unică de cel puțin 12 caractere înainte de a crea sau restaura copia. Păstreaz-o în siguranță. Nu poate fi recuperată. Pentru drumețiile fără linkuri, lasă câmpul gol.",
 	"backupAll": "Creează o copie de siguranță a drumețiilor mele",
 	"androidHint": "Din arhivele ZIP Android v1 se importă rutele, locurile, datele, notițele și nuanța. Site-ul folosește culori opace și ignoră transparența din Android. Păstrează arhiva ZIP pentru fotografii, înregistrări brute, istoricul plimbărilor și alte date din Android.",

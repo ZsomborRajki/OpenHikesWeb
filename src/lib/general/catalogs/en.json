@@ -750,7 +750,7 @@
 	"skippedFiles": "Skipped files and tracks",
 	"backupHint": "Keep a recent backup somewhere safe.",
 	"backupPrivate": "Keep the ZIP private. Only link keys are encrypted. It includes all hikes, originals, notes and sources. Restore keeps saved hikes and adds missing link keys. Restored links can be stopped even when their status is unknown.",
-	"backupPassphrase": "Backup passphrase",
+	"backupLockLabel": "Backup passphrase",
 	"passphraseHint": "For hikes with shared links, enter a unique passphrase of at least 12 characters before backing up or restoring. Keep it safe. It can’t be recovered. Leave blank for hikes without links.",
 	"backupAll": "Back Up My Hikes",
 	"androidHint": "Android v1 ZIPs import routes, places, dates, notes and tint. The web uses opaque colors and drops Android transparency. Keep the ZIP for photos, raw recordings, walk history and other Android details.",

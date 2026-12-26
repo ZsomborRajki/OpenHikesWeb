@@ -757,7 +757,7 @@
 	"skippedFiles": "Ficheiros e trajetos ignorados",
 	"backupHint": "Guarda uma cópia de segurança recente num local seguro.",
 	"backupPrivate": "Não partilhes o ZIP. Só as chaves das ligações estão cifradas. O ficheiro inclui todas as caminhadas, os originais, as notas e as fontes. O restauro mantém as caminhadas guardadas e acrescenta as chaves das ligações em falta. Podes desativar as ligações restauradas mesmo que o estado seja desconhecido.",
-	"backupPassphrase": "Frase-passe da cópia de segurança",
+	"backupLockLabel": "Frase-passe da cópia de segurança",
 	"passphraseHint": "Para caminhadas com ligações partilhadas, introduz uma frase-passe única com pelo menos 12 carateres antes de criar ou restaurar a cópia. Guarda-a num local seguro. Não é possível recuperá-la. Para caminhadas sem ligações, deixa o campo em branco.",
 	"backupAll": "Criar cópia de segurança das minhas caminhadas",
 	"androidHint": "Dos ficheiros ZIP do Android v1 são importados percursos, locais, datas, notas e tonalidade. O site usa cores opacas e ignora a transparência do Android. Guarda o ZIP para manteres as fotografias, as gravações em bruto, o histórico de caminhadas e outros dados do Android.",

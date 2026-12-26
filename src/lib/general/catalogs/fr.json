@@ -757,7 +757,7 @@
 	"skippedFiles": "Fichiers et traces ignorés",
 	"backupHint": "Conservez une sauvegarde récente en lieu sûr.",
 	"backupPrivate": "Ne partagez pas le ZIP. Seules les clés des liens sont chiffrées. Le fichier contient toutes les randonnées, les originaux, les notes et les sources. La restauration conserve les randonnées enregistrées et ajoute les clés de liens manquantes. Vous pouvez désactiver les liens restaurés même si leur état est inconnu.",
-	"backupPassphrase": "Phrase secrète de la sauvegarde",
+	"backupLockLabel": "Phrase secrète de la sauvegarde",
 	"passphraseHint": "Pour les randonnées avec des liens partagés, saisissez une phrase secrète unique d’au moins 12 caractères avant la sauvegarde ou la restauration. Conservez-la en lieu sûr. Elle ne peut pas être récupérée. Laissez le champ vide pour les randonnées sans liens.",
 	"backupAll": "Sauvegarder mes randonnées",
 	"androidHint": "Les ZIP Android v1 permettent d’importer les itinéraires, les lieux, les dates, les notes et la teinte. Le site utilise des couleurs opaques et ignore la transparence d’Android. Conservez le ZIP pour les photos, les enregistrements bruts, l’historique des marches et les autres données Android.",

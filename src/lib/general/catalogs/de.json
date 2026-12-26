@@ -750,7 +750,7 @@
 	"skippedFiles": "Übersprungene Dateien und Tracks",
 	"backupHint": "Bewahre eine aktuelle Sicherung an einem sicheren Ort auf.",
 	"backupPrivate": "Gib die ZIP-Datei nicht weiter. Nur die Linkschlüssel sind verschlüsselt. Die Datei enthält alle Wanderungen, Originale, Notizen und Quellen. Beim Wiederherstellen bleiben gespeicherte Wanderungen erhalten und fehlende Linkschlüssel werden ergänzt. Du kannst wiederhergestellte Links auch bei unbekanntem Status deaktivieren.",
-	"backupPassphrase": "Passphrase für die Sicherung",
+	"backupLockLabel": "Passphrase für die Sicherung",
 	"passphraseHint": "Gib bei Wanderungen mit geteilten Links vor dem Sichern oder Wiederherstellen eine einzigartige Passphrase mit mindestens 12 Zeichen ein. Bewahre sie sicher auf. Sie lässt sich nicht wiederherstellen. Lass das Feld bei Wanderungen ohne Links leer.",
 	"backupAll": "Meine Wanderungen sichern",
 	"androidHint": "Aus Android-ZIP-Dateien der Version 1 werden Routen, Orte, Daten, Notizen und Farbton importiert. Die Website verwendet deckende Farben und übernimmt die Transparenz von Android nicht. Bewahre die ZIP-Datei für Fotos, Rohaufzeichnungen, den Verlauf deiner Touren und weitere Android-Daten auf.",
