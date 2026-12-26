@@ -20,7 +20,8 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 		if (showing && showing !== view) views.set(showing, surface.saveView());
 		const saved = view && view !== showing ? views.get(view) : undefined;
 		if (saved) saved();
-		else if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
+		else if (frame !== null && ((view && view !== showing) || !isSameBounds(frame, framed)))
+			surface.frame(frame);
 		showing = view;
 		framed = frame;
 	}

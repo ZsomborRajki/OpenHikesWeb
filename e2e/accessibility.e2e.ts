@@ -55,6 +55,17 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
+	test('a search with a selected option and the resulting place actions', async ({ page }) => {
+		await page.goto('/');
+		const field = page.getByRole('combobox');
+		await field.fill('47.63, 12.95');
+		await field.press('ArrowDown');
+		await expect(page.getByRole('option', { selected: true })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		await field.press('Enter');
+		await expect(page.getByRole('button', { name: 'Search This Area' })).toBeFocused();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('a forecast, hourly and daily, with an official warning', async ({ page }) => {
 		await page.clock.setFixedTime(noon);
 		await page.route('**/api/weather', (r) =>

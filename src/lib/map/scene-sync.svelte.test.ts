@@ -143,6 +143,16 @@ describe('syncScene', () => {
 		expect(next.lines).toBe(base.lines);
 		detach();
 	});
+	it('frames a new view even when its bounds equal the previous search', () => {
+		const { scene, surface, stop } = synced();
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view: {} })));
+		flushSync(() => scene.show(contentWith({ preview: FRAME })));
+		const view = {};
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		expect(surface.framed).toEqual([FRAME, FRAME, FRAME]);
+		stop();
+	});
 	it('saves a named camera and restores it without reframing', () => {
 		const { scene, surface, stop } = synced();
 		const view = {};
