@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
 import { trailFacts } from './curated-trail-facts.ts';
 import { trailMap, sketch } from './trail-map.ts';
 
@@ -11,6 +12,7 @@ const trail = {
 	relationId: 42,
 	name: 'Across',
 	coordinate,
+	lengthMeters: 2224,
 	route,
 	box: { south: 0, north: 0, west: -179.99, east: 179.99 },
 	facts: trailFacts(new Map(), route)
@@ -29,8 +31,8 @@ describe('trail lines', () => {
 		);
 		expect(open).toHaveBeenCalledWith(42);
 		expect(lines[1]?.emphasized).toBe(true);
-		const preview = trailMap([trail], 42, null, null);
-		expect(preview.preview?.east).toBeCloseTo(180.01);
+		const preview = hikeMapContent({ route, places: [], tint: null }, []);
+		expect(preview.frame?.east).toBeCloseTo(180.01);
 		expect(preview.interaction.onLinePress).toBeNull();
 	});
 });

@@ -121,3 +121,12 @@ export async function answerDayHikes(
 		released.resolve(undefined);
 	};
 }
+
+export async function elevationResponse(page: Page, fail: boolean): Promise<() => void> {
+	const released = Promise.withResolvers<undefined>();
+	await page.route(`${TILE_SERVER}/${ELEVATION_ARCHIVE}/**/*.bin`, async (route) => {
+		await released.promise;
+		return fail ? route.fulfill({ status: 500, headers: CROSS_ORIGIN }) : route.fallback();
+	});
+	return () => released.resolve(undefined);
+}

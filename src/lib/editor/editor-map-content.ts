@@ -153,6 +153,7 @@ export function editorMapContent(state: EditorMapState, actions: EditorMapAction
 			: [plainLine('picked', 'picked', part(session, picked).map(near))])
 	];
 	return {
+		dragOrigin: session,
 		lines: lines.filter((line) => line.pieces.length > 0),
 		// The places under the handles, and the end's handle over the start's, as the app stacks them.
 		markers: [

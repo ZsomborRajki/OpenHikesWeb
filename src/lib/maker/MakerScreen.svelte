@@ -13,6 +13,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import HistoryControls from '#lib/design/HistoryControls.svelte';
 	import Screen from '#lib/design/Screen.svelte';
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import Switch from '#lib/design/Switch.svelte';
@@ -51,6 +52,7 @@
 	/** A touch screen, whose reader taps the map, and has no keyboard to speak of. */
 	const touch = new MediaQuery('pointer: coarse');
 
+	let stops = $state<MakerStops>();
 	let howTo = $state<HTMLElement>();
 
 	const draft = $derived(maker.draft);
@@ -126,13 +128,17 @@
 		</p>
 	{:else}
 		<p class="tip">
-			Drag a stop to move it{touch.current ? '' : ', or focus it and use the arrow keys'}.
+			Drag a stop to move it{touch.current
+				? ''
+				: ', or focus it and use the arrow keys to move it or Delete to remove it'}.
 			{press} the line to put a stop between two others. Where a fainter way runs beside a leg,
 			{press.toLowerCase()} it, or its button under the stop, to take it instead.
 		</p>
 	{/if}
 
-	<MakerStops {maker} {press} />
+	<HistoryControls model={maker} onRemove={(id) => stops?.removeStop(id)} />
+
+	<MakerStops bind:this={stops} {maker} {press} />
 
 	{#if hasLine}
 		<MakerFigures figures={maker.figures} isMeasuring={maker.isMeasuring} />

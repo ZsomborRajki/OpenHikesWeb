@@ -5,6 +5,8 @@
 	closing actions offer (HikeRouteTrimLink.swift), or get the app.
 -->
 <script lang="ts">
+	import type { ReadWeather } from './weather.ts';
+	import WeatherSection from './WeatherSection.svelte';
 	import Download from '@lucide/svelte/icons/download';
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -15,18 +17,15 @@
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import { APP_STORE_URL } from './app-store.ts';
-	import ElevationChart from './ElevationChart.svelte';
-	import { figureTiles, hikeSubtitle, placeKindName } from './hike-figures.ts';
+	import { hikeSubtitle, placeKindName } from './hike-figures.ts';
 	import type { TrailMeasurement } from './hike-trail.ts';
-	import HikeStatistics from './HikeStatistics.svelte';
-	import HikeTrailSection from './HikeTrailSection.svelte';
-	import RouteColoringPicker from './RouteColoringPicker.svelte';
-	import { routeProfile } from './route-profile.ts';
-	import { coloringOutcome, type RouteColoring } from './route-shading.ts';
+	import HikeMeasurements from './HikeMeasurements.svelte';
+	import type { RouteColoring } from './route-shading.ts';
 	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
 
 	interface Props {
+		readWeather: ReadWeather;
 		hike: SharedHike;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -41,10 +40,17 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, coloring, shades, trail, editHref, onColor, onDownload, onScrub }: Props = $props();
-
-	const profile = $derived(routeProfile(hike.route));
-	const outcome = $derived(coloringOutcome(coloring, shades, trail));
+	let {
+		readWeather,
+		hike,
+		coloring,
+		shades,
+		trail,
+		editHref,
+		onColor,
+		onDownload,
+		onScrub
+	}: Props = $props();
 </script>
 
 <Screen>
@@ -54,15 +60,7 @@
 		<p class="shared-by">Shared by {hike.sharedBy}</p>
 	{/if}
 
-	<HikeStatistics tiles={figureTiles(hike)} />
-
-	{#if profile !== null}
-		<ElevationChart {profile} {shades} color={hike.tint} {onScrub} />
-	{/if}
-	<!-- Offered with no heights too: the difficulty needs none, and the control says what steepness lacks. -->
-	<RouteColoringPicker {coloring} {outcome} hasHeights={profile !== null} onChoose={onColor} />
-
-	<HikeTrailSection trail={trail.status === 'measured' ? trail.analysis : null} />
+	<HikeMeasurements {hike} {coloring} {shades} {trail} {onColor} {onScrub} />
 
 	{#if hike.notes !== null}
 		<section class="section" aria-labelledby="notes-heading">
@@ -87,6 +85,7 @@
 		</section>
 	{/if}
 
+	<WeatherSection route={hike.route} {readWeather} />
 	<ActionRow>
 		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
 		<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>
