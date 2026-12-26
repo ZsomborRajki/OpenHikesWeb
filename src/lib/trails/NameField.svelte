@@ -184,11 +184,16 @@
 
 	function startSearch() {
 		if (!local) return;
-		const { privacyId } = local;
 		local.start();
+		revealSearch();
+	}
+
+	function revealSearch() {
+		if (!local) return;
+		const { privacyId } = local;
 		// Keep the notice beside the field once used, even over an open place preview.
 		void tick().then(() => {
-			if (document.activeElement === input) {
+			if (document.activeElement === input && !selected) {
 				document.getElementById(privacyId)?.scrollIntoView({ block: 'nearest' });
 				input.scrollIntoView({ block: 'nearest' });
 			}
@@ -270,7 +275,10 @@
 			aria-controls={visible ? id : undefined}
 			aria-activedescendant={active ? selected : undefined}
 			onfocus={startSearch}
-			oninput={(e) => change(e.currentTarget.value)}
+			oninput={(e) => {
+				change(e.currentTarget.value);
+				revealSearch();
+			}}
 			oncompositionstart={() => {
 				composing = true;
 			}}

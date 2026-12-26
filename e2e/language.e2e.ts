@@ -54,6 +54,47 @@ test('loads only the requested language and preserves the choice across navigati
 	);
 });
 
+test('a blank download name uses the localized title shown for an unnamed GPX', async ({
+	page
+}) => {
+	await page.goto('/edit');
+	await chooseFile(page, {
+		name: '.gpx',
+		mimeType: 'application/gpx+xml',
+		text: '<gpx><trk><trkseg><trkpt lat="47" lon="11"/><trkpt lat="47" lon="11.01"/></trkseg></trk></gpx>'
+	});
+	await expect(page.getByRole('button', { name: en.downloadGpx })).toBeVisible();
+	await (await picker(page)).selectOption('de');
+	await page.getByRole('button', { name: de.downloadGpx }).click();
+	const dialog = page.getByRole('dialog');
+	const name = dialog.getByRole('textbox', { name: de.name });
+	await expect(name).toHaveAttribute('placeholder', de.hike);
+	await name.fill('   ');
+	const pending = page.waitForEvent('download');
+	await dialog.getByRole('button', { name: de.download, exact: true }).click();
+	const file = await pending;
+	expect(file.suggestedFilename()).toBe(de.hike + '.gpx');
+	const xml = readFileSync(await file.path(), 'utf8');
+	expect(xml.match(/<name>[^<]+<\/name>/gu)).toEqual(
+		Array<string>(2).fill(`<name>${de.hike}</name>`)
+	);
+});
+
+test('only unnamed tracks take their number from the display locale', async ({ page }) => {
+	await page.addInitScript(() =>
+		Object.defineProperty(navigator, 'languages', { value: ['en-US-u-nu-arab'] })
+	);
+	await page.goto('/edit');
+	const leg = '<trkseg><trkpt lat="47" lon="11"/><trkpt lat="47" lon="11.01"/></trkseg>';
+	await chooseFile(page, {
+		name: 'walks.gpx',
+		mimeType: 'application/gpx+xml',
+		text: `<gpx><trk>${leg}</trk><trk><name>Trip 2</name>${leg}</trk></gpx>`
+	});
+	const tracks = page.getByRole('combobox', { name: en.track, exact: true });
+	await expect(tracks.getByRole('option')).toHaveText(['Track ١', 'Trip 2']);
+});
+
 test('a failed catalog request and a retry leave the local edit and Undo in place', async ({
 	page
 }) => {
