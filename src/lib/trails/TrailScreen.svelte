@@ -18,7 +18,7 @@
 		previewing: boolean;
 		browser: TrailBrowser;
 		write: () => void;
-		restore: number | undefined;
+		restore: (() => void) | undefined;
 		open: (id: number) => void;
 		point: (id: number | undefined) => void;
 		makeHref: string;
@@ -49,7 +49,7 @@
 			document.getElementById('trail-' + String(first.relationId))?.focus();
 	});
 	$effect(() => {
-		if (restore !== undefined) document.getElementById('trail-' + String(restore))?.focus();
+		restore?.();
 	});
 
 	function suggestions() {
