@@ -25,6 +25,17 @@ async function seed(factory: IDBFactory, version: number, rows: unknown[], store
 	return request.result;
 }
 
+function extremeHike() {
+	const point = { latitude: 45, longitude: 10 };
+	return {
+		...walk(),
+		route: [
+			{ ...point, seconds: 0, elevation: -1e308 },
+			{ ...point, seconds: 10, elevation: 1e308 }
+		]
+	};
+}
+
 describe('IndexedDB storage', () => {
 	it.each(['valid', 'totals', 'corrupt', 'orphan'])(
 		'migrates only intact v2 pairs, keeping their data and revisions (%s)',
@@ -38,6 +49,7 @@ describe('IndexedDB storage', () => {
 				db.createObjectStore('settings', { keyPath: 'id' });
 				const { summary, detail } = split(walk(), 'version', crypto.randomUUID());
 				const legacy: Partial<typeof summary> = { ...summary };
+				Reflect.deleteProperty(legacy, 'outing');
 				Reflect.deleteProperty(legacy, 'address');
 				Reflect.deleteProperty(legacy, 'notes');
 				Reflect.deleteProperty(legacy, 'placeNames');
@@ -68,25 +80,40 @@ describe('IndexedDB storage', () => {
 			}
 		}
 	);
-	it('opens v3 saves by the same address and revision when adding trail facts', async () => {
+	it.each([3, 4])(
+		'projects the clock without changing a v%i address or revision',
+		async (version) => {
+			const factory = new IDBFactory();
+			const old = factory.open(databaseName, version);
+			const hike = version === 4 ? extremeHike() : walk();
+			const pair = split(hike, 'revision', crypto.randomUUID());
+			old.onupgradeneeded = () => {
+				const db = old.result;
+				const summaries = db.createObjectStore('summaries', { keyPath: 'id' });
+				summaries.createIndex('address', 'address', { unique: true });
+				const legacy = { ...pair.summary };
+				Reflect.deleteProperty(legacy, 'outing');
+				summaries.add(legacy);
+				db.createObjectStore('details', { keyPath: 'id' }).add(pair.detail);
+				db.createObjectStore('settings', { keyPath: 'id' });
+			};
+			await readRequest(old);
+			old.result.close();
+			const store = library(factory);
+			expect(value(await store.list())).toEqual([pair.summary]);
+			expect(value(await store.open(pair.summary.address))).toEqual({
+				hike,
+				revision: 'revision'
+			});
+		}
+	);
+	it('preserves finite v1 heights even when their difference overflows', async () => {
 		const factory = new IDBFactory();
-		const old = factory.open(databaseName, 3);
-		const pair = split(walk(), 'revision', crypto.randomUUID());
-		old.onupgradeneeded = () => {
-			const db = old.result;
-			const summaries = db.createObjectStore('summaries', { keyPath: 'id' });
-			summaries.createIndex('address', 'address', { unique: true });
-			summaries.add(pair.summary);
-			db.createObjectStore('details', { keyPath: 'id' }).add(pair.detail);
-			db.createObjectStore('settings', { keyPath: 'id' });
-		};
-		await readRequest(old);
-		old.result.close();
+		const hike = extremeHike();
+		(await seed(factory, 1, [hike])).close();
 		const store = library(factory);
-		expect(value(await store.open(pair.summary.address))).toEqual({
-			hike: walk(),
-			revision: 'revision'
-		});
+		expect(value(await store.list())[0]?.outing).toMatchObject({ climb: null, highest: 1e308 });
+		expect(value(await store.load(hike.id)).hike).toEqual(hike);
 	});
 	it('migrates earlier hikes together', async () => {
 		const factory = new IDBFactory();
@@ -104,7 +131,7 @@ describe('IndexedDB storage', () => {
 		const result = value(await library(factory).load(hike.id));
 		expect(result.hike.analysis).toEqual({ ...analysis, surfaceRuns: [] });
 	});
-	it.each([1, 5])(
+	it.each([1, 6])(
 		'leaves a database of version %i alone when it cannot read it',
 		async (version) => {
 			const factory = new IDBFactory();

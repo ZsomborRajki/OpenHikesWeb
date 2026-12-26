@@ -54,6 +54,17 @@ const dayFormat = (locale?: string) =>
 const defaultDay = dayFormat();
 const defaultUnits = new Map<string, Intl.NumberFormat>();
 
+// HikeFormat picks the units by the nearest second, then rounds
+// the displayed unit to nearest even. Keep other screens unchanged.
+export function formatMovingTime(seconds: number, locale: string) {
+	const unit =
+		Math.round(seconds) >= SECONDS_PER_MINUTE * MINUTES_PER_HOUR ? SECONDS_PER_MINUTE : 1;
+	const value = seconds / unit;
+	const whole = Math.floor(value);
+	const rounded = value - whole === 0.5 && whole % 2 === 0 ? whole : Math.round(value);
+	return formatElapsed(rounded * unit, locale);
+}
+
 /** HikeFormat.duration keeps seconds for pauses and stretches shorter than an hour. */
 export function formatElapsed(seconds: number, locale?: string): string {
 	const rounded = Math.round(seconds);
@@ -206,6 +217,11 @@ export class Measurements {
 				? { maximumFractionDigits: long < 1 ? 2 : long < 10 ? 1 : 0 }
 				: shortRoadRounding(short, metric))
 		}).format(large ? long : short);
+	}
+
+	// LibraryTotals writes zero in the chart's unit, even on an empty month.
+	totalDistance(meters: number) {
+		return meters === 0 ? this.filterBound(0) : this.roadDistance(meters);
 	}
 
 	filterBound(value: number): string {

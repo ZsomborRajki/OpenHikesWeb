@@ -129,7 +129,9 @@ In this draft, **Add to My Hikes** keeps a copy of a shared hike or
 waymarked trail even after the original link stops working. Choose **Save**
 for a drawing or **Save as a New Hike** for an edit. **Open in My Hikes**
 returns to that copy. Saving uploads nothing. Keep a GPX file too, since
-this browser can remove saved hikes.
+this browser can remove saved hikes. In **My Hikes**, **Totals** compares
+your distance so far with the same day last year. **History** lists the same
+hikes by month. Save a GPX track with timestamps to include it in both.
 The draft tests local storage with synthetic hikes, including a
 [separate Safari retention check](e2e/library.md).
 [The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a
