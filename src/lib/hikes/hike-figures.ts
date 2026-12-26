@@ -49,7 +49,7 @@ export function figureTiles(
 			? [
 					...tile('Overall Average Speed', timing.overall, rate),
 					...tile('Moving Average Speed', timing.moving, rate),
-					...tile('Max Speed', timing.maximum, rate),
+					...tile(timing.start ? 'Max Speed' : 'Estimated Max Speed', timing.maximum, rate),
 					...moment('Start', timing.start),
 					...moment('End', timing.end)
 				]

@@ -8,7 +8,7 @@
 <details>
 	<summary>Units · {roads[units.format.road]} · {temperatures[units.format.degrees]}</summary>
 	<label>
-		Distance, elevation and wind
+		Distance, elevation, speed and wind
 		<select
 			value={units.distance}
 			onchange={(event) => units.chooseDistance(event.currentTarget.value)}

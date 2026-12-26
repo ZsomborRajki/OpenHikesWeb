@@ -19,7 +19,7 @@ test.describe('a shared hike', () => {
 			'Moving Time',
 			'Overall Average Speed',
 			'Moving Average Speed',
-			'Max Speed'
+			'Estimated Max Speed'
 		]);
 		await expect(page.getByRole('definition')).toHaveText([
 			'5.3 km',
@@ -37,10 +37,13 @@ test.describe('a shared hike', () => {
 
 	test('splits the walk at its stop and keeps its clock relative', async ({ page }) => {
 		await openHike(page);
-		const rows = page.getByRole('region', { name: 'Segments' }).getByRole('listitem');
+		const rows = page
+			.getByRole('region', { name: 'Segments' })
+			.getByRole('list')
+			.getByRole('listitem');
 		await expect(rows).toHaveText([
-			/Segment 1 · 2.7 km\s*Duration 1 hr\s*Average Speed 2.7 km\/h\s*Ascent 184 m\s*Stopped for 13 mins/,
-			/Segment 2 · 2.6 km\s*Duration 58 mins\s*Average Speed 2.7 km\/h\s*Ascent 12 m/
+			/Segment 1 · 2.7 km\s*Duration 1 hr\s*Average Speed 2.7 km\/h\s*Ascent 184 m\s*Stopped for 12 mins 30 secs\.?/,
+			/Segment 2 · 2.6 km\s*Duration 57 mins 30 secs\.?\s*Average Speed 2.7 km\/h\s*Ascent 12 m/
 		]);
 	});
 

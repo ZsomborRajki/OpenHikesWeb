@@ -39,7 +39,7 @@ for (const locale of ['en-US', 'en-GB']) {
 			await expect(scale).toHaveText(us ? /(mi|ft)\s*$/ : /(mi|yd)\s*$/);
 			const url = page.url();
 			await page.getByText(/^Units ·/).press('Enter');
-			const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+			const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 			const temperature = page.getByRole('combobox', { name: 'Temperature' });
 			await roads.selectOption('metric');
 			await temperature.selectOption(us ? 'celsius' : 'fahrenheit');
@@ -63,7 +63,9 @@ for (const locale of ['en-US', 'en-GB']) {
 test('choices follow navigation but reload takes the browser defaults', async ({ page }) => {
 	await openHike(page);
 	await page.getByText(/^Units ·/).press('Enter');
-	await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
+	await page
+		.getByRole('combobox', { name: 'Distance, elevation, speed and wind' })
+		.selectOption('us');
 	await page.getByRole('combobox', { name: 'Temperature' }).selectOption('fahrenheit');
 	await page.getByRole('link', { name: 'Edit Route' }).click();
 	const end = page.getByRole('slider', { name: 'End of route' });
@@ -77,7 +79,7 @@ test('choices follow navigation but reload takes the browser defaults', async ({
 test('filter inputs use miles while trail links keep kilometers', async ({ page }) => {
 	await page.goto('/trails');
 	await page.getByText(/^Units ·/).click();
-	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 	await roads.selectOption('uk');
 	const filters = page.getByText(/^Filter and Sort/);
 	await filters.click();
@@ -95,7 +97,7 @@ test('switching units preserves typed bounds and validation errors until Apply',
 }) => {
 	await page.goto('/trails');
 	await page.getByText(/^Units ·/).click();
-	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 	await page.getByText(/^Filter and Sort/).click();
 	await page.getByLabel('Minimum (km)').fill('1.001');
 	await page.getByLabel('Maximum (km)').fill('bad');

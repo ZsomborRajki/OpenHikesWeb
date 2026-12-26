@@ -1,6 +1,6 @@
 <script lang="ts">
 	import GroupedList from '#lib/design/GroupedList.svelte';
-	import { formatDuration } from '#lib/general/formatting.ts';
+	import { formatElapsed } from '#lib/general/formatting.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { HikeTiming } from './hike-timing.ts';
 
@@ -16,7 +16,7 @@
 				<h3>Segment {index + 1} · {units.format.roadDistance(segment.meters)}</h3>
 				{#if segment.seconds !== null}
 					<span>
-						Duration {formatDuration(segment.seconds, units.locale)}
+						Duration {formatElapsed(segment.seconds, units.locale)}
 					</span>
 				{/if}
 				{#if segment.speed !== null}
@@ -31,7 +31,7 @@
 				{/if}
 				{#if segment.stop !== null}
 					<span class="stop">
-						Stopped for {formatDuration(segment.stop, units.locale)}
+						Stopped for {formatElapsed(segment.stop, units.locale)}
 					</span>
 				{/if}
 			</li>

@@ -5,6 +5,7 @@ import {
 	formatDay,
 	formatDistance,
 	formatDuration,
+	formatElapsed,
 	formatElevation,
 	formatList,
 	formatPercent
@@ -48,6 +49,18 @@ describe('formatting', () => {
 		[29, '0 min']
 	])('writes %d seconds as %s', (seconds, expected) => {
 		expect(formatDuration(seconds, LOCALE)).toBe(expected);
+	});
+
+	it.each([
+		[0, '0 sec'],
+		[25, '25 sec'],
+		[59.9, '1 min'],
+		[750, '12 min 30 sec'],
+		[3450, '57 min 30 sec'],
+		[3599.5, '1 hr'],
+		[7800, '2 hr 10 min']
+	])('keeps elapsed time precise at %d seconds', (seconds, expected) => {
+		expect(formatElapsed(seconds, LOCALE)).toBe(expected);
 	});
 
 	it('writes a share as a whole percent, as the locale writes one', () => {

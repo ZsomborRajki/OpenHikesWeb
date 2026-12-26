@@ -30,6 +30,19 @@ describe('routeProfile', () => {
 		expect(sampleAt(part, pause.distanceMeters + 1).coordinate.latitude).toBe(1);
 	});
 
+	it('starts elapsed time at the first remaining stamp and keeps that origin while zoomed', () => {
+		const profile = routeProfile([
+			{ latitude: 0, longitude: 0, elevation: 10, seconds: 3600 },
+			{ latitude: 0, longitude: 1, elevation: 15, seconds: 4500 },
+			{ latitude: 0, longitude: 2, elevation: 10, seconds: 5400 }
+		]);
+		if (!profile) throw new Error('The remaining half hour has a profile.');
+		expect(sampleAt(profile, 0).seconds).toBe(0);
+		expect(sampleAt(profile, profile.endMeters).seconds).toBe(1800);
+		const zoomed = profileStretch(profile, profile.endMeters / 2, profile.endMeters);
+		expect(sampleAt(zoomed, zoomed.startMeters).seconds).toBe(900);
+	});
+
 	it('interpolates the clock only along timed legs, keeping the pause at one distance', () => {
 		const profile = routeProfile([
 			{ latitude: 0, longitude: 0, elevation: 0, seconds: 0 },

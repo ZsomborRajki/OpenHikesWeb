@@ -320,7 +320,7 @@ test('zooms around a fix on the visible map and returns to the hike', async ({ p
 	const before = await centerOf(dot);
 	const label = await scale.innerText();
 	await page.getByText(/^Units ·/).press('Enter');
-	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 	await roads.selectOption('us');
 	await expect(scale).toHaveText(/(mi|ft)\s*$/);
 	await expect(

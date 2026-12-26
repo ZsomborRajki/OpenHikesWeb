@@ -118,14 +118,19 @@ export function sampleAt(profile: RouteProfile, distanceMeters: number): Profile
 /** Every point of `route`, with how far along the route it is. */
 function* placesAlong(route: readonly RoutePoint[]): Generator<Place> {
 	let traveled = 0;
+	// A trimmed GPX retains its original clock for Start and End. The
+	// chart measures elapsed time from the first point left on this hike.
+	let origin: number | undefined;
 	let previous: RoutePoint | null = null;
 	for (const point of route) {
+		origin ??= point.seconds;
 		if (previous !== null) traveled += legMeters(previous, point);
 		previous = point;
 		const { latitude, longitude, elevation } = point;
 		yield {
 			distanceMeters: traveled,
-			seconds: point.seconds,
+			seconds:
+				point.seconds === undefined || origin === undefined ? undefined : point.seconds - origin,
 			elevationMeters: Number.isFinite(elevation) ? elevation : undefined,
 			coordinate: { latitude, longitude }
 		};

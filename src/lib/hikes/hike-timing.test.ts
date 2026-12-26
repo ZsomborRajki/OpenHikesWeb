@@ -39,6 +39,17 @@ describe('a hike’s timing', () => {
 		expect(last?.ascent).toBeCloseTo(11.8);
 	});
 
+	it('labels a maximum inferred from a shared line and keeps a trimmed clock’s real start', () => {
+		const format = new Measurements('en-US', 'metric', 'celsius');
+		const captions = (origin: number | null) =>
+			figureTiles(walk, format, hikeTiming(walk, origin)).map((tile) => tile.caption);
+		expect(captions(null)).toContain('Estimated Max Speed');
+		expect(captions(0)).toContain('Max Speed');
+		const timing = hikeTiming({ route: [point(0, 3600), point(1, 5400)], figures }, 0);
+		expect(timing.start).toEqual(new Date(3600000));
+		expect(timing.end).toEqual(new Date(5400000));
+	});
+
 	it('uses the first and last stamps and only a real GPX origin for dates', () => {
 		const startsAt = Date.UTC(2026, 1, 1, 23);
 		const hike = { route: [point(0), point(1, 0), point(2, 7200), point(3)], figures };
