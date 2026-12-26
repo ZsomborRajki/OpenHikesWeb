@@ -10,10 +10,11 @@ per app. That alone cannot establish visibility across these two OAuth clients.
 
 1. In a **test** Google Cloud project P, enable Drive API, configure consent
    for test users A and B, and register **two distinct** clients. Use a Web
-   application with JavaScript origin `http://localhost:8765` and an Android
+   application with both JavaScript origins `http://localhost` and
+   `http://localhost:8765` and an Android
    application with the tester's exact application ID and debug signing SHA-1.
    Check both under the same project number in the console. Prepare a control
-   Web client in another test project Q with the same origin, Drive and A.
+   Web client in another test project Q with both origins, Drive and A.
    Use only fresh accounts and projects with no real files or other grants.
 2. On a Google Play device or emulator with only account A, install a scratch
    Kotlin Android app. Start with Android Studio's Empty Activity, replace
@@ -70,6 +71,6 @@ privately until cleanup. No screenshots of account or authorization screens.
 
 Report UTC date, builds, project and account **aliases**, registration checks,
 writer readbacks, both cross-reads (list, ID and bytes matched or failed),
-controls and cleanup on both issues. Omit IDs and personal data. Only an
+controls and cleanup on both issues. Include the failed stage and HTTP status where shown. Omit IDs and personal data. Only an
 entire successful run counts as evidence. A failed or inconclusive check
 keeps the library blocked. Repeat with a fresh nonce after resolving errors.

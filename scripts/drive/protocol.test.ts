@@ -63,7 +63,7 @@ describe('Drive interoperability probe', () => {
 		for (const status of [200, 401, 403, 500]) {
 			const { request } = replies(Response.json({ files: [] }), new Response(null, { status }));
 			await expect(check(request, android, 'android-ID', 'absent')).rejects.toThrow(
-				'Expected missing file'
+				`Download: expected missing file (HTTP ${String(status)})`
 			);
 		}
 		const { request } = replies(Response.json({ files: [] }), new Response(null, { status: 404 }));
@@ -87,7 +87,9 @@ describe('Drive interoperability probe', () => {
 		'preserves a file with unexpected contents %#',
 		async (body) => {
 			const { request, calls } = replies(Response.json({ files: [entry] }), new Response(body));
-			await expect(check(request, web, entry.id, 'remove')).rejects.toThrow('Read failed');
+			await expect(check(request, web, entry.id, 'remove')).rejects.toThrow(
+				'Content mismatch (HTTP 200)'
+			);
 			expect(calls).toHaveLength(2);
 		}
 	);
@@ -107,7 +109,7 @@ describe('Drive interoperability probe', () => {
 			);
 			const result = check(request, web, entry.id, 'remove');
 			if (status === 204) await expect(result).resolves.toBeUndefined();
-			else await expect(result).rejects.toThrow('Removal failed');
+			else await expect(result).rejects.toThrow('Removal failed (HTTP 403)');
 			expect(calls[2]).toEqual({
 				url: `https://www.googleapis.com/drive/v3/files/${entry.id}`,
 				init: { method: 'DELETE' }

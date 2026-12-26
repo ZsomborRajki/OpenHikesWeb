@@ -1,4 +1,4 @@
-import { check, create, marker } from './protocol.ts';
+import { check, create, marker, ProbeFailure } from './protocol.ts';
 
 const scope = 'https://www.googleapis.com/auth/drive.appdata';
 declare const google: {
@@ -18,7 +18,7 @@ declare const google: {
 
 function authorize(client: string) {
 	return new Promise<string>((resolve, reject) => {
-		const fail = () => reject(Error('Authorization failed'));
+		const fail = (reason: string) => reject(new ProbeFailure(reason));
 		google.accounts.oauth2
 			.initTokenClient({
 				client_id: client,
@@ -28,9 +28,16 @@ function authorize(client: string) {
 				callback: (response) => {
 					if (!response.error && response.access_token && response.scope === scope)
 						resolve(response.access_token);
-					else fail();
+					else
+						fail(
+							response.error === 'access_denied'
+								? 'Authorization denied'
+								: response.access_token
+									? 'Authorization scope mismatch'
+									: 'Authorization failed'
+						);
 				},
-				error_callback: fail
+				error_callback: () => fail('Authorization popup closed or blocked')
 			})
 			.requestAccessToken();
 	});
@@ -68,9 +75,10 @@ async function run(operation: 'create' | 'read' | 'absent' | 'remove' | 'recover
 			const recovered = await check(request, file, input(writer).value, operation);
 			if (recovered) input('web').value = recovered;
 		}
-		result.value = `Succeeded (${operation}) for ${file.name}`;
-	} catch {
-		result.value = `Failed (${operation}). Verify access, run and IDs. Check for an orphan before retrying an upload.`;
+		result.value = `Succeeded (${operation})`;
+	} catch (error) {
+		const reason = error instanceof ProbeFailure ? error.message : 'Authorization failed';
+		result.value = `Failed (${operation}). ${reason}`;
 	} finally {
 		controls.disabled = false;
 	}

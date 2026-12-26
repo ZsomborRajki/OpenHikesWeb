@@ -4,13 +4,38 @@ const files = '/drive/v3/files';
 const space = 'appDataFolder';
 type Request = (url: string, init?: RequestInit) => Promise<Response>;
 
-function id(value: unknown): string {
-	if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,256}$/.test(value)) throw Error('Invalid ID');
+// Only fixed descriptions and HTTP codes may reach the tester.
+export class ProbeFailure extends Error {
+	constructor(reason: string, status?: number) {
+		super(status === undefined ? reason : `${reason} (HTTP ${String(status)})`);
+	}
+}
+
+async function send(request: Request, stage: string, url: string, init?: RequestInit) {
+	try {
+		return await request(url, init);
+	} catch {
+		throw new ProbeFailure(`${stage} request failed`);
+	}
+}
+
+async function payload<T>(response: Response, stage: string, read: () => Promise<T>) {
+	if (response.status !== 200) throw new ProbeFailure(`${stage} failed`, response.status);
+	try {
+		return await read();
+	} catch {
+		throw new ProbeFailure(`${stage} response unreadable`, response.status);
+	}
+}
+
+function id(value: unknown, stage = 'Input'): string {
+	if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,256}$/.test(value))
+		throw new ProbeFailure(`${stage}: Invalid ID`, stage === 'Input' ? undefined : 200);
 	return value;
 }
 
 export function marker(nonce: string, writer: 'web' | 'android') {
-	if (!/^[a-f0-9]{32}$/.test(nonce)) throw Error('Invalid run');
+	if (!/^[a-f0-9]{32}$/.test(nonce)) throw new ProbeFailure('Invalid run');
 	const name = `oh-probe-${nonce}-${writer}.txt`;
 	return { name, body: `openhikes-probe-v1:${writer}:${nonce}` };
 }
@@ -23,29 +48,30 @@ async function listed(request: Request, file: Marker) {
 		q: `name = '${file.name}' and trashed = false`,
 		fields: 'nextPageToken,incompleteSearch,files(id,name)'
 	});
-	const response = await request(`${api}${files}?${params.toString()}`);
-	if (response.status !== 200) throw Error('List failed');
-	const page = (await response.json()) as {
+	const response = await send(request, 'List', `${api}${files}?${params.toString()}`);
+
+	const page = (await payload(response, 'List', () => response.json() as Promise<unknown>)) as {
 		nextPageToken?: string;
 		incompleteSearch?: boolean;
 		files: { name: string; id: string }[];
-	};
+	} | null;
 	// With a unique name any ambiguity is a failed check, including partial results.
 	if (
+		!page ||
 		page.nextPageToken !== undefined ||
 		page.incompleteSearch ||
 		!Array.isArray(page.files) ||
 		page.files.length > 1
 	)
-		throw Error('Ambiguous list');
+		throw new ProbeFailure('List: Ambiguous list', 200);
 	if (page.files.length === 0) return;
 	const entry = page.files[0];
-	if (entry?.name !== file.name) throw Error('Unexpected name');
-	return id(entry.id);
+	if (entry?.name !== file.name) throw new ProbeFailure('List: Unexpected name', 200);
+	return id(entry.id, 'List');
 }
 
 export async function create(request: Request, file: Marker) {
-	if (await listed(request, file)) throw Error('Already exists');
+	if (await listed(request, file)) throw new ProbeFailure('List: Already exists', 200);
 	const metadata = JSON.stringify({ name: file.name, parents: [space] });
 	const body = [
 		'--ohprobe',
@@ -59,13 +85,25 @@ export async function create(request: Request, file: Marker) {
 		'--ohprobe--',
 		''
 	].join('\r\n');
-	const response = await request(`${api}/upload${files}?uploadType=multipart&fields=id`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'multipart/related; boundary=ohprobe' },
-		body
-	});
-	if (response.status !== 200) throw Error('Upload failed');
-	return id(((await response.json()) as { id: unknown }).id);
+	const response = await send(
+		request,
+		'Upload',
+		`${api}/upload${files}?uploadType=multipart&fields=id`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'multipart/related; boundary=ohprobe' },
+			body
+		}
+	);
+
+	return id(
+		(
+			(await payload(response, 'Upload', () => response.json() as Promise<unknown>)) as {
+				id: unknown;
+			} | null
+		)?.id,
+		'Upload'
+	);
 }
 
 export async function check(
@@ -76,26 +114,29 @@ export async function check(
 ) {
 	if (operation !== 'recover') id(expected);
 	const found = await listed(request, file);
-	if (operation === 'recover') expected = id(found);
+	if (operation === 'recover') expected = id(found, 'List');
 	const url = `${api}${files}/${expected}`;
-	if (found !== (operation === 'absent' ? undefined : expected)) throw Error('List mismatch');
-	const response = await request(`${url}?alt=media`);
+	if (found !== (operation === 'absent' ? undefined : expected))
+		throw new ProbeFailure(found ? 'List ID mismatch' : 'List missing file', 200);
+	const response = await send(request, 'Download', `${url}?alt=media`);
 	if (operation === 'absent') {
-		if (response.status !== 404) throw Error('Expected missing file');
+		if (response.status !== 404)
+			throw new ProbeFailure('Download: expected missing file', response.status);
 		return;
 	}
 	await verifyBody(response, file);
 	if (operation === 'recover') return expected;
-	if (operation === 'remove' && (await request(url, { method: 'DELETE' })).status !== 204)
-		throw Error('Removal failed');
+	if (operation === 'remove') {
+		const deletion = await send(request, 'Removal', url, { method: 'DELETE' });
+		if (deletion.status !== 204) throw new ProbeFailure('Removal failed', deletion.status);
+	}
 }
 
 async function verifyBody(response: Response, file: Marker) {
-	const bytes = new Uint8Array(await response.arrayBuffer());
+	const bytes = new Uint8Array(await payload(response, 'Download', () => response.arrayBuffer()));
 	if (
-		response.status !== 200 ||
 		bytes.length !== file.body.length ||
 		!bytes.every((byte, index) => byte === file.body.charCodeAt(index))
 	)
-		throw Error('Read failed');
+		throw new ProbeFailure('Content mismatch', response.status);
 }
