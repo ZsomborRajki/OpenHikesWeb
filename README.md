@@ -66,7 +66,8 @@ There is no personal library or Google sign-in on the site.
 [The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a
 library in this browser, lost if its site data is cleared, with optional backup
 to the hiker’s own Google Drive. Removing that backup would leave local hikes
-intact. Whether Android and web can read each other’s backups is still
+intact. Offline checks cover ten examples from Android’s draft format,
+which omits sharing keys. Access to the same Drive folder is still
 [untested on real clients](scripts/drive/README.md).
 
 The site also publishes the documents both OpenHikes apps, for iPhone and for

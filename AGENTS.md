@@ -660,34 +660,51 @@ review before implementation.
 - A local library (IndexedDB on web) works offline without signing in.
   Clearing site data or browser eviction loses that local copy. Sharing by
   link also needs no sign-in. Optional Google backup starts off. Enabling
-  it would contact Google directly and sync hikes, walks, places and private
-  link withdrawal keys to that account's Drive. Never put keys in public
-  documents. Photos, drafts, journals and offline archives stay local.
-  No OpenHikes library server. iCloud remains separate.
-- Keep immutable revisions per stable item ID, with unique revision ID,
-  parent IDs, modification time and either a value or a dated deletion
-  marker (tombstone). Merge by union within one account and library ID,
-  deduplicating by revision ID. Compare ancestry, never device clocks.
-  Retain tombstones and history across sync and restore. Missing parents
-  or different data for one revision ID suspend sync until repaired.
-- Only revisions without descendants count as current. An edit B based
-  on A replaces A. Concurrent edits B and C from A remain visible as
-  alternatives in revision ID order until a choice references both.
-  A tombstone based on B hides B, even if an old backup replays A or B.
-  Two simultaneous deletes leave one hidden item. A concurrent edit C
-  survives alongside the deletion as a visible conflict. Keep or delete
-  explicitly with a revision covering all current alternatives. Restore
-  a deleted item by copying a selected version into a new revision over
-  all current heads. Deleting a hike never withdraws a link or discards
-  its key. Stop Sharing remains explicit and final, including after restore.
-- Signing out pauses sync and leaves both copies intact. Isolate accounts.
-  An empty, missing, changed or unreadable Drive library, incomplete listing
-  or revoked grant never implies deletion. Pause transfers and preserve
-  local data. After reauthorization, confirm the account and preview a
-  merge with the same library or explicitly reseed a new library from
-  local data. Keep the old library separate. A backup without revision
-  history requires explicit import as new items. Never silently replace
-  local data, erase a remote backup or reupload after disconnection.
+  it would contact Google directly for portable hikes, walks and places.
+  Photos, drafts, journals and offline archives stay local. No OpenHikes
+  library server. iCloud remains separate. Cross-device Stop Sharing needs
+  backup of private withdrawal keys. Android's draft format 1 has no such
+  field. Keep keys out of public documents and agree on a private format
+  before promising recovery.
+- Deleting a hike must stop its links, whether the deletion started here
+  or arrived through sync. Keep the keys for pending withdrawals until
+  the server confirms the links have stopped. Never report success while
+  a key is missing or a retry is pending. Restoring a hike never reopens a
+  stopped link. Before sync ships, agree with Android on key recovery and
+  how to retry withdrawals across devices after a deletion.
+- Follow the Android draft's `DriveHike` and `DriveHikeCodec`. Each finished
+  hike revision is an immutable gzip JSON file named
+  `openhikes-hike-v1-<id>` in appDataFolder. Group by hike ID within one
+  account. Keep per-account checkpoints. A writer increments its own
+  counter only for an actual change. Changed parts get the sum of the
+  resulting counters as their order and the SHA-256 digest of their
+  Android archive representation. Unchanged parts keep their stamps.
+- Discard a version only when another clock covers all its counters and
+  advances at least one. Merge the remaining clocks by maximum per writer.
+  For concurrent live edits, choose trail, custom name, style, auto-follow
+  and places separately by greatest order, breaking ties by greatest digest.
+  A rename and a style change both survive. In the synthetic tie “Hill”
+  wins over “Day one”. This deterministic rule can lose an alternative.
+  Preview conflicts and keep a recoverable local copy before replacement.
+- Union walks by ID, sorted by start time then ID. Keep the winning
+  trail's own updated recording with its line. Any other differing walks
+  with the same ID block that hike. Recompute merged digests with the
+  maximum live order per part. Publish the result and checkpoint it before
+  retiring only observed superseded files. Never infer history from time
+  of day, file order or an absent row.
+- Only an explicit deletion of a previously synced hike creates a tombstone
+  (`hike: null`, no parts). It suppresses ancestors. Concurrent deletions
+  coalesce. A concurrent live edit survives and includes the deletion in
+  its merged clock. A later deletion covering that merge wins. Replaying a
+  stale backup cannot undo it. Explicit restore is a fresh edit based on
+  the tombstone. Preview imports without checkpoints as new items.
+- Signing out pauses sync and leaves both copies intact. Deleting hidden
+  app data in Drive can remove the backup. Local copies stay on the device.
+  An empty, missing or unreadable folder, invalid record, partial listing or revoked grant
+  never means deletion. Preserve local hikes. The Android draft can
+  republish a local copy after remote loss. For web, pause and confirm
+  the account and a merge or reseed before writing after disconnection.
+  This safeguard still needs agreement with Android.
 
 ## Documentation
 
