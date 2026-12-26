@@ -5,6 +5,7 @@
 	closing actions offer (HikeRouteTrimLink.swift), or get the app.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { ReadWeather } from './weather.ts';
 	import WeatherSection from './WeatherSection.svelte';
 	import Download from '@lucide/svelte/icons/download';
@@ -25,6 +26,7 @@
 	import type { SharedHike } from './share-document.ts';
 
 	interface Props {
+		places: Snippet;
 		readWeather: ReadWeather;
 		hike: SharedHike;
 		/** What the line is colored by. */
@@ -41,6 +43,7 @@
 	}
 
 	let {
+		places,
 		readWeather,
 		hike,
 		coloring,
@@ -85,6 +88,7 @@
 		</section>
 	{/if}
 
+	{@render places()}
 	<WeatherSection route={hike.route} {readWeather} />
 	<ActionRow>
 		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>

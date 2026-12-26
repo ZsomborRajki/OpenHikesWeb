@@ -8,6 +8,12 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { snapshot } from '#lib/hikes/weather.fixtures.ts';
+
+// Only the map is live. The static preview has no weather Worker.
+test.beforeEach(async ({ page }) => {
+	await page.route('**/api/weather', (route) => route.fulfill({ json: snapshot() }));
+});
 
 const WALK_ID = 'thumseeWalkFixture0001';
 const WALK = readFileSync(

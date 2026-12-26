@@ -21,16 +21,19 @@ const TILE_SERVER = 'https://tiles.openhikes.app';
  */
 const ROUTING_ARCHIVE = 'routing-20261201-11';
 const ELEVATION_ARCHIVE = 'elevation-20261126-20';
+const PLACES_ARCHIVE = 'places-20261225';
 const WALKS_ARCHIVE = 'trails-20261225-20';
 export const DAY_HIKES = `${TILE_SERVER}/${WALKS_ARCHIVE}/**/*.bin`;
 const GOLDEN_FOLDERS: Readonly<Record<string, string>> = {
 	[ROUTING_ARCHIVE]: 'routing',
+	[PLACES_ARCHIVE]: 'places',
 	[WALKS_ARCHIVE]: 'trails',
 	[ELEVATION_ARCHIVE]: 'elevation'
 };
 const MANIFEST = {
 	version: 1,
 	revision: 1,
+	places: [{ name: PLACES_ARCHIVE, generation: 1, zoom: 9 }],
 	trails: [{ name: WALKS_ARCHIVE, generation: 1, zoom: 11 }],
 	routing: [{ name: ROUTING_ARCHIVE, generation: 1, zoom: 12 }],
 	elevation: [{ name: ELEVATION_ARCHIVE, generation: 1, zoom: 12 }]

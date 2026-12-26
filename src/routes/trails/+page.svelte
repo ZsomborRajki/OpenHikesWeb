@@ -5,13 +5,31 @@
 	import { page } from '$app/state';
 	import { useApp } from '#lib/app/app-context.ts';
 	import TrailScreen from '#lib/trails/TrailScreen.svelte';
-	import { trailMap } from '#lib/trails/trail-map.ts';
+	import { placeMap, trailMap } from '#lib/trails/trail-map.ts';
 	import { withinRadius } from '#lib/trails/trail-search.ts';
 	import { nearbyFrame, readTrailAddress, trailFragment } from '#lib/trails/trail-address.ts';
 	import { readSearch } from '#lib/trails/trail-search-link.ts';
 	import { ALL_TRAILS } from '#lib/trails/trail-filters.ts';
 	import TrailPage from './TrailPage.svelte';
+	import type { Place } from '#lib/trails/name-search.ts';
+	import Find from '../Find.svelte';
 
+	let place = $state.raw<Place>();
+	async function navigate(fragment: string, id?: number): Promise<void> {
+		restore = undefined;
+		highlight = undefined;
+		if (fragment === hash) {
+			// Repeating a search deliberately replaces the panned camera.
+			if (shared) frame = { ...shared.area.bounds };
+			return;
+		}
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the checked search or relation to the resolved list
+		await goto(resolve('/trails') + fragment, {
+			shallow: true,
+			persistState: id !== undefined && Boolean(shared),
+			state: id ? { trailId: id } : {}
+		});
+	}
 	const { scene, createTrailBrowser } = useApp();
 	const browser = createTrailBrowser();
 	let hash = $derived((page.shallow?.url ?? page.url).hash);
@@ -22,7 +40,7 @@
 	// opening map, begin with the walks around Haßloch.
 	const fromLink = untrack(() => detail);
 	const initial = untrack(() => {
-		if (address) return nearbyFrame(address);
+		if (address) return nearbyFrame(address.coordinate);
 		return scene.area && withinRadius(scene.area)
 			? null
 			: { south: 49.22, north: 49.38, west: 8.21, east: 8.41 };
@@ -39,6 +57,7 @@
 		void goto(resolve('/trails') + fragment, { shallow: true, replace: true });
 	}
 	$effect(() => {
+		place = undefined;
 		if (detail || hash === lastList) return;
 		if (!lastList && !returnToBare) returnToBare = untrack(() => browser.remember());
 		lastList = hash;
@@ -76,7 +95,7 @@
 		else void goto(resolve('/trails'), { shallow: true, replace: true });
 	}
 	$effect(() => {
-		if (detail) return;
+		if (detail || place) return;
 		// On return the camera may still show the detail. Let syncScene
 		// restore the list before choosing the first rectangle to search.
 		const area = scene.area;
@@ -91,7 +110,7 @@
 	$effect(() => {
 		if (!detail) {
 			const content = trailMap(browser.trails, highlight, frame, open);
-			scene.show(frame === initial ? { ...content, view: bareView } : content);
+			scene.show(place ? placeMap(place) : { ...content, view: frame ?? bareView });
 		}
 	});
 	onDestroy(() => {
@@ -126,5 +145,8 @@
 		point={(id) => {
 			highlight = id;
 		}}
-	/>
+		previewing={!!place}
+	>
+		{#snippet find()}<Find bind:place {navigate} />{/snippet}
+	</TrailScreen>
 {/if}

@@ -49,6 +49,8 @@ const SQUARE_SETS = [
 	{ set: 'elevation', generation: 1, zoom: 12 },
 	// SquareArchive.swift advertises only the deepest of the four route levels.
 	{ set: 'routes', generation: 1, zoom: 11 },
+	// PlaceSquareGrid.swift and SquareArchive.swift file whole degrees at zoom 9.
+	{ set: 'places', generation: 1, zoom: 9 },
 	{ set: 'trails', generation: 1, zoom: 11 }
 ] as const;
 
