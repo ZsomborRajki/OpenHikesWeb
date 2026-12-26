@@ -140,6 +140,29 @@ describe('Moderated intake', () => {
 		expect((await reserve()).status).toBe(409);
 		expect(await (await finish()).json()).toEqual({ state: 'notShared' });
 	});
+	it('restores a lost object only against the existing receipt and distinguishes a failed read', async () => {
+		const { env, photo, reserve, part, objects, call, id, all, finish } = await setup();
+		await reserve();
+		await part(-1, line);
+		await part(0, photo);
+		const receipts = all('receipts');
+		const get = env.files.get.bind(env.files);
+		env.files.get = () => Promise.reject(new Error());
+		expect((await call()).status).toBe(503);
+		env.files.get = get;
+		objects.delete(id + '/0');
+		expect(await (await call()).json()).toEqual({ state: 'notShared', missing: [0] });
+		expect(await (await reserve()).json()).toEqual({ state: 'notShared', missing: [0] });
+		expect((await finish()).status).toBe(409);
+		const clean = env.images.jpeg.bind(env.images);
+		env.images.jpeg = () => jpeg(32);
+		expect((await part(0, photo)).status).toBe(503);
+		expect(objects.has(id + '/0')).toBe(false);
+		env.images.jpeg = clean;
+		expect((await part(0, photo)).status).toBe(200);
+		expect(all('receipts')).toEqual(receipts);
+		expect(await (await finish()).json()).toEqual({ state: 'waiting' });
+	});
 	it('never accepts a missing or mismatched create proof as a receipt', async () => {
 		const { env, photo, reserve, part, objects, call, id, all } = await setup();
 		expect((await reserve({ day: null, notes: null, email: null })).status).toBe(200);

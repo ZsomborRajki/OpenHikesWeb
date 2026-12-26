@@ -104,7 +104,7 @@ async function status(env: Intake, id: string, finish: boolean) {
 	if (!item) return closed(env, id);
 	if (item.queued) return reply(200, { state: 'waiting' });
 	if (item.expired) return reply(200, { state: 'notShared' });
-	const missing = await missingParts(env, item, finish);
+	const missing = await missingParts(env, item);
 	if (!finish || missing.length) return reply(finish ? 409 : 200, { state: 'notShared', missing });
 	await rows(
 		env.db,

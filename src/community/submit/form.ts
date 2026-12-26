@@ -1,5 +1,5 @@
 import { digest } from '../intake/keys.ts';
-import { inspect, photoPart, submit, withdraw, type Selection } from './device.ts';
+import { inspect, photoPart, submit, withdraw, type Challenge, type Selection } from './device.ts';
 
 import { routeFor, type Sample, type Library } from './selection.ts';
 
@@ -30,9 +30,11 @@ function clear() {
 	selection = null;
 }
 
-async function run(action: () => Promise<void>) {
+async function run(action: () => Promise<void>, trigger?: HTMLElement) {
+	const previous = trigger ?? document.activeElement;
+	const wasHidden = preview.hidden;
 	document
-		.querySelectorAll('main>*:not(p)')
+		.querySelectorAll('main>*:not(p,#cancel)')
 		.forEach((element) => element.setAttribute('inert', ''));
 	message.textContent = '';
 	try {
@@ -44,7 +46,12 @@ async function run(action: () => Promise<void>) {
 				: 'Couldn’t complete that step. Check your selection and try again.';
 	} finally {
 		document.querySelectorAll('[inert]').forEach((element) => element.removeAttribute('inert'));
-		if (!preview.hidden) find('h2').focus();
+		if (!preview.hidden && wasHidden) find('h2').focus();
+		else if (previous instanceof HTMLElement && previous !== document.body) {
+			if (!previous.closest('[hidden]')) previous.focus();
+			else if (!actions.hidden) find('#refresh').focus();
+			else input('credit').focus();
+		}
 	}
 }
 
@@ -205,7 +212,28 @@ async function review(item: Sample) {
 	form.hidden = true;
 }
 
-export function mount(library: Library, challenge: () => Promise<string>) {
+async function send(challenge: Challenge) {
+	if (!selection) throw new Error();
+	const cancel = find('#cancel');
+	const controller = new AbortController();
+	cancel.onclick = () => controller.abort();
+	cancel.hidden = false;
+	cancel.focus();
+	actions.hidden = false;
+	try {
+		const progress = await submit(source.value, selection, challenge, controller.signal);
+		show(progress.state, true);
+	} catch (error) {
+		if (controller.signal.aborted)
+			throw new Error('Sending stopped. Check status or withdraw.', { cause: error });
+		throw error;
+	} finally {
+		cancel.hidden = true;
+		cancel.onclick = null;
+	}
+}
+
+export function mount(library: Library, challenge: Challenge) {
 	const items = library.choices();
 	for (const item of items)
 		source.add(new Option((item.data ? 'Hike · ' : 'Photographs · ') + item.title, item.id));
@@ -223,7 +251,7 @@ export function mount(library: Library, challenge: () => Promise<string>) {
 			2
 		);
 	};
-	input('pictures').onchange = () => void run(choose);
+	input('pictures').onchange = () => void run(choose, input('pictures'));
 	form.onsubmit = (event) => {
 		event.preventDefault();
 		void run(() => review(current()));
@@ -234,18 +262,12 @@ export function mount(library: Library, challenge: () => Promise<string>) {
 		form.hidden = false;
 		input('credit').focus();
 	};
-	find('#send').onclick = () =>
-		void run(async () => {
-			if (!selection) throw new Error();
-			actions.hidden = false;
-			const progress = await submit(source.value, selection, challenge);
-			show(progress.state, true);
-		});
-	find('#refresh').onclick = () => void run(refresh);
+	find('#send').onclick = () => void run(() => send(challenge), find('#send'));
+	find('#refresh').onclick = () => void run(refresh, find('#refresh'));
 	find('#withdraw').onclick = () =>
 		void run(async () => {
 			await withdraw(source.value);
 			await reset(current());
-		});
+		}, find('#withdraw'));
 	void run(() => reset(current()));
 }

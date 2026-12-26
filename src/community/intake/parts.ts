@@ -93,6 +93,14 @@ export async function writePart(env: Storage, draft: Draft, slot: number, raw: U
 	if (slots(draft).get(slot) !== rawDigest) throw new Problem(409);
 	const bytes = await sanitize(env, draft, slot, raw);
 	const storedDigest = await digest(bytes);
+	// A retry after object loss must reproduce the original sanitized bytes.
+	const [prior] = await rows<Receipt>(
+		env.db,
+		'SELECT * FROM receipts WHERE submission_id=? AND slot=?',
+		draft.id,
+		slot
+	);
+	if (prior) check(prior.raw_digest === rawDigest && prior.stored_digest === storedDigest);
 	const live = await rows(env.db, 'SELECT 1 WHERE ' + open, draft.id);
 	if (!live.length || env.now() >= draft.created_at + 86400) throw new Problem(410);
 	await env.files.create(key, { bytes, rawDigest, storedDigest });
@@ -133,7 +141,7 @@ async function recover(env: Storage, id: string, slot: number, raw: string) {
 
 // A lost create reply leaves no SQL receipt. Recover the proof from the
 // immutable object itself before asking the hiker for another copy.
-export async function missingParts(env: Storage, draft: Draft, finish: boolean) {
+export async function missingParts(env: Storage, draft: Draft) {
 	const receipts = await rows<Receipt>(
 		env.db,
 		'SELECT * FROM receipts WHERE submission_id=?',
@@ -144,9 +152,14 @@ export async function missingParts(env: Storage, draft: Draft, finish: boolean) 
 		const receipt = receipts.find((r) => r.slot === slot);
 		if (!receipt) {
 			if (!(await recover(env, draft.id, slot, raw))) missing.push(slot);
-		} else if (finish) {
+		} else {
 			check(receipt.raw_digest === raw);
-			await verified(env.files, draft.id, slot, receipt.stored_digest);
+			const part = await env.files.get(name(draft.id, slot));
+			if (!part) missing.push(slot);
+			else {
+				check(part.rawDigest === raw && part.storedDigest === receipt.stored_digest);
+				await intact(part);
+			}
 		}
 	}
 	return missing;

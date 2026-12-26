@@ -38,8 +38,8 @@ const sample: Library = {
 };
 
 if (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
-	mount(sample, async () => {
-		const response = await fetch('/challenge', { method: 'POST', redirect: 'error' });
+	mount(sample, async (signal) => {
+		const response = await fetch('/challenge', { signal, method: 'POST', redirect: 'error' });
 		if (!response.ok) throw new Error();
 		return response.text();
 	});

@@ -25,11 +25,20 @@ function ensure(name: string) {
 	return key;
 }
 
-async function request(key: string, method: string, suffix = '', options: RequestInit = {}) {
+// The action deadline covers the entire transfer. A shorter deadline
+// bounds each fetch, including a stalled response body.
+async function request(
+	key: string,
+	method: string,
+	suffix = '',
+	options: RequestInit = {},
+	signal = AbortSignal.timeout(60000)
+) {
 	const headers = new Headers(options.headers);
 	headers.set('Authorization', 'Bearer ' + key);
 	const response = await fetch('/api/community/v1/uploads/' + (await uploadID(key)) + suffix, {
 		...options,
+		signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
 		method,
 		headers,
 		cache: 'no-store',
@@ -48,39 +57,83 @@ async function request(key: string, method: string, suffix = '', options: Reques
 
 // A stale tab must never withdraw a replacement selected in another tab.
 const observed = new Map<string, string | null>();
-export function inspect(source: string) {
+export async function inspect(source: string) {
 	const key = read(source);
+	const progress = key ? await request(key, 'GET') : null;
 	observed.set(source, key);
-	return key ? request(key, 'GET') : null;
+	return progress;
+}
+
+function current(source: string) {
+	const key = read(source);
+	if (key !== observed.get(source)) throw new Error('The saved key changed. Check status again.');
+	return key;
+}
+
+// Serialize only local key operations. An in-flight upload must never
+// prevent withdrawal. The server closes the ID against any delayed PUT.
+function locked<T>(signal: AbortSignal, action: () => T) {
+	return navigator.locks.request(
+		'community.keys',
+		{ signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) },
+		action
+	);
 }
 
 export async function withdraw(source: string) {
-	await navigator.locks.request('community.' + source, async () => {
-		const key = read(source);
-		if (!key || key !== observed.get(source))
-			throw new Error('The saved key changed. Check status again.');
-		await request(key, 'DELETE');
-		localStorage.removeItem('rehearsal.' + source);
+	const signal = AbortSignal.timeout(60000);
+	const key = await locked(signal, () => current(source));
+	if (!key) throw new Error('Check status again.');
+	await request(key, 'DELETE', '', {}, signal);
+	await locked(signal, () => {
+		if (read(source) === key) localStorage.removeItem('rehearsal.' + source);
 	});
 }
 
-export function submit(source: string, selection: Selection, challenge: () => Promise<string>) {
-	return navigator.locks.request('community.' + source, async () => {
-		const author = await navigator.locks.request('community.author', () => ensure('author'));
+export type Challenge = (signal: AbortSignal) => Promise<string>;
+
+async function token(challenge: Challenge, action: AbortSignal) {
+	const signal = AbortSignal.any([action, AbortSignal.timeout(30000)]);
+	signal.throwIfAborted();
+	const stopped = new Promise<never>((_, reject) => {
+		signal.addEventListener('abort', () => reject(new Error('Verification stopped. Try again.')), {
+			once: true
+		});
+	});
+	return Promise.race([challenge(signal), stopped]);
+}
+
+export async function submit(
+	source: string,
+	selection: Selection,
+	challenge: Challenge,
+	cancel: AbortSignal
+) {
+	const signal = AbortSignal.any([cancel, AbortSignal.timeout(300000)]);
+	const { key, author } = await locked(signal, () => {
+		current(source);
+		const author = ensure('author');
 		const key = ensure(source);
 		observed.set(source, key);
-		const progress = await request(key, 'PUT', '', {
-			headers: { 'Upload-Author': author, 'Upload-Challenge': await challenge() },
-			body: JSON.stringify(selection.manifest)
-		});
-		if (!progress.missing) return progress;
-		for (const slot of progress.missing) {
-			const part = selection.parts.get(slot);
-			if (!part) throw new Error();
-			await request(key, 'PUT', '/parts/' + String(slot), { body: new Uint8Array(part) });
-		}
-		return request(key, 'POST', '/finish');
+		return { key, author };
 	});
+	const progress = await request(
+		key,
+		'PUT',
+		'',
+		{
+			headers: { 'Upload-Author': author, 'Upload-Challenge': await token(challenge, signal) },
+			body: JSON.stringify(selection.manifest)
+		},
+		signal
+	);
+	if (!progress.missing) return progress;
+	for (const slot of progress.missing) {
+		const part = selection.parts.get(slot);
+		if (!part) throw new Error();
+		await request(key, 'PUT', '/parts/' + String(slot), { body: new Uint8Array(part) }, signal);
+	}
+	return request(key, 'POST', '/finish', {}, signal);
 }
 
 export async function photoPart(file: File) {
