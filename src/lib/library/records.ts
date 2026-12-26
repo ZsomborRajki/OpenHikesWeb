@@ -50,6 +50,9 @@ function breakdown(categories: readonly string[]) {
 }
 const analysis = z.strictObject({
 	surface: breakdown(SURFACES),
+	surfaceRuns: z
+		.array(z.strictObject({ category: z.enum(SURFACES), end: count }))
+		.check(z.refine((runs) => runs.every((run, i) => run.end >= (runs[i - 1]?.end ?? 0)))),
 	difficulty: breakdown(DIFFICULTIES),
 	difficultyRuns: z.array(
 		z.strictObject({
@@ -104,6 +107,15 @@ type Detail = Omit<LibraryHike, Exclude<keyof Summary, 'notes'>> & Pick<Summary,
 export interface Records {
 	summary: Summary;
 	detail: Detail;
+}
+
+// Earlier drafts only kept totals by surface. They cannot say where
+// each surface began. Leave the chart empty there until the next analysis.
+export function withSurfaceRuns(row: unknown): unknown {
+	if (!row || typeof row !== 'object' || !('analysis' in row)) return row;
+	const { analysis } = row;
+	if (!analysis || typeof analysis !== 'object' || 'surfaceRuns' in analysis) return row;
+	return { ...row, analysis: { ...analysis, surfaceRuns: [] } };
 }
 
 export function validHike(value: unknown): value is LibraryHike {
@@ -187,7 +199,15 @@ function matchesEarlierOutline(saved: Summary['outline'], route: LibraryHike['ro
 	});
 }
 
-export function checked(summary: unknown, detail: unknown): Records | null {
+function currentDetail(stored: unknown) {
+	const updated = withSurfaceRuns(stored);
+	return updated && typeof updated === 'object' && 'original' in updated
+		? { ...updated, original: withSurfaceRuns(updated.original) }
+		: updated;
+}
+
+export function checked(summary: unknown, stored: unknown): Records | null {
+	const detail = currentDetail(stored);
 	if (summary === undefined && detail === undefined) return null;
 	if (!validSummary(summary) || !detailSchema.safeParse(detail).success)
 		throw new Error('unreadable');
@@ -233,7 +253,8 @@ export function join({ summary, detail }: Records): LibraryHike {
 
 // v2 kept notes and places only in the detail. Check both records before
 // projecting the searchable fields. Never mask a field from a later writer.
-export function upgradedSummary(summary: unknown, detail: unknown, address: string) {
+export function upgradedSummary(summary: unknown, stored: unknown, address: string) {
+	const detail = withSurfaceRuns(stored);
 	if (
 		!detailSchema.safeParse(detail).success ||
 		!summary ||

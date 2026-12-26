@@ -45,22 +45,22 @@ import {
 	type RoutePress
 } from '../map-surface.ts';
 import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
-import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
+import {
+	pathData,
+	project,
+	unproject,
+	viewportShowing,
+	type Viewport
+} from './sketch-projection.ts';
+import { SVG_NAMESPACE, path, routePaths } from './sketch-paths.ts';
 import './sketch-map-surface.css';
 
-const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const NOTE = 'Sketch: the hike to scale, without the map.';
 const HIGHLIGHT_LABEL = 'Position on the hike';
 /** What the sheet is called once it takes presses, and so the focus. */
 const SHEET_LABEL = 'Sketch map';
 /** How far a pin has to travel under a pointer before it is dragged rather than pressed. */
 const DRAG_THRESHOLD_PIXELS = 3;
-
-const PATTERN_CLASSES: Readonly<Record<MapLine['pattern'], string>> = {
-	solid: 'sketch-line-solid',
-	longDashes: 'sketch-line-long-dashes',
-	shortDashes: 'sketch-line-short-dashes'
-};
 
 /** A pin under a pointer: where it was, and where the pointer took hold of it. */
 interface Drag {
@@ -536,20 +536,6 @@ class SketchMapSurface implements MapSurface {
 	}
 }
 
-/** A route's casing, its stroke in its pattern, and the stretches drawn over it. */
-function routePaths(line: MapLine, viewport: Viewport): SVGPathElement[] {
-	const outline = pathData(line.pieces, viewport);
-	const shaded = line.stretches.length > 0;
-	const stroke = path(outline, `sketch-line ${PATTERN_CLASSES[line.pattern]}`);
-	if (line.emphasized) stroke.style.stroke = 'var(--map-emphasis)';
-	else if (line.color !== null) stroke.style.stroke = line.color;
-	const stretches = line.stretches.map(({ shade, coordinates }) =>
-		path(pathData([coordinates], viewport), `sketch-stretch sketch-shade-${shade}`)
-	);
-	const casing = path(outline, shaded ? 'sketch-casing sketch-casing-shaded' : 'sketch-casing');
-	return [casing, stroke, ...stretches];
-}
-
 function element<Name extends keyof HTMLElementTagNameMap>(
 	name: Name,
 	className: string
@@ -557,26 +543,6 @@ function element<Name extends keyof HTMLElementTagNameMap>(
 	const created = document.createElement(name);
 	created.className = className;
 	return created;
-}
-
-function path(data: string, className: string): SVGPathElement {
-	const created = document.createElementNS(SVG_NAMESPACE, 'path');
-	created.setAttribute('d', data);
-	created.setAttribute('class', className);
-	return created;
-}
-
-function pathData(pieces: MapLine['pieces'], viewport: Viewport): string {
-	return pieces
-		.map((piece) =>
-			piece
-				.map((coordinate, index) => {
-					const { x, y } = project(coordinate, viewport);
-					return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}${piece.length === 1 ? 'h0' : ''}`;
-				})
-				.join(' ')
-		)
-		.join(' ');
 }
 
 function place(target: HTMLElement, coordinate: Coordinate, viewport: Viewport): void {

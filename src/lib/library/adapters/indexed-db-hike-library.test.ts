@@ -26,7 +26,7 @@ async function seed(factory: IDBFactory, version: number, rows: unknown[], store
 }
 
 describe('IndexedDB storage', () => {
-	it.each(['valid', 'corrupt', 'orphan'])(
+	it.each(['valid', 'totals', 'corrupt', 'orphan'])(
 		'migrates only intact v2 pairs, keeping their data and revisions (%s)',
 		async (mode) => {
 			const factory = new IDBFactory();
@@ -42,16 +42,21 @@ describe('IndexedDB storage', () => {
 				Reflect.deleteProperty(legacy, 'notes');
 				Reflect.deleteProperty(legacy, 'placeNames');
 				if (mode !== 'orphan') summaries.add(legacy);
+				if (mode === 'totals' && detail.analysis)
+					Reflect.deleteProperty(detail.analysis, 'surfaceRuns');
 				details.add(mode === 'corrupt' ? { ...detail, route: [] } : detail);
 			};
 			await readRequest(old);
 			old.result.close();
 			const store = library(factory);
-			if (mode === 'valid') {
+			if (mode === 'valid' || mode === 'totals') {
 				const [row] = value(await store.list());
 				expect(row?.notes).toEqual(walk().notes);
 				expect(value(await store.open(row?.address ?? ''))).toEqual({
-					hike: walk(),
+					hike:
+						mode === 'valid'
+							? walk()
+							: { ...walk(), analysis: { ...walk().analysis, surfaceRuns: [] } },
 					revision: 'version'
 				});
 			} else {
@@ -69,6 +74,15 @@ describe('IndexedDB storage', () => {
 		const store = library(factory);
 		expect(value(await store.list())).toHaveLength(2);
 		expect(value(await store.load('lake')).hike).toEqual(walk());
+	});
+	it('adds no inferred stretches to a v1 hike that stores totals alone', async () => {
+		const factory = new IDBFactory();
+		const hike = walk();
+		const analysis = { ...hike.analysis };
+		Reflect.deleteProperty(analysis, 'surfaceRuns');
+		(await seed(factory, 1, [{ ...hike, analysis }])).close();
+		const result = value(await library(factory).load(hike.id));
+		expect(result.hike.analysis).toEqual({ ...analysis, surfaceRuns: [] });
 	});
 	it.each([1, 4])(
 		'leaves a database of version %i alone when it cannot read it',

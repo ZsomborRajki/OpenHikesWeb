@@ -53,7 +53,34 @@ describe('Library records from the hike readers', () => {
 			SURFACES
 		);
 		expect(surface?.surveyedFraction).toBeGreaterThan(1);
-		roundTrip({ ...walk(), analysis: { surface, difficulty: null, difficultyRuns: [] } });
+		roundTrip({
+			...walk(),
+			analysis: { surface, surfaceRuns: [], difficulty: null, difficultyRuns: [] }
+		});
+	});
+	it('loads earlier totals without guessing a surface at any particular distance', () => {
+		const prior = { surface: null, difficulty: null, difficultyRuns: [] };
+		const hike = { ...walk(), analysis: { ...prior, surfaceRuns: [] } };
+		const { summary, detail } = split(hike, '1', crypto.randomUUID());
+		const pair = checked(summary, { ...detail, analysis: prior });
+		expect(pair && join(pair)).toEqual(hike);
+		const { route, startsAt, recorded, figures, kind } = hike;
+		const original = { route, startsAt, recorded, figures, kind, analysis: prior };
+		const existing = checked(summary, { ...detail, original });
+		expect(existing && join(existing).original).toEqual({ ...original, analysis: hike.analysis });
+		const runs = [
+			{ category: 'rock', end: 40 },
+			{ category: 'gravel', end: 100 }
+		];
+		const stored = (surfaceRuns: unknown) => ({ ...detail, analysis: { ...prior, surfaceRuns } });
+		expect(checked(summary, stored(runs))?.detail.analysis?.surfaceRuns).toEqual(runs);
+		for (const bad of [
+			runs.toReversed(),
+			[{ category: 'paved', end: -1 }],
+			null,
+			[{ category: 'other', end: 20 }]
+		])
+			expect(() => checked(summary, stored(bad))).toThrow('unreadable');
 	});
 	it('keeps byte-order marks in a shared name and place and trims as the app does', () => {
 		const places = source.places as Record<string, unknown>[];

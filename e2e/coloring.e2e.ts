@@ -282,7 +282,12 @@ test('follows the browser until a map appearance is chosen, resetting on reload'
 	await modes.press('Enter');
 	const automatic = page.getByRole('radio', { name: 'Automatic' });
 	await expect(automatic).toBeChecked();
-	await automatic.press('ArrowLeft');
+	// WebKit stops at the end of a native radio group. Move through both choices.
+	await automatic.press('ArrowRight');
+	const light = page.getByRole('radio', { name: 'Light' });
+	await expect(light).toBeChecked();
+	await expect(light).toBeFocused();
+	await page.keyboard.press('ArrowRight');
 	await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(modes).toBeFocused();

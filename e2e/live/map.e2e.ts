@@ -8,6 +8,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { hasMapColors } from './map-colors.ts';
 import { serveTileServer } from '../support/tiles.ts';
 import { snapshot } from '#lib/hikes/weather.fixtures.ts';
 
@@ -464,6 +465,8 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 		);
 	await page.goto('/' + WALK_ID);
 	await expect(page.getByRole('img', { name: 'Start and finish' })).toBeVisible();
+	// The docked chart covers the nearest local route at the walk’s opening scale.
+	await page.getByRole('button', { name: 'Zoom out' }).click();
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
 	const point = await localRoute(page);
 	if (!point) throw new Error('No local hiking route on the map.');
@@ -487,36 +490,6 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 	await page.keyboard.press('Escape');
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
 });
-
-// Scan only exposed map, clear of the chart and its key.
-async function hasMapColors(page: Page, colors: number[]): Promise<boolean> {
-	const shot = await page.screenshot({
-		clip: { x: 510, y: 70, width: 670, height: 440 },
-		scale: 'css'
-	});
-	return page.evaluate(
-		async ({ data, colors }) => {
-			const image = new Image();
-			image.src = 'data:image/png;base64,' + data;
-			await image.decode();
-			const canvas = document.createElement('canvas');
-			canvas.width = image.width;
-			canvas.height = image.height;
-			const context = canvas.getContext('2d');
-			if (!context) return false;
-			context.drawImage(image, 0, 0);
-			const pixels = context.getImageData(0, 0, image.width, image.height).data;
-			const missing = new Set(colors);
-			for (let i = 0; i < pixels.length; i += 4) {
-				const rgb = ((pixels[i] ?? 0) << 16) | ((pixels[i + 1] ?? 0) << 8) | (pixels[i + 2] ?? 0);
-				missing.delete(rgb);
-				if (!missing.size) return true;
-			}
-			return false;
-		},
-		{ data: shot.toString('base64'), colors }
-	);
-}
 
 test('repaints the same camera, forest, water and shaded hike in both appearances', async ({
 	page

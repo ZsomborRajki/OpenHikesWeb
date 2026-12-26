@@ -5,7 +5,7 @@
 //
 
 import { longitudeNear, type Bounds, type Coordinate } from '#lib/general/geodesy.ts';
-import type { Insets } from '../map-surface.ts';
+import type { Insets, MapLine } from '../map-surface.ts';
 
 export interface Size {
 	readonly width: number;
@@ -70,4 +70,18 @@ export function unproject(point: Point, viewport: Viewport): Coordinate {
 		longitude:
 			center.longitude + ((point.x - origin.x) * degreesOfLatitudePerPixel) / longitudeScale
 	};
+}
+
+/** Each piece starts a new path. A single isolated point still needs a stroke. */
+export function pathData(pieces: MapLine['pieces'], viewport: Viewport): string {
+	return pieces
+		.map((piece) =>
+			piece
+				.map((coordinate, index) => {
+					const { x, y } = project(coordinate, viewport);
+					return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}${piece.length === 1 ? 'h0' : ''}`;
+				})
+				.join(' ')
+		)
+		.join(' ');
 }

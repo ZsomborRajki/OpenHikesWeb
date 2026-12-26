@@ -91,6 +91,22 @@ export interface App {
 	readonly createMapSurface: MapSurfaceFactory;
 }
 
+function localLibrary() {
+	const library = new IndexedDBHikeLibrary();
+	const files = new BrowserFileSaver();
+	return {
+		files,
+		library,
+		actions: new LibraryActions(
+			library,
+			files,
+			() => crypto.randomUUID(),
+			() => Date.now(),
+			schedule
+		)
+	};
+}
+
 export function composeApp(configuration: AppConfiguration): App {
 	// One source for every square: it holds the requests out to eight, and shares a tile asked twice.
 	const squares = new HttpSquareSource({
@@ -104,21 +120,12 @@ export function composeApp(configuration: AppConfiguration): App {
 		now: () => Date.now(),
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
-	const library = new IndexedDBHikeLibrary();
-	const files = new BrowserFileSaver();
 	const media = new HttpMedia(
 		(url, options) => fetch(url, options),
 		() => Date.now()
 	);
 	return {
-		library,
-		actions: new LibraryActions(
-			library,
-			files,
-			() => crypto.randomUUID(),
-			() => Date.now(),
-			schedule
-		),
+		...localLibrary(),
 		media,
 		photoSearch: new PhotoSearch(),
 		createGallery: () => new Gallery(media, trailTurns),
@@ -157,7 +164,6 @@ export function composeApp(configuration: AppConfiguration): App {
 		editor: routeEditor(squares, router),
 		locate: browserLocation,
 		scene: new MapScene(),
-		files,
 		createMapSurface: mapSurfaceFactory(configuration, squares)
 	};
 }
