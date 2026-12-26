@@ -25,6 +25,7 @@ const IMPORTANCE = {
 
 function naturalKind(t: Tags) {
 	switch (t.natural) {
+		case 'volcano':
 		case 'peak':
 			return 'peak';
 		case 'saddle':
@@ -61,13 +62,15 @@ function classify(t: Tags): keyof typeof IMPORTANCE | null {
 
 function namesOf(tags: Tags) {
 	const translations = LANGUAGES.map((lang) => tags['name:' + lang]);
-	const names = [
-		tags.name,
-		...translations,
-		tags.official_name,
-		...(tags.alt_name ?? '').split(';')
+	const names = [tags.name, ...translations, tags.int_name, tags.official_name, tags.alt_name];
+	return [
+		...new Set(
+			names
+				.flatMap((s) => s?.split(';') ?? [])
+				.map((s) => s.trim())
+				.filter(Boolean)
+		)
 	];
-	return [...new Set(names.map((s) => s?.trim() ?? '').filter(Boolean))];
 }
 
 function quote(s: string) {
@@ -86,11 +89,10 @@ export function entry(feature: Feature, trail: boolean) {
 			? Math.max(0, Math.min(24, Math.round(8 * Math.log10(population) - 32)))
 			: 0;
 	const importance = IMPORTANCE[kind] + size + (tags.wikidata ? 6 : 0) + Math.min(18, names.length);
-	const terms = [...new Set(names.flatMap(words))].join(' ');
-	if (!terms) return null;
+	// Each alias is its own document so every word must match one name.
+	const aliases = new Set(names.map((n) => words(n).join(' ')).filter(Boolean));
 	const values = [
-		quote(terms),
-		quote(area(latitude, longitude)),
+		quote(area(latitude, longitude) + ' ' + area(latitude, longitude, 4)),
 		quote(id),
 		quote(name),
 		quote(kind),
@@ -98,12 +100,16 @@ export function entry(feature: Feature, trail: boolean) {
 		longitude.toFixed(7),
 		String(importance)
 	];
-	return { importance, tuple: '(' + values.join(',') + ')' };
+	const tuples = Array.from(
+		aliases,
+		(terms) => '(' + [quote(terms), quote(terms.replaceAll(' ', '_')), ...values].join(',') + ')'
+	);
+	return { importance, tuples };
 }
 
 type Table = 'places' | 'trails';
 export function* statements(table: Table, tuples: Iterable<string>) {
-	yield `CREATE VIRTUAL TABLE ${table} USING fts5(terms,area,id UNINDEXED,name UNINDEXED,kind UNINDEXED,latitude UNINDEXED,longitude UNINDEXED,importance UNINDEXED,detail=column,columnsize=0,prefix='1 2 3 4');\n`;
+	yield `CREATE VIRTUAL TABLE ${table} USING fts5(terms,whole,area,id UNINDEXED,name UNINDEXED,kind UNINDEXED,latitude UNINDEXED,longitude UNINDEXED,importance UNINDEXED,tokenize="unicode61 tokenchars '_'",detail=column,columnsize=0,prefix='1 2 3 4');\n`;
 	const insert = 'INSERT INTO ' + table + ' VALUES ';
 	let batch: string[] = [];
 	let bytes = 0;

@@ -5,6 +5,7 @@ import { area, words } from './names.ts';
 
 export interface NameRow extends Coordinate {
 	readonly id: string;
+	readonly terms: string;
 	readonly name: string;
 	readonly kind: string;
 	readonly importance: number;
@@ -77,12 +78,12 @@ function query(value: unknown): Query | null {
 	return { parts, near };
 }
 
-function neighborhood(near: Coordinate) {
+function neighborhood(near: Coordinate, scale: 1 | 4) {
 	const areas = [];
 	for (const y of [-1, 0, 1]) {
-		if (Math.abs(near.latitude + y) > 90) continue;
+		if (Math.abs(near.latitude + y / scale) > 90) continue;
 		for (const x of [-1, 0, 1]) {
-			areas.push(area(near.latitude + y, near.longitude + x));
+			areas.push(area(near.latitude + y / scale, near.longitude + x / scale, scale));
 		}
 	}
 	return 'area:(' + areas.join(' OR ') + ')';
@@ -91,25 +92,40 @@ function neighborhood(near: Coordinate) {
 // Only constant identifiers reach SQL. MATCH receives bound, quoted
 // alphanumeric terms. Each posting list is already in importance order.
 // Keep independent limits so a common place cannot crowd out a trail.
-function select(table: 'places' | 'trails') {
-	return `SELECT * FROM (SELECT id,name,kind,latitude,longitude,importance FROM ${table} WHERE ${table} MATCH ? ORDER BY rowid LIMIT 64)`;
+function select(table: 'places' | 'trails', patterns: ReadonlyMap<string, number>) {
+	const parts = Array.from(patterns.values(), (limit) => {
+		return `SELECT * FROM (SELECT id,name,terms,kind,latitude,longitude,importance FROM ${table} WHERE ${table} MATCH ? ORDER BY rowid LIMIT ${String(limit)})`;
+	});
+	return 'SELECT * FROM (' + parts.join(' UNION ALL ') + ')';
 }
 
 async function candidates(database: NameDatabase, { parts, near }: Query) {
 	const terms = 'terms:(' + parts.map((part) => '"' + part + '"*').join(' ') + ')';
-	const patterns = near ? [terms + ' AND ' + neighborhood(near), terms] : [terms];
-	const queries = patterns.flatMap(() => [select('places'), select('trails')]);
-	const values = patterns.flatMap((pattern) => [pattern, pattern]);
+	// Even the nearest exact name might rank behind many important
+	// continuations. Look up entire names on an independent posting list.
+	const exact = 'whole:"' + parts.join('_') + '"';
+	const patterns = new Map([
+		[exact, 64],
+		[terms, 64]
+	]);
+	if (near) {
+		const nearby = ' AND ' + neighborhood(near, 1);
+		// A 3×3 degree window alone can have hundreds of “Rundweg” matches.
+		patterns.set(exact + nearby, 64);
+		patterns.set(terms + nearby, 64);
+		patterns.set(terms + ' AND ' + neighborhood(near, 4), 128);
+	}
+	const sql = select('places', patterns) + ' UNION ALL ' + select('trails', patterns);
 	return (
 		await database
-			.prepare(queries.join(' UNION ALL '))
-			.bind(...values)
+			.prepare(sql)
+			.bind(...patterns.keys(), ...patterns.keys())
 			.all()
 	).results;
 }
 
 function score(row: NameRow, query: Query) {
-	const name = words(row.name).join(' ');
+	const name = row.terms;
 	const input = query.parts.join(' ');
 	// A short completion like “Hoher Dachstein” should still compete
 	// with long compounds beginning “Dachsteinsüdwand…”.
@@ -120,15 +136,17 @@ function score(row: NameRow, query: Query) {
 }
 
 function rank(rows: NameRow[], query: Query) {
-	const unique = new Map(rows.map((row) => [row.id, row]));
-	const ordered = Array.from(unique.values(), (row) => ({ row, score: score(row, query) })).sort(
-		(a, b) => b.score - a.score
-	);
+	const ordered = rows
+		.map((row) => ({ row, score: score(row, query) }))
+		.sort((a, b) => b.score - a.score);
+	const seen = new Set<string>();
 	const places = [];
 	const trails = [];
 	for (const {
 		row: { id, name, kind, latitude, longitude }
 	} of ordered) {
+		if (seen.has(id)) continue;
+		seen.add(id);
 		const result = { id, name, kind, latitude, longitude };
 		if (kind === 'trail') {
 			if (trails.length < 5) trails.push({ ...result, relationId: Number(id.slice(1)) });
@@ -142,6 +160,16 @@ export function openSearch({ bindings }: Runtime<Bindings>): Endpoint {
 	if (!NAMES || !SEARCH_READS) throw new Error('Search unavailable');
 	return {
 		limiter: SEARCH_READS,
+		checkRequest(request) {
+			const origin = request.headers.get('origin');
+			if (
+				(origin !== null && origin !== new URL(request.url).origin) ||
+				request.headers.get('sec-fetch-site') === 'cross-site'
+			)
+				return { status: 403, problem: 'forbidden' };
+			const mime = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+			return mime === 'application/json' ? null : { status: 415, problem: 'unsupportedMediaType' };
+		},
 		async post(path, request) {
 			if (path) return { status: 404, problem: 'notFound' };
 			const input = query(await readBody(request));

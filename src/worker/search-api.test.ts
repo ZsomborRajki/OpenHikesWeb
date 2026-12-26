@@ -58,7 +58,7 @@ function index(db: DatabaseSync, table: 'places' | 'trails', features: Feature[]
 		.sort((a, b) => b.importance - a.importance);
 	for (const sql of statements(
 		table,
-		rows.map((row) => row.tuple)
+		rows.flatMap((row) => row.tuples)
 	)) {
 		expect(Buffer.byteLength(sql)).toBeLessThan(100000);
 		db.exec(sql);
@@ -68,7 +68,7 @@ function index(db: DatabaseSync, table: 'places' | 'trails', features: Feature[]
 function request(value: unknown, path = '', ip = '2001:db8::1') {
 	return new Request('https://openhikes.app/api/search' + path, {
 		method: 'POST',
-		headers: { 'cf-connecting-ip': ip },
+		headers: { 'cf-connecting-ip': ip, 'content-type': 'application/json; charset=utf-8' },
 		body: value === undefined ? null : JSON.stringify(value)
 	});
 }
@@ -161,6 +161,76 @@ describe('the name index', () => {
 		).toBe(200);
 	});
 
+	it('retrieves exact aliases independently of a crowded prefix and never joins names', async () => {
+		const { db, runtime } = worker();
+		const towns = Array.from({ length: 65 }, (_, i) => ({
+			...place('n' + String(i), 'Vienna North ' + String(i), { place: 'town' }),
+			latitude: 48.9,
+			longitude: 13.9
+		}));
+		index(db, 'places', [
+			...towns,
+			place('w1', 'Vienna', { place: 'hamlet' }),
+			place('w2', 'Wien', { place: 'hamlet', 'name:en': 'Vienna' }),
+			place('w3', 'Mount Fara', { 'name:it': 'Lago Raka' }),
+			place('w4', '', { 'name:de': 'Berlin' }),
+			place('n500', 'Etna', { natural: 'volcano', int_name: 'Mount Etna' })
+		]);
+		index(db, 'trails', []);
+		const lookup = async (q: string): Promise<unknown> =>
+			(await route(request({ q, near }), runtime)).json();
+		expect(await lookup('Vienna')).toMatchObject({
+			places: [{ id: 'w2' }, { id: 'w1' }, ...towns.slice(0, 3).map((t) => ({ id: t.id }))]
+		});
+		expect(await lookup('Mount Et')).toMatchObject({
+			places: [{ id: 'n500', name: 'Etna', kind: 'peak' }]
+		});
+		expect(await lookup('Fara Raka')).toEqual({ places: [], trails: [] });
+		expect(await lookup('Berli')).toMatchObject({ places: [{ id: 'w4', name: 'Berlin' }] });
+	});
+
+	it('finds nearby trails across a quarter-degree boundary despite a crowded region', async () => {
+		const { db, runtime } = worker();
+		const far = Array.from({ length: 282 }, (_, i) => ({
+			...place('r' + String(i + 1), 'Rundweg ' + String(i)),
+			latitude: 48.9,
+			longitude: 13.9
+		}));
+		index(db, 'places', []);
+		index(db, 'trails', [
+			...far,
+			{
+				...place('r17731348', 'Wanderweg 9a (Eschenauer Rundweg)'),
+				latitude: 47.3105075,
+				longitude: 13.011861
+			}
+		]);
+		const answer = await route(
+			request({ q: 'rundweg', near: { latitude: 47.3, longitude: 12.9 } }),
+			runtime
+		);
+		expect(await answer.json()).toMatchObject({
+			trails: [{ relationId: 17731348 }, ...far.slice(0, 4).map((t) => ({ id: t.id }))]
+		});
+	});
+
+	it('refuses cross-origin and non-JSON lookups before reading or spending', async () => {
+		const { runtime, queries } = worker(1);
+		for (const [header, value, status] of [
+			['origin', 'https://foreign.invalid', 403],
+			['origin', 'null', 403],
+			['content-type', 'text/plain', 415],
+			['sec-fetch-site', 'cross-site', 403]
+		] as const) {
+			const ask = request({ q: 'Wien' });
+			ask.headers.set(header, value);
+			expect((await route(ask, runtime)).status).toBe(status);
+			expect(ask.bodyUsed).toBe(false);
+		}
+		expect(queries).toEqual([]);
+		expect(runtime.bindings.SEARCH_READS.taken.size).toBe(0);
+	});
+
 	it('treats SQL and MATCH operators as plain search words', async () => {
 		const { db, runtime } = worker();
 		index(db, 'places', [place('n1', 'Wien')]);
@@ -205,7 +275,11 @@ describe('the name index', () => {
 			expect(answer.status).toBe(400);
 			expect(await answer.json()).toEqual({ problem: 'invalidSearch' });
 		}
-		const invalid = new Request('https://openhikes.app/api/search', { method: 'POST', body: '{' });
+		const invalid = new Request('https://openhikes.app/api/search', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: '{'
+		});
 		expect((await route(invalid, runtime)).status).toBe(400);
 		expect((await route(request({}, '/Wien'), runtime)).status).toBe(404);
 		expect(

@@ -28,6 +28,8 @@ type Handler = (path: string, request: Request) => Promise<Answer>;
 /** GET (including HEAD) and body-only POST lookups share a network budget. */
 export type Endpoint = {
 	readonly limiter: RateLimiter;
+	/** Reject requests from foreign pages before spending the visitor’s budget. */
+	readonly checkRequest?: (request: Request) => Failure | null;
 	/** The writer checks ownership before spending its separate budget. */
 	readonly write?: Handler;
 } & (
@@ -80,7 +82,7 @@ export async function apiResponse(
 		const endpoint = open();
 		const read = lookup(request.method, endpoint);
 		if (read !== undefined) {
-			const refusal = await spend(request, endpoint.limiter);
+			const refusal = endpoint.checkRequest?.(request) ?? (await spend(request, endpoint.limiter));
 			return respond(request, refusal ?? (await read(rest, request)));
 		}
 		if (endpoint.write !== undefined && (request.method === 'PUT' || request.method === 'DELETE')) {

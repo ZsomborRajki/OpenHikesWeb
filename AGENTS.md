@@ -138,7 +138,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 
 ### Place and trail names
 
-`POST /api/search` accepts JSON such as
+Use a same-origin `POST /api/search` with `Content-Type: application/json` and a body such as
 `{"q":"Grossglock","near":{"latitude":47.3,"longitude":12.9}}`. Use the map
 center only for ranking. Round both degrees to tenths **before** sending, or
 omit `near`. Keep the body within 1 KiB, the name within 96 UTF-16 units and
@@ -154,8 +154,8 @@ data and SQL. Both filters retain geometry references, even on multipolygons.
 For a pilot use a country extract and the corresponding subset of cells.
 
 ```sh
-osmium tags-filter -t -e scripts/names-tags.txt "$PLANET" -o "$WORK/features.osm.pbf"
-osmium tags-filter -t "$WORK/features.osm.pbf" 'nwr/name,name:*,official_name,alt_name' -o "$WORK/named.osm.pbf"
+python3 scripts/test-named-places.py
+sh scripts/filter-names.sh "$PLANET" "$WORK"
 python3 scripts/named-places.py "$WORK/named.osm.pbf" > "$WORK/places.jsonl"
 node scripts/search-index.ts "$WORK/places.jsonl" "$CELLS" "$WORK/sql"
 ```
@@ -165,7 +165,7 @@ database. Check locally first with `npx wrangler d1 execute NAMES --local
 --file "$file"` per file. For a release, create the next database with
 `npx wrangler d1 create "openhikes-search-$DATE"` and run
 `npx wrangler d1 execute "openhikes-search-$DATE" --remote --file "$file"`
-per file. Start fresh after an uncertain import. Verify counts, multilingual
+per file. Start fresh after an uncertain import. Count distinct IDs since each alias has a row. Verify counts, multilingual
 prefixes and trail IDs against that release before switching the name and ID
 of `NAMES` in `wrangler.jsonc`. Keep the previous database through rollout for
 rollback, then remove it. Only CI deploys the binding change.

@@ -60,7 +60,7 @@ async function* index(table: 'places' | 'trails', source: AsyncIterable<Feature>
 	let count = 0;
 	for await (const feature of source) {
 		const row = entry(feature, table === 'trails');
-		if (row) insert.run(row.importance, row.tuple);
+		if (row) for (const tuple of row.tuples) insert.run(row.importance, tuple);
 		if (++count % 500000 === 0) process.stderr.write(table + ' ' + String(count) + '\n');
 	}
 	db.exec('COMMIT');

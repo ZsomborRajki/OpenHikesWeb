@@ -1,5 +1,5 @@
 nwr/place=city,town,village,hamlet
-nwr/natural=peak,saddle,valley,mountain_range,water
+nwr/natural=peak,volcano,saddle,valley,mountain_range,water
 nwr/mountain_pass=yes
 nwr/tourism=alpine_hut,wilderness_hut
 nwr/water=lake
