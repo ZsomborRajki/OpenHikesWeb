@@ -27,7 +27,7 @@ structure is ready for it.
 - **Only `src/lib/app` names an adapter, and only `src/routes` knows the
   router.** See _Architecture_. `npm run lint` enforces both.
 - **A suite never reaches the network.** Unit suites use stand-ins. Browser
-  suites run on the sketch map, answer the page's requests for a hike and to
+  suites use the sketch map or synthetic offline vector tiles, answer requests for hikes and to
   the tile server themselves, and fail on a request that leaves the machine.
 - **Never commit `.dev.vars`, or a token of any kind anywhere.**
 - **No fixed sleeps.** Wait on the effect, never on a duration.
@@ -46,7 +46,7 @@ npm run format          # let Prettier and Stylelint fix what they can
 npm run check           # types, in .ts and in .svelte; warnings fail
 npm run analyze         # Knip: unused code and dependencies, then import cycles
 npm run test:unit       # Vitest with coverage; fails under the floor
-npm run test:e2e        # builds the sketch map, then Playwright with the network shut
+npm run test:e2e        # Playwright on the sketch map, then offline MapLibre with local fixtures
 npm run test:e2e:live   # the one suite that draws the real map, from tiles.openhikes.app
 npm run verify          # lint, check, analyze, test:unit and test:e2e
 
@@ -296,22 +296,22 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder       | What it owns                                                                                      | May import                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                                         |
-| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                                         |
-| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                                       |
-| `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                                              |
-| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                                              |
-| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                                              |
-| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`, `elevation`                              |
-| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                                    |
-| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`                       |
-| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails` |
-| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation`                     |
-| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                                      |
-| `library/`   | My Hikes, local hike records and storage                                                          | `general`, `design`, `map`, `hikes`, `routing`, `trails`, `maker`, `editor`     |
-| `app/`       | The composition root                                                                              | everything                                                                      |
+| Folder       | What it owns                                                                                      | May import                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                                                           |
+| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                                                           |
+| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                                                         |
+| `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                                                                |
+| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                                                                |
+| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                                                                |
+| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`, `elevation`                                                |
+| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                                                      |
+| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`                                         |
+| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails`                   |
+| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation`                                       |
+| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                                                        |
+| `library/`   | My Hikes, local hike records and storage                                                          | `tiles`, `elevation`, `general`, `design`, `map`, `hikes`, `routing`, `trails`, `maker`, `editor` |
+| `app/`       | The composition root                                                                              | everything                                                                                        |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -340,7 +340,7 @@ may depend on:
   it writes its state. Its methods answer with an outcome, not an exception,
   when its source fails: the screen that asked has to say something either
   way.
-- **A screen component owns its copy and takes typed problems**, such as a
+- **A screen component chooses its messages and takes typed problems**, such as a
   `LoadProblem`, never a ready-made sentence.
 - **A route is wiring.** It reads the app from context (`useApp()`), sets what
   the map shows, and passes `resolve()`d links down. Logic worth a test lives
@@ -417,7 +417,7 @@ Screens describe the map; they never touch it.
   to a screen’s own lines and drawing first. Shift and an arrow pan in small
   steps so Enter can reach a marked line too.
 - **The sketch map stands in where the real one cannot be.** It is what the
-  browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
+  browser suites normally build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
   which is why a pin there is an element with a role and a name. The real
   map's pins are too.
@@ -467,7 +467,12 @@ Screens describe the map; they never touch it.
 
 - The map reports the uncovered rectangle to `MapScene` once the camera
   settles, separately from the scale and location that follow every move.
-  `/trails` asks about its first usable rectangle and then only on request.
+  `/` and `/trails` share one list that asks about its first usable rectangle
+  and then only on request. On `/` a change of position replaces the current
+  fragment with the last search and a separate `map=` center and zoom.
+  The center uses the same precision as a search. The camera in the
+  address opens once. Back from a planner uses the exact view and last
+  answer kept in page memory.
   `trail-search.ts` splits a search at the date line and sets the app’s
   limits. `TrailBrowser` cancels a superseded request or one left behind.
 - The trails archive files a waymarked day hike under the middle of its box,
@@ -484,7 +489,7 @@ Screens describe the map; they never touch it.
   center to thousandths of a degree. A link searches that same area on
   another screen even when the map fits more around it.
 - A row and its line open the same detail. The fragment of
-  `/trails#<relation>@<latitude>,<longitude>` carries the relation and its
+  `#<relation>@<latitude>,<longitude>` on either path carries the relation and its
   box center. A reload checks that cell first. On a miss it checks the cell
   and its neighbors together in a single build of the archive. Only
   a complete search can say a trail is gone. Heights and the trail graph
@@ -585,9 +590,8 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   ask the trail maker's router, and an answer lands only on the edit it was
   asked about. Follow Trails tells a stretch no mapped trail joins from one
   whose trails could not be read, and asks the server again on its next try.
-- `/<id>/edit` opens a shared hike's line, the one the viewer has already
-  when it comes from the hike, as far as the address's fragment had edited
-  it, and writes the edit back after every change as the maker does
+- `/<id>/edit` checks the link before opening the shared hike’s line
+  with the edits in the address’s fragment, and writes the edit back after every change as the maker does
   (`edit-link.ts`). `/edit` opens a line of a GPX file chosen or dropped
   anywhere on the page (`hikes/gpx/gpx-reader.ts`, which reads a file as the
   app's importer does), turning one past the app's limit away before it is
@@ -632,9 +636,16 @@ edit hears of it as it is taken and once more where it is let go.
   trail graph, its breakdown and the leg router, every constant of the
   elevation squares, DIN 33466's paces, every constant of Edit Route and its
   moving time, and the GPX importer's limits.
-- **Copy is a simple explanation**, in English, written in the component that
-  shows it. An empty state says what is missing and what to do next. Use the
-  typographic ’ and “ ” in copy.
+- **Copy is a simple explanation.** An empty state says what is missing and
+  what to do next. `general/catalogs/en.json` defines the keys. Each language
+  of the documents has a matching catalog with the same placeholders. Give
+  translators whole sentences and use the language’s cardinal plural forms
+  for counts. Keep user text and provider names intact.
+- **The layout owns the language choice.** Load the first supported browser
+  preference or English. A choice in the panel lasts through navigation
+  until reload and updates the existing screen and map. Browser regions
+  still decide unit defaults. Keep the choice out of links, storage, files
+  and API requests. A failed switch leaves the current catalog in place.
 - **Figures are formatted per locale** through `general/formatting.ts`.
   Road distances, elevation, speed and wind follow the browser region’s road units.
   Temperature follows its weather units independently. The Units controls
@@ -1018,8 +1029,51 @@ links, in a distinct namespace. Never store the bearer key on the server.
 with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104).**
 Keep the probe in scripts alone. Never ship it, add a Google origin to the
 page or change the current storage promise for the experiment. A real pass
-would establish visibility only. Keep this draft off production. The draft opens My Hikes
-at `/hikes`. Version three assigns random browser addresses independent of
+would establish visibility only. Keep this draft off production.
+
+The draft opens My Hikes at `/hikes`. Both lists share `ListHeader`. The
+layout holds the last Trails visit and one `LibraryList` for the page’s
+lifetime. Only the open list watches the library, and Trails opens its own
+search reader only when asked. My Hikes filters summaries entirely in
+memory. Keep private text, selections and launcher IDs out of addresses and
+history state. Only the list of origin travels with a planner or personal
+detail so its Back button can return through browser history.
+
+Vite makes both install icons from the About page’s original 512-pixel app icon.
+In the private build, the service worker imports SvelteKit’s build
+manifest and version. Install one complete shell, including lazy screens
+and workers, under a versioned cache name. Only explicit page routes can
+open that shell. Never cache or synthesize the response to a shared URL,
+its editor or an API request. Each visit to a shared link verifies the
+document again, including a return from the browser’s page cache. Each
+screen owns its viewer so that mounting the editor and leaving the hike,
+in either order, cannot reuse a stale answer or cancel the new check.
+
+Version seven prevents older tabs from changing a hike without releasing its maps.
+It checks the withdrawal store from version six and fills in missing outing
+summaries from early private versions five and six. Preserve each address,
+withdrawal key and receipt through that upgrade. Early sharing builds could
+leave maps behind after deletion or route edits. Keep a map only if its
+owner still exists and planning the current route with its stored manifest
+yields exactly its files. Release only files no remaining map uses.
+After any client opens a newer database, roll forward with a repair build
+that understands the same database version and map ownership rules. A
+rollback of other features must keep that storage code. Never downgrade,
+delete or recreate a library to let an older tab write. A version error
+leaves the records intact until a compatible build opens them.
+
+Offline maps use the existing settings store. One index holds ownership,
+manifest snapshots and byte counts. Binary records use archive paths as
+keys. A download stages bytes in memory and compares both hike revision
+and map stamp before one commit. Serialize downloads with Web Locks.
+Count at most 512 resources and 64 MiB per hike, 100 maps and 192 MiB
+of unique tile data in total. Release unused resources inside the
+transaction that deletes or changes the line. Never include these
+resources in backups. The service worker tries the tile server first
+and reads saved data only for missing connectivity or server failure.
+The library and its service worker remain off production together.
+
+Version three assigns random browser addresses independent of
 storage keys, includes notes and place names in summaries, and keeps the
 original line in the detail through edits. Delete and Undo each commit the
 whole selection in one transaction. Undo lives only in the open page.

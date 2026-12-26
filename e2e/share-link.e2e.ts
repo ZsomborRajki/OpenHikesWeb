@@ -3,7 +3,7 @@ import { parseShareDocument } from '#lib/hikes/share-document.ts';
 import { writeLink } from '../src/worker/link-writer.ts';
 import { CountingLimiter, MemoryBucket, sha256 } from '../src/worker/worker.fixtures.ts';
 import { savedHikes } from './support/saved-hikes.ts';
-import { violations } from './support/axe.ts';
+import { violations } from './support/accessibility.ts';
 import { expect, test } from './support/app.ts';
 
 // Even a synthetic bearer should never be part of a trace.
@@ -86,7 +86,7 @@ test('a protected backup can withdraw an uncertain upload after loss of local st
 	await expect(page.getByText(/Publication unconfirmed/)).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Create Link' })).toBeDisabled();
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
-	await page.getByRole('link', { name: 'My Hikes' }).click();
+	await page.getByRole('button', { name: 'My Hikes', exact: true }).click();
 	const lock = page.getByLabel('Backup passphrase');
 	await expect(lock).toHaveAccessibleDescription(/same passphrase to restore this ZIP/);
 	await lock.fill('sample phrase');

@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 //
 // The map behind Edit Route, and what a press on it does: the iOS app's trim
 // overlay (MapRouteTrim.swift, +KeptLine.swift, +Stretch.swift), drawn from
@@ -23,7 +24,8 @@
 
 import { boundsOf, longitudeNear, type Bounds, type Coordinate } from '#lib/general/geodesy.ts';
 import { routePieces } from '#lib/hikes/route.ts';
-import type { SharedPlace } from '#lib/hikes/share-document.ts';
+import type { GpxPlace } from '#lib/hikes/gpx/gpx-reader.ts';
+import { placeKindName } from '#lib/hikes/hike-figures.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from '#lib/map/map-content.ts';
 import type { MapInteraction, MapLine, MapMarker, MarkerStep } from '#lib/map/map-surface.ts';
 import type { EditableLine } from './editable-line.ts';
@@ -38,7 +40,7 @@ export interface EditorMapState {
 	readonly edited: readonly EditPoint[];
 	/** The hike's own color, "#RRGGBB", or `null` for the design's. */
 	readonly tint: string | null;
-	readonly places: readonly SharedPlace[];
+	readonly places: readonly GpxPlace[];
 	/** The hold on the line for a pull, while there is one. */
 	readonly grip: Grip | null;
 	/** Whether a press on the kept line takes hold of it. */
@@ -83,10 +85,11 @@ export interface EditorOnMap {
  * press handed to it; nothing on the map while nothing is open. A pull
  * cannot be started while a stretch is picked out or a way is being found.
  */
-export function editorMap(editor: EditorOnMap, frame: Bounds | null): MapContent {
+export function editorMap(t: Catalog, editor: EditorOnMap, frame: Bounds | null): MapContent {
 	const { session, line } = editor;
 	if (session === null || line === null) return EMPTY_MAP_CONTENT;
 	return editorMapContent(
+		t,
 		{
 			session,
 			edited: editor.editedRoute,
@@ -114,13 +117,6 @@ export function editorMap(editor: EditorOnMap, frame: Bounds | null): MapContent
 	);
 }
 
-/** What the handles and the spot a pull goes through are called. */
-const HANDLE_LABELS: Readonly<Record<CutHandle, string>> = {
-	start: 'Start handle on the map',
-	end: 'End handle on the map'
-};
-const VIA_LABEL = 'Spot the line is pulled through';
-
 const MARKER_IDS = { start: 'start-handle', end: 'end-handle', via: 'via' } as const;
 
 /** The handle a marker is, or `null` for the spot a pull goes through, or anything else. */
@@ -130,7 +126,11 @@ function handleOf(markerId: string): CutHandle | null {
 }
 
 /** The map for an edit: see the file header. */
-export function editorMapContent(state: EditorMapState, actions: EditorMapActions): MapContent {
+export function editorMapContent(
+	t: Catalog,
+	state: EditorMapState,
+	actions: EditorMapActions
+): MapContent {
 	const { session, grip } = state;
 	const reference = at(session.line.route, 0).longitude;
 	const near = <Point extends Coordinate>(point: Point): Point => {
@@ -157,10 +157,10 @@ export function editorMapContent(state: EditorMapState, actions: EditorMapAction
 		lines: lines.filter((line) => line.pieces.length > 0),
 		// The places under the handles, and the end's handle over the start's, as the app stacks them.
 		markers: [
-			...placeMarkers(state.places.map(near)),
-			handleMarker('start', near(spotOf(session, 'start'))),
-			handleMarker('end', near(spotOf(session, 'end'))),
-			...(grip === null ? [] : [viaMarker(near(grip.via))])
+			...placeMarkers(t, state.places.map(near)),
+			handleMarker(t, 'start', near(spotOf(session, 'start'))),
+			handleMarker(t, 'end', near(spotOf(session, 'end'))),
+			...(grip === null ? [] : [viaMarker(t, near(grip.via))])
 		],
 		frame: state.frame,
 		interaction: interactionFor(state.canPull, actions)
@@ -195,36 +195,36 @@ function plainLine(id: string, role: MapLine['role'], route: readonly EditPoint[
 	};
 }
 
-function handleMarker(handle: CutHandle, coordinate: Coordinate): MapMarker {
+function handleMarker(t: Catalog, handle: CutHandle, coordinate: Coordinate): MapMarker {
 	return {
 		id: MARKER_IDS[handle],
 		coordinate: { latitude: coordinate.latitude, longitude: coordinate.longitude },
 		role: 'handle',
-		label: HANDLE_LABELS[handle],
+		label: handle === 'start' ? t.startHandle : t.endHandle,
 		symbol: null,
 		glyph: null,
 		draggable: true
 	};
 }
 
-function viaMarker(coordinate: Coordinate): MapMarker {
+function viaMarker(t: Catalog, coordinate: Coordinate): MapMarker {
 	return {
 		id: MARKER_IDS.via,
 		coordinate: { latitude: coordinate.latitude, longitude: coordinate.longitude },
 		role: 'via',
-		label: VIA_LABEL,
+		label: t.pullSpot,
 		symbol: null,
 		glyph: null,
 		draggable: true
 	};
 }
 
-function placeMarkers(places: readonly SharedPlace[]): MapMarker[] {
+function placeMarkers(t: Catalog, places: readonly GpxPlace[]): MapMarker[] {
 	return places.map((place, index) => ({
 		id: `place-${String(index)}`,
 		coordinate: { latitude: place.latitude, longitude: place.longitude },
 		role: 'place',
-		label: place.name,
+		label: place.unnamed ? placeKindName(place.kind, t) : place.name,
 		symbol: place.kind,
 		glyph: null,
 		draggable: false

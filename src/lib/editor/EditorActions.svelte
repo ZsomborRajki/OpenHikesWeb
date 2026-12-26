@@ -6,11 +6,16 @@
 	showing the name the file gets if it is left blank: the line's own.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
 	import Download from '@lucide/svelte/icons/download';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		/** Whether there is any change to drop. */
@@ -35,32 +40,30 @@
 	function download(event: SubmitEvent): void {
 		event.preventDefault();
 		naming = false;
-		onDownload(name);
+		onDownload(trimmedAsTheAppTrims(name) || title);
 	}
 </script>
 
 <ActionRow>
-	<ActionButton variant="prominent" icon={Download} onclick={askForName}>Download GPX</ActionButton>
+	<ActionButton variant="prominent" icon={Download} onclick={askForName}>
+		{t.downloadGpx}
+	</ActionButton>
 	<ActionButton
 		variant="destructive"
 		icon={RotateCcw}
 		unavailable={!canStartOver}
 		onclick={onStartOver}
 	>
-		Start Over
+		{t.startOver}
 	</ActionButton>
 </ActionRow>
 
-<Dialog
-	bind:open={naming}
-	title="Name Your Route"
-	message="Give the edited route a name, or leave it blank to keep its own."
->
+<Dialog bind:open={naming} title={t.nameRoute} message={t.nameRouteHint}>
 	<form onsubmit={download}>
-		<input type="text" aria-label="Name" maxlength={128} placeholder={title} bind:value={name} />
+		<input type="text" aria-label={t.name} maxlength={128} placeholder={title} bind:value={name} />
 		<div class="choices">
-			<ActionButton onclick={() => (naming = false)}>Cancel</ActionButton>
-			<ActionButton variant="prominent" submit>Download</ActionButton>
+			<ActionButton onclick={() => (naming = false)}>{t.cancel}</ActionButton>
+			<ActionButton variant="prominent" submit>{t.download}</ActionButton>
 		</div>
 	</form>
 </Dialog>

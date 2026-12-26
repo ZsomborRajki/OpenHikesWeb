@@ -7,6 +7,7 @@
 // every other module to that.
 //
 
+import { offline } from './offline.ts';
 import { linkCode } from '#lib/library/adapters/link-code.ts';
 import type { Sharing } from '#lib/library/sharing.ts';
 import { Backups } from '#lib/library/backup/backups.svelte.ts';
@@ -74,6 +75,7 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly maps: ReturnType<typeof offline>;
 	readonly importer: ImportGpx;
 	readonly backups: Backups;
 	readonly sharing: Sharing;
@@ -89,7 +91,8 @@ export interface App {
 	readonly createTrailBrowser: () => TrailBrowser;
 	readonly readNames: ReadNames;
 	readonly readWeather: ReadWeather;
-	readonly viewer: HikeViewer;
+	/** Incoming routes can mount while the previous screen is still leaving. */
+	readonly createViewer: () => HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
 	/** What a hike's line is colored by, chosen once for every hike the page shows, and every trail drawn. */
@@ -123,6 +126,7 @@ function localLibrary() {
 		sharing,
 		library,
 		makeCopy,
+		maps: offline(library),
 		backups: new Backups(backup, files),
 		importer: new ImportGpx({ drop: droppedFiles, open: importWorker }),
 		actions: new LibraryActions(
@@ -185,7 +189,8 @@ export function composeApp(configuration: AppConfiguration): App {
 			),
 		readNames: httpNames((url, options) => fetch(url, options)),
 		readWeather: httpWeather((url, options) => fetch(url, options)),
-		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
+		createViewer: () =>
+			new HikeViewer(new HttpSharedHikeSource((url) => fetch(url, { cache: 'no-store' }))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),
 		maker: trailMaker(squares, router),

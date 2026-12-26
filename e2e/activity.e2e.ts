@@ -1,6 +1,6 @@
 import { walk } from '#lib/library/library.fixtures.ts';
 import { savedHikes } from './support/saved-hikes.ts';
-import { violations } from './support/axe.ts';
+import { violations } from './support/accessibility.ts';
 import { expect, test } from './support/app.ts';
 
 test('one hike fills its own month, and the chart, table and records work by keyboard and pointer', async ({
@@ -132,3 +132,18 @@ test('history adds a future start as it happens without another storage change',
 	await page.clock.fastForward(61000);
 	await expect(page.getByRole('link', { name: /Thumsee/ })).toBeVisible();
 });
+
+for (const view of ['History', 'Totals']) {
+	test('deleting from ' + view + ' offers Undo in My Hikes', async ({ page }) => {
+		await page.clock.setFixedTime(new Date('2026-09-10T00:00:00Z'));
+		await savedHikes(page, [walk()]);
+		await page.getByRole('link', { name: view }).click();
+		await page.getByRole('link', { name: view === 'History' ? /Thumsee/ : /Longest/ }).click();
+		await page.getByRole('button', { name: 'Delete', exact: true }).click();
+		await expect(page).toHaveURL('/hikes');
+		const undo = page.getByRole('button', { name: 'Undo Delete' });
+		await expect(undo).toBeFocused();
+		await undo.press('Enter');
+		await expect(page.getByRole('link', { name: /Thumsee/ })).toBeVisible();
+	});
+}

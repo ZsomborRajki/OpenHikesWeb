@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 import { streamXmlParser } from '#lib/hikes/adapters/stream-xml-parser.ts';
 import { readGpx } from '#lib/hikes/gpx/gpx-reader.ts';
 import { importFile } from '#lib/library/import-file.ts';
@@ -14,13 +15,20 @@ function ready() {
 		self.postMessage('ready');
 	});
 }
-self.onmessage = ({ data }: MessageEvent<{ file: File; tint: string } | null | 'save'>) => {
+let text: Catalog;
+self.onmessage = ({
+	data
+}: MessageEvent<{ text: Catalog } | { file: File; tint: string } | null | 'save'>) => {
 	if (data === 'save') {
 		proceed?.();
 		return;
 	}
 	if (!data) {
 		controller.abort();
+		return;
+	}
+	if ('text' in data) {
+		text = data.text;
 		return;
 	}
 	const now = new Date();
@@ -31,7 +39,7 @@ self.onmessage = ({ data }: MessageEvent<{ file: File; tint: string } | null | '
 		});
 	void importFile(
 		data.file,
-		{ library, digest, now, parse, ready, tint: data.tint },
+		{ library, digest, now, parse, ready, text, tint: data.tint },
 		controller.signal
 	).then((result) => self.postMessage(result));
 };
