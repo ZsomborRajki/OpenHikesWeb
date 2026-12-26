@@ -13,29 +13,61 @@ import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
 import type { MarkedRoute } from './routes/route-square.ts';
 import type { MapArea, MapCamera, RouteLayer } from './map-surface.ts';
+import { MAP_STYLES, forAppearance, type MapStyle } from './map-style.ts';
+
+export interface RouteSelection {
+	routes: MarkedRoute[];
+	at: Coordinate;
+}
+type RouteSheet = { layer: RouteLayer | undefined } | RouteSelection;
 
 interface Stretch {
 	readonly bounds: Bounds;
 	readonly startMeters: number;
 	readonly endMeters: number;
 }
-type RouteSheet = { layer: RouteLayer | undefined } | { routes: MarkedRoute[]; at: Coordinate };
-type MapAppearance = 'automatic' | 'light' | 'dark';
-export class MapScene {
-	#appearance = $state<MapAppearance>('automatic');
-	get appearance() {
-		return this.#appearance;
-	}
-	setAppearance(value: MapAppearance) {
-		this.#appearance = value;
-	}
 
+export class MapScene {
 	#camera = $state.raw<MapCamera>();
 	get camera() {
 		return this.#camera;
 	}
 	setCamera(camera: MapCamera | undefined) {
 		this.#camera = camera;
+	}
+
+	// MapChoice.swift. An opposite appearance picked deliberately stays put.
+	// Keep the choice here so following a trail into its editor keeps its map.
+	#dark = $state(false);
+	#choice = $state<MapStyle>('openhikes');
+	#automatic = $state(true);
+	#raised = $state(false);
+	get raised() {
+		return this.#raised;
+	}
+	raise(on: boolean) {
+		this.#raised = on && MAP_STYLES[this.style].relief;
+	}
+
+	#style = $derived(this.#automatic ? forAppearance(this.#choice, this.#dark) : this.#choice);
+
+	get style(): MapStyle {
+		return this.#style;
+	}
+	get followsDevice(): boolean {
+		return this.#automatic;
+	}
+	setDeviceDark(dark: boolean): void {
+		this.#dark = dark;
+	}
+	chooseStyle(style: MapStyle): void {
+		this.#choice = style;
+		if (!MAP_STYLES[style].relief) this.#raised = false;
+		this.#automatic = style !== 'carto' && style === forAppearance(style, this.#dark);
+	}
+	followDevice(on: boolean): void {
+		this.#choice = this.style;
+		this.#automatic = on;
 	}
 
 	#sheet = $state.raw<RouteSheet>();

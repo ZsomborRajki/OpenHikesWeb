@@ -280,15 +280,16 @@ test('follows the browser until a map appearance is chosen, resetting on reload'
 	expect(await stretchColors(page)).not.toEqual(colors);
 	const modes = page.getByRole('button', { name: 'Map Modes' });
 	await modes.press('Enter');
-	const automatic = page.getByRole('radio', { name: 'Automatic' });
+	const automatic = page.getByRole('switch', { name: 'Match device appearance' });
 	await expect(automatic).toBeChecked();
-	// WebKit stops at the end of a native radio group. Move through both choices.
-	await automatic.press('ArrowRight');
-	const light = page.getByRole('radio', { name: 'Light' });
+	await automatic.press('Space');
+	await expect(automatic).not.toBeChecked();
+	const light = page.getByRole('radio', { name: 'OpenHikes', exact: true });
+	await light.focus();
 	await expect(light).toBeChecked();
 	await expect(light).toBeFocused();
 	await page.keyboard.press('ArrowRight');
-	await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'OpenHikes Dark', exact: true })).toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(modes).toBeFocused();
 	await expect(marker).toHaveCSS('background-color', 'rgb(68, 238, 110)');
@@ -299,7 +300,7 @@ test('follows the browser until a map appearance is chosen, resetting on reload'
 	await expect(edge).toHaveCSS('stroke', 'rgb(255, 255, 255)');
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await modes.press('Enter');
-	await page.getByRole('radio', { name: 'Dark' }).press('ArrowLeft');
+	await page.getByRole('radio', { name: 'OpenHikes Dark', exact: true }).press('ArrowLeft');
 	await page.keyboard.press('Escape');
 	await expect(edge).toHaveCSS('stroke', 'rgb(0, 0, 0)');
 	await expect(marker).toHaveCSS('background-color', 'rgb(27, 127, 59)');

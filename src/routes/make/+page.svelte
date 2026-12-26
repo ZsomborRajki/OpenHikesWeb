@@ -16,13 +16,19 @@
 	the trail the address holds then is opened, and framed, as on arrival.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import type { MapInteraction } from '#lib/map/map-surface.ts';
 	import { goto } from '$app/navigation';
+	import { plannerBack } from '../trails/list-return.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onDestroy, untrack } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { draftFrame, makerMapContent } from '#lib/maker/maker-map-content.ts';
 	import MakerScreen from '#lib/maker/MakerScreen.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	const { media, maker, scene, files, routeColoring, createPlaces, locate, readNames } = useApp();
 
@@ -38,28 +44,28 @@
 	// The stops as opened, framed once: the camera does not chase every stop put down.
 	let frame = $state.raw(draftFrame(maker.draft));
 
+	let draw = $state(false);
+	const stroke: NonNullable<MapInteraction['onDraw']> = (points, reach) =>
+		maker.draw(points, reach);
 	const shades = $derived(maker.shadesFor(routeColoring.chosen));
 
 	$effect(() => {
 		scene.show(
 			places.withPins(
-				makerMapContent(
-					maker.draft,
-					shades,
-					frame,
-					{
-						onAddStop: (at, onLeg) => {
-							maker.addStop(at, onLeg);
-						},
-						onMoveStop: (index, to) => {
-							maker.moveStop(index, to);
-						},
-						onChooseAlternative: (leg, alternative) => {
-							maker.chooseAlternative(leg, alternative);
-						}
+				t,
+				makerMapContent(t, maker.draft, shades, frame, {
+					dragOrigin: maker.dragOrigin,
+					onDraw: draw ? stroke : undefined,
+					onAddStop: (at, onLeg) => {
+						maker.addStop(at, onLeg);
 					},
-					maker.dragOrigin
-				)
+					onMoveStop: (index, to) => {
+						maker.moveStop(index, to);
+					},
+					onChooseAlternative: (leg, alternative) => {
+						maker.chooseAlternative(leg, alternative);
+					}
+				})
 			)
 		);
 	});
@@ -72,7 +78,9 @@
 		written = fragment;
 		void goto(fragment === '' ? resolve('/make') : resolve(`/make#${fragment}`), {
 			shallow: true,
-			replace: true
+			replace: true,
+			persistState: page.state.fromTrails === true,
+			state: page.state.fromTrails ? { fromTrails: true } : {}
 		});
 	});
 
@@ -82,6 +90,7 @@
 		if (hash.slice(1) === written) return;
 		written = hash.slice(1);
 		opened = maker.openLink(hash);
+		draw = false;
 		places = createPlaces(0);
 		frame = draftFrame(maker.draft);
 	}
@@ -89,12 +98,15 @@
 	onDestroy(() => {
 		maker.close();
 	});
+	const back = plannerBack(resolve('/make'));
 </script>
 
 <svelte:window onhashchange={openAddress} />
 
 {#key opened}
 	<MakerScreen
+		{draw}
+		onDraw={(on) => (draw = on)}
 		{media}
 		{places}
 		{scene}
@@ -106,7 +118,7 @@
 		coloring={routeColoring.chosen}
 		{shades}
 		{linkProblem}
-		homeHref={resolve('/')}
+		{back}
 		onColor={(coloring) => routeColoring.choose(coloring)}
 		onSave={(file) => files.save(file)}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}

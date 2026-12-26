@@ -24,7 +24,7 @@ export const GROUND = {
 } as const;
 
 /** ESA WorldCover's classes, below Carto zoom 8. VectorTileStyle.swift:55-63 */
-export const LANDCOVER: Readonly<Record<string, string>> = {
+export const LANDCOVER = {
 	forest: '#ADD19E',
 	grassland: '#CDEBB0',
 	farmland: '#EEF0D5',
@@ -32,7 +32,18 @@ export const LANDCOVER: Readonly<Record<string, string>> = {
 	glacier: '#DDECEC',
 	barren: '#EEE5DC',
 	urban_area: '#E0DFDF'
-};
+} as const;
+
+// VectorTileRoadStyle.swift, VectorTilePathStyle.swift and VectorTilePainter+Relief.swift.
+// The map samples use the same inks as their full-size counterparts.
+export const INK = {
+	primary: '#FCD6A4',
+	primaryCasing: '#A06B00',
+	street: '#FFFFFF',
+	footway: '#FA8072',
+	contour: '#8C6A4A',
+	height: '#735237'
+} as const;
 
 /** Landuse kinds by color. VectorTileStyle.swift:72-107 */
 export const LANDUSE: readonly (readonly [readonly string[], string])[] = [

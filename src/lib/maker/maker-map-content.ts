@@ -1,3 +1,4 @@
+import { fill, type Catalog } from '#lib/general/catalog.ts';
 //
 // The map behind the trail being drawn, and what a press on it does: the
 // iOS app's draft overlay (MapTrailDraftOverlay.swift,
@@ -41,6 +42,8 @@ import { isDegraded, type TrailLeg } from './trail-leg.ts';
 
 /** What a press on the map asks of the drawing. */
 export interface MakerMapActions {
+	readonly dragOrigin?: object;
+	readonly onDraw?: MapInteraction['onDraw'];
 	/** A stop put down at `at`: into the leg at `onLeg` when the press was on one. */
 	readonly onAddStop: (at: Coordinate, onLeg?: number) => void;
 	readonly onMoveStop: (index: number, to: Coordinate) => void;
@@ -60,11 +63,11 @@ const LEG_PATTERNS: Readonly<Record<LegLine, MapLine['pattern']>> = {
  * stops, and `stretches` over the solid legs, framed on `frame`.
  */
 export function makerMapContent(
+	t: Catalog,
 	draft: TrailDraft,
 	stretches: readonly ShadedStretch[],
 	frame: Bounds | null,
-	actions: MakerMapActions,
-	dragOrigin: object = draft
+	actions: MakerMapActions
 ): MapContent {
 	const near = besideStops(draft);
 	const legsOf = legGroups(draft);
@@ -86,8 +89,8 @@ export function makerMapContent(
 		}));
 	return {
 		lines: [...alternatives.map(({ line }) => line), ...routes],
-		markers: stopMarkers(draft, near),
-		dragOrigin,
+		markers: stopMarkers(t, draft, near),
+		dragOrigin: actions.dragOrigin ?? draft,
 		frame,
 		interaction: interactionFor(draft, legsOf, alternatives, actions)
 	};
@@ -95,7 +98,12 @@ export function makerMapContent(
 
 /** What frames `draft`'s stops: with continuous longitudes, the short way across the antimeridian. */
 export function draftFrame(draft: TrailDraft): Bounds | null {
-	return boundsOf(continuousLongitudes(draft.stops));
+	return boundsOf(
+		continuousLongitudes([
+			...draft.stops,
+			...draft.legs.flatMap((leg) => (leg.drawing ? leg.coordinates : []))
+		])
+	);
 }
 
 /** Moves a coordinate by whole turns of longitude to the side of the world `draft`'s stops are on. */
@@ -152,15 +160,19 @@ function alternativeLines(
  * "Stop 1, Start", "Stop 2". The number it shows is in its name, so it can
  * be asked for by what it shows.
  */
-function stopMarkers(draft: TrailDraft, near: (coordinate: Coordinate) => Coordinate): MapMarker[] {
+function stopMarkers(
+	t: Catalog,
+	draft: TrailDraft,
+	near: (coordinate: Coordinate) => Coordinate
+): MapMarker[] {
 	return draft.stops.map((stop, index) => {
 		const role = roleOf(draft, index);
-		const number = `Stop ${String(index + 1)}`;
+		const number = fill(t.stopNumber, { number: index + 1 });
 		return {
 			id: stop.id,
 			coordinate: near({ latitude: stop.latitude, longitude: stop.longitude }),
 			role: 'stop',
-			label: role.kind === 'stop' ? number : `${number}, ${roleTitle(role)}`,
+			label: role.kind === 'stop' ? number : `${number}, ${roleTitle(t, role)}`,
 			symbol: null,
 			glyph: String(index + 1),
 			draggable: true
@@ -175,6 +187,7 @@ function interactionFor(
 	actions: MakerMapActions
 ): MapInteraction {
 	return {
+		...(actions.onDraw ? { onDraw: actions.onDraw } : {}),
 		onMapPress: (at) => {
 			actions.onAddStop(onGlobe(at));
 		},

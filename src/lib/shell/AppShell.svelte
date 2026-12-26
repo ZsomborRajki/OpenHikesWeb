@@ -8,6 +8,7 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
 	import { untrack, type Snippet } from 'svelte';
+	import { MAP_STYLES } from '#lib/map/map-style.ts';
 	import type { Locate } from '#lib/map/map-controls.ts';
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
@@ -31,9 +32,8 @@
 	let { locate, scene, createMapSurface, screenKey, children }: Props = $props();
 
 	const prefersDark = new MediaQuery('prefers-color-scheme: dark');
-	const dark = $derived(
-		scene.appearance === 'automatic' ? prefersDark.current : scene.appearance === 'dark'
-	);
+	$effect.pre(() => scene.setDeviceDark(prefersDark.current));
+	const dark = $derived(MAP_STYLES[scene.style].dark);
 	let windowWidth = $state(window.innerWidth);
 	let windowHeight = $state(window.innerHeight);
 	let detent = $state<Detent>('medium');

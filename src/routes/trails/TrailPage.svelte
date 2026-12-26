@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -17,6 +18,9 @@
 
 	import { trailPhotos } from '#lib/places/photos/selection.ts';
 	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	interface Props {
 		address: TrailAddress | null;
 		comparing: boolean;
@@ -56,7 +60,7 @@
 				)
 			: []
 	);
-	const hike = $derived(line ? hikeMapContent(line, shades) : EMPTY_MAP_CONTENT);
+	const hike = $derived(line ? hikeMapContent(t, line, shades) : EMPTY_MAP_CONTENT);
 	const editing = $derived(
 		page.state.editingTrail === true && line !== null && detail.elevation !== 'loading'
 	);
@@ -94,8 +98,8 @@
 		}
 
 		const content = editing
-			? editorMap(editor, hike.frame)
-			: gallery.withPins(browser.withPins(hike));
+			? editorMap(t, editor, hike.frame)
+			: gallery.withPins(t, browser.withPins(t, hike));
 		// A direct address has no previous list camera to preserve.
 		scene.show(
 			comparing ? { ...content, frame, preview: hike.frame } : content,
@@ -128,7 +132,7 @@
 		}}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
 	>
-		{#snippet photos()}<PhotoStrip {gallery} heading="Photos Along the Trail" />{/snippet}
+		{#snippet photos()}<PhotoStrip {gallery} heading={t.trailPhotos} />{/snippet}
 		{#snippet places()}{#if line}<PlaceSection
 					{media}
 					{browser}

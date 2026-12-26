@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 //
 // A map without a map: a hike drawn to scale on a blank sheet.
 //
@@ -19,6 +20,7 @@
 // then stands where its marker does.
 //
 
+import { MapDrawing } from './map-drawing.ts';
 import {
 	distanceMeters,
 	LATITUDE_LIMIT,
@@ -26,33 +28,29 @@ import {
 	type Bounds,
 	type Coordinate
 } from '#lib/general/geodesy.ts';
-import type { SquareSource } from '#lib/tiles/square-source.ts';
-import type { Inflate } from '#lib/tiles/packed-bytes.ts';
-import { readRouteSquare } from '../routes/route-square.ts';
+import { SketchRoutes, type SketchSource } from './sketch-routes.ts';
 import { withBreathingRoom } from '../framing.ts';
 import { linePointAt, type ScreenPoint } from '../line-hit.ts';
 import { movedBy, nudged, nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
 	NO_INTERACTION,
+	MAP_FOCUS_ID,
 	type Insets,
 	type MapInteraction,
 	type MapCamera,
 	type MapArea,
+	type MapPosition,
 	type MapLine,
 	type MapMarker,
-	type MapSurface,
-	type RoutePress
+	type MapSurface
 } from '../map-surface.ts';
 import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
 import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
 import './sketch-map-surface.css';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-const NOTE = 'Sketch: the hike to scale, without the map.';
-const HIGHLIGHT_LABEL = 'Position on the hike';
-/** What the sheet is called once it takes presses, and so the focus. */
-const SHEET_LABEL = 'Sketch map';
+
 /** How far a pin has to travel under a pointer before it is dragged rather than pressed. */
 const DRAG_THRESHOLD_PIXELS = 3;
 
@@ -71,43 +69,6 @@ interface Drag {
 	moved: boolean;
 }
 
-interface SketchSource {
-	squares: SquareSource;
-	inflate: Inflate;
-}
-// Only the explicit sketch build reads the test server's stand-in for a
-// MapLibre hit. The production fallback still draws on a blank sheet.
-class SketchRoutes {
-	enabled = true;
-	listener?: RoutePress;
-	source: SketchSource;
-	#asking?: AbortController;
-	constructor(source: SketchSource) {
-		this.source = source;
-	}
-	listen(listener: RoutePress) {
-		this.listener = listener;
-	}
-	setEnabled(enabled: boolean) {
-		this.enabled = enabled;
-		this.#asking?.abort();
-	}
-	async press(at: Coordinate) {
-		if (!this.enabled) return;
-		this.#asking?.abort();
-		this.#asking = new AbortController();
-		const { signal } = this.#asking;
-		const tile = {
-			zoom: 11,
-			x: Math.floor((at.longitude + 180) * 4),
-			y: Math.floor((at.latitude + 90) * 4)
-		};
-		const answer = await this.source.squares.square('routes', tile, signal);
-		if (answer.status !== 'found') return;
-		const [way] = await readRouteSquare(answer.file, this.source.inflate).catch(() => []);
-		if (way && !signal.aborted) this.listener?.(way.routes, at);
-	}
-}
 export function createSketchSurface(
 	container: HTMLElement,
 	opening: Bounds,
@@ -117,7 +78,34 @@ export function createSketchSurface(
 }
 
 class SketchMapSurface implements MapSurface {
+	readonly #note = element('p', 'sketch-note');
+	#sheetLabel = '';
+	setLanguage(_locale: string, t: Catalog) {
+		this.#dot.setAttribute('aria-label', t.hikePosition);
+		this.#note.textContent = t.sketchHint;
+		this.#sheetLabel = t.sketchMap;
+		if (this.#sheet.hasAttribute('aria-label')) this.#sheet.setAttribute('aria-label', t.sketchMap);
+	}
 	readonly #sheet = element('div', 'sketch-map');
+	readonly #ink = new MapDrawing(this.#sheet, {
+		ground: (p) => unproject(p, this.#viewport()),
+		press: (p) => this.#pressAt(p),
+		wheel: (delta) => this.zoomBy(delta < 0 ? 1 : -1),
+		move: (a, b, scale) => {
+			const view = this.#viewport();
+			const step = view.degreesOfLatitudePerPixel;
+			const zoom = Math.min(0.1, Math.max(0.000002, step / scale));
+			const shift = (old: number, next: number, origin: number) =>
+				((old - origin) * step) / zoom - (next - origin);
+			this.#move(
+				{ ...view, degreesOfLatitudePerPixel: zoom },
+				{
+					x: shift(a.x, b.x, view.origin.x),
+					y: shift(a.y, b.y, view.origin.y)
+				}
+			);
+		}
+	});
 	readonly #drawing = document.createElementNS(SVG_NAMESPACE, 'svg');
 	readonly #pinLayer = element('div', 'sketch-pins');
 	readonly #dot = element('div', 'sketch-dot');
@@ -156,12 +144,12 @@ class SketchMapSurface implements MapSurface {
 		this.#shown = opening;
 		this.#drawing.setAttribute('aria-hidden', 'true');
 		this.#dot.setAttribute('role', 'img');
-		this.#dot.setAttribute('aria-label', HIGHLIGHT_LABEL);
+
 		this.#dot.hidden = true;
 		this.#crosshair.setAttribute('aria-hidden', 'true');
-		const note = element('p', 'sketch-note');
-		note.textContent = NOTE;
-		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, note);
+
+		this.#sheet.id = MAP_FOCUS_ID;
+		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, this.#note);
 		this.#sheet.addEventListener('click', (event) => {
 			this.#press(event);
 		});
@@ -224,6 +212,7 @@ class SketchMapSurface implements MapSurface {
 		);
 		this.#area({
 			center: viewport.center,
+			zoom: Math.log2((360 * viewport.longitudeScale) / (512 * viewport.degreesOfLatitudePerPixel)),
 			bounds: { north: nw.latitude, west: nw.longitude, south: se.latitude, east: se.longitude }
 		});
 	}
@@ -242,6 +231,17 @@ class SketchMapSurface implements MapSurface {
 		this.#draw();
 	}
 
+	moveTo({ center, zoom }: MapPosition): void {
+		const longitudeScale = Math.cos((center.latitude * Math.PI) / 180);
+		this.#zoom = 0;
+		this.#moved = {
+			...this.#viewport(),
+			center,
+			longitudeScale,
+			degreesOfLatitudePerPixel: (360 * longitudeScale) / (512 * 2 ** zoom)
+		};
+		this.#draw();
+	}
 	saveView(): () => void {
 		const moved = this.#moved;
 		const shown = this.#shown;
@@ -309,13 +309,14 @@ class SketchMapSurface implements MapSurface {
 
 	setInteraction(interaction: MapInteraction): void {
 		this.#interaction = interaction;
+		this.#ink.listen(interaction.onDraw);
 		// Focusable, and so named, only while Enter on it does something.
 		const takesPresses = interaction.onMapPress !== null || interaction.onLinePress !== null;
 		this.#sheet.classList.toggle('sketch-map-pressable', takesPresses);
 		for (const [name, value] of [
 			['tabindex', '0'],
 			['role', 'region'],
-			['aria-label', SHEET_LABEL]
+			['aria-label', this.#sheetLabel]
 		] as const) {
 			if (takesPresses) this.#sheet.setAttribute(name, value);
 			else this.#sheet.removeAttribute(name);
@@ -323,6 +324,7 @@ class SketchMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
+		this.#ink.destroy();
 		this.routes?.setEnabled(false);
 		this.#resizes.disconnect();
 		this.#sheet.remove();

@@ -57,7 +57,7 @@ const analysis = z.strictObject({
 	difficultyRuns: z.array(
 		z.strictObject({
 			category: z.enum(DIFFICULTIES.filter((value) => value !== 'unknown' && value !== 'unmapped')),
-			coordinates: z.array(z.object(coordinates)),
+			coordinates: z.array(z.strictObject(coordinates)),
 			meters: z.strictObject({ start: count, end: count })
 		})
 	)

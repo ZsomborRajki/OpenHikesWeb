@@ -46,8 +46,12 @@ export class IndexedDBHikeLibrary extends LibraryStore {
 	override subscribe(changed: () => void) {
 		const off = super.subscribe(changed);
 		if (!this.#channel) {
-			this.#channel = new BroadcastChannel(databaseName);
-			this.#channel.onmessage = () => super.changed();
+			try {
+				this.#channel = new BroadcastChannel(databaseName);
+				this.#channel.onmessage = () => super.changed();
+			} catch {
+				/* Cross-tab notification is best effort. */
+			}
 		}
 		return () => {
 			off();

@@ -1,4 +1,5 @@
 // Standalone JVM check against the Android draft. Read only the synthetic cases.
+import app.openhikes.core.common.sync.DriveFile
 import app.openhikes.core.common.sync.DriveHike
 import app.openhikes.core.common.sync.DriveHikeCodec
 import app.openhikes.core.common.backup.ArchivedHike
@@ -96,6 +97,30 @@ private fun deletionCases(spring: DriveHike, name: DriveHike): Map<String, Drive
     )
 }
 
+// Two phones can publish different results for the same clock before either sees the other.
+private fun checkListings(codec: DriveHikeCodec, cases: Map<String, DriveHike>, web: Map<String, ByteArray>) {
+    fun checkListing(expected: String, vararg heads: String) {
+        val result = cases.getValue(expected)
+        val current = heads.map(cases::getValue)
+        val files = (listOf("spring") + heads).flatMap { key ->
+            listOf(codec.encode(cases.getValue(key)), web.getValue(key))
+        }
+        for (listing in listOf(files, files.reversed())) {
+            val reader = codec.Reader(result.id)
+            listing.forEachIndexed { index, bytes -> reader.add(DriveFile("file-$index", result.id), bytes) }
+            check(reader.missing().isEmpty())
+            val records = reader.records().values.toList()
+            check(records.size == current.size && records.toSet() == current.toSet()) { "Heads for $expected" }
+            check(DriveHike.merge(records) == result) { "Merge for $expected" }
+        }
+    }
+
+    checkListing("direct", "tombstone", "name", "ridge")
+    checkListing("compacted", "tombstone", "name")
+    checkListing("staged", "compacted", "ridge")
+    checkListing("staged", "direct", "staged")
+}
+
 private fun recordingCases(first: DriveHike, trail: ArchivedHike): Map<String, DriveHike> {
     fun walk(distance: Double) = ArchivedWalk(
         "recorded", 50L, 100L, distance, distance / 2, endReason = TrailWalkEndReason.RECORDED.storedId
@@ -166,5 +191,6 @@ fun main(args: Array<String>) {
         check(codec.decode(trail.id, fixture(key).readBytes()) == record)
         check(codec.decode(trail.id, web.getValue(key)) == record) { key }
     }
+    checkListings(codec, cases, web)
     println("Android validated all ${cases.size} fixtures and TypeScript results.")
 }

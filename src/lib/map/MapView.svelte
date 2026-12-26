@@ -2,10 +2,11 @@
 	The map on the page. It starts a map surface once, keeps it showing what
 	the scene describes, and takes it down with the page.
 
-	Nothing here reads the scene. `syncScene` does, in effects of its own, so
-	a change to the map never runs this component again.
+	Read the initial style here. After the map starts, `syncScene` keeps
+	the surface up to date in effects of its own.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { onMount } from 'svelte';
 	import MapControls from './MapControls.svelte';
@@ -13,6 +14,9 @@
 	import type { MapScene } from './map-scene.svelte.ts';
 	import type { Insets, MapSurface, MapSurfaceFactory } from './map-surface.ts';
 	import { syncScene } from './scene-sync.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		dark: boolean;
@@ -31,7 +35,7 @@
 	let ready = $state.raw<MapSurface>();
 	const units = useUnits();
 	$effect(() => {
-		ready?.setDark?.(dark);
+		ready?.setLanguage?.(language.locale, t);
 	});
 	const feet = $derived(units.format.road !== 'metric');
 	$effect(() => {
@@ -48,12 +52,14 @@
 		let unmounted = false;
 		let tearDown: (() => void) | null = null;
 
-		createSurface(container).then(
+		createSurface(container, scene.style).then(
 			(surface) => {
 				if (unmounted) {
 					surface.destroy();
 					return;
 				}
+				// Measure translated credits before syncScene positions the opening camera.
+				surface.setLanguage?.(language.locale, t);
 				ready = surface;
 				const stopSync = syncScene(scene, surface, () => clear);
 				tearDown = () => {
@@ -73,14 +79,14 @@
 	});
 </script>
 
-<section class="map" aria-label="Map" style:--map-control-width="{controlWidth}px">
+<section class="map" aria-label={t.map} style:--map-control-width="{controlWidth}px">
 	<div data-dark-map={dark} class="surface" bind:this={container}></div>
 	{#if ready}
 		<MapControls {shortMap} surface={ready} {scene} {locate} {insets} {covered} />
 	{/if}
 	{#if failed}
 		<p class="failure" role="alert">
-			The map couldn’t load. Check the connection, then reload the page.
+			{t.mapLoadFailed}
 		</p>
 	{/if}
 </section>
@@ -90,6 +96,11 @@
 	.surface {
 		position: absolute;
 		inset: 0;
+	}
+
+	/* The stroke preview belongs above pins but below the controls and panel. */
+	.surface {
+		isolation: isolate;
 	}
 
 	/* A tab stop must never scroll the map independently of its camera. */
@@ -121,8 +132,8 @@
 	}
 
 	.surface :global(button[aria-haspopup='dialog']:not(:has(img))) {
-		background: var(--map-route-color);
-		color: var(--map-on-route-color);
+		background: var(--route-color);
+		color: var(--on-route-color);
 		font: var(--text-subheadline-strong);
 	}
 

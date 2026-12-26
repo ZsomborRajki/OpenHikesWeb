@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import ElevationChart from './ElevationChart.svelte';
 	import { figureTiles } from './hike-figures.ts';
 	import type { TrailMeasurement } from './hike-trail.ts';
+	import type { HikeTiming } from './hike-timing.ts';
+	import HikeSegments from './HikeSegments.svelte';
 	import HikeStatistics from './HikeStatistics.svelte';
 	import HikeTrailSection from './HikeTrailSection.svelte';
 	import RouteColoringPicker from './RouteColoringPicker.svelte';
@@ -12,9 +15,13 @@
 	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	const units = useUnits();
 
 	interface Props {
+		timing?: HikeTiming;
 		photoMeters?: number | undefined;
 		hike: Pick<SharedHike, 'route' | 'figures'> & { readonly tint: string | null };
 		/** What the line is colored by. */
@@ -29,6 +36,7 @@
 	}
 
 	let {
+		timing,
 		photoMeters,
 		hike,
 		coloring,
@@ -43,7 +51,7 @@
 	const outcome = $derived(coloringOutcome(coloring, shades, trail));
 </script>
 
-<HikeStatistics tiles={figureTiles(hike, units.format)} />
+<HikeStatistics tiles={figureTiles(hike, units.format, t, timing)} />
 
 {#if profile !== null}
 	<ElevationChart
@@ -62,8 +70,12 @@
 	{coloring}
 	{outcome}
 	hasHeights={profile !== null}
-	{...readingHeights && coloring === 'elevation' ? { caption: 'Reading elevations…' } : {}}
+	{...readingHeights && coloring === 'elevation' ? { caption: t.readingElevations } : {}}
 	onChoose={onColor}
 />
+
+{#if timing && timing.segments.length > 0}
+	<HikeSegments segments={timing.segments} />
+{/if}
 
 <HikeTrailSection trail={trail.status === 'measured' ? trail.analysis : null} />

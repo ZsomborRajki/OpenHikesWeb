@@ -1,39 +1,94 @@
 <script lang="ts">
+	import Languages from '@lucide/svelte/icons/languages';
+	import { fill, LANGUAGES } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	const units = useUnits();
-	const roads = { metric: 'km, m', us: 'mi, ft', uk: 'mi, yd, ft' };
-	const temperatures = { fahrenheit: '°F', celsius: '°C' };
+	const roads = $derived({ metric: t.metricShort, us: t.usShort, uk: t.ukShort });
+	const temperatures = $derived({ fahrenheit: t.fahrenheitShort, celsius: t.celsiusShort });
+	let details: HTMLDetailsElement;
+	let picker: HTMLSelectElement;
+	function retry(choice: string) {
+		details.open = true;
+		picker.focus();
+		void language.choose(choice);
+	}
 </script>
 
 <details>
-	<summary>Units · {roads[units.format.road]} · {temperatures[units.format.degrees]}</summary>
+	<summary>{t.units} · {roads[units.format.road]} · {temperatures[units.format.degrees]}</summary>
 	<label>
-		Distance, elevation and wind
+		{t.unitLabel}
 		<select
 			value={units.distance}
 			onchange={(event) => units.chooseDistance(event.currentTarget.value)}
 		>
-			<option value="auto">Automatic ({roads[units.defaults.road]})</option>
-			<option value="metric">Kilometers and meters</option>
-			<option value="us">Miles and feet</option>
-			<option value="uk">Miles, yards and feet</option>
+			<option value="auto">{fill(t.automaticChoice, { value: roads[units.defaults.road] })}</option>
+			<option value="metric">{t.metric}</option>
+			<option value="us">{t.usUnits}</option>
+			<option value="uk">{t.ukUnits}</option>
 		</select>
 	</label>
 	<label>
-		Temperature
+		{t.temperature}
 		<select
 			value={units.temperature}
 			onchange={(event) => units.chooseTemperature(event.currentTarget.value)}
 		>
-			<option value="auto">Automatic ({temperatures[units.defaults.temperature]})</option>
-			<option value="celsius">Celsius</option>
-			<option value="fahrenheit">Fahrenheit</option>
+			<option value="auto">
+				{fill(t.automaticChoice, { value: temperatures[units.defaults.temperature] })}
+			</option>
+			<option value="celsius">{t.celsius}</option>
+			<option value="fahrenheit">{t.fahrenheit}</option>
 		</select>
 	</label>
-	<p>Reloading the page restores your browser’s units.</p>
+	<p>{t.reloadUnits}</p>
 </details>
 
+<details class="language" bind:this={details}>
+	<summary>
+		<Languages aria-hidden="true" size={16} />
+		{t.language} · {LANGUAGES[language.language]}
+	</summary>
+	<label>
+		{t.language}
+		<select
+			bind:this={picker}
+			value={language.choice}
+			aria-busy={language.pending}
+			onchange={(e) => void language.choose(e.currentTarget.value)}
+		>
+			<option value="auto">
+				{fill(t.automaticChoice, { value: LANGUAGES[language.browser] })}
+			</option>
+			{#each Object.entries(LANGUAGES) as [code, name] (code)}
+				<option lang={code} value={code}>{name}</option>
+			{/each}
+		</select>
+	</label>
+	<p>{t.reloadLanguage}</p>
+</details>
+{#if language.failed}
+	{@const choice = language.failed}
+	<p role="alert">
+		{t.languageFailed}
+		<button type="button" onclick={() => retry(choice)}>{t.tryAgain}</button>
+	</p>
+{/if}
+
 <style>
+	button {
+		color: var(--accent);
+		min-height: var(--tap-target);
+	}
+
+	.language :global(svg) {
+		vertical-align: middle;
+	}
+
 	details {
 		margin-top: var(--space-4);
 		padding-inline: var(--space-3);

@@ -5,6 +5,8 @@
 	closing actions offer (HikeRouteTrimLink.swift), or get the app.
 -->
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { Snippet } from 'svelte';
 	import type { ReadWeather } from './weather.ts';
 	import WeatherSection from './WeatherSection.svelte';
@@ -18,6 +20,7 @@
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import { APP_STORE_URL } from './app-store.ts';
+	import { hikeTiming } from './hike-timing.ts';
 	import { hikeSubtitle, placeKindName } from './hike-figures.ts';
 	import type { TrailMeasurement } from './hike-trail.ts';
 	import HikeMeasurements from './HikeMeasurements.svelte';
@@ -25,10 +28,16 @@
 	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	interface Props {
+		homeHref: string;
 		places: Snippet;
 		readWeather: ReadWeather;
 		hike: SharedHike;
+		/** Epoch milliseconds for a GPX clock. Never supplied by a link. */
+		startsAt?: number | null;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
 		/** The stretches the map colors the line in, by `coloring`. */
@@ -43,6 +52,8 @@
 	}
 
 	let {
+		homeHref,
+		startsAt = null,
 		places,
 		readWeather,
 		hike,
@@ -54,33 +65,38 @@
 		onDownload,
 		onScrub
 	}: Props = $props();
+	const timing = $derived(hikeTiming(hike, startsAt));
 </script>
 
 <Screen>
-	<ScreenHeader title={hike.title} subtitle={hikeSubtitle(hike)} />
+	<ScreenHeader
+		back={{ href: homeHref, label: t.trails }}
+		title={hike.title}
+		subtitle={hikeSubtitle(hike, language.locale, t)}
+	/>
 
 	{#if hike.sharedBy !== null}
-		<p class="shared-by">Shared by {hike.sharedBy}</p>
+		<p class="shared-by">{fill(t.sharedBy, { name: hike.sharedBy })}</p>
 	{/if}
 
-	<HikeMeasurements {hike} {coloring} {shades} {trail} {onColor} {onScrub} />
+	<HikeMeasurements {timing} {hike} {coloring} {shades} {trail} {onColor} {onScrub} />
 
 	{#if hike.notes !== null}
 		<section class="section" aria-labelledby="notes-heading">
-			<h2 id="notes-heading">Notes</h2>
+			<h2 id="notes-heading">{t.notes}</h2>
 			<p class="notes">{hike.notes}</p>
 		</section>
 	{/if}
 
 	{#if hike.places.length > 0}
 		<section class="section" aria-labelledby="places-heading">
-			<h2 id="places-heading">Places</h2>
+			<h2 id="places-heading">{t.places}</h2>
 			<GroupedList>
 				{#each hike.places as place, index (index)}
 					<li class="place">
 						<span class="name">{place.name}</span>
 						<span class="detail">
-							{placeKindName(place.kind)}{place.note === null ? '' : ` · ${place.note}`}
+							{placeKindName(place.kind, t)}{place.note === null ? '' : ` · ${place.note}`}
 						</span>
 					</li>
 				{/each}
@@ -91,10 +107,10 @@
 	{@render places()}
 	<WeatherSection route={hike.route} {readWeather} />
 	<ActionRow>
-		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
-		<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>
+		<ActionButton icon={Download} onclick={onDownload}>{t.downloadGpx}</ActionButton>
+		<ActionButton icon={PenLine} href={editHref}>{t.editRoute}</ActionButton>
 		<ActionButton variant="prominent" icon={Smartphone} href={APP_STORE_URL}>
-			Get OpenHikes
+			{t.getOpenHikes}
 		</ActionButton>
 	</ActionRow>
 </Screen>

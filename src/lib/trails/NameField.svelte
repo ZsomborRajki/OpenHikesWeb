@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import Search from '@lucide/svelte/icons/search';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import {
@@ -10,6 +11,9 @@
 		type ReadNames
 	} from './name-search.ts';
 	import type { TrailAddress } from './trail-address.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Option {
 		name: string;
@@ -37,12 +41,12 @@
 	let selected = $state<string>();
 	let answer = $state.raw<Awaited<ReturnType<ReadNames>>>();
 	let confirmed = $state(false);
-	const label = $derived(open ? 'Search trails and places' : 'Search for a place');
+	const label = $derived(open ? t.searchTrailsPlaces : t.searchPlace);
 	const query = $derived(open ? classifyName(text) : classifyStop(text));
 	const results = $derived(typeof answer === 'object' ? answer : undefined);
 	const groups = $derived([
 		{
-			title: 'My Hikes',
+			title: t.myHikes,
 			rows:
 				local && !(typeof query === 'object' && query.point)
 					? matchHikes(local.hikes, text)
@@ -55,7 +59,7 @@
 					: []
 		},
 		{
-			title: 'Trails',
+			title: t.trails,
 			rows:
 				(open ? results : undefined)?.trails.map((row) => ({
 					name: row.name,
@@ -64,35 +68,35 @@
 				})) ?? []
 		},
 		{
-			title: 'Places',
+			title: t.places,
 			rows:
 				results?.places.map((row) => ({
 					name: row.name,
-					hint: row.kind + ' · ' + location(row),
+					hint: kindName(row.kind) + ' · ' + location(row),
 					choose: () => show(row)
 				})) ?? []
 		},
 		{
-			title: 'Trail number',
+			title: t.trailNumber,
 			rows:
 				typeof query === 'object' && query.explicit && !confirmed
 					? [
 							{
 								name: query.explicit,
-								hint: 'Search as a trail number',
+								hint: t.searchNumber,
 								choose: null
 							}
 						]
 					: []
 		},
 		{
-			title: 'Coordinates',
+			title: t.coordinates,
 			rows:
 				typeof query === 'object' && query.point
 					? [
 							{
 								name: text.trim(),
-								hint: open ? 'Show on map' : 'Use coordinates',
+								hint: open ? t.showOnMap : t.useCoordinates,
 								choose: () => show({ ...query.point, name: open ? text.trim() : '' })
 							}
 						]
@@ -103,6 +107,23 @@
 	const visible = $derived(expanded && !composing && rows.length > 0);
 	const active = $derived(visible ? rows.find((row) => optionId(row) === selected) : undefined);
 
+	function kindName(value: string) {
+		const kinds = [
+			'city',
+			'town',
+			'village',
+			'hamlet',
+			'peak',
+			'pass',
+			'hut',
+			'lake',
+			'valley',
+			'range',
+			'park'
+		] as const;
+		const key = kinds.find((kind) => kind === value);
+		return key ? t[key] : value;
+	}
 	function location(point: Coordinate) {
 		return point.latitude.toFixed(3) + ', ' + point.longitude.toFixed(3);
 	}
@@ -237,21 +258,20 @@
 	</label>
 	<div role="status">
 		{#if expanded && !composing}
-			{#if query === 'outside'}Those coordinates are outside the map.
-			{:else if query === 'incomplete'}Enter latitude and longitude, like 47.63, 12.95.
-			{:else if query === 'long'}Use up to eight words and 96 characters.
-			{:else if query === 'short'}Type at least two letters or digits.
-			{:else if answer === 'offline'}We couldn’t connect. Check your connection and try again.
-			{:else if answer === 'unavailable'}Trail and place search is unavailable. Try again later.
-			{:else if answer === 'limited'}Too many searches. Try again in a minute.
-			{:else if visible}{rows.length}
-				{rows.length === 1 ? 'result' : 'results'}. Use the arrow keys to choose.
-			{:else if results}No matches. Try another name.
-			{:else}Searching…{/if}
+			{#if query === 'outside'}{t.coordinatesOutside}
+			{:else if query === 'incomplete'}{t.coordinatesHint}
+			{:else if query === 'long'}{t.nameLength}
+			{:else if query === 'short'}{t.nameMinimum}
+			{:else if answer === 'offline'}{t.searchConnection}
+			{:else if answer === 'unavailable'}{t.searchUnavailable}
+			{:else if answer === 'limited'}{t.tooManySearches}
+			{:else if visible}{language.count(t.searchCount, rows.length)}
+			{:else if results}{t.noMatches}
+			{:else}{t.searching}{/if}
 		{/if}
 	</div>
 	{#if visible}
-		<div role="listbox" aria-label="Search results" {id}>
+		<div role="listbox" aria-label={t.searchResults} {id}>
 			{#each groups as group (group.title)}
 				{#if group.rows.length}
 					<div role="group" aria-label={group.title}>

@@ -18,6 +18,8 @@
 
 /** The tile server, with no slash at the end. The page's policy in `vite.config.ts` names it too. */
 export const TILE_SERVER = 'https://tiles.openhikes.app';
+/** The Standard raster layer, requested only for the OSM Carto choice. */
+export const CARTO_SERVER = 'https://tile.openstreetmap.org';
 
 /** The manifest's own format. Another version may mean anything, so it names nothing. */
 const MANIFEST_VERSION = 1;

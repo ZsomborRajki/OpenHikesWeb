@@ -118,7 +118,12 @@ describe('Android format 1 synthetic records', () => {
 		expect(staged.hike?.places).toBeUndefined();
 		expect(staged.version.places).toBeUndefined();
 	});
-	it('requires an explicit deletion and a new edit to restore', () => {
+	it('loses the spring even when both equal-clock results reach the next reader', () => {
+		const { spring, direct, staged } = data;
+		expect(merge(spring, direct, staged, direct)).toStrictEqual(staged);
+		expect(merge(staged, direct, staged, spring)).toStrictEqual(staged);
+	});
+	it('requires a checkpoint for deletion and treats any new live edit as a restore', () => {
 		expect(() => merge()).toThrow('No evidence');
 		expect(() => changed(null, null, 'web')).toThrow('checkpoint');
 		const unchanged = changed(data.initial, data.initial.hike, 'web');

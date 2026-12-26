@@ -8,17 +8,12 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { checkDrawing } from './map-drawing.ts';
 import { hasMapColors } from './map-colors.ts';
 import { serveTileServer } from '../support/tiles.ts';
-import { snapshot } from '#lib/hikes/weather.fixtures.ts';
+import { stubServices } from './services.ts';
 
-// Only the map is live. The static preview has no weather Worker.
-test.beforeEach(async ({ page }) => {
-	await page.route('**/api/photos', (r) => r.fulfill({ json: { photos: [] } }));
-	await page.route('**/api/places/*', (r) => r.fulfill({ json: { article: null, photo: null } }));
-	await page.route('**/api/search/square', (route) => route.fulfill({ json: [] }));
-	await page.route('**/api/weather', (route) => route.fulfill({ json: snapshot() }));
-});
+test.beforeEach(stubServices);
 
 const WALK_ID = 'thumseeWalkFixture0001';
 const WALK = readFileSync(
@@ -134,8 +129,9 @@ test('moves to the archives the manifest names when the first it was given are a
 			route.fulfill({ status: 410, headers: CROSS_ORIGIN, body: 'No such archive' })
 		);
 
-	// The welcome map frames nothing new once it stands, so only its first tiles can tell it.
-	await page.goto('/');
+	// Keep the map too wide for a trail search, which reads its own manifest.
+	await page.goto('/#map=47.000,10.000,5.00');
+	await expect(page.getByText(/Zoom in to search/)).toBeVisible();
 
 	await expect
 		.poll(() => requested.some((url) => /\/planet-\d{8}\/\d+\/\d+\/\d+\.mvt$/.test(url)))
@@ -319,7 +315,7 @@ test('zooms around a fix on the visible map and returns to the hike', async ({ p
 	const before = await centerOf(dot);
 	const label = await scale.innerText();
 	await page.getByText(/^Units ·/).press('Enter');
-	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 	await roads.selectOption('us');
 	await expect(scale).toHaveText(/(mi|ft)\s*$/);
 	await expect(
@@ -491,6 +487,10 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
 });
 
+test('Draw captures a line on MapLibre without taking over wheel zoom', async ({ page }) => {
+	await checkDrawing(page);
+});
+
 test('repaints the same camera, forest, water and shaded hike in both appearances', async ({
 	page
 }) => {
@@ -513,13 +513,13 @@ test('repaints the same camera, forest, water and shaded hike in both appearance
 	const camera = await centerOf(start);
 	const modes = page.getByRole('button', { name: 'Map Modes' });
 	await modes.press('Enter');
-	await page.getByRole('radio', { name: 'Automatic' }).press('ArrowRight');
+	await page.getByRole('radio', { name: 'OpenHikes Dark', exact: true }).press('ArrowLeft');
 	await page.keyboard.press('Escape');
 	await expect(start).toHaveCSS('background-color', 'rgb(27, 127, 59)');
 	await expect.poll(() => hasMapColors(page, day), { timeout: 30000 }).toBe(true);
 	expect(await centerOf(start)).toEqual(camera);
 	await modes.press('Enter');
-	await page.getByRole('radio', { name: 'Light' }).press('ArrowLeft');
+	await page.getByRole('switch', { name: 'Match device appearance' }).press('Space');
 	await page.keyboard.press('Escape');
 	await expect.poll(() => hasMapColors(page, night), { timeout: 30000 }).toBe(true);
 	expect(await centerOf(start)).toEqual(camera);

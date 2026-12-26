@@ -6,6 +6,9 @@
 	Trail"), its field showing the name the file gets if it is left blank.
 	-->
 <script lang="ts">
+	import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack } from 'svelte';
 	import type { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
 	import type { SharedPlace } from '#lib/hikes/share-document.ts';
@@ -19,6 +22,9 @@
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		maker: TrailMaker;
@@ -51,7 +57,7 @@
 	const partial = $derived(maker.recovery === 'partial');
 	const limited = $derived(maker.waypoints.length > IOS_WAYPOINTS);
 	const blocked = $derived(pending || (partial && !acceptPartial) || (limited && !acceptLimit));
-	const routing = $derived(isRouting(maker.draft));
+	const routing = $derived(isRouting(maker.draft) || !!maker.tracing.pending);
 	// A routing answer can replace the temporary straight line while the
 	// dialog is open. Never offer stale places from that line.
 	$effect(() => {
@@ -87,14 +93,14 @@
 		event.preventDefault();
 		if (blocked) return;
 		naming = false;
-		onDownload(title, browser?.waypoints([]) ?? []);
+		onDownload(trimmedAsTheAppTrims(title) || placeholder, browser?.waypoints([]) ?? []);
 	}
 </script>
 
 <div class="actions">
 	<ActionRow>
 		<ActionButton variant="prominent" icon={Download} disabled={!canDownload} onclick={askForName}>
-			Download GPX
+			{t.downloadGpx}
 		</ActionButton>
 		<ActionButton
 			variant="destructive"
@@ -102,40 +108,37 @@
 			disabled={!canStartOver}
 			onclick={onStartOver}
 		>
-			Start Over
+			{t.startOver}
 		</ActionButton>
 	</ActionRow>
-	<p class="footnote">Open the file with OpenHikes on an iPhone, and the trail is there to walk.</p>
+	<p class="footnote">{t.openOnIphone}</p>
 </div>
 
-<Dialog
-	bind:open={naming}
-	title="Name Your Trail"
-	message="Give this trail a name, or leave it blank to keep the default."
->
+<Dialog bind:open={naming} title={t.nameTrail} message={t.nameTrailHint}>
 	<form onsubmit={download}>
-		<input type="text" aria-label="Name" maxlength={128} {placeholder} bind:value={title} />
-		{#if pending}<p role="status">Looking up stop names…</p>
+		<input type="text" aria-label={t.name} maxlength={128} {placeholder} bind:value={title} />
+		{#if pending}<p role="status">{t.checkingStops}</p>
 		{:else if partial}
 			<label>
-				<input type="checkbox" bind:checked={acceptPartial} />Some stop names couldn’t be checked.
-				Download even if some waypoints are missing.
+				<input type="checkbox" bind:checked={acceptPartial} />{t.stopNamesFailed}
 			</label>
 		{/if}
 		{#if limited}
 			<label>
-				<input type="checkbox" bind:checked={acceptLimit} />Download all {maker.waypoints.length} waypoints.
-				OpenHikes on iOS imports only the first {IOS_WAYPOINTS}.
+				<input type="checkbox" bind:checked={acceptLimit} />{fill(t.downloadWaypoints, {
+					count: maker.waypoints.length,
+					limit: IOS_WAYPOINTS
+				})}
 			</label>
 		{/if}
 		{#if naming && routing}
-			<p role="status">Finding paths… Wait for nearby waypoints, or download the line as drawn.</p>
+			<p role="status">{t.waitForWaypoints}</p>
 		{:else if naming && browser}
 			<WaypointChoices {browser} included={maker.waypoints.length} />
 		{/if}
 		<div class="choices">
-			<ActionButton onclick={() => (naming = false)}>Cancel</ActionButton>
-			<ActionButton variant="prominent" disabled={blocked} submit>Download</ActionButton>
+			<ActionButton onclick={() => (naming = false)}>{t.cancel}</ActionButton>
+			<ActionButton variant="prominent" disabled={blocked} submit>{t.download}</ActionButton>
 		</div>
 	</form>
 </Dialog>

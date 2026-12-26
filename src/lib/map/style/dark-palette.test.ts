@@ -12,7 +12,8 @@ const night = openHikesStyle({
 	language: 'de',
 	tileServer: TILE_SERVER,
 	archives: DEFAULT_ARCHIVES,
-	dark: true
+	mode: 'dark',
+	reliefProtocol: 'localrelief'
 });
 
 function color(id: string, name: string, kind = '', detail = ''): string {

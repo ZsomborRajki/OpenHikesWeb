@@ -8,18 +8,22 @@ per app. That alone cannot establish visibility across these two OAuth clients.
 
 ## Offline format check
 
-The 43 synthetic files in `fixtures/` match Android’s
-[`feat/google-drive-library-sync` at 236b7fa](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/236b7fa47cbf1fd1b4ad5922b28dd80feb233432).
-The original ten contain no places and still decode unchanged. This
-commit still calls the format 1 but rejects place-bearing records without
+All 43 synthetic files in `fixtures/` passed an offline JVM comparison.
+The original ten have no places. The other 33 came from
+[Android 236b7fa](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/236b7fa47cbf1fd1b4ad5922b28dd80feb233432).
+The latest comparison and [Room check](#offline-deletion-check) use
+a full export of [Android merge 8494837](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/8494837d4d06a9c68b9ee29cc6940713397bcd4a).
+This is the tree merged by [Android #976](https://github.com/ZsomborRajki/OpenHikesAndroid/pull/976).
+Only the relevant modules and tests were built.
+
+The codec still calls the format 1 but rejects place-bearing records without
 `version.places` marks. These checks cannot establish compatibility with
-older folders. The other 33 fixtures were generated with that commit’s
-JVM build. The relevant sources in `core/common` have these SHA-256 digests.
+older folders. The JVM comparison used these `core/common` source digests.
 
 | Source                    | SHA-256                                                            |
 | ------------------------- | ------------------------------------------------------------------ |
-| `DriveHike.kt`            | `2238143614f23cd65274dd7ad3387d801ea8e0128a8c4578a08da53610734352` |
-| `DriveHikeCodec.kt`       | `e711e53d642fa24e8d226f62cb53bcaa80f3600a1220a3a8eb9e2e58bb57d00e` |
+| `DriveHike.kt`            | `7845b90e539e1ad9342fe7b30c8985306ef880934693b271c0bbd6a6839e6acc` |
+| `DriveHikeCodec.kt`       | `911de67980da0b0f98173d531d3ecf342d4aad03a92f5b970cf7674704901fe8` |
 | `LibraryArchiveCodec.kt`  | `73db642cd4c086944a11a2fd43a457dd8f68457c461e45fd99adabe21a301ece` |
 | `LibraryArchiveFormat.kt` | `69a17b5d29c31ca6bef2a83b66136c03affee9ea416699ec95d5ca8bceb7de25` |
 
@@ -60,7 +64,7 @@ and accounts.
 
 ## Release blockers
 
-**Place loss.** The passing tests reproduce a defect in the pinned draft.
+**Place loss.** The passing tests reproduce a defect in the pinned merge.
 Start with `spring`. One writer deletes the whole hike (`tombstone`).
 Another renames the hike to “Ridge” and keeps the spring (`ridge`).
 A third branch (`name`) changed the hike without ever seeing the spring.
@@ -71,28 +75,104 @@ Joining the deletion and rename keeps the spring (`retained`).
   now covers the spring’s write even though the live branch never saw
   it. Joining that result with `ridge` treats the spring as removed
   (`staged`). Both final clocks are identical.
+- If both results reach the next reader, the spring is still lost.
+  `Golden.kt` feeds Android’s `DriveHikeCodec.Reader` both Kotlin and
+  TypeScript uploads, including the ancestor and repeats, in both orders.
+  The reader keeps both distinct versions, `direct` and `staged`.
+  `DriveHike.merge` returns `staged`, as does the TypeScript replay.
 
 Keep sync disabled until Android fixes this and both clients pass a
 regression requiring the spring and its mark to survive both groupings,
-including reversed inputs, retries and a codec round trip.
+including reversed inputs, retries, a codec round trip and a later merge of
+both results.
 
-**Deletion and sharing.** In the pinned Android source, `DriveLibrary.kt`
-records the incoming deletion but keeps a hike with local photos.
-`RoomDriveReconcilerTest.kt` confirms that the row remains and the deletion
-callback never runs. That skips `links.onHikeDeleted` in
-`DriveLibraryChanges.kt`. A public link can remain active even on the
-device holding its withdrawal key. When the row does disappear,
-`HikeLinkRepository.kt` launches withdrawal asynchronously for local
-and remote deletions. Drive’s `SYNCED` status cannot confirm withdrawal.
+**Deletion and sharing.** The Room check reproduced a missed deletion
+callback, an unintended Drive upload and a confirmed link remaining open
+on a simulated server.
 
-`DriveReconciler.kt` keeps the retained copy deleted remotely only while
-the revision matches the checkpoint. A later edit can publish it again.
-The web proposal requires explicit restore. Before enabling sync, require
-an Android regression with a local photo, an active link and its key,
-an incoming deletion and a subsequent edit. Verify the photo survives,
-withdrawal retries until the server confirms the link has stopped,
-and the edit cannot republish the hike without explicit restore. Restoring
-must leave the link stopped.
+- `DriveLibrary.kt` records the incoming deletion but keeps a hike with
+  local photos. This skips `effects.deleted` and therefore
+  `links.onHikeDeleted` in `DriveLibraryChanges.kt`. A confirmed link can
+  stay public even on the device holding its key. The foreground check in
+  `HikeLinkRepository.kt` cannot identify it as orphaned while the hike
+  remains. Even when the row disappears, withdrawal runs asynchronously.
+  A completed Drive sync cannot confirm that a link has stopped.
+- `DriveReconciler.kt` now records a digest of the retained copy. With a
+  matching receipt, changing auto-follow and changing it back before
+  syncing leaves the tombstone intact. The photo deletion case in
+  `RoomDriveReconcilerTest.kt` expects this and checks that the deletion
+  callback did not run. A lasting rename changes the digest. With the
+  tombstone checkpoint still present, `record` can then call
+  `DriveHike.changed` and sync a live descendant without explicit restore.
+  Losing only the device checkpoint also leaves a path to publication.
+  Keep the portable receipt and account, then rename the retained copy.
+  When the remote tombstone matches the receipt, `recover` can use it
+  as the ancestor of a live edit from a fresh writer. If Drive has no
+  version of that hike, the same edit can start a new live history.
+
+Before enabling sync, require an Android regression with a local photo,
+a confirmed public link and its key, an incoming deletion and a lasting
+rename. Repeat with the device checkpoint missing, both with and without
+the remote tombstone. Verify the photo survives, withdrawal retries until the server
+confirms the link has stopped, and the rename cannot republish the hike
+without explicit restore. Restoring must leave the link stopped.
+
+## Offline deletion check
+
+[RoomDrivePhotoRetentionTest.kt](RoomDrivePhotoRetentionTest.kt) reproduces
+the risk on three simulated phones. One deletes a synced hike. A second
+has a local photo and keeps the hike after seeing that deletion. Its photo
+row survives and its deletion callback never runs. A third, fresh phone
+syncs after the second phone either leaves the hike alone or renames it.
+Each phone uses Android’s own in-memory Room databases. The Drive files
+and deletion callback are stand-ins.
+
+| What the second phone still has before it syncs again | Unchanged on phone two | Renamed on phone two |
+| ----------------------------------------------------- | ---------------------- | -------------------- |
+| Device checkpoint and Drive tombstone                 | Absent on phone three  | Back on phone three  |
+| Only the Drive tombstone                              | Absent on phone three  | Back on phone three  |
+| Neither                                               | Absent on phone three  | Back on phone three  |
+
+All six tests passed, **reproducing the bug**. The account and portable
+receipt survive in every case.
+
+[RoomDriveLinkRetentionTest.kt](RoomDriveLinkRetentionTest.kt) adds four
+cases. It creates a confirmed link with Android’s own link repository and
+Room link table, a hike reader backed by the same databases and a fake
+publisher. The test fixture forwards the same deletion event as
+`PhoneDriveLibraryEffects` to `onHikeDeleted`.
+
+- With a local photo, neither foregrounding the app nor creating a fresh
+  link repository attempted withdrawal. The link stayed open.
+- Without a photo, withdrawal succeeded. A simulated network failure kept
+  the key and pending state until the next foreground retry. In a separate
+  control, a fresh repository recovered a missed callback.
+
+The 24 Android reconciler and 18 recovery tests passed too. None of these
+52 cases uses Google, photo bytes, a real process restart or a live server.
+The link and rename cases are separate. A fix still needs to pass the
+combined scenario and an explicit restore without reopening the link.
+
+### Repeat the full offline check
+
+Use Python 3.12+, Node 24+, the Android SDK and JDK, and trusted local
+caches of Gradle 9.9.2, its project dependencies and Robolectric’s
+instrumented Android jars. Use Git with `--no-lazy-fetch` and an Android
+clone that already contains the pinned merge, its tree and all its files.
+The export stops on missing objects without fetching them.
+Run this from the web repository root. The last argument is a directory
+with the cached `android-all-instrumented-*.jar` files directly inside it.
+
+```sh
+python3 scripts/drive/check-room.py ../OpenHikesAndroid /path/to/instrumented-jars
+```
+
+[check-room.py](check-room.py) exports that commit into a temporary directory.
+It adds only the two test files and a deletion callback in the test fixture,
+sets offline mode for Gradle and the Robolectric test JVM, checks the counts
+in the test reports and runs the Kotlin and TypeScript comparison above.
+It leaves the Android checkout untouched. A pass at this revision confirms
+the defects are reproducible. It cannot clear the release blockers.
 
 ## Prepare a disposable test
 
@@ -108,8 +188,9 @@ must leave the link stopped.
    Kotlin Android app. Start with Android Studio's Empty Activity, replace
    its activity with [MainActivity.kt](MainActivity.kt), adjust the package,
    add the INTERNET manifest permission and
-   `implementation("com.google.android.gms:play-services-auth:21.4.0")` to
-   the app dependencies. Keep AndroidX Activity. Follow Google's
+   both `implementation("com.google.android.gms:play-services-auth:21.4.0")`
+   and `implementation("com.google.code.gson:gson:2.11.0")` to the app
+   dependencies. Keep AndroidX Activity. Follow Google's
    [authorization setup](https://developer.android.com/identity/authorization).
    Keep the tester foregrounded, in one orientation, throughout each action.
 3. From the web repository root build into an empty temporary directory.

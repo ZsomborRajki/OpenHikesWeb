@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, expect, it, vi } from 'vitest';
 import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
 import { Gallery } from './gallery.svelte.ts';
@@ -32,7 +33,7 @@ describe('A gallery', () => {
 		if (!p) throw new Error();
 		gallery.point(p);
 		expect(gallery.marked).toBe(p);
-		const map = gallery.withPins(EMPTY_MAP_CONTENT);
+		const map = gallery.withPins(en, EMPTY_MAP_CONTENT);
 		const marker = map.markers[0];
 		expect(marker?.action?.current).toBe(true);
 		expect(marker?.glyph).toBe('1');
@@ -41,7 +42,7 @@ describe('A gallery', () => {
 		gallery.show(p);
 		expect(gallery.marked).toBe(p);
 		const frame = { north: 1, south: 0, east: 361, west: 360 };
-		const focused = gallery.withPins({ ...map, frame });
+		const focused = gallery.withPins(en, { ...map, frame });
 		expect(focused.markers[3]?.coordinate.longitude).toBe(360);
 		expect(focused.focus?.north).toBeGreaterThan(0);
 		gallery.point(p);

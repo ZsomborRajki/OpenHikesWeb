@@ -58,7 +58,9 @@ async function run(operation: 'create' | 'read' | 'absent' | 'remove' | 'recover
 	try {
 		const writer = operation === 'read' || operation === 'absent' ? 'android' : 'web';
 		const file = marker(input('nonce').value, writer);
-		const token = await authorize(input('client').value.trim());
+		const client = input('client').value.trim();
+		if (!client) throw new ProbeFailure('Missing client ID');
+		const token = await authorize(client);
 		const request = (url: string, init?: RequestInit) => {
 			const headers = new Headers(init?.headers);
 			headers.set('Authorization', `Bearer ${token}`);

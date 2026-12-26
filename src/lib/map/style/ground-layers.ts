@@ -13,8 +13,9 @@ const POLYGON: Expression = ['==', ['geometry-type'], 'Polygon'];
 const LINE: Expression = ['==', ['geometry-type'], 'LineString'];
 const NOTHING = 'rgba(0,0,0,0)';
 
-export function groundLayers(): StyleLayer[] {
-	return [...landLayers(), ...waterLayers(), ...builtLayers()];
+export function groundLayers(relief: StyleLayer[]): StyleLayer[] {
+	// VectorTilePainter+Relief.swift. Lakes cover the noise in their heights.
+	return [...landLayers(), ...relief, ...waterLayers(), ...builtLayers()];
 }
 
 function landLayers(): StyleLayer[] {
