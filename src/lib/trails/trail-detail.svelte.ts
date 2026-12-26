@@ -25,6 +25,10 @@ export class TrailDetail {
 	readonly #analysis: HikeTrailAnalysis;
 	#request?: AbortController;
 	#state = $state.raw<State>({ status: 'loading' });
+	#failed = $state(false);
+	get elevationFailed() {
+		return this.#failed;
+	}
 	#samples = $state.raw<LineHeights | null>();
 	readonly #line = $derived(
 		this.#state.status === 'shown' ? measuredLine(this.#state.trail, this.#samples) : null
@@ -60,6 +64,7 @@ export class TrailDetail {
 		const { signal } = request;
 		this.#state = { status: 'loading' };
 		this.#samples = undefined;
+		this.#failed = false;
 		let trail = listed;
 		if (!trail) {
 			try {
@@ -86,11 +91,14 @@ export class TrailDetail {
 				indexes.flatMap((i) => route[i] ?? []),
 				signal
 			);
-			if (!signal.aborted)
-				this.#samples =
-					answer.status === 'read' ? lineHeights(route, indexes, answer.heights) : null;
+			if (signal.aborted) return;
+			this.#failed = answer.status === 'unavailable';
+			this.#samples = answer.status === 'read' ? lineHeights(route, indexes, answer.heights) : null;
 		} catch {
-			if (!signal.aborted) this.#samples = null;
+			if (!signal.aborted) {
+				this.#failed = true;
+				this.#samples = null;
+			}
 		}
 	}
 

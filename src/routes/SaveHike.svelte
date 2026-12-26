@@ -10,18 +10,21 @@
 	let {
 		candidate,
 		label = 'Add to My Hikes',
+		existingKey = null,
 		waiting = ''
 	}: {
 		candidate: Candidate | null;
 		label?: 'Add to My Hikes' | 'Save' | 'Save as a New Hike';
+		existingKey?: string | null;
 		waiting?: string;
 	} = $props();
 	const { library, makeCopy } = useApp();
 	const list = new LibraryList(library);
 	const copy = $derived(candidate ? makeCopy(candidate) : null);
-	const address = $derived(copy?.id ? matchCopy(list.rows, copy.id)?.address : undefined);
+	const key = $derived(copy?.id ?? existingKey);
+	const address = $derived(key ? matchCopy(list.rows, key)?.address : undefined);
 	const id = $props.id();
-	const available = $derived(!!candidate);
+	const available = $derived(!!candidate || !!existingKey);
 	let attempted = $state.raw<typeof copy>(null);
 	$effect(() => {
 		if (available) return untrack(() => list.watch());
@@ -31,7 +34,9 @@
 		attempted = null;
 		if (!current) return;
 		const controller = new AbortController();
-		void current.identify(controller.signal);
+		void current.identify(controller.signal).then((joined) => {
+			if (joined && !controller.signal.aborted) void list.refresh();
+		});
 		return () => controller.abort();
 	});
 	$effect.pre(() => {
@@ -66,7 +71,7 @@
 			{label}
 		</ActionButton>
 	{/if}
-	<p role="status">
+	<p aria-live="polite">
 		{#if address}Saved in My Hikes in this browser.{:else if copy?.busy}Saving in this browser…{:else if waiting}{waiting}{:else if candidate}My
 			Hikes keeps a copy in this browser. Clearing site data removes it.{/if}
 	</p>

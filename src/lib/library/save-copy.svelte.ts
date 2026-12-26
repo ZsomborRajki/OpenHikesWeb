@@ -22,6 +22,7 @@ export function waymarked(detail: TrailDetail, places: readonly SharedPlace[]): 
 		state.status !== 'shown' ||
 		!line ||
 		elevation === 'loading' ||
+		detail.elevationFailed ||
 		measurement.status === 'measuring'
 	)
 		return null;
@@ -70,6 +71,17 @@ export function drawing(maker: TrailMaker): Candidate | null {
 	};
 }
 
+// Shared walks may omit every time. A trim cannot turn an untimed
+// recording into a plan. Reordering or extending it can.
+function keepsRecording(editor: RouteEditor, base: Candidate) {
+	return (
+		base.hike.kind === 'walk' &&
+		!base.hike.route.some((p) => p.seconds !== undefined) &&
+		editor.session?.steps.every(
+			(step) => step.kind === 'trim' || step.kind === 'pause' || step.kind === 'replace'
+		)
+	);
+}
 function readyToSave(editor: RouteEditor) {
 	return editor.canMakeSteps && !editor.session?.isSelectingStretch;
 }
@@ -83,6 +95,7 @@ export function edited(editor: RouteEditor, base: Candidate | null = null): Cand
 
 		return {
 			changed: hasChanges,
+			trackName: line.trackName ?? null,
 			hike: {
 				...untimed,
 				title,
@@ -97,6 +110,16 @@ export function edited(editor: RouteEditor, base: Candidate | null = null): Cand
 		};
 	}
 	if (!base || !hasChanges) return base;
+	return editedCopy(editor, base, timed, route, figures);
+}
+function editedCopy(
+	editor: RouteEditor,
+	base: Candidate,
+	timed: boolean,
+	route: LibraryHike['route'],
+	figures: LibraryHike['figures']
+): Candidate {
+	const walk = timed || keepsRecording(editor, base) === true;
 
 	return {
 		changed: true,
@@ -105,13 +128,14 @@ export function edited(editor: RouteEditor, base: Candidate | null = null): Cand
 			route,
 			figures,
 			analysis: null,
-			kind,
-			recorded: timed && base.hike.recorded
+			kind: walk ? 'walk' : 'trail',
+			recorded: walk && base.hike.recorded
 		}
 	};
 }
 
 interface Services {
+	pending: Map<string, Promise<Result<Summary>>>;
 	digest: (text: string) => Promise<string>;
 	now: () => Date;
 	tint: () => string;
@@ -132,23 +156,30 @@ export class SaveCopy {
 		return this.#problem;
 	}
 	get busy() {
-		return this.#busy;
+		return this.#busy || (!!this.#id && this.services.pending.has(this.#id));
 	}
 
 	async identify(signal: AbortSignal) {
 		try {
 			const key = await copyKey(this.candidate, this.services.digest, signal);
-			if (!signal.aborted) this.#id = key;
+			if (signal.aborted) return false;
+			this.#id = key;
+			const saving = this.services.pending.get(key);
+			if (!saving) return false;
+			const result = await saving;
+			if (!result.ok) this.#problem = result.problem;
+			return true;
 		} catch {
 			if (!signal.aborted) this.#problem = 'unavailable';
+			return false;
 		}
 	}
 	async save() {
-		if (this.#busy) return;
+		if (this.busy) return;
 		this.#busy = true;
 		this.#problem = null;
 		try {
-			if (!this.#id) await this.identify(new AbortController().signal);
+			if (!this.#id && (await this.identify(new AbortController().signal))) return;
 			if (!this.#id) return;
 			const copy = personalCopy(
 				this.candidate,
@@ -156,7 +187,11 @@ export class SaveCopy {
 				this.services.now(),
 				this.services.tint()
 			);
-			const result = await this.services.create(copy);
+			const { pending } = this.services;
+			if (pending.has(copy.id)) return;
+			const saving = this.services.create(copy);
+			pending.set(copy.id, saving);
+			const result = await saving.finally(() => pending.delete(copy.id));
 			if (!result.ok) this.#problem = result.problem;
 		} catch {
 			this.#problem = 'unavailable';

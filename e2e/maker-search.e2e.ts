@@ -277,3 +277,31 @@ test('more than 200 named stops require acknowledgment and are all kept', async 
 	await submit.click();
 	expect((await readFile(await (await next).path(), 'utf8')).match(/<wpt /gu)).toHaveLength(201);
 });
+
+test('recovering a named stop changes a drawing once and saves its waypoint', async ({ page }) => {
+	// The local places tiles already identify the hut. Exercise name recovery alone.
+	await page.route('https://tiles.openhikes.app/places-*/**/*.bin', (route) => route.abort());
+	const link = draftFragment({
+		stops: [village, hut],
+		returnsToStart: false,
+		startIsOpen: false,
+		followsPaths: false
+	});
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	const open = page.getByRole('link', { name: 'Open in My Hikes' });
+	await page.goto('/make#' + link);
+	await save.click();
+	await expect(open).toBeVisible();
+	const unnamed = await open.getAttribute('href');
+	await page.route('**/api/search/square', (route) => route.fulfill({ json: [hut] }));
+	await page.reload();
+	await expect(page.getByRole('region', { name: 'Stops' })).toContainText(hut.name);
+	await save.click();
+	await expect(open).toBeVisible();
+	const named = await open.getAttribute('href');
+	expect(named).not.toEqual(unnamed);
+	await page.reload();
+	await expect(open).toHaveAttribute('href', named ?? '', { timeout: 15000 });
+	await open.click();
+	await expect(page.getByRole('region', { name: 'Places', exact: true })).toContainText(hut.name);
+});

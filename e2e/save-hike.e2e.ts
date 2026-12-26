@@ -29,7 +29,13 @@ test('adding a link once updates both tabs and preserves the document after with
 	const address = await open(next).getAttribute('href');
 	expect(address).toMatch(/^\/hikes\/[\da-f-]{36}$/);
 	await expect(open(page)).toHaveAttribute('href', address ?? '');
-	await serveHike(page, WALK.id, 404, '');
+	await serveHike(page, WALK.id, 404, '{"problem":"notFound"}');
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Hike Not Found' })).toBeVisible();
+	await expect(open(page)).toHaveAttribute('href', address ?? '');
+	await expect(page.getByText('Shared by Anna')).toHaveCount(0);
+	await expect(page.getByText(WALK.title)).toHaveCount(0);
+	await open(page).focus();
 	await reopen(page);
 	await expect(page.getByText('Shared by Anna')).toBeVisible();
 	await expect(page.getByText(/Clear water/)).toBeVisible();
@@ -161,12 +167,64 @@ test('saving a large file never replaces a different track opened while the save
 	await expect(page.getByText('Saving in this browser…')).toBeVisible();
 	await chooseFile(page, { ...(await loopFile()), name: 'other.gpx' }, 'Open Another File');
 	await expect(page.getByText(/From the file “other.gpx”/)).toBeVisible();
-	release.resolve(undefined);
 	await expect(saveEdit(page)).toBeEnabled();
 	await chooseFile(
 		page,
 		{ name: 'large.gpx', mimeType: 'application/gpx+xml', text },
 		'Open Another File'
 	);
+	await expect(page.getByText('Saving in this browser…')).toBeVisible();
+	await expect(saveEdit(page)).toBeDisabled();
+	release.resolve(undefined);
 	await expect(open(page)).toBeVisible();
+});
+test('a failed elevation read cannot create a permanent heightless waymark', async ({ page }) => {
+	const release = await elevationResponse(page, true);
+	await page.goto('/trails#29768@49.35,8.27');
+	release();
+	await expect(page.getByText(/Reload the trail to try again/)).toBeVisible();
+	await expect(add(page)).toBeDisabled();
+	await page.getByRole('button', { name: 'Edit Route' }).click();
+	await expect(saveEdit(page)).toBeDisabled();
+	await page.goBack();
+	await page.unrouteAll({ behavior: 'wait' });
+	await page.reload();
+	await expect(add(page)).toBeEnabled();
+});
+
+test('the same unnamed GPX track under another file name opens its saved copy', async ({
+	page
+}) => {
+	await page.goto('/edit');
+	const text =
+		'<gpx><trk><trkseg><trkpt lat="47.7" lon="12.8"/><trkpt lat="47.71" lon="12.8"/></trkseg></trk></gpx>';
+	const file = { name: 'track.gpx', text, mimeType: 'application/gpx+xml' };
+	await chooseFile(page, file);
+	await saveEdit(page).click();
+	await expect(open(page)).toBeVisible();
+	const address = await open(page).getAttribute('href');
+	await chooseFile(page, { ...file, name: 'track (1).gpx' }, 'Open Another File');
+	await expect(page.getByText('From the file “track (1).gpx”.')).toBeVisible();
+	await expect(open(page)).toHaveAttribute('href', address ?? '');
+	await chooseFile(
+		page,
+		{ ...file, text: text.replace('<trk>', '<trk><name>Second</name>') },
+		'Open Another File'
+	);
+	await expect(saveEdit(page)).toBeEnabled();
+});
+
+test('a missing link stays missing even without a readable library', async ({ page }) => {
+	await page.addInitScript(() =>
+		Object.defineProperty(window, 'indexedDB', {
+			get() {
+				throw new DOMException('Denied', 'SecurityError');
+			}
+		})
+	);
+	await serveHike(page, WALK.id, 404, '{"problem":"notFound"}');
+	await page.goto('/' + WALK.id);
+	await expect(page.getByRole('heading', { name: 'Hike Not Found' })).toBeVisible();
+	await expect(open(page)).toHaveCount(0);
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });

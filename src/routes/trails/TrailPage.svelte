@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { originalKey } from '#lib/library/new-hike.ts';
 	import SaveHike from '../SaveHike.svelte';
 	import { edited, waymarked } from '#lib/library/save-copy.svelte.ts';
 
@@ -60,6 +61,14 @@
 			: []
 	);
 	const candidate = $derived(waymarked(detail, browser.waypoints([])));
+	const waiting = $derived(
+		detail.elevationFailed
+			? 'Elevations couldn’t be read. Reload the trail to try again before saving.'
+			: !candidate
+				? 'Waiting for elevations and trail measurements…'
+				: ''
+	);
+
 	const hike = $derived(line ? hikeMapContent(line, shades) : EMPTY_MAP_CONTENT);
 	const editing = $derived(
 		page.state.editingTrail === true && line !== null && detail.elevation !== 'loading'
@@ -117,6 +126,7 @@
 		{#snippet saveCopy()}<SaveHike
 				label="Save as a New Hike"
 				candidate={edited(editor, candidate)}
+				{waiting}
 			/>{/snippet}
 	</EditorScreen>
 {:else}
@@ -139,7 +149,10 @@
 	>
 		{#snippet saveCopy()}<SaveHike
 				{candidate}
-				waiting={!candidate ? 'Waiting for elevations and trail measurements…' : ''}
+				{waiting}
+				existingKey={address
+					? originalKey({ kind: 'trail', relationId: address.relationId })
+					: null}
 			/>{/snippet}
 		{#snippet photos()}<PhotoStrip {gallery} heading="Photos Along the Trail" />{/snippet}
 		{#snippet places()}{#if line}<PlaceSection
