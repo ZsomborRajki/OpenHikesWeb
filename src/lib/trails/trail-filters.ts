@@ -1,4 +1,5 @@
 import { distanceMeters, type Coordinate } from '#lib/general/geodesy.ts';
+import { METERS_PER_MILE } from '#lib/general/units.ts';
 import { COLORS } from './curated-trail-facts.ts';
 import type { CuratedTrail } from './trail-cell-library.ts';
 
@@ -25,18 +26,47 @@ export const ALL_TRAILS: TrailFilters = {
 
 // Accept a decimal comma on keyboards that use it, but never a partial
 // number. A mistyped bound should not silently remove the constraint.
-function kilometers(text: string | null) {
+function lengthInput(text: string | null) {
 	if (!text) return null;
 	return /^(?:\d{1,6}(?:[.,]\d{1,3})?|[.,]\d{1,3})$/.test(text)
 		? Number(text.replace(',', '.'))
 		: NaN;
 }
 
+// A draft retains what was typed, including mistakes, in the unit it
+// was typed in. Only the displayed string changes with the preference.
+interface LengthDraft {
+	readonly text: string;
+	readonly miles: boolean;
+}
+
+export const MAX_KILOMETERS = 999_999.999;
+const MAX_MILES = Math.floor((MAX_KILOMETERS * 1_000_000) / METERS_PER_MILE) / 1000;
+
+export function lengthDraft(kilometers: number | null): LengthDraft {
+	return { text: kilometers === null ? '' : String(kilometers), miles: false };
+}
+
+function kilometers({ text, miles }: LengthDraft) {
+	const input = lengthInput(text.trim());
+	if (input === null || !miles) return input;
+	return input <= MAX_MILES ? Math.round(input * METERS_PER_MILE) / 1000 : NaN;
+}
+
+export function shownLength(draft: LengthDraft, miles: boolean) {
+	const value = kilometers(draft);
+	if (miles === draft.miles || value === null || Number.isNaN(value)) return draft.text;
+	return String(
+		miles ? Math.min(MAX_MILES, Math.round((value * 1_000_000) / METERS_PER_MILE) / 1000) : value
+	);
+}
+
 export function readFilters(
-	params: URLSearchParams
+	params: URLSearchParams,
+	drafts?: { min: LengthDraft; max: LengthDraft }
 ): TrailFilters | 'length' | 'range' | 'invalid' {
-	const minimum = kilometers(params.get('min'));
-	const maximum = kilometers(params.get('max'));
+	const minimum = drafts ? kilometers(drafts.min) : lengthInput(params.get('min'));
+	const maximum = drafts ? kilometers(drafts.max) : lengthInput(params.get('max'));
 	if (Number.isNaN(minimum) || Number.isNaN(maximum)) return 'length';
 	if (minimum !== null && maximum !== null && minimum > maximum) return 'range';
 	return choices(params, minimum, maximum);

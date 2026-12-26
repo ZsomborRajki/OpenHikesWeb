@@ -23,3 +23,12 @@ export function phone(tags: ReadonlyMap<string, string>): string | null {
 	}
 	return null;
 }
+
+// TrailPlaceCard.swift accepts an optional meter suffix. Leave other
+// units and free text as the mapper wrote them.
+export function placeElevation(value: string) {
+	const number = value.trim().replace(/\s*m$/u, '');
+	if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(number)) return null;
+	const meters = Number(number);
+	return Number.isFinite(meters) ? meters : null;
+}

@@ -24,6 +24,7 @@
 		id?: string;
 		icon?: LucideIcon;
 		shortcuts?: string;
+		describedBy?: string;
 		onclick?: () => void;
 		children: Snippet;
 	}
@@ -37,6 +38,7 @@
 		id,
 		icon: Icon,
 		shortcuts,
+		describedBy,
 		onclick,
 		children
 	}: Props = $props();
@@ -56,6 +58,7 @@
 		{id}
 		{disabled}
 		aria-keyshortcuts={shortcuts}
+		aria-describedby={describedBy}
 		aria-disabled={unavailable ? 'true' : undefined}
 		onclick={(event) => {
 			// Safari leaves a clicked button unfocused. Give a dialog a target to return to.

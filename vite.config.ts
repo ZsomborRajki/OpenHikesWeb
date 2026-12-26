@@ -92,6 +92,8 @@ export default defineConfig({
 				'src/worker/index.ts',
 				'src/lib/general/adapters/browser-file-saver.ts',
 				'src/lib/map/adapters/maplibre-map-surface.ts',
+				'src/lib/map/adapters/maplibre-icons.ts',
+				'src/lib/map/adapters/maplibre-hiking-routes.ts',
 				'src/lib/map/adapters/maplibre-pins.ts',
 				'src/lib/map/adapters/maplibre-route-layers.ts',
 				'src/lib/map/adapters/sketch-map-surface.ts'

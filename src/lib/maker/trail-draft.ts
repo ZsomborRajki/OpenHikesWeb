@@ -49,6 +49,8 @@ export interface TrailStop extends Coordinate {
 	readonly id: string;
 	/** What the spot is called, or empty for one nothing has named. */
 	readonly name: string;
+	/** Only places become waypoints. A path name merely helps identify a stop. */
+	readonly symbol?: string;
 	/** How high the spot is, or `null` until it is known. A stop that moves loses it. */
 	readonly heightMeters: number | null;
 }

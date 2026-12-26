@@ -21,10 +21,10 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 		]);
 		// One name a row, read as the app's VoiceOver reads it.
 		await expect(rows.first()).toHaveAccessibleName(
-			'Gravel, Gravel and compacted hardcore, 17%, 898 m'
+			'Gravel, Gravel and compacted hardcore, 17%, 898 metres'
 		);
 		await expect(rows.last()).toHaveAccessibleName(
-			'Unknown, Mapped trail, untagged surface, 4%, 210 m'
+			'Unknown, Mapped trail, untagged surface, 4%, 210 metres'
 		);
 		await expect(
 			trail.getByText('Surfaces from OpenStreetMap, which describes 34% of this route.')
@@ -46,7 +46,7 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 			'Unknown Mapped trail, untagged difficulty 31% 1.6 km'
 		]);
 		await expect(rows.first()).toHaveAccessibleName(
-			'Mountain Hiking, Steeper path, surefootedness helpful, 6%, 323 m'
+			'Mountain Hiking, Steeper path, surefootedness helpful, 6%, 323 metres'
 		);
 		await expect(
 			trail.getByText(

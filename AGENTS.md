@@ -106,6 +106,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
 - **The Worker** (`src/worker/`) sits in front of it on Cloudflare, for the
   paths that need a server:
   - `/api/weather`: the forecast and official warnings for a route midpoint.
+  - `/api/photos` and `/api/places`: Commons photographs and Wikipedia extracts.
   - `/api/search`: place and trail names from the OpenStreetMap index in D1.
   - `/api/hikes/<id>`: a shared hike's document, read from the bucket Android
     shares to or from CloudKit, and checked. The Android app saves and stops
@@ -137,6 +138,36 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   Send private inputs in a POST body and use a keyed digest for private
   cache names as described in `edge-cache.ts`.
 
+### Wikimedia
+
+- Use same-origin JSON POST for both lookups to keep map squares and
+  language preferences out of URLs. Send `{"square":12345}` to
+  `/api/photos` with a single ID from `general/photo-square.ts`.
+  Each answer holds `photos` with camera coordinates and a Commons page
+  ID. Filter for the area or distance from the trail in the page. Never
+  send the line. A miss costs one geosearch and at most one batch of
+  file descriptions.
+- Send `{"languages":["de-DE","fr"]}` to `/api/places/Q42` for example.
+  The first two supported preferences and English select one article.
+  The `article` and the Wikidata P18 `photo` can each be null. Show
+  Wikipedia’s credit, article and license links alongside the extract.
+  Show every photo with its author, license and Commons page. When the
+  optional image lookup fails, a credited extract still returns with
+  `photo: null`, `photoIncomplete: true` and `retryAfterSeconds`.
+  Do not cache that partial result. An ineligible image is simply null.
+- Fetch the returned `thumbnail` and `image` paths as given. Only
+  `GET /api/photos/<ticket>/250` and `/960` (or HEAD) can read a picture.
+  Tickets bind the source revision and credit with `CACHE_KEY` for a day.
+  After each uncached JPEG download, one more Commons query verifies
+  both. On 409 (`photoChanged`), omit the picture. The edge keeps successful
+  lookups for six hours and JPEGs for a day. Keep no local copies.
+- Initialize the separate three-row table in `WEATHER_BUDGET` once with
+  `scripts/wikimedia-budget.sql`. All Wikimedia hosts share these anonymous
+  slots and counters. No queries or visitor details go in the table.
+  Queue image loads in the page, at most three at once, and honor
+  `Retry-After` on 429 and 503. An empty array or null is an answer.
+  A refusal is never cached as one.
+
 ### Weather
 
 Shared hike and waymarked trail detail screens alone send a same-origin
@@ -165,6 +196,14 @@ has `places` and `trails`, up to five each. Each carries its OSM `id` (type
 letter and digits), `kind`, local `name`, `latitude` and `longitude`. A trail
 also carries its numeric `relationId`, and its coordinate is the box center
 used by the trail library. Nothing is cached or sent to a search provider.
+
+When reopening a drawing, first match stops against the places archive.
+For remaining stops, POST only one quarter-degree area token per request
+to `/api/search/square` as `{"square":"q548x768"}`. Use the same private
+JSON checks and search budget. Match the public names locally. Bound both
+archive and name lookups to 16 squares each and signal incomplete recovery.
+Keep existing waypoints, but only offer additions within the iOS GPX
+import limit. If a drawing exceeds it, warn before exporting all stops.
 
 Rebuild alongside the tile archives from **the same planet and trail cells**.
 Use osmium-tool and Python with osmium 4.3.2. Work outside the checkout for
@@ -254,21 +293,21 @@ navigation.
 `src/lib` is organized by what the code is about, as the iOS app is, and the
 dependencies between folders point one way:
 
-| Folder       | What it owns                                                                                      | May import                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                     |
-| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                     |
-| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                   |
-| `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                          |
-| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                          |
-| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                          |
-| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                       |
-| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                |
-| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`   |
-| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
-| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation` |
-| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                  |
-| `app/`       | The composition root                                                                              | everything                                                  |
+| Folder       | What it owns                                                                                      | May import                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `general/`   | Geodesy, formatting, and what every domain needs                                                  | nothing                                                                         |
+| `design/`    | Tokens and the handful of components every screen is built of                                     | nothing                                                                         |
+| `tiles/`     | The tile server: its manifest, its squares, and the format they are packed in                     | `general`                                                                       |
+| `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                                              |
+| `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                                              |
+| `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                                              |
+| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                                           |
+| `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                                    |
+| `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`                       |
+| `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails` |
+| `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation`                     |
+| `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                                      |
+| `app/`       | The composition root                                                                              | everything                                                                      |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
 and a folder's root holds what its subfolders share. Reach another folder
@@ -287,7 +326,7 @@ may depend on:
 | Adapter     | `adapters/*.ts`   | The one user of a vendor library or a browser API                      | Models, components                                                                                                        |
 | Composition | `app/*.ts`        | Builds the models from their adapters, once                            | Components                                                                                                                |
 | Route       | `src/routes/**`   | Hands a screen its model, its links and its callbacks                  | Adapters                                                                                                                  |
-| Worker      | `src/worker/*.ts` | Answers links, searches and weather requests. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `places`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
+| Worker      | `src/worker/*.ts` | Answers links, search, weather and Wikimedia. `index.ts` is its wiring | `design`, `tiles`, `map`, `routing`, `elevation`, `places`, `trails`, `maker`, `editor`, `shell`, `app`, Svelte, adapters |
 
 - **A domain module is handed what it needs.** No `window`, no `fetch`, no
   `Date.now()`, no `crypto`: anything ambient arrives as a parameter, so a
@@ -357,9 +396,17 @@ Screens describe the map; they never touch it.
     rule (`tiles/tile-manifest.ts`).
 - **The map controls live with the map.** Both surfaces zoom about the
   uncovered middle and report the camera for the scale and the accuracy
-  circle. Fit to Trail frames the current line and pins. My Location asks
-  for one fix per press, kept only in the page and apart from the scene,
-  so it never enters a trail, a link or a GPX file.
+  circle. Fit to Trail frames the current line and pins. My Location on the map asks
+  for one fix per press, kept apart from the trail. Only My Location in
+  the stop search adds a fix to a trail, its link and the GPX track.
+- **Hiking Routes** is a local vector source under the hike. A dedicated
+  worker reads the routes archive through its own square source and tiles
+  the four degree grids on demand. MapLibre schedules those tiles. Each
+  camera settle retries the incomplete ones. Turning the layer off drops
+  the worker and its indexes. Strokes follow HikingRoutesStyle.swift and
+  Android’s light palette, including teal for local routes. A press goes
+  to a screen’s own lines and drawing first. Shift and an arrow pan in small
+  steps so Enter can reach a marked line too.
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
@@ -491,6 +538,11 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   (`page.shallow`), which is what Back brings the page back to. A drawing
   holds no more stops than its link does. The drawing leaves as a GPX file:
   the one way a trail made here reaches the app.
+- Choosing a stop by name, coordinates or My Location fills the selected
+  field and frames the stops. The map’s place cards use the same screen
+  distance as a click on a leg. Only coordinates enter the fragment.
+  On reopening, look for matching names in place squares. Named places
+  become GPX waypoints, with room for optional places near the line.
 - The map frames the stops a link opened with, once; the camera does not
   chase every stop put down (`maker-map-content.ts`).
 - The line is colored as a hike's is, from what is there already
@@ -561,8 +613,11 @@ edit hears of it as it is taken and once more where it is let go.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
-- **Figures are formatted per locale** through `general/formatting.ts`, in
-  metric units. The figures a hike shows are the app's own, as the document
+- **Figures are formatted per locale** through `general/formatting.ts`.
+  Road distances, elevation and wind follow the browser region’s road units.
+  Temperature follows its weather units independently. The Units controls
+  in the panel override either until reload. Links, files, measurements and
+  requests keep their original units. The figures a hike shows are the app's own, as the document
   carried them; what a document leaves out, and a line the editor changed,
   the web measures by the app's rules (see _The iOS app_).
 - **Styles are scoped to their component and name tokens**, never values.
@@ -924,7 +979,7 @@ links, in a distinct namespace. Never store the bearer key on the server.
   into the page it serves, because a messenger fetching a link runs no
   script, and renders nothing else.
 - **Cloudflare serves it: static assets, and a Worker in front of the paths
-  that need one**, which writes Android’s links and aggregate weather call counts. The domain is
+  that need one**, which writes Android’s links and anonymous weather and Wikimedia budgets. The domain is
   registered there, and the tile server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **A shared hike stays available until its sender stops sharing it.** There
