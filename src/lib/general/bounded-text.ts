@@ -21,6 +21,14 @@ const UTF8_BYTES_PER_CHARACTER = 4;
 
 const UTF8 = new TextEncoder();
 
+// A share must fail rather than shorten the sender’s text. Check the
+// trimmed field once, before the document reader counts its graphemes.
+export function fitsTextBytes(text: string | null, characters: number): boolean {
+	if (text === null) return true;
+	const budget = characters * UTF8_BYTES_PER_CHARACTER;
+	return text.length <= budget && UTF8.encode(text).length <= budget;
+}
+
 /** `text` with what the app trims off either end taken off. */
 export function trimmedAsTheAppTrims(text: string): string {
 	return text.replace(APP_WHITESPACE, '');

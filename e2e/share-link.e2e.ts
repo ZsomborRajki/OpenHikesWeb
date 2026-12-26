@@ -31,7 +31,13 @@ test('the browser publishes a walk and a new tab can withdraw it', async ({ page
 	await expect(page).toHaveURL(/\/hikes\/.+/);
 	const address = page.url();
 	await page.getByRole('button', { name: 'Share Link' }).press('Enter');
-	await page.getByLabel('Credit name', { exact: false }).fill('Anna');
+	const credit = page.getByLabel('Credit name', { exact: false });
+	const flags = '🇭🇺'.repeat(32);
+	await credit.fill(flags + '🇭🇺');
+	await page.getByRole('button', { name: 'Create Link' }).press('Enter');
+	await expect(page.getByText(/Shorten or retype the credit name/)).toBeFocused();
+	expect(links.objects.size).toBe(0);
+	await credit.fill(flags);
 	await page.getByLabel(/Include hike/).check();
 	await page.getByLabel(/Include available/).check();
 	await page.getByRole('button', { name: 'Create Link' }).press('Enter');
@@ -40,6 +46,7 @@ test('the browser publishes a walk and a new tab can withdraw it', async ({ page
 	const [id] = links.objects.keys();
 	const read = parseShareDocument(links.objects.get(id ?? '') ?? '');
 	expect(read.ok && read.hike.figures).toEqual(hike.figures);
+	expect(read.ok && read.hike.sharedBy).toBe(flags);
 	await page.getByRole('dialog').getByRole('link').click();
 	await expect(page).toHaveURL(new RegExp('/' + String(id) + '$'));
 	await expect(page.getByRole('heading', { name: hike.title, level: 1 })).toBeVisible();
@@ -47,6 +54,7 @@ test('the browser publishes a walk and a new tab can withdraw it', async ({ page
 	const next = await context.newPage();
 	await next.goto(address);
 	await next.getByRole('button', { name: 'Share Link' }).click();
+	await next.getByLabel('Credit name', { exact: false }).fill(flags + '🇭🇺');
 	await next.getByRole('button', { name: 'Stop Sharing' }).press('Enter');
 	await expect(next.getByText(/Link stopped/)).toBeFocused();
 	expect(links.objects.get(id ?? '')).toBe('');

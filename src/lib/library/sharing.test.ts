@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { aHike, TRAIL_TEXT, WALK_TEXT } from '#lib/hikes/hike.fixtures.ts';
 import { parseShareDocument } from '#lib/hikes/share-document.ts';
 import { walk } from './library.fixtures.ts';
-import { publication } from './sharing.ts';
+import { publication, shareTextProblem } from './sharing.ts';
 
 const privateChoices = { notes: false, times: false, credit: '' };
 describe('The public copy', () => {
@@ -98,6 +98,59 @@ describe('The public copy', () => {
 		);
 		expect(read.ok && read.hike.route.map((p) => p.elevation)).toEqual([40, 40]);
 		expect(read.ok && read.document.line.seconds).toBeNull();
+	});
+	it.each([
+		['title', 512],
+		['name', 512],
+		['credit', 256],
+		['notes', 16384],
+		['note', 4096]
+	] as const)('refuses %s only above its UTF-8 budget after trimming', (field, bytes) => {
+		const hike = walk();
+		function share(text: string) {
+			const input = '\u0085 ' + text + ' \u2002';
+			const places = hike.places.map((place) => ({
+				...place,
+				...(field === 'name' || field === 'note' ? { [field]: input } : {})
+			}));
+			const source = {
+				...hike,
+				places,
+				...(field === 'title' || field === 'notes' ? { [field]: input } : {})
+			};
+			const options = { ...privateChoices, notes: true, credit: field === 'credit' ? input : '' };
+			const body = publication(source, options);
+			expect(shareTextProblem(source, options)).toBe(body === null ? field : null);
+			return body;
+		}
+		// A flag occupies eight UTF-8 bytes but only one grapheme. Keep
+		// even the over-budget sample well within the grapheme limit.
+		const prefix = '🇭🇺'.repeat(bytes / 8 - 1);
+		for (const length of [7, 8]) {
+			const text = prefix + 'x'.repeat(length);
+			const body = share(text);
+			expect(body).not.toBeNull();
+			const read = parseShareDocument(body ?? '');
+			if (!read.ok) throw new Error('Rejected a fitting field');
+			const sent =
+				field === 'name' || field === 'note'
+					? read.hike.places[0]?.[field]
+					: read.hike[field === 'credit' ? 'sharedBy' : field];
+			expect(sent).toBe(text);
+		}
+		expect(share(prefix + 'x'.repeat(9))).toBeNull();
+		expect(share('x'.repeat(bytes / 4 + 1))).toBeNull();
+		expect(share('\u001cName')).toBeNull();
+		expect(share('Name\u001f')).toBeNull();
+		expect(share('A\u001dB')).not.toBeNull();
+	});
+	it('ignores oversized notes when they are not sent', () => {
+		const hike = walk();
+		const notes = '🇭🇺'.repeat(4096);
+		const places = hike.places.map((place) => ({ ...place, note: notes }));
+		const read = parseShareDocument(publication({ ...hike, notes, places }, privateChoices) ?? '');
+		expect(read.ok && read.hike.notes).toBeNull();
+		expect(read.ok && read.hike.places.every((p) => p.note === null)).toBe(true);
 	});
 	it('rejects invalid numbers, oversized metadata and long names before uploading', () => {
 		const hike = walk();

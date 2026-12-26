@@ -4,7 +4,13 @@
 	import Dialog from '#lib/design/Dialog.svelte';
 	import LibraryProblem from './LibraryProblem.svelte';
 	import type { LibraryHike, Problem, Version } from './hike-library.ts';
-	import { publication, type Published, type Sharing } from './sharing.ts';
+	import {
+		publication,
+		shareTextProblem,
+		type ShareTextProblem,
+		type Published,
+		type Sharing
+	} from './sharing.ts';
 	let {
 		sharing,
 		hike,
@@ -54,10 +60,22 @@
 		ready = '';
 		open = true;
 	}
+	const guidance: Record<ShareTextProblem, string> = {
+		title: 'Shorten or retype the hike title with Rename, then try again.',
+		name: 'A place name won’t fit. Download the GPX file, shorten the name and import it again.',
+		credit: 'Shorten or retype the credit name, or leave it blank. Some emoji take more space.',
+		notes: 'Shorten or retype the hike notes, or leave notes out.',
+		note: 'A place note won’t fit. Leave notes out, or shorten the note in a GPX file and import it again.'
+	};
 	async function submit(id?: string) {
 		if (id !== undefined) return sharing.stop(hike.id, id);
-		const body = publication(hike, { notes, times, credit });
-		return body === null ? null : sharing.publish(version, body);
+		const choices = { notes, times, credit };
+		const body = publication(hike, choices);
+		if (body !== null) return sharing.publish(version, body);
+		const field = shareTextProblem(hike, choices);
+		return field
+			? guidance[field]
+			: 'This link won’t fit. Check the route, use up to 500 places or try leaving notes out.';
 	}
 	async function change(id?: string) {
 		if (unavailable || (!id && unresolved)) return;
@@ -66,9 +84,7 @@
 		ready = '';
 		message = id ? 'Stopping sharing…' : 'Creating link…';
 		const result = await submit(id);
-		if (!result)
-			message =
-				'This link won’t fit. Check the route and place names, use up to 500 places and a credit of up to 64 characters, or try leaving notes out.';
+		if (typeof result === 'string') message = result;
 		else {
 			if (!result.ok) problem = result.problem;
 			else if (typeof result.value === 'string') ready = result.value;
@@ -106,7 +122,7 @@
 				moving times and relative point times
 			</label>{/if}
 		<label>
-			Credit name (optional, up to 64 characters)<input
+			Credit name (optional, up to 64 characters and 256 UTF-8 bytes)<input
 				type="text"
 				autocomplete="off"
 				bind:value={credit}

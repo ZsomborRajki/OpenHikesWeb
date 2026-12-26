@@ -1,5 +1,10 @@
 import { anchors, publicLine } from './public-line.ts';
-import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
+import {
+	fitsTextBytes,
+	boundedText,
+	TITLE_CHARACTERS,
+	trimmedAsTheAppTrims
+} from '#lib/general/bounded-text.ts';
 import { encodeLine, MAXIMUM_POINTS } from '#lib/hikes/share-line.ts';
 import { parseShareDocument, MAXIMUM_DOCUMENT_BYTES } from '#lib/hikes/share-document.ts';
 import type { LibraryHike, Result, Version } from './hike-library.ts';
@@ -21,23 +26,54 @@ function optional(raw: string | null) {
 	return trimmedAsTheAppTrims(raw ?? '') || null;
 }
 
-export function publication(
-	hike: LibraryHike,
-	options: { notes: boolean; times: boolean; credit: string }
-) {
+interface Choices {
+	readonly notes: boolean;
+	readonly times: boolean;
+	readonly credit: string;
+}
+export type ShareTextProblem = 'title' | 'name' | 'credit' | 'notes' | 'note';
+
+// Kotlin trims the four information separators as well. Refuse those
+// edges instead of silently publishing text that would change on receipt.
+function separator(code: number) {
+	return code >= 0x1c && code <= 0x1f;
+}
+function fitsReceiver(raw: string | null, characters: number) {
+	const text = optional(raw);
+	if (text === null) return true;
+	if (separator(text.charCodeAt(0)) || separator(text.charCodeAt(text.length - 1))) return false;
+	// Check bytes before calling boundedText so its clipping loop never runs.
+	return fitsTextBytes(text, characters) && boundedText(text, characters) === text;
+}
+
+// Android SharedHikeDocument applies TextBound.CREDIT, TextBound.NOTES
+// and its place-note bound in addition to the v1 grapheme limits.
+export function shareTextProblem(hike: LibraryHike, options: Choices): ShareTextProblem | null {
+	if (!fitsReceiver(hike.title, TITLE_CHARACTERS)) return 'title';
+	if (!fitsReceiver(options.credit, 64)) return 'credit';
+	if (options.notes && !fitsReceiver(hike.notes, 4096)) return 'notes';
+	for (const place of hike.places) {
+		if (!fitsReceiver(place.name, TITLE_CHARACTERS)) return 'name';
+		if (options.notes && !fitsReceiver(place.note, 1024)) return 'note';
+	}
+	return null;
+}
+
+export function publication(hike: LibraryHike, options: Choices) {
+	if (shareTextProblem(hike, options)) return null;
 	const { title, date, kind, recorded, tint, figures } = hike;
 	const { times, notes, credit } = options;
 	const places = hike.places.map(({ latitude, longitude, name, kind, note }) => ({
 		latitude,
 		longitude,
-		name,
+		name: trimmedAsTheAppTrims(name),
 		kind,
 		note: notes ? optional(note) : null
 	}));
 	const header = {
 		format: 'openhikes.share',
 		version: 1,
-		title,
+		title: trimmedAsTheAppTrims(title),
 		date,
 		kind,
 		recorded,
@@ -47,6 +83,7 @@ export function publication(
 		places,
 		figures: times ? figures : { ...figures, durationSeconds: null, movingSeconds: null }
 	};
+
 	const route = publicLine(hike.route, times && kind === 'walk');
 	if (route.some((p) => !Number.isSafeInteger(p.seconds ?? 0))) return null;
 	const required = anchors(route);
