@@ -79,7 +79,10 @@ Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make)
 - **Choose Start**, **Choose Destination** and **Add Stop** let you search by
   name, enter coordinates or use My Location. You can also click the map or
   use **Search This Area** to choose a hut, spring or summit.
-- Each leg between two stops follows the
+- Turn on **Draw** and drag with a finger, pen or mouse. Zoom in to follow
+  mapped paths. Dashed stretches keep the line you drew. Use two fingers
+  to move the map or the wheel to zoom. Turn Draw off to drag a stop.
+- Each leg between two stops you add individually follows the
   paths mapped in OpenStreetMap, or runs straight with Follow Paths off.
 - **Change it on the map**: drag a stop, click the line to put a stop between
   two others, or click a fainter way beside a leg to take it instead. Every
@@ -113,7 +116,7 @@ removes the focused stop. Escape cancels a drag or lets go of the line.
 Back and Forward still take you between pages.
 
 A shared link works for as long as the hiker shares it. The page’s address
-keeps the current stops of a drawing or the current edit of a shared hike.
+keeps the stops and lines you draw or the current edit of a shared hike.
 Reloading the page restores that version. Anyone you send the address to
 can open it too. Undo and Redo keep earlier versions only in the page’s
 memory. Reloading or closing the page clears that history and any GPX file

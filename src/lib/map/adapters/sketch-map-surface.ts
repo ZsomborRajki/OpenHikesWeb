@@ -19,6 +19,7 @@
 // then stands where its marker does.
 //
 
+import { MapDrawing } from './map-drawing.ts';
 import {
 	distanceMeters,
 	LATITUDE_LIMIT,
@@ -26,9 +27,7 @@ import {
 	type Bounds,
 	type Coordinate
 } from '#lib/general/geodesy.ts';
-import type { SquareSource } from '#lib/tiles/square-source.ts';
-import type { Inflate } from '#lib/tiles/packed-bytes.ts';
-import { readRouteSquare } from '../routes/route-square.ts';
+import { SketchRoutes, type SketchSource } from './sketch-routes.ts';
 import { withBreathingRoom } from '../framing.ts';
 import { linePointAt, type ScreenPoint } from '../line-hit.ts';
 import { movedBy, nudged, nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
@@ -41,8 +40,7 @@ import {
 	type MapArea,
 	type MapLine,
 	type MapMarker,
-	type MapSurface,
-	type RoutePress
+	type MapSurface
 } from '../map-surface.ts';
 import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
 import { project, unproject, viewportShowing, type Viewport } from './sketch-projection.ts';
@@ -71,43 +69,6 @@ interface Drag {
 	moved: boolean;
 }
 
-interface SketchSource {
-	squares: SquareSource;
-	inflate: Inflate;
-}
-// Only the explicit sketch build reads the test server's stand-in for a
-// MapLibre hit. The production fallback still draws on a blank sheet.
-class SketchRoutes {
-	enabled = true;
-	listener?: RoutePress;
-	source: SketchSource;
-	#asking?: AbortController;
-	constructor(source: SketchSource) {
-		this.source = source;
-	}
-	listen(listener: RoutePress) {
-		this.listener = listener;
-	}
-	setEnabled(enabled: boolean) {
-		this.enabled = enabled;
-		this.#asking?.abort();
-	}
-	async press(at: Coordinate) {
-		if (!this.enabled) return;
-		this.#asking?.abort();
-		this.#asking = new AbortController();
-		const { signal } = this.#asking;
-		const tile = {
-			zoom: 11,
-			x: Math.floor((at.longitude + 180) * 4),
-			y: Math.floor((at.latitude + 90) * 4)
-		};
-		const answer = await this.source.squares.square('routes', tile, signal);
-		if (answer.status !== 'found') return;
-		const [way] = await readRouteSquare(answer.file, this.source.inflate).catch(() => []);
-		if (way && !signal.aborted) this.listener?.(way.routes, at);
-	}
-}
 export function createSketchSurface(
 	container: HTMLElement,
 	opening: Bounds,
@@ -118,6 +79,25 @@ export function createSketchSurface(
 
 class SketchMapSurface implements MapSurface {
 	readonly #sheet = element('div', 'sketch-map');
+	readonly #ink = new MapDrawing(this.#sheet, {
+		ground: (p) => unproject(p, this.#viewport()),
+		press: (p) => this.#pressAt(p),
+		wheel: (delta) => this.zoomBy(delta < 0 ? 1 : -1),
+		move: (a, b, scale) => {
+			const view = this.#viewport();
+			const step = view.degreesOfLatitudePerPixel;
+			const zoom = Math.min(0.1, Math.max(0.000002, step / scale));
+			const shift = (old: number, next: number, origin: number) =>
+				((old - origin) * step) / zoom - (next - origin);
+			this.#move(
+				{ ...view, degreesOfLatitudePerPixel: zoom },
+				{
+					x: shift(a.x, b.x, view.origin.x),
+					y: shift(a.y, b.y, view.origin.y)
+				}
+			);
+		}
+	});
 	readonly #drawing = document.createElementNS(SVG_NAMESPACE, 'svg');
 	readonly #pinLayer = element('div', 'sketch-pins');
 	readonly #dot = element('div', 'sketch-dot');
@@ -309,6 +289,7 @@ class SketchMapSurface implements MapSurface {
 
 	setInteraction(interaction: MapInteraction): void {
 		this.#interaction = interaction;
+		this.#ink.listen(interaction.onDraw);
 		// Focusable, and so named, only while Enter on it does something.
 		const takesPresses = interaction.onMapPress !== null || interaction.onLinePress !== null;
 		this.#sheet.classList.toggle('sketch-map-pressable', takesPresses);
@@ -323,6 +304,7 @@ class SketchMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
+		this.#ink.destroy();
 		this.routes?.setEnabled(false);
 		this.#resizes.disconnect();
 		this.#sheet.remove();
