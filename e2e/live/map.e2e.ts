@@ -252,6 +252,7 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	await page.mouse.move(atStart.x, atStart.y);
 	await page.mouse.down();
 	await page.mouse.move(behind.x, behind.y, { steps: 5 });
+	await expect.poll(async () => (await centerOf(startHandle)).x).toBeGreaterThan(atStart.x + 5);
 	await page.mouse.up();
 	await expect(start).toHaveAttribute('aria-valuetext', '0 m');
 	await expect.poll(() => centerOf(startHandle)).toEqual(atStart);
@@ -298,4 +299,48 @@ test('zooms around a fix on the visible map and returns to the hike', async ({ p
 	await page.getByRole('button', { name: 'Fit to Trail' }).click();
 	await expect(start).toBeInViewport();
 	await expect(dot).not.toBeInViewport();
+});
+
+test('updates scale at the exposed latitude when a zoomed map stays still', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/make');
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+	const zoom = page.getByRole('button', { name: 'Zoom out' });
+	for (let step = 0; step < 4; step++) await zoom.click();
+	const scale = page.getByRole('img', { name: /Map scale/ });
+	const read = async () => [
+		await scale.innerText(),
+		(await scale.locator('div').boundingBox())?.width
+	];
+	const before = await read();
+	const resize = page.getByRole('button', { name: 'Resize panel' });
+	await resize.click();
+	await expect(scale).toBeHidden();
+	await resize.click();
+	await expect(scale).toBeVisible();
+	await expect.poll(read).not.toEqual(before);
+});
+
+test('shows a location above the sheet in a short narrow window and refuses polar fixes', async ({
+	page,
+	context
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 390, height: 400 });
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47.77, longitude: 12.9, accuracy: 35 });
+	await page.goto('/make');
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+	const locate = page.getByRole('button', { name: 'My Location' });
+	await locate.click();
+	const dot = page.getByRole('img', { name: /My Location/ });
+	await expect(dot).toBeInViewport({ ratio: 1 });
+	expect((await centerOf(dot)).y).toBeLessThan(
+		(await page.getByRole('main').boundingBox())?.y ?? 0
+	);
+	await context.setGeolocation({ latitude: 85.1, longitude: 12.9, accuracy: 35 });
+	await locate.click();
+	await expect(page.getByRole('alert')).toContainText('beyond the northern or southern edge');
+	await expect(dot).toHaveCount(0);
 });

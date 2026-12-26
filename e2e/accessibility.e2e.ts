@@ -51,7 +51,11 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('the map controls, with location refused and then allowed', async ({ page, context }) => {
+	test('the map controls, with location refused and then allowed', async ({
+		page,
+		context,
+		browserName
+	}) => {
 		await openHike(page);
 		const locate = page.getByRole('button', { name: 'My Location' });
 		await locate.click();
@@ -59,6 +63,7 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 		await context.grantPermissions(['geolocation']);
 		await context.setGeolocation({ latitude: 47, longitude: 10, accuracy: 50 });
+		if (browserName === 'webkit') await page.reload();
 		await locate.click();
 		await expect(page.getByRole('img', { name: 'My Location, accurate to 50 m' })).toBeInViewport();
 		expect(await violations(page)).toEqual([]);

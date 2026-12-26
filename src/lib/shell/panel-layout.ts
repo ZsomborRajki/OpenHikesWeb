@@ -1,6 +1,6 @@
 //
 // The shape the app takes in a window: a sheet over the map, or a panel
-// beside it. The iOS app's `SheetLayout` rule, with the same two reasons.
+// beside it. The iOS app's `SheetLayout` rule, with room for web controls.
 //
 // The numbers live here and nowhere else. The stylesheet reads them through
 // custom properties the shell sets, so a breakpoint cannot drift from the
@@ -24,17 +24,19 @@ export const PANEL_MARGIN = 12;
 const PANEL_INSET = PANEL_WIDTH + 2 * PANEL_MARGIN;
 /** Room for a map at least as wide as the panel beside it. */
 const MINIMUM_SIDE_PANEL_WINDOW_WIDTH = 2 * PANEL_INSET;
-/** Below this a sheet has no height to rest at: a phone held sideways. */
+/** Below this a phone held sideways benefits from a panel. */
 const COMPACT_WINDOW_HEIGHT = 480;
 
 /**
- * A panel wherever there is room for a map beside it, and in any window too
- * short for a sheet. A sheet everywhere else: a phone held upright.
+ * In short windows keep at least 256 pixels beside the panel, so a map,
+ * its scale and its controls fit even when the window is nearly square.
  */
 export function panelLayout({ width, height }: WindowSize): PanelLayout {
 	const hasRoomForPanel = width >= MINIMUM_SIDE_PANEL_WINDOW_WIDTH;
 	const isCompactHeight = height < COMPACT_WINDOW_HEIGHT;
-	return hasRoomForPanel || isCompactHeight ? 'sidePanel' : 'bottomSheet';
+	return hasRoomForPanel || (isCompactHeight && width >= PANEL_INSET + 256)
+		? 'sidePanel'
+		: 'bottomSheet';
 }
 
 /**

@@ -14,11 +14,20 @@ describe('map controls', () => {
 	it('frames the accuracy circle even across the antimeridian', () => {
 		const fix = { latitude: 60, longitude: 179.999, accuracy: 2000 };
 		const bounds = locationBounds(fix);
+		if (!bounds) throw new Error('Expected bounds for a fix on the map.');
 		expect(bounds.east).toBeGreaterThan(180);
 		expect(distanceMeters(fix, { ...fix, longitude: bounds.west })).toBeCloseTo(2000, 2);
 		expect(distanceMeters(fix, { ...fix, latitude: bounds.north })).toBeCloseTo(2000, 2);
 	});
 
+	it('refuses fixes beyond the map and clips an accuracy circle at its edge', () => {
+		for (const latitude of [85.1, -89.999, 90])
+			expect(locationBounds({ latitude, longitude: 10, accuracy: 75 })).toBeNull();
+		expect(locationBounds({ latitude: 85.05, longitude: 10, accuracy: 2000 })?.north).toBeCloseTo(
+			85.05113,
+			5
+		);
+	});
 	it('frames the current route and stops without the old frame, alternatives or pull spot', () => {
 		const near = { latitude: 1, longitude: 2 };
 		const far = { latitude: 7, longitude: 8 };

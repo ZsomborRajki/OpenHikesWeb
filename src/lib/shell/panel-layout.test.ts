@@ -8,6 +8,10 @@ describe('panel layout', () => {
 		['the narrowest window with room for a map beside the panel', 768, 800, 'sidePanel'],
 		['a window a pixel narrower than that', 767, 800, 'bottomSheet'],
 		['a phone upright', 393, 852, 'bottomSheet'],
+		['a narrow short window', 390, 400, 'bottomSheet'],
+		['a nearly square window', 430, 410, 'bottomSheet'],
+		['a narrow landscape window', 639, 375, 'bottomSheet'],
+		['a landscape window with room for the controls', 640, 375, 'sidePanel'],
 		['a phone on its side', 667, 375, 'sidePanel']
 	])('lays out %s (%d × %d) with a %s', (_, width, height, expected) => {
 		expect(panelLayout({ width, height })).toBe(expected);

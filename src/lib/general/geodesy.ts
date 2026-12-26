@@ -20,6 +20,9 @@ export interface Bounds {
  */
 export const EARTH_RADIUS_METERS = 6_371_008.8;
 
+/** The latitude the slippy map stops at (Mercator.swift:29). */
+export const MERCATOR_LATITUDE_LIMIT = 85.0511287798066;
+
 const RADIANS_PER_DEGREE = Math.PI / 180;
 
 /** Great-circle distance between two points, by the haversine formula. */

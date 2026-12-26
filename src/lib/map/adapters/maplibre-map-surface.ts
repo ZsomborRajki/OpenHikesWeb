@@ -153,6 +153,7 @@ class MapLibreMapSurface implements MapSurface {
 	#framed: Bounds | null = null;
 	/** Whether the reader has moved the map since it was framed, which a new frame must not undo. */
 	#readerMoved = false;
+	#reportCamera: (() => void) | null = null;
 	/** The hike's line, kept to draw into a style set anew. */
 	#lines: readonly MapLine[] = [];
 	#archives: TileArchives;
@@ -218,8 +219,10 @@ class MapLibreMapSurface implements MapSurface {
 			});
 		};
 		update();
+		this.#reportCamera = update;
 		const subscription = map.on('move', update);
 		return () => {
+			this.#reportCamera = null;
 			subscription.unsubscribe();
 		};
 	}
@@ -255,7 +258,11 @@ class MapLibreMapSurface implements MapSurface {
 	setInsets(insets: Insets): void {
 		this.#insets = insets;
 		this.#placeCrosshair();
-		if (this.#framed === null || this.#readerMoved) return;
+		if (this.#framed === null || this.#readerMoved) {
+			// The exposed center can change latitude without moving the camera.
+			this.#reportCamera?.();
+			return;
+		}
 		// The window may have changed size with the layout, before MapLibre has looked.
 		this.#map.resize();
 		this.#fit(this.#framed);
@@ -404,13 +411,7 @@ async function iconPixels(url: string): Promise<ImageData> {
 	return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** The share of the map, across and down, that framing keeps clear whatever covers the rest. */
-const CLEAR_SHARE = 0.25;
-
-/**
- * What covers the map, and a margin, given up only so far as to leave a
- * quarter of the map to frame in: MapLibre refuses padding that leaves none.
- */
+/** Keep the entire panel clear even on a narrow map. MapLibre requires positive space inside the padding. */
 function framePadding(insets: Insets, container: HTMLElement): Insets {
 	const [top, bottom] = shrunk(insets.top, insets.bottom, container.clientHeight);
 	const [left, right] = shrunk(insets.left, insets.right, container.clientWidth);
@@ -419,7 +420,7 @@ function framePadding(insets: Insets, container: HTMLElement): Insets {
 
 function shrunk(start: number, end: number, size: number): [number, number] {
 	const [first, second] = [start + FRAME_MARGIN, end + FRAME_MARGIN];
-	const scale = Math.min(1, (size * (1 - CLEAR_SHARE)) / (first + second));
+	const scale = Math.min(1, Math.max(0, size - 1) / (first + second));
 	return [first * scale, second * scale];
 }
 

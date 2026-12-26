@@ -47,6 +47,7 @@ for (const input of ['keyboard', 'pointer'] as const) {
 }
 
 test('explains a refusal, returns focus on dismissal and lets the reader retry', async ({
+	browserName,
 	page,
 	context
 }) => {
@@ -57,10 +58,15 @@ test('explains a refusal, returns focus on dismissal and lets the reader retry',
 		'Allow location access in your browser’s site settings'
 	);
 	await expect(pin(page, 'Start and finish')).toBeInViewport();
+	await expect(page.getByRole('alert')).toContainText(
+		'save any edits as a GPX file before reloading'
+	);
 	await page.getByRole('button', { name: 'Dismiss' }).press('Enter');
 	await expect(locate).toBeFocused();
 	await context.setGeolocation({ latitude: 48, longitude: 11, accuracy: 15 });
 	await context.grantPermissions(['geolocation']);
+	// WebKit caches the refusal for the lifetime of the document.
+	if (browserName === 'webkit') await page.reload();
 	await locate.press('Enter');
 	await expect(page.getByRole('img', { name: 'My Location, accurate to 15 m' })).toBeInViewport();
 });
@@ -104,4 +110,53 @@ test('only asks on a press and ignores repeated presses while a fix is pending',
 	await expect(locate).toBeFocused();
 	await page.keyboard.press('Space');
 	expect(await requests()).toBe('1');
+});
+
+test('keeps the hike in view when the position lies beyond the map', async ({ page, context }) => {
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 89.999, longitude: 10, accuracy: 75 });
+	await openHike(page);
+	await page.getByRole('button', { name: 'My Location' }).click();
+	await expect(page.getByRole('alert')).toContainText('beyond the northern or southern edge');
+	await expect(page.getByRole('img', { name: /My Location/ })).toHaveCount(0);
+	await expect(pin(page, 'Start and finish')).toBeInViewport();
+});
+
+test('keeps controls, scale and location clear of the panel in small windows', async ({
+	page,
+	context
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 47, longitude: 10, accuracy: 40 });
+	await openHike(page);
+	const buttons = page.getByRole('group', { name: 'Map controls' }).getByRole('button');
+	await expect(buttons).toHaveCount(4);
+	for (const [width, height] of [
+		[390, 400],
+		[430, 410],
+		[667, 375]
+	] as const) {
+		await page.setViewportSize({ width, height });
+		const panel = page.getByRole('main');
+		await expect(panel).toHaveAttribute('data-layout', width === 667 ? 'sidePanel' : 'bottomSheet');
+		await page.getByRole('button', { name: 'My Location' }).click();
+		const dot = page.getByRole('img', { name: /My Location/ });
+		const scale = page.getByRole('img', { name: /Map scale/ });
+		for (const target of [...(await buttons.all()), dot, scale]) {
+			await expect(target).toBeInViewport({ ratio: 1 });
+			await expect
+				.poll(async () => {
+					const [box, cover] = await Promise.all([target.boundingBox(), panel.boundingBox()]);
+					return (
+						box !== null &&
+						cover !== null &&
+						(box.y + box.height <= cover.y || box.x >= cover.x + cover.width)
+					);
+				})
+				.toBe(true);
+		}
+		await page.getByRole('button', { name: 'Fit to Trail' }).click();
+		await expect(dot).not.toBeInViewport();
+	}
 });

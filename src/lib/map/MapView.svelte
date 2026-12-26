@@ -17,17 +17,19 @@
 		scene: MapScene;
 		locate: Locate;
 		covered: boolean;
+		shortMap: boolean;
 		createSurface: MapSurfaceFactory;
 		/** The edges of the map that the panel covers. */
 		insets: Insets;
 	}
 
-	let { locate, covered, scene, createSurface, insets }: Props = $props();
+	let { locate, shortMap, covered, scene, createSurface, insets }: Props = $props();
 
 	let container = $state<HTMLDivElement>();
 	let ready = $state.raw<MapSurface>();
 	// Leave the buttons clear of a framed line and the keyboard's markers.
-	const controlWidth = 56;
+	const columnWidth = 56;
+	const controlWidth = $derived(shortMap ? 2 * columnWidth : columnWidth);
 	const clear = $derived({ ...insets, right: insets.right + controlWidth });
 	let failed = $state(false);
 
@@ -64,7 +66,7 @@
 <section class="map" aria-label="Map" style:--map-control-width="{controlWidth}px">
 	<div class="surface" bind:this={container}></div>
 	{#if ready}
-		<MapControls surface={ready} {scene} {locate} {insets} {covered} />
+		<MapControls {shortMap} surface={ready} {scene} {locate} {insets} {covered} />
 	{/if}
 	{#if failed}
 		<p class="failure" role="alert">

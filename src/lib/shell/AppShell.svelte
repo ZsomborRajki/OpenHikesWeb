@@ -40,6 +40,7 @@
 	<MapView
 		{scene}
 		{locate}
+		shortMap={windowHeight - insets.bottom < 280}
 		covered={layout === 'bottomSheet' && detent === 'large'}
 		createSurface={createMapSurface}
 		{insets}

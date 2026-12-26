@@ -17,11 +17,19 @@
 		locate: Locate;
 		insets: Insets;
 		covered: boolean;
+		shortMap: boolean;
 	}
-	let { scene, surface, locate, insets, covered }: Props = $props();
+	let { scene, surface, locate, insets, shortMap, covered }: Props = $props();
 	let camera = $state.raw<MapCamera>();
 	let finding = $state(false);
-	let problem = $state<'denied' | 'unavailable'>();
+	const messages = {
+		denied:
+			'Allow location access in your browser’s site settings, then try My Location again. If it’s still blocked, save any edits as a GPX file before reloading the page.',
+		unavailable:
+			'Your location couldn’t be found. Check that location services are on, then try again.',
+		outside: 'Your location is beyond the northern or southern edge of this map.'
+	};
+	let problem = $state<keyof typeof messages>();
 	let fix = $state.raw<PositionFix>();
 	let locationButton = $state<HTMLButtonElement>();
 	const point = $derived(camera && fix ? camera.project(fix) : undefined);
@@ -56,11 +64,17 @@
 		const answer = await locate();
 		if (!mounted) return;
 		finding = false;
-		if (typeof answer === 'string') problem = answer;
-		else {
-			fix = answer;
-			surface.frame(locationBounds(answer));
+		if (typeof answer === 'string') {
+			problem = answer;
+			return;
 		}
+		const bounds = locationBounds(answer);
+		if (bounds === null) {
+			problem = 'outside';
+			return;
+		}
+		fix = answer;
+		surface.frame(bounds);
 	}
 
 	function dismiss(): void {
@@ -87,7 +101,7 @@
 	style:left="{insets.left}px"
 	style:bottom="{insets.bottom}px"
 >
-	<div class="buttons" role="group" aria-label="Map controls">
+	<div class="buttons" class:short={shortMap} role="group" aria-label="Map controls">
 		<div class="glass">
 			<button type="button" aria-label="Zoom in" title="Zoom in" onclick={() => surface.zoomBy(1)}>
 				<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></svg>
@@ -137,9 +151,7 @@
 		{:else if problem}
 			<div class="notice glass">
 				<p role="alert">
-					{problem === 'denied'
-						? 'Allow location access in your browser’s site settings, then press My Location again.'
-						: 'Your location couldn’t be found. Check that location services are on, then try again.'}
+					{messages[problem]}
 				</p>
 				<button type="button" onclick={dismiss}>Dismiss</button>
 			</div>
@@ -166,9 +178,13 @@
 	.buttons {
 		position: absolute;
 		bottom: var(--space-3);
-		right: calc(var(--map-control-width) - var(--tap-target));
+		right: var(--space-3);
 		display: grid;
 		gap: var(--space-3);
+	}
+
+	.buttons.short {
+		grid-auto-flow: column;
 	}
 
 	button {
@@ -220,13 +236,13 @@
 	}
 
 	.notice {
-		bottom: calc(var(--tap-target) + var(--space-6));
-		right: calc(var(--tap-target) + var(--space-6));
+		bottom: calc(var(--tap-target) + var(--space-2));
+		right: calc(var(--map-control-width) + var(--space-3));
 		padding: var(--space-3);
 		font: var(--text-subheadline);
 		pointer-events: auto;
 		max-width: var(--panel-width);
-		max-height: calc(100% - 3 * var(--tap-target));
+		max-height: calc(100% - 2 * var(--tap-target) - var(--space-4));
 		overflow: auto;
 	}
 

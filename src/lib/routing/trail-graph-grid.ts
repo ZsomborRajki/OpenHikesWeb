@@ -7,14 +7,16 @@
 // crosses it (TrailGraphSquareLibrary.swift:373-470).
 //
 
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import {
+	MERCATOR_LATITUDE_LIMIT as LATITUDE_LIMIT,
+	type Bounds,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import type { SquareTile } from '#lib/tiles/tile-manifest.ts';
 
 /** The zoom of a region's tile (TrailGraphSquareGrid.swift:103). */
 const REGION_ZOOM = 12;
 const TILES_PER_SIDE = 2 ** REGION_ZOOM;
-/** The latitude the slippy map stops at (Mercator.swift:29). */
-const LATITUDE_LIMIT = 85.0511287798066;
 /**
  * The most regions one line reads (OverpassTrailGraphProvider.swift:63): far
  * more than a day's walk crosses, and a bound on what a corrupt or
