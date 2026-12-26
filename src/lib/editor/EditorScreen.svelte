@@ -32,7 +32,9 @@
 
 	interface Props {
 		editor: RouteEditor;
-		back: { readonly href: string; readonly label: string };
+		back:
+			| { readonly href: string; readonly label: string }
+			| { readonly onclick: () => void; readonly label: string };
 		/** Why the address's edit could not be read, or `null` when it could. */
 		linkProblem?: EditLinkProblem | null;
 		onSave: (file: TextFile) => void;
@@ -150,7 +152,7 @@
 		<EditorActions
 			canStartOver={editor.canMakeSteps && (editor.hasChanges || session.steps.length > 0)}
 			title={line.title}
-			source={isFile ? 'file' : 'link'}
+			source={editor.source?.kind ?? 'link'}
 			onDownload={download}
 			onStartOver={() => {
 				editor.startOver();
@@ -165,7 +167,9 @@
 				/>
 			{/if}
 			<p class="footnote">
-				{#if editor.figures === line.figures}
+				{#if editor.source?.kind === 'trail' && isAsOpened}
+					Worked out for the waymarked trail.
+				{:else if editor.figures === line.figures}
 					The hike’s own, as the app worked them out.
 				{:else if isFile && isAsOpened}
 					Worked out for the route in the file, as the app works them out.
@@ -176,7 +180,10 @@
 		</section>
 
 		<p class="footnote">
-			{#if isFile}
+			{#if editor.source?.kind === 'trail'}
+				This edit lasts until you leave the editor. Download GPX to keep it. The trail on
+				OpenStreetMap stays as it is.
+			{:else if isFile}
 				The file isn’t changed, and this edit lives only on this page: leave it, and it’s gone.
 				Download GPX keeps it.
 			{:else}

@@ -8,7 +8,7 @@
 //
 
 import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
-import { readHeights } from '#lib/elevation/elevation-loader.ts';
+import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.ts';
 import { BrowserFileSaver } from '#lib/general/adapters/browser-file-saver.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import { domXmlParser } from '#lib/hikes/adapters/dom-xml-parser.ts';
@@ -27,6 +27,7 @@ import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
+import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
 import { readTrails } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
@@ -49,6 +50,7 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
@@ -79,6 +81,13 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		createTrailDetail: () =>
+			new TrailDetail(
+				(address, signal) =>
+					readTrails(address, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)),
+				heightReader(squares),
+				trailAnalysis(squares)
+			),
 		createTrailBrowser: () =>
 			new TrailBrowser((search, signal) =>
 				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
@@ -111,6 +120,17 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 	});
 }
 
+function heightReader(squares: SquareSource): HeightReader {
+	return (coordinates, signal) => {
+		const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
+		return readHeights(
+			coordinates,
+			{ squares, inflate: inflateRaw },
+			signal === undefined ? deadline : AbortSignal.any([signal, deadline])
+		);
+	};
+}
+
 /**
  * The trail maker, routing over the routing archive's squares and measuring
  * over the elevation archive's, both from the tile server, with the
@@ -120,14 +140,7 @@ function trailAnalysis(squares: SquareSource): HikeTrailAnalysis {
 function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
-		heights: (coordinates, signal) => {
-			const deadline = AbortSignal.timeout(HEIGHTS_TIMEOUT_MS);
-			return readHeights(
-				coordinates,
-				{ squares, inflate: inflateRaw },
-				signal === undefined ? deadline : AbortSignal.any([signal, deadline])
-			);
-		},
+		heights: heightReader(squares),
 		schedule: (task, delay) => {
 			const timer = setTimeout(task, delay);
 			return () => {

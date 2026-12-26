@@ -20,7 +20,8 @@ import type { SquareSource } from '#lib/tiles/square-source.ts';
 import { assemble } from './curated-trail-decoding.ts';
 import { trailFacts } from './curated-trail-facts.ts';
 import { readTrailCell, type TrailRelation } from './trail-cell-file.ts';
-import { MAXIMUM_SPAN_METERS, trailCells } from './trail-cell-grid.ts';
+import type { TrailAddress } from './trail-address.ts';
+import { MAXIMUM_SPAN_METERS, trailCells, nearbyCells, centerCell } from './trail-cell-grid.ts';
 
 export interface Search {
 	readonly boxes: readonly Bounds[];
@@ -54,16 +55,47 @@ function transportSignal(signal?: AbortSignal, deadline?: AbortSignal): AbortSig
 	return deadline && signal ? AbortSignal.any([signal, deadline]) : (deadline ?? signal);
 }
 
+function requestFor(search: Search | TrailAddress) {
+	return 'boxes' in search
+		? { tiles: trailCells(search.boxes), limit: search.limit }
+		: { tiles: nearbyCells(search.coordinate), limit: 1 };
+}
+
 export async function readTrails(
-	search: Search,
+	search: Search | TrailAddress,
 	squares: SquareSource,
 	inflate: Inflate,
 	signal?: AbortSignal,
 	deadline?: AbortSignal
 ): Promise<Answer> {
-	const tiles = trailCells(search.boxes);
+	// A hit in the hinted cell stands on its own. Absence needs all
+	// nine cells in one batch so a change of archive cannot hide a move.
+	const transport = transportSignal(signal, deadline);
+	if ('relationId' in search) {
+		const outcome = await squares.square('trails', centerCell(search.coordinate), transport);
+		if (signal?.aborted === true) return { status: 'unavailable' };
+		if (outcome.status === 'found') {
+			const cell = await readTrailCell(outcome.file, inflate);
+			if (cell.ok) {
+				const matches = cell.relations.flatMap((relation) => candidate(relation, search) ?? []);
+				const trails = nearest(matches, 1);
+				if (trails.length > 0) return { status: 'whole', trails };
+			}
+		}
+	}
+	return readBatch(search, squares, inflate, signal, transport);
+}
+
+async function readBatch(
+	search: Search | TrailAddress,
+	squares: SquareSource,
+	inflate: Inflate,
+	signal?: AbortSignal,
+	transport?: AbortSignal
+): Promise<Answer> {
+	const { tiles, limit } = requestFor(search);
 	if (tiles.length === 0) return { status: 'unavailable' };
-	const outcomes = await squares.squares('trails', tiles, transportSignal(signal, deadline));
+	const outcomes = await squares.squares('trails', tiles, transport);
 	let read = 0;
 	const candidates: Candidate[] = [];
 	for (const outcome of outcomes) {
@@ -82,11 +114,16 @@ export async function readTrails(
 	if (signal?.aborted === true || read === 0) return { status: 'unavailable' };
 	return {
 		status: read === tiles.length ? 'whole' : 'partial',
-		trails: nearest(candidates, search.limit)
+		trails: nearest(candidates, limit)
 	};
 }
 
-function candidate(relation: TrailRelation, search: Search): Candidate | null {
+function candidate(relation: TrailRelation, search: Search | TrailAddress): Candidate | null {
+	if ('relationId' in search) {
+		if (search.relationId !== relation.id) return null;
+		const location = trailLocation(relation);
+		return location && { relation, ...location, distance: 0 };
+	}
 	if (!relation.ways.some((way) => search.boxes.some((box) => touches(way.points, box))))
 		return null;
 	const location = trailLocation(relation);
@@ -94,7 +131,7 @@ function candidate(relation: TrailRelation, search: Search): Candidate | null {
 	return { relation, ...location, distance: distanceMeters(search.center, location.coordinate) };
 }
 
-// The name index must direct a visitor to the same cell as a map search.
+// The name index and a link must find the same route as a map search.
 export function trailLocation(relation: TrailRelation) {
 	const box = boundsOf(pointsOf(relation));
 	if (box === null) return null;
