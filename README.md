@@ -35,7 +35,9 @@ edge of the panel or focus it and use the arrow keys to change its width.
 Reloading restores the default. In the widest windows, opening a trail
 keeps the results beside it so you can select another directly.
 
-**Map Modes** lets you hide or show **Hiking Routes**, on by default.
+In **Map Modes**, choose **Light** or **Dark** for the map, or **Automatic**
+to follow your browser. Reloading the page restores **Automatic**.
+You can also hide or show **Hiking Routes**, on by default.
 International routes are red, national blue, regional orange and local
 teal. Select a marked line to see its name and network or open its day
 hike page. On the keyboard, focus the map, use Shift and the arrow keys

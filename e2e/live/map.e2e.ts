@@ -8,6 +8,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { hasMapColors } from './map-colors.ts';
 import { serveTileServer } from '../support/tiles.ts';
 import { snapshot } from '#lib/hikes/weather.fixtures.ts';
 
@@ -488,6 +489,41 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 	await toggle.press('Space');
 	await page.keyboard.press('Escape');
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
+});
+
+test('repaints the same camera, forest, water and shaded hike in both appearances', async ({
+	page
+}) => {
+	test.slow();
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+	await serveWalk(page);
+	await page.goto('/' + WALK_ID);
+	const start = page.getByRole('img', { name: 'Start and finish' });
+	await expect(start).toHaveCSS('background-color', 'rgb(68, 238, 110)');
+	const night = [0x1b3423, 0x215275, 0x30d158];
+	const day = [0xadd19e, 0xaad3df, 0x34c759];
+	await expect.poll(() => hasMapColors(page, night), { timeout: 30000 }).toBe(true);
+	await page.getByRole('button', { name: 'Zoom out' }).click();
+	const camera = await centerOf(start);
+	const modes = page.getByRole('button', { name: 'Map Modes' });
+	await modes.press('Enter');
+	await page.getByRole('radio', { name: 'Automatic' }).press('ArrowRight');
+	await page.keyboard.press('Escape');
+	await expect(start).toHaveCSS('background-color', 'rgb(27, 127, 59)');
+	await expect.poll(() => hasMapColors(page, day), { timeout: 30000 }).toBe(true);
+	expect(await centerOf(start)).toEqual(camera);
+	await modes.press('Enter');
+	await page.getByRole('radio', { name: 'Light' }).press('ArrowLeft');
+	await page.keyboard.press('Escape');
+	await expect.poll(() => hasMapColors(page, night), { timeout: 30000 }).toBe(true);
+	expect(await centerOf(start)).toEqual(camera);
+	expect(errors).toEqual([]);
 });
 
 test('the panned list keeps its exposed center across a wide trail preview', async ({

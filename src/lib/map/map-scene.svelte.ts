@@ -19,8 +19,17 @@ interface Stretch {
 	readonly startMeters: number;
 	readonly endMeters: number;
 }
-type RouteSheet = { layer: RouteLayer } | { routes: MarkedRoute[]; at: Coordinate };
+type RouteSheet = { layer: RouteLayer | undefined } | { routes: MarkedRoute[]; at: Coordinate };
+type MapAppearance = 'automatic' | 'light' | 'dark';
 export class MapScene {
+	#appearance = $state<MapAppearance>('automatic');
+	get appearance() {
+		return this.#appearance;
+	}
+	setAppearance(value: MapAppearance) {
+		this.#appearance = value;
+	}
+
 	#camera = $state.raw<MapCamera>();
 	get camera() {
 		return this.#camera;
