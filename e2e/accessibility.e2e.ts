@@ -49,6 +49,16 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('a stop search with coordinates selected', async ({ page }) => {
+		await page.goto('/make');
+		await page.getByRole('button', { name: 'Choose Destination' }).press('Enter');
+		const field = page.getByRole('combobox');
+		await field.fill('47.63, 12.95');
+		await field.press('ArrowDown');
+		await expect(page.getByRole('option', { selected: true })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
+
 	test('a place list, its pins and an unnamed spring card', async ({ page }) => {
 		await openHike(page, WALK);
 		await page.getByRole('button', { name: 'Places Around Trail' }).click();

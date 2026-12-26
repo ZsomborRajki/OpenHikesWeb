@@ -3,6 +3,7 @@
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import {
 		classifyName,
+		classifyStop,
 		matchHikes,
 		type LocalHike,
 		type Place,
@@ -21,7 +22,7 @@
 		center: Coordinate | undefined;
 		local?: { hikes: readonly LocalHike[]; open: (id: string) => void };
 		show: (place: Place) => void;
-		open: (trail: TrailAddress) => void;
+		open?: (trail: TrailAddress) => void;
 	}
 
 	let { read, center, local, show, open }: Props = $props();
@@ -36,7 +37,8 @@
 	let selected = $state<string>();
 	let answer = $state.raw<Awaited<ReturnType<ReadNames>>>();
 	let confirmed = $state(false);
-	const query = $derived(classifyName(text));
+	const label = $derived(open ? 'Search trails and places' : 'Search for a place');
+	const query = $derived(open ? classifyName(text) : classifyStop(text));
 	const results = $derived(typeof answer === 'object' ? answer : undefined);
 	const groups = $derived([
 		{
@@ -55,10 +57,10 @@
 		{
 			title: 'Trails',
 			rows:
-				results?.trails.map((row) => ({
+				(open ? results : undefined)?.trails.map((row) => ({
 					name: row.name,
 					hint: location(row),
-					choose: () => open({ relationId: row.relationId, coordinate: row })
+					choose: () => open?.({ relationId: row.relationId, coordinate: row })
 				})) ?? []
 		},
 		{
@@ -90,8 +92,8 @@
 					? [
 							{
 								name: text.trim(),
-								hint: 'Show on map',
-								choose: () => show({ ...query.point, name: text.trim() })
+								hint: open ? 'Show on map' : 'Use coordinates',
+								choose: () => show({ ...query.point, name: open ? text.trim() : '' })
 							}
 						]
 					: []
@@ -147,6 +149,7 @@
 
 	function shortcut(e: KeyboardEvent) {
 		if (
+			!open ||
 			e.key !== '/' ||
 			e.isComposing ||
 			e.defaultPrevented ||
@@ -166,16 +169,22 @@
 		input.select();
 	}
 
+	function escapeClears() {
+		return open !== undefined || text !== '';
+	}
+	function selectCurrent() {
+		const row = active ?? rows[0];
+		if (row) pick(row);
+	}
 	function key(e: KeyboardEvent) {
 		// eslint-disable-next-line @typescript-eslint/no-deprecated -- WebKit can clear isComposing before the final IME Enter.
 		if (e.isComposing || composing || e.keyCode === 229) return;
-		if (e.key === 'Escape') {
+		if (e.key === 'Escape' && escapeClears()) {
 			e.preventDefault();
 			change('');
 		} else if (e.key === 'Enter' && visible) {
 			e.preventDefault();
-			const row = active ?? rows[0];
-			if (row) pick(row);
+			selectCurrent();
 		} else if (visible && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
 			e.preventDefault();
 			move(e.key);
@@ -203,10 +212,10 @@
 			autocomplete="off"
 			spellcheck="false"
 			autocorrect="off"
-			aria-label="Search trails and places"
-			placeholder="Search trails and places"
+			aria-label={label}
+			placeholder={label}
 			role="combobox"
-			aria-keyshortcuts="/"
+			aria-keyshortcuts={open ? '/' : undefined}
 			aria-autocomplete="list"
 			aria-expanded={visible}
 			aria-controls={visible ? id : undefined}
@@ -317,6 +326,7 @@
 
 	button {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		width: 100%;
 		min-height: var(--tap-target);
 		padding: var(--space-2);

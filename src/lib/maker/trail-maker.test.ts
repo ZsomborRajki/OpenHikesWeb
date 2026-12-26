@@ -40,6 +40,31 @@ function statuses(maker: TrailMaker): string[] {
 }
 
 describe('the trail maker', () => {
+	it('puts a hut into an empty destination and exports named stops once across Undo and Redo', () => {
+		const { maker } = scripted();
+		const village = { ...spot(0), name: 'A & B' };
+		maker.chooseStop(
+			{ ...spot(1), name: 'Hut', symbol: 'shelter' },
+			{ kind: 'field', role: 'end' }
+		);
+		expect(maker.draft.startIsOpen).toBe(true);
+		maker.chooseStop(village, { kind: 'field', role: 'start' });
+		maker.chooseStop(village, { kind: 'end' });
+		maker.undo();
+		maker.redo();
+		expect(maker.waypoints.map((place) => place.name)).toEqual(['A & B', 'Hut']);
+		const file = maker.download();
+		expect(file.ok && file.file.contents).toContain('<name>A &amp; B</name>');
+		expect(file.ok && file.file.contents).toContain('<sym>Shelter</sym>');
+		expect(maker.download('', Array.from({ length: 250 }, () => maker.waypoints).flat())).toEqual({
+			ok: false,
+			problem: 'tooManyPlaces'
+		});
+		maker.moveStop(1, spot(3));
+		expect(maker.waypoints).toHaveLength(1);
+		maker.undo();
+		expect(maker.waypoints).toHaveLength(2);
+	});
 	it('asks about a leg as soon as its second stop goes down, and draws it waiting', () => {
 		const { maker, router } = scripted();
 

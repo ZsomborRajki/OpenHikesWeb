@@ -22,7 +22,8 @@ function* trailPoints({ lines, markers }: MapContent): Generator<Coordinate> {
 	for (const line of lines) {
 		if (line.role === 'route') for (const piece of line.pieces) yield* piece;
 	}
-	for (const marker of markers) if (marker.role !== 'via') yield marker.coordinate;
+	for (const marker of markers)
+		if (marker.role !== 'via' && !marker.action) yield marker.coordinate;
 }
 
 /** Frame even a coarse fix with room for its accuracy circle. */

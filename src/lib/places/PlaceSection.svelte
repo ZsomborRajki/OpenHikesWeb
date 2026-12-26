@@ -11,11 +11,12 @@
 	import { KINDS } from './place-square.ts';
 	import PlaceCard from './PlaceCard.svelte';
 	interface Props {
+		stop?: { message: string; add: (() => void) | null };
 		browser: PlaceBrowser;
 		route: readonly RoutePoint[];
 		area: MapArea | undefined;
 	}
-	let { browser, route, area }: Props = $props();
+	let { browser, route, area, stop }: Props = $props();
 	const findId = $props.id();
 	const options = REACHES.map((meters) => ({
 		label: formatDistance(meters),
@@ -34,10 +35,11 @@
 <section aria-label="Find Places">
 	<h2>Find Places</h2>
 	<ActionRow>
-		<ActionButton id={findId} onclick={() => void browser.search(route, true)}>
-			Places Around Trail
-		</ActionButton>
+		{#if !stop}<ActionButton id={findId} onclick={() => void browser.search(route, true)}>
+				Places Around Trail
+			</ActionButton>{/if}
 		<ActionButton
+			id={stop ? findId : findId + '-area'}
 			unavailable={!area}
 			onclick={() => {
 				if (area) void browser.search(areaSearch(area), false);
@@ -151,7 +153,7 @@
 		</details>
 	{/if}
 	{#if browser.card}
-		<PlaceCard {browser} place={browser.card} {findId} />
+		<PlaceCard {stop} {browser} place={browser.card} {findId} />
 	{/if}
 </section>
 

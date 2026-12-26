@@ -24,11 +24,16 @@
 	import { draftFrame, makerMapContent } from '#lib/maker/maker-map-content.ts';
 	import MakerScreen from '#lib/maker/MakerScreen.svelte';
 
-	const { maker, scene, files, routeColoring } = useApp();
+	const { maker, scene, files, routeColoring, createPlaces, locate, readNames } = useApp();
 
 	// Read as the screen opens: what the address shows is drawn, or nothing.
 	const shown = untrack(() => (page.shallow?.url ?? page.url).hash);
 	let opened = $state.raw(maker.openLink(shown));
+	let places = $state.raw(createPlaces(0));
+	$effect(() => {
+		const active = places;
+		return () => active.stop();
+	});
 	const linkProblem = $derived(opened.ok ? null : opened.problem);
 	// The stops as opened, framed once: the camera does not chase every stop put down.
 	let frame = $state.raw(draftFrame(maker.draft));
@@ -37,22 +42,24 @@
 
 	$effect(() => {
 		scene.show(
-			makerMapContent(
-				maker.draft,
-				shades,
-				frame,
-				{
-					onAddStop: (at, onLeg) => {
-						maker.addStop(at, onLeg);
+			places.withPins(
+				makerMapContent(
+					maker.draft,
+					shades,
+					frame,
+					{
+						onAddStop: (at, onLeg) => {
+							maker.addStop(at, onLeg);
+						},
+						onMoveStop: (index, to) => {
+							maker.moveStop(index, to);
+						},
+						onChooseAlternative: (leg, alternative) => {
+							maker.chooseAlternative(leg, alternative);
+						}
 					},
-					onMoveStop: (index, to) => {
-						maker.moveStop(index, to);
-					},
-					onChooseAlternative: (leg, alternative) => {
-						maker.chooseAlternative(leg, alternative);
-					}
-				},
-				maker.dragOrigin
+					maker.dragOrigin
+				)
 			)
 		);
 	});
@@ -75,6 +82,7 @@
 		if (hash.slice(1) === written) return;
 		written = hash.slice(1);
 		opened = maker.openLink(hash);
+		places = createPlaces(0);
 		frame = draftFrame(maker.draft);
 	}
 
@@ -85,13 +93,21 @@
 
 <svelte:window onhashchange={openAddress} />
 
-<MakerScreen
-	{maker}
-	coloring={routeColoring.chosen}
-	{shades}
-	{linkProblem}
-	homeHref={resolve('/')}
-	onColor={(coloring) => routeColoring.choose(coloring)}
-	onSave={(file) => files.save(file)}
-	onScrub={(coordinate) => scene.highlightAt(coordinate)}
-/>
+{#key opened}
+	<MakerScreen
+		{places}
+		{scene}
+		{createPlaces}
+		{locate}
+		{readNames}
+		onSearch={() => (frame = draftFrame(maker.draft))}
+		{maker}
+		coloring={routeColoring.chosen}
+		{shades}
+		{linkProblem}
+		homeHref={resolve('/')}
+		onColor={(coloring) => routeColoring.choose(coloring)}
+		onSave={(file) => files.save(file)}
+		onScrub={(coordinate) => scene.highlightAt(coordinate)}
+	/>
+{/key}
