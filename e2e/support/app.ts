@@ -15,7 +15,10 @@ export const test = base.extend<{ shutNetwork: undefined }>({
 		async ({ context }, use) => {
 			const strays: string[] = [];
 			await context.route(
-				(url) => url.hostname !== 'localhost',
+				// WebKit routes page-created object URLs through this hook too.
+				(url) =>
+					url.hostname !== 'localhost' &&
+					!(url.protocol === 'blob:' && /^http:\/\/localhost:\d+$/.test(url.origin)),
 				(route) => {
 					strays.push(route.request().url());
 					return route.abort();

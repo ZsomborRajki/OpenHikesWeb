@@ -122,6 +122,7 @@ test('a place keeps its credited extract even when its photo has to wait', async
 
 test('swiping through the viewer and zooming by wheel keeps Show on Map on the new photo', async ({
 	page,
+	browserName,
 	isMobile
 }) => {
 	await servePhotos(page);
@@ -147,7 +148,10 @@ test('swiping through the viewer and zooming by wheel keeps Show on Map on the n
 	await page.mouse.move(box.x + box.width * 0.25, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(viewer).toContainText('Jo 2');
-	await page.mouse.wheel(0, -80);
+	// Playwright has no mobile WebKit wheel input.
+	if (isMobile && browserName === 'webkit') {
+		await viewer.getByRole('img', { name: 'Lake 2.jpg' }).dispatchEvent('wheel', { deltaY: -80 });
+	} else await page.mouse.wheel(0, -80);
 	await expect(viewer).toContainText('120%');
 	await viewer.getByRole('button', { name: 'Show on Map' }).click();
 	await expect(first).toBeFocused();
