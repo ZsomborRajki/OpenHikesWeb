@@ -31,6 +31,7 @@ export function serveTiles(draw: Draw): void {
 				(answer) => {
 					if (!controller.signal.aborted)
 						self.postMessage({ id, ...answer }, { transfer: answer.data ? [answer.data] : [] });
+					else if (answer.data && 'close' in answer.data) answer.data.close();
 				},
 				() => {
 					if (!controller.signal.aborted) self.postMessage({ id, partial: true });

@@ -70,16 +70,18 @@ export default defineConfig({
 	test: {
 		expect: { requireAssertions: true },
 		environment: 'node',
-		include: ['src/**/*.test.ts'],
+		include: ['src/**/*.test.ts', 'scripts/drive/*.test.ts', 'scripts/icloud/*.test.ts'],
 		coverage: {
 			provider: 'v8',
-			include: ['src/lib/**/*.ts', 'src/worker/**/*.ts'],
+			include: ['src/lib/**/*.ts', 'src/worker/**/*.ts', 'src/community/mirror/**/*.ts'],
 			exclude: [
 				'src/lib/**/*.test.ts',
 				'src/lib/**/*.contract.ts',
 				'src/lib/**/*.fixtures.ts',
 				'src/worker/**/*.test.ts',
 				'src/worker/**/*.fixtures.ts',
+				'src/community/**/*.test.ts',
+				'src/community/**/*.fixtures.ts',
 				// Ports, plain types and plain values: nothing in them runs.
 				'src/lib/general/file-saver.ts',
 				'src/lib/hikes/app-store.ts',

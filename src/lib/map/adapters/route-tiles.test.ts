@@ -6,12 +6,27 @@ import { InMemorySquareSource } from '#lib/tiles/adapters/in-memory-square-sourc
 import { MapScene } from '../map-scene.svelte.ts';
 import { squaresFor } from '../routes/route-grid.ts';
 import { readRouteSquare } from '../routes/route-square.ts';
+import { SketchRoutes } from './sketch-routes.ts';
 import { RouteTiles } from './route-tiles.ts';
 
 const file = readFileSync(new URL('../routes/fixtures/11-761-541.bin', import.meta.url));
 const tile = { zoom: 13, x: 4334, y: 2934 };
 const signal = new AbortController().signal;
 describe('hiking routes on a map tile', () => {
+	it('only reports route presses on an enabled sketch overlay', async () => {
+		const source = new InMemorySquareSource({ 'routes/11/761/541': file });
+		const routes = new SketchRoutes({ squares: source, inflate: inflateRaw });
+		let presses = 0;
+		routes.listen(() => {
+			presses++;
+		});
+		const at = { longitude: 10.3, latitude: 45.3 };
+		await routes.press(at);
+		await routes.press({ longitude: 0, latitude: 0 });
+		routes.setEnabled(false);
+		await routes.press(at);
+		expect(presses).toBe(1);
+	});
 	it('decodes the Italian routes once and keeps the selected route with its press', async () => {
 		const groups = await readRouteSquare(file, inflateRaw);
 		expect(groups).toHaveLength(12);

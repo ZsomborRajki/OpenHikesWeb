@@ -87,7 +87,9 @@ test('the terrain key follows the height units even on a short screen', async ({
 	await openHike(page);
 	const { modes, choice, dialog } = picker(page);
 	await page.getByText(/^Units ·/).press('Enter');
-	await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
+	await page
+		.getByRole('combobox', { name: 'Distance, elevation, speed and wind' })
+		.selectOption('us');
 	await modes.press('Enter');
 	await expect(dialog).toContainText('contour heights in feet');
 	await page.setViewportSize({ width: 320, height: 568 });

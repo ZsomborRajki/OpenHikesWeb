@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { tick } from 'svelte';
+	import { tick, onMount } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
@@ -13,19 +12,24 @@
 	import { ALL_TRAILS } from '#lib/trails/trail-filters.ts';
 
 	let {
+		focus,
 		place = $bindable(),
 		navigate
-	}: { place: Place | undefined; navigate?: (fragment: string, id?: number) => Promise<void> } =
-		$props();
+	}: {
+		focus: boolean;
+		place: Place | undefined;
+		navigate: (fragment: string, id?: number) => Promise<void>;
+	} = $props();
 	const { scene, photoSearch, media, readNames } = useApp();
 	const id = $props.id();
 	let field: ReturnType<typeof NameField>;
 
+	onMount(() => {
+		if (focus) field.focus();
+	});
 	async function go(fragment: string, relation?: number) {
 		place = undefined;
-		if (navigate) await navigate(fragment, relation);
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append a checked fragment to the resolved list
-		else await goto(resolve('/trails') + fragment);
+		await navigate(fragment, relation);
 		if (relation === undefined) {
 			await tick();
 			document.getElementById('trail-results')?.focus();
@@ -65,7 +69,9 @@
 		<ActionButton {id} variant="prominent" onclick={() => nearby(chosen)}>
 			Search This Area
 		</ActionButton>
-		<ActionButton href={resolve('/make') + '#' + draft}>Start a Trail Here</ActionButton>
+		<ActionButton id="start-here" href={resolve('/make') + '#' + draft}>
+			Start a Trail Here
+		</ActionButton>
 		<ActionButton
 			onclick={() => {
 				place = undefined;

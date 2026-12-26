@@ -37,6 +37,9 @@ class RecordingSurface implements MapSurface {
 			this.calls.push('restore');
 		};
 	}
+	moveTo(): void {
+		this.calls.push('moveTo');
+	}
 	zoomBy(): void {
 		this.calls.push('zoomBy');
 	}
@@ -387,6 +390,20 @@ describe('syncScene', () => {
 			expect(scene.stretch).toBeUndefined();
 		}
 	);
+	it('opens an address once and prefers the saved camera on return', () => {
+		const { scene, surface } = synced();
+		const view = {};
+		const position = { center: { latitude: 49, longitude: 8 }, zoom: 12 };
+		const list = contentWith({ view, position, frame: null });
+		flushSync(() => scene.show(list));
+		flushSync(() => scene.show({ ...list }));
+		flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+		flushSync(() => scene.show(list));
+		expect(surface.calls.filter((call) => ['moveTo', 'restore'].includes(call))).toEqual([
+			'moveTo',
+			'restore'
+		]);
+	});
 	it('moves the highlight without redrawing anything else', () => {
 		const { scene, surface } = synced();
 		const position = { latitude: 47.7, longitude: 12.8 };

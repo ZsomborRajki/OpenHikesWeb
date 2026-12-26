@@ -4,6 +4,7 @@
 	when the page does, and leaves as a GPX file.
 -->
 <script lang="ts">
+	import { plannerBack } from '../trails/list-return.ts';
 	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -25,6 +26,7 @@
 	onDestroy(() => {
 		editor.close();
 	});
+	const back = plannerBack(resolve('/edit'));
 </script>
 
-<GpxFileScreen {editor} homeHref={resolve('/')} onSave={(file) => files.save(file)} />
+<GpxFileScreen {editor} {back} onSave={(file) => files.save(file)} />

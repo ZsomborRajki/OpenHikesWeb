@@ -68,8 +68,11 @@ export class LocalTiles {
 		if (!this.#enabled || signal.aborted) return Promise.resolve({ id, partial: true });
 		if (!this.#worker) {
 			this.#worker = this.#start();
-			this.#worker.onmessage = ({ data }: MessageEvent<TileReply>) =>
-				this.#pending.get(data.id)?.(data);
+			this.#worker.onmessage = ({ data }: MessageEvent<TileReply>) => {
+				const finish = this.#pending.get(data.id);
+				if (finish) finish(data);
+				else if (data.data && 'close' in data.data) data.data.close();
+			};
 			this.#worker.onerror = () => this.#stop();
 		}
 		const worker = this.#worker;

@@ -76,7 +76,9 @@ describe('MapLibre’s local worker tiles', () => {
 		const b = ask('light');
 		stop.abort();
 		expect(worker.postMessage).toHaveBeenLastCalledWith({ id: 1 });
-		worker.reply({ id: 1, partial: true });
+		const close = vi.fn();
+		worker.reply({ id: 1, partial: false, data: { close } as unknown as ImageBitmap });
+		expect(close).toHaveBeenCalledOnce();
 		local.setEnabled(false);
 		expect(start).toHaveBeenCalledTimes(1);
 		expect(worker.terminate).toHaveBeenCalledOnce();
