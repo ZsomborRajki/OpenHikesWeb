@@ -59,16 +59,14 @@ export interface MapLine {
 	 * "#RRGGBB": the hiker's own color for the line, which is data, not a
 	 * design token. `null` for a line in the design's color for its role:
 	 * `--route-color`, `--route-alternative-color`, `--route-removed-color`
-	 * or `--route-picked-color`, and on the OpenHikes map, which is light in
-	 * either scheme, their light values.
+	 * or `--route-picked-color`, resolved against the map's appearance.
 	 */
 	readonly color: string | null;
 	readonly role: LineRole;
 	readonly pattern: LinePattern;
 	/**
-	 * Drawn over the line in route order, in the scale's token colors, and
-	 * edged in dark rather than white so the scale's yellow and green read on
-	 * the map. Empty for a line drawn in `color` alone.
+	 * Drawn over the line in route order, in the scale's token colors.
+	 * Empty for a line drawn in `color` alone.
 	 */
 	readonly stretches: readonly ShadedStretch[];
 	/** Whether a press on it is reported, through `MapInteraction.onLinePress`. */
@@ -87,8 +85,12 @@ export interface MapLine {
 type MarkerRole = 'start' | 'finish' | 'place' | 'stop' | 'handle' | 'via';
 
 export interface MapMarker {
-	/** A named button that opens a place card using a local Carto icon. */
-	readonly action?: { readonly icon: string; readonly open: () => void };
+	/** A button opening a place card or a numbered photograph. */
+	readonly action?: {
+		readonly icon?: string;
+		readonly current?: boolean;
+		readonly open: () => void;
+	};
 	/** Unique among the markers shown: a marker is kept by it, and moved rather than drawn again. */
 	readonly id: string;
 	readonly coordinate: Coordinate;
@@ -185,6 +187,8 @@ export interface RouteLayer {
 }
 
 export interface MapSurface {
+	/** Only the vector map needs its paint updated beyond CSS. */
+	setDark?(dark: boolean): void;
 	/** Only maps with basemap point labels need this. */
 	setElevationFeet?(feet: boolean): void;
 	readonly routes?: RouteLayer;

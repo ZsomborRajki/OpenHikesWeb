@@ -5,6 +5,7 @@
 // and name.
 //
 
+import { servePhotos } from './support/photos.ts';
 import { noon, snapshot } from '../src/lib/hikes/weather.fixtures.ts';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
@@ -49,6 +50,16 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('a photo strip, its pins and the full-screen viewer', async ({ page }) => {
+		await servePhotos(page);
+		await page.goto('/trails#29768@49.35,8.27');
+		const strip = page.getByRole('region', { name: 'Photos Along the Trail' });
+		await expect(strip.getByRole('button')).toHaveCount(2);
+		expect(await violations(page)).toEqual([]);
+		await strip.getByRole('button').first().press('Enter');
+		await expect(page.getByRole('dialog', { name: 'Photos' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('distance and temperature settings', async ({ page }) => {
 		await openHike(page);
 		await page.getByText(/^Units ·/).press('Enter');
@@ -147,6 +158,22 @@ test.describe('accessibility', () => {
 		await page.getByLabel('Minimum (km)').fill('-4');
 		await page.getByRole('button', { name: 'Apply' }).click();
 		await expect(page.getByRole('alert')).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
+	test('the list beside a zoomed trail', async ({ page }, info) => {
+		test.skip(info.project.name !== 'desktop', 'A phone shows a single column.');
+		await page.setViewportSize({ width: 1680, height: 960 });
+		await page.goto('/trails');
+		await page
+			.getByRole('button', { name: /Mühlenweg/ })
+			.first()
+			.press('Enter');
+		await expect(page.getByRole('complementary', { name: 'Trail results' })).toBeVisible();
+		const chart = page.getByRole('slider', { name: 'Position along the trail' });
+		await chart.press('Home');
+		await chart.press('Shift+ArrowRight');
+		await chart.press('Enter');
+		await expect(page.getByRole('button', { name: 'Reset Zoom' })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
 	});
 	test('waymarked trails, detail, moved map and zoom limit', async ({ page }) => {

@@ -285,7 +285,10 @@ rollback, then remove it. Only CI deploys the binding change.
 The page is one window-sized map with a glass panel over it. `AppShell` draws
 both and is the only code that measures the window. `panelLayout` decides the
 shape: a panel beside the map where there is room, a sheet with detents over
-it on a phone. Every route is a screen inside the panel, so the map outlives
+it on a phone. The shell keeps the preferred width in page memory, clamped
+for the current window. It reserves room for a previous trail list and
+the measured height of the elevation chart when they fit beside the
+panel. The chart keeps its focus as it moves. Every route is a screen inside the panel, so the map outlives
 navigation.
 
 ### Folders are product domains
@@ -353,6 +356,7 @@ that picks its adapter.
 
 | Port               | Declared in                   | Adapters                                                     |
 | ------------------ | ----------------------------- | ------------------------------------------------------------ |
+| `Media`            | `places/photos/media.ts`      | `HttpMedia`                                                  |
 | `Locate`           | `map/map-controls.ts`         | `browserLocation`                                            |
 | `HikeLibrary`      | `library/hike-library.ts`     | `IndexedDBHikeLibrary`, `InMemoryHikeLibrary`                |
 | `MapSurface`       | `map/map-surface.ts`          | `MapLibreMapSurface` (the OpenHikes map), `SketchMapSurface` |
@@ -381,13 +385,15 @@ Screens describe the map; they never touch it.
 - `MapSurface` is imperative on purpose, as the iOS app keeps MapKit behind
   `MapView.Coordinator`. Nothing reactive sits between a pointer event and the
   dot it moves.
-- **The map is the iOS app's OpenHikes map in its light colors**, drawn by
+- **The map is the iOS app's OpenHikes map in light and dark**, drawn by
   MapLibre GL JS from the owner's tile server, tiles.openhikes.app, and from
   nothing else:
   - `map/style/` ports the app's rules, OpenStreetMap Carto's look, into a
     style built in code. Each table cites the Swift file it is copied from,
-    and `openhikes-style.test.ts` checks the result against MapLibre's own
-    style specification.
+    and `openhikes-style.test.ts` checks both palettes against MapLibre's
+    style specification. `dark-palette.ts` replaces Carto colors by role,
+    with the app’s Oklab rule for unnamed colors. Carto icons take the
+    same palette, using their original alpha masks.
   - MapLibre takes only 512-pixel vector tiles, so its zoom is Carto's less
     one (`mapZoom`), and what first appears in an archive's tile shows one
     zoom later than on the phone.
@@ -416,10 +422,12 @@ Screens describe the map; they never touch it.
   map's pins are too.
 - The hike's own color is data, carried in the document; the colors of pins,
   the dot, a line with no color of its own and the route scale are design
-  tokens, read by both adapters. The OpenHikes map is light in either scheme,
-  so what is drawn on it keeps the light colors (`--map-route-color`), as the
-  app draws a trail in the colors of the map it is on; the sketch follows the
-  scheme.
+  tokens, read by both adapters. Map Modes starts in Automatic on each
+  page load, following the browser until Light or Dark is chosen. The map
+  and route scale follow that choice while the panel follows the browser.
+  As in the app, a route has a black edge on light ground and a white one
+  on dark ground. Changing appearance updates paint, icons and line colors
+  in place, keeping the camera, markers, units and hiking route worker.
 - **A line can be shaded.** A `MapLine` can carry `stretches`, each in a
   step of the route scale (`route-shade.ts`, the app's `RouteShade`) rather
   than a color. The real map fades where two stretches meet, as the app does
@@ -492,7 +500,7 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   squares of the regions a line's points fall in, and merges them at the
   nodes they share (`trail-graph-loader.ts`).
 - A line is measured against the trails alone, in one walk that gives its
-  surfaces, its SAC grades and the stretches of each grade
+  surfaces, its SAC grades and the stretches of each surface and grade
   (`trail-breakdown.ts`).
 - A graph with a region missing measures nothing (`hikes/hike-trail.ts`).
 - The page measures the trail under the hike on show once each time it opens

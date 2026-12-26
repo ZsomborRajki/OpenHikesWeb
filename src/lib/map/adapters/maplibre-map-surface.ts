@@ -1,5 +1,5 @@
 //
-// The OpenHikes map in its light colors, drawn by MapLibre GL JS from the
+// The OpenHikes map in either appearance, drawn by MapLibre GL JS from the
 // owner's own tile server, tiles.openhikes.app, and nothing else: the style
 // is `style/openhikes-style.ts`, the text is set in the browser's fonts, and
 // the icons are this site's own.
@@ -57,7 +57,7 @@ import {
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
 import { openHikesStyle } from '../style/openhikes-style.ts';
-import { loadIcons, ICON_PIXEL_RATIO, waymarkPixels } from './maplibre-icons.ts';
+import { loadIcons, installIcons } from './maplibre-icons.ts';
 import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
 import type { MapPins } from './map-pins.ts';
 import { coordinateOf, isOnMarker, mapLibrePins } from './maplibre-pins.ts';
@@ -90,11 +90,12 @@ export async function createMapLibreSurface(
 ): Promise<MapSurface> {
 	setWorkerUrl(workerUrl);
 	const [archives, icons] = await Promise.all([readArchives(), loadIcons()]);
+	const dark = container.dataset.darkMap === 'true';
 	let map: MapLibreMap;
 	try {
 		map = new MapLibreMap({
 			container,
-			style: styleOf(archives, language),
+			style: styleOf(archives, language, dark),
 			bounds: lngLatBounds(withBreathingRoom(opening)),
 			pixelRatio: Math.min(window.devicePixelRatio, MAXIMUM_PIXEL_RATIO),
 			maxZoom: MAXIMUM_ZOOM,
@@ -112,15 +113,9 @@ export async function createMapLibreSurface(
 	map.touchZoomRotate.disableRotation();
 	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
 	map.addControl(new AttributionControl({ compact: true }), 'top-right');
-	// Every icon is drawn to pixels before the map starts, and handed over the moment a tile asks for it.
-	map.setMissingStyleImageResolver((id) => {
-		const icon = icons.get(id) ?? waymarkPixels(id);
-		if (icon !== undefined && !map.hasImage(id)) {
-			map.addImage(id, icon, { pixelRatio: ICON_PIXEL_RATIO });
-		}
-	});
+	const recolor = installIcons(map, icons, dark);
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
-	const surface = new MapLibreMapSurface(map, archives, language, start);
+	const surface = new MapLibreMapSurface(map, archives, language, start, { dark, recolor });
 	// The style, not its tiles: `load` waits for the first tiles, and the hike is not to wait for them.
 	await styleLoaded(map);
 	addRouteLayers(map, tokenReader(map));
@@ -128,9 +123,10 @@ export async function createMapLibreSurface(
 	return surface;
 }
 
-function styleOf(archives: TileArchives, language: string): StyleSpecification {
+function styleOf(archives: TileArchives, language: string, dark: boolean): StyleSpecification {
 	return openHikesStyle({
 		tileServer: TILE_SERVER,
+		dark,
 		archives,
 		language
 	}) as unknown as StyleSpecification;
@@ -165,11 +161,22 @@ class MapLibreMapSurface implements MapSurface {
 	readonly #language: string;
 	#hasReadManifestAgain = false;
 	/** The scale's token colors, which a fade mixes, or `null` if the tokens cannot be read. */
-	readonly #palette: ShadePalette | null;
+	#palette: ShadePalette | null;
+	#dark: boolean;
+	readonly #recolor: (dark: boolean) => void;
+	#destroyed = false;
 	readonly #token: TokenReader;
 
 	readonly routes: MapLibreHikingRoutes;
-	constructor(map: MapLibreMap, archives: TileArchives, language: string, start: () => Worker) {
+	constructor(
+		map: MapLibreMap,
+		archives: TileArchives,
+		language: string,
+		start: () => Worker,
+		appearance: { dark: boolean; recolor: (dark: boolean) => void }
+	) {
+		this.#dark = appearance.dark;
+		this.#recolor = appearance.recolor;
 		this.routes = new MapLibreHikingRoutes(map, start, () =>
 			this.setInteraction(this.#interaction)
 		);
@@ -208,6 +215,33 @@ class MapLibreMapSurface implements MapSurface {
 		});
 	}
 
+	// Repaint in place. A fresh style would discard the route worker,
+	// invalidate tiles and race the reader's next switch.
+	setDark(dark: boolean): void {
+		if (this.#dark === dark) return;
+		this.#dark = dark;
+		this.#palette = shadePalette(this.#token);
+		if (this.#changingStyle) return;
+		this.#repaint();
+		this.#map.setPaintProperty('hike-casing', 'line-color', this.#token('--route-casing-color'));
+		this.#drawLines();
+	}
+
+	#repaint() {
+		const style = styleOf(this.#archives, this.#language, this.#dark);
+		for (const layer of style.layers) {
+			for (const [name, value] of Object.entries<unknown>(layer.paint ?? {})) {
+				if (name.endsWith('-color'))
+					this.#map.setPaintProperty(
+						layer.id,
+						name as Parameters<MapLibreMap['setPaintProperty']>[1],
+						value as Parameters<MapLibreMap['setPaintProperty']>[2]
+					);
+			}
+		}
+		this.#recolor(this.#dark);
+	}
+
 	// A replacement style cannot accept state until style.load.
 	#feet?: boolean;
 	#changingStyle = false;
@@ -218,14 +252,27 @@ class MapLibreMapSurface implements MapSurface {
 
 	saveView(): () => void {
 		const map = this.#map;
-		const center = map.getCenter();
+		const middle = this.#uncoveredMiddle();
+		const center = map.unproject([middle.x, middle.y]);
 		const zoom = map.getZoom();
 		const frame = this.#framed;
 		const moved = this.#readerMoved;
 		return () => {
 			this.#framed = frame;
 			this.#readerMoved = moved;
-			map.jumpTo({ center, zoom });
+			// Both the chart and the extra column can disappear on return.
+			if (frame && !moved) {
+				this.#fit(frame, false);
+				return;
+			}
+			const { x, y } = this.#uncoveredMiddle();
+			const { clientWidth, clientHeight } = map.getContainer();
+			map.easeTo({
+				center,
+				zoom,
+				offset: [x - clientWidth / 2, y - clientHeight / 2],
+				animate: false
+			});
 		};
 	}
 
@@ -313,6 +360,7 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	#drawLines(): void {
+		if (this.#changingStyle) return;
 		drawRouteLines(this.#map, this.#lines, this.#palette, this.#token);
 	}
 
@@ -341,7 +389,14 @@ class MapLibreMapSurface implements MapSurface {
 	 * sketch map does, unless the reader has moved the map to look elsewhere.
 	 */
 	setInsets(insets: Insets): void {
+		// A second column can arrive before the list camera is saved, or
+		// disappear after it is restored. Keep the point the reader panned
+		// to in the middle of the exposed map through either transition.
+		// Changing only a phone sheet detent leaves the map stationary.
+		const restore =
+			this.#readerMoved && (insets.left > 0 || this.#insets.left > 0) ? this.saveView() : undefined;
 		this.#insets = insets;
+		restore?.();
 		this.#limitFocus();
 		this.#placeCrosshair();
 		if (this.#framed === null || this.#readerMoved) {
@@ -352,7 +407,7 @@ class MapLibreMapSurface implements MapSurface {
 		}
 		// The window may have changed size with the layout, before MapLibre has looked.
 		this.#map.resize();
-		this.#fit(this.#framed);
+		this.#fit(this.#framed, false);
 	}
 
 	frame(bounds: Bounds): void {
@@ -361,16 +416,17 @@ class MapLibreMapSurface implements MapSurface {
 		this.#fit(bounds);
 	}
 
-	#fit(bounds: Bounds): void {
+	#fit(bounds: Bounds, animate = true): void {
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		this.#map.fitBounds(lngLatBounds(withBreathingRoom(bounds)), {
 			padding: framePadding(this.#coveredInsets(), this.#map.getContainer()),
-			animate: !reduceMotion,
+			animate: animate && !reduceMotion,
 			maxZoom: MAXIMUM_ZOOM - 2
 		});
 	}
 
 	destroy(): void {
+		this.#destroyed = true;
 		this.routes.destroy();
 		this.#pins.clear();
 		this.#dot.remove();
@@ -472,18 +528,20 @@ class MapLibreMapSurface implements MapSurface {
 		if (this.#hasReadManifestAgain) return;
 		this.#hasReadManifestAgain = true;
 		const fresh = await readArchives();
-		if (JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
+		if (this.#destroyed || JSON.stringify(fresh) === JSON.stringify(this.#archives)) return;
 		this.routes.changingStyle();
 		this.#changingStyle = true;
 		this.#archives = fresh;
+		const dark = this.#dark;
 		this.#map.once('style.load', () => {
 			this.#changingStyle = false;
+			if (dark !== this.#dark) this.#repaint();
 			if (this.#feet !== undefined) this.setElevationFeet(this.#feet);
 			addRouteLayers(this.#map, this.#token);
 			this.routes.install();
 			this.#drawLines();
 		});
-		this.#map.setStyle(styleOf(fresh, this.#language), { diff: false });
+		this.#map.setStyle(styleOf(fresh, this.#language, dark), { diff: false });
 	}
 }
 

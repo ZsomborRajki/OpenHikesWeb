@@ -1,6 +1,8 @@
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { darkColor } from '../style/dark-palette.ts';
 import { signDrawing } from '../style/waymarks.ts';
 import { pointIconIds } from '../style/point-layers.ts';
-export const ICON_PIXEL_RATIO = 2;
+const ICON_PIXEL_RATIO = 2;
 /** Every point icon, drawn to pixels once. One that fails to load is left out, and its points drawn without it. */
 export async function loadIcons(): Promise<ReadonlyMap<string, ImageData>> {
 	const loaded = await Promise.all(
@@ -30,7 +32,7 @@ async function iconPixels(url: string): Promise<ImageData> {
 
 // A missing local symbol is drawn on demand from a fixed set of paths.
 // Artwork and point icons both use two pixels per CSS pixel.
-export function waymarkPixels(id: string): ImageData | undefined {
+function waymarkPixels(id: string): ImageData | undefined {
 	const sign = signDrawing(id);
 	if (!sign) return;
 	const canvas = document.createElement('canvas');
@@ -61,4 +63,32 @@ export function waymarkPixels(id: string): ImageData | undefined {
 		}
 	}
 	return context.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+// Carto icons are flat tints. Use the same alpha mask for both, and keep
+// the original pixels for switching back without fetching the SVG again.
+function nightIcon(id: string, icon: ImageData): ImageData {
+	const hex = darkColor('#' + id.slice(-6), 'icon');
+	const rgb = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+	const tinted = new ImageData(new Uint8ClampedArray(icon.data), icon.width, icon.height);
+	for (let i = 0; i < tinted.data.length; i += 4) tinted.data.set(rgb, i);
+	return tinted;
+}
+
+export function installIcons(
+	map: MapLibreMap,
+	icons: ReadonlyMap<string, ImageData>,
+	dark: boolean
+) {
+	const pixels = (id: string, image: ImageData) => (dark ? nightIcon(id, image) : image);
+	map.setMissingStyleImageResolver((id) => {
+		const source = icons.get(id);
+		const icon = source ? pixels(id, source) : waymarkPixels(id);
+		if (icon !== undefined && !map.hasImage(id))
+			map.addImage(id, icon, { pixelRatio: ICON_PIXEL_RATIO });
+	});
+	return (next: boolean) => {
+		dark = next;
+		for (const [id, icon] of icons) if (map.hasImage(id)) map.updateImage(id, pixels(id, icon));
+	};
 }

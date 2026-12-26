@@ -54,6 +54,7 @@
 </AppShell>
 {#if app.scene.routeSheet}
 	<HikingRoutes
+		scene={app.scene}
 		sheet={app.scene.routeSheet}
 		inspect={app.inspectRoute}
 		{open}

@@ -24,7 +24,10 @@ for (const locale of ['en-US', 'en-GB']) {
 			await expect(chart).toContainText('2,000 ft');
 			await expect(chart).toContainText(/\d mi/);
 			await chart.press('End');
-			await expect(chart).toHaveAttribute('aria-valuetext', '3.3 miles · 1,732 feet');
+			await expect(chart).toHaveAttribute(
+				'aria-valuetext',
+				/^3\.3 miles · 1,732 feet · -?\d+% grade · /
+			);
 			await page.getByRole('button', { name: 'Places Around Trail' }).press('Enter');
 			await expect(
 				page.getByRole('radio', { name: us ? '150 ft' : '50 yd', exact: true })

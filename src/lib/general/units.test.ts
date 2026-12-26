@@ -68,5 +68,6 @@ describe('regional units', () => {
 		expect(metric.distance(5257)).toBe('5.3 km');
 		expect(metric.axisDistance(1500, false)).toBe('1.5 km');
 		expect(metric.axisDistance(500, false)).toBe('500 m');
+		expect(metric.axisDistance(2538.24, false, 'long')).toBe('2.538 kilometers');
 	});
 });

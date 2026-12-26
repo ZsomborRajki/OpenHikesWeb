@@ -189,18 +189,19 @@ export class Measurements {
 		return formatUnit(value, this.road === 'metric' ? 'kilometer' : 'mile', 3, this.locale);
 	}
 
-	axisDistance(meters: number, miles: boolean): string {
+	axisDistance(meters: number, miles: boolean, width: Width = 'short'): string {
 		if (this.road === 'metric')
 			return formatUnit(
 				meters >= 1000 ? meters / 1000 : meters,
 				meters >= 1000 ? 'kilometer' : 'meter',
-				2,
-				this.locale
+				meters >= 1000 ? 3 : 0,
+				this.locale,
+				width
 			);
-		if (miles) return formatUnit(meters / METERS_PER_MILE, 'mile', 2, this.locale);
+		if (miles) return formatUnit(meters / METERS_PER_MILE, 'mile', 3, this.locale, width);
 		return this.road === 'uk'
-			? formatUnit(meters / METERS_PER_YARD, 'yard', 0, this.locale)
-			: formatUnit(meters / METERS_PER_FOOT, 'foot', 0, this.locale);
+			? formatUnit(meters / METERS_PER_YARD, 'yard', 0, this.locale, width)
+			: formatUnit(meters / METERS_PER_FOOT, 'foot', 0, this.locale, width);
 	}
 
 	elevation(meters: number, width: Width = 'short'): string {
