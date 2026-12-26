@@ -1,5 +1,5 @@
 import { isCoordinate, type Coordinate } from '#lib/general/geodesy.ts';
-import { localDay, rounded, type Forecast, type Weather } from '#lib/hikes/weather.ts';
+import { validUntil, localDay, rounded, type Forecast, type Weather } from '#lib/hikes/weather.ts';
 import type { Endpoint, Runtime } from './api.ts';
 import type { RateLimiter } from './budget.ts';
 import { edgeCache } from './edge-cache.ts';
@@ -15,7 +15,7 @@ interface Bindings {
 	readonly CACHE_KEY?: string;
 }
 type Service = Runtime<Bindings>;
-const namespace = 'weather-v1';
+const namespace = 'weather-v2';
 const lifetime = 1800;
 
 function locationOf(body: unknown): Coordinate | null {
@@ -31,7 +31,12 @@ function locationOf(body: unknown): Coordinate | null {
 	return rounded({ latitude, longitude });
 }
 
-async function cacheName(subtle: NonNullable<Service['subtle']>, secret: string, at: Coordinate) {
+async function cacheName(
+	subtle: NonNullable<Service['subtle']>,
+	secret: string,
+	at: Coordinate,
+	scope = namespace
+) {
 	const encoder = new TextEncoder();
 	const key = await subtle.importKey(
 		'raw',
@@ -40,11 +45,7 @@ async function cacheName(subtle: NonNullable<Service['subtle']>, secret: string,
 		false,
 		['sign']
 	);
-	const digest = await subtle.sign(
-		'HMAC',
-		key,
-		encoder.encode(namespace + ':' + JSON.stringify(at))
-	);
+	const digest = await subtle.sign('HMAC', key, encoder.encode(scope + ':' + JSON.stringify(at)));
 	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -52,7 +53,7 @@ async function cacheName(subtle: NonNullable<Service['subtle']>, secret: string,
 // whose destination does not use Cloudflare. Never follow a redirect.
 async function lookup(service: Service, url: URL, accept: string, maximum: number) {
 	const request = new Request(url, {
-		redirect: 'error',
+		redirect: 'manual',
 		cache: 'no-store',
 		signal: AbortSignal.timeout(6000),
 		headers: {
@@ -71,15 +72,50 @@ async function lookup(service: Service, url: URL, accept: string, maximum: numbe
 	return readBody(response, maximum);
 }
 
-async function warnings(service: Service, at: Coordinate): Promise<Weather['warnings']> {
-	if (!mayCover(at)) return 'outside';
-	const url = new URL('https://api.weather.gov/alerts/active');
-	url.searchParams.set('point', at.latitude.toFixed(2) + ',' + at.longitude.toFixed(2));
+type Report = Pick<Weather, 'warnings' | 'checked'>;
+const alertScope = 'nws-v1';
+// Only opaque names and deadlines cross requests. A Worker cannot share
+// another request's IO, so a simultaneous miss reports a missed check.
+const checking = new Map<string, number>();
+
+function freshFor(report: Report, now: number) {
+	if (typeof report.warnings === 'string' || report.checked > now) return 0;
+	return (Math.min(report.checked + 30000, ...report.warnings.map(validUntil)) - now) / 1000;
+}
+
+async function warnings(
+	service: Service,
+	at: Coordinate,
+	secret: string,
+	subtle: NonNullable<Service['subtle']>
+): Promise<Report> {
+	const checked = service.now();
+	if (!mayCover(at)) return { warnings: 'outside', checked };
+	const unavailable = { warnings: 'unavailable', checked } as const;
 	try {
-		const raw = await lookup(service, url, 'application/geo+json', 512 * 1024);
-		return alerts(raw, service.now());
+		const name = await cacheName(subtle, secret, at, alertScope);
+		const cache = edgeCache(service, alertScope, name);
+		const entry = await cache.read();
+		if (entry?.status === 200 && 'text' in entry) {
+			const report = JSON.parse(entry.text) as Report;
+			if (freshFor(report, service.now()) > 0) return report;
+		}
+		for (const [key, until] of checking) if (until <= checked) checking.delete(key);
+		if (checking.has(name)) return unavailable;
+		checking.set(name, checked + 6000);
+		try {
+			const url = new URL('https://api.weather.gov/alerts/active');
+			url.searchParams.set('point', at.latitude.toFixed(2) + ',' + at.longitude.toFixed(2));
+			const raw = await lookup(service, url, 'application/geo+json', 512 * 1024);
+			const report = { warnings: alerts(raw, service.now()), checked: service.now() };
+			const ttl = Math.floor(freshFor(report, service.now()));
+			if (ttl > 0) cache.keep({ status: 200, text: JSON.stringify(report) }, ttl);
+			return report;
+		} finally {
+			checking.delete(name);
+		}
 	} catch {
-		return 'unavailable';
+		return unavailable;
 	}
 }
 
@@ -117,10 +153,10 @@ export function openWeather(service: Service): Endpoint {
 				prediction = forecast(raw, now());
 				cache.keep({ status: 200, text: JSON.stringify(prediction) }, lifetime);
 			}
-			const notices = await warnings(service, at);
+			const notices = await warnings(service, at, CACHE_KEY, subtle);
 			return {
 				status: 200,
-				body: { ...prediction, warnings: notices, checked: now() } satisfies Weather
+				body: { ...prediction, ...notices, served: now() } satisfies Weather
 			};
 		}
 	};

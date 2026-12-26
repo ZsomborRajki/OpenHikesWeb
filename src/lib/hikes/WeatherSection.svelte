@@ -8,11 +8,18 @@
 		formatWind
 	} from '#lib/general/formatting.ts';
 	import type { RoutePoint } from './route.ts';
-	import { forecastPoint, localDay, type Weather, type ReadWeather } from './weather.ts';
+	import {
+		validUntil,
+		forecastPoint,
+		localDay,
+		type Weather,
+		type ReadWeather
+	} from './weather.ts';
 
 	let { route, readWeather }: { route: readonly RoutePoint[]; readWeather: ReadWeather } = $props();
 	let weather = $state.raw<Weather | null>(null);
 	let now = $state(0);
+	let elapsed = () => 0;
 	const heading = $props.id();
 
 	$effect(() => {
@@ -20,9 +27,15 @@
 		weather = null;
 		if (!at) return;
 		const request = new AbortController();
+		// Absolute wall time may be wrong. Monotonic time resists clock edits,
+		// while wall deltas cover sleep on platforms where the timer pauses.
+		const start = performance.now();
+		const wall = Date.now();
+		elapsed = () => Math.max(performance.now() - start, Date.now() - wall);
 		void readWeather(at, request.signal).then((result) => {
 			if (request.signal.aborted) return;
-			now = Date.now();
+			if (!result) return;
+			now = result.served + elapsed();
 			weather = result;
 		});
 		return () => request.abort();
@@ -34,16 +47,19 @@
 		if (!weather || weather.issued + 1800000 <= now) return;
 		const deadlines = [weather.issued + 1800000, weather.checked + 300000];
 		if (typeof weather.warnings !== 'string')
-			deadlines.push(...weather.warnings.map((w) => w.expires));
+			deadlines.push(...weather.warnings.map((w) => validUntil(w)));
 		const next = Math.min(...deadlines.filter((time) => time > now), now + 60000);
+		const served = weather.served;
 		const tick = () => {
-			now = Date.now();
+			now = Math.max(now, served + elapsed());
 		};
 		const timer = setTimeout(tick, next - now);
 		document.addEventListener('visibilitychange', tick);
+		window.addEventListener('pageshow', tick);
 		return () => {
 			clearTimeout(timer);
 			document.removeEventListener('visibilitychange', tick);
+			window.removeEventListener('pageshow', tick);
 		};
 	});
 </script>
@@ -70,17 +86,22 @@
 					weather.zone
 				)}
 			</p>
-			{#if now >= weather.checked + 300000 || weather.warnings.some((w) => w.expires <= now)}
+			{#if now >= weather.checked + 300000 || weather.warnings.some((w) => validUntil(w) <= now)}
 				<p>Reload the page to check for current alerts.</p>
 			{:else if weather.warnings.length === 0}
 				<p>No alerts were reported for this point.</p>
 			{/if}
 			{#if now < weather.checked + 300000}
-				{#each weather.warnings.filter((w) => w.expires > now) as warning, i (i)}
+				{#each weather.warnings.filter((w) => validUntil(w) > now) as warning, i (i)}
 					<article>
 						<h3>{warning.headline}</h3>
 						<p>{warning.issuer}</p>
-						<p>Expires {formatDateTime(new Date(warning.expires), undefined, weather.zone)}</p>
+						{#if warning.ends}<p>
+								Hazard ends {formatDateTime(new Date(warning.ends), undefined, weather.zone)}
+							</p>{/if}
+						<p>
+							Bulletin expires {formatDateTime(new Date(warning.expires), undefined, weather.zone)}
+						</p>
 						<p>{warning.area}</p>
 						<p>{warning.description}</p>
 						{#if warning.instruction}<p>{warning.instruction}</p>{/if}
@@ -98,6 +119,7 @@
 		<p>Sunrise {today.sunrise ?? 'unavailable'} · Sunset {today.sunset ?? 'unavailable'}</p>
 		<details>
 			<summary>Today by the hour</summary>
+			{#if weather.hours[0]?.time !== '00:00'}<p>Earlier hours are unavailable.</p>{/if}
 			<GroupedList>
 				{#each weather.hours as hour, i (i)}
 					<li>

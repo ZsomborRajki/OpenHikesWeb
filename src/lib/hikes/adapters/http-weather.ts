@@ -26,13 +26,14 @@ export function httpWeather(
 	};
 }
 
-function usable({ zone, days, hours, issued, checked, warnings }: Weather) {
+function usable({ zone, days, hours, issued, checked, served, warnings }: Weather) {
 	return (
 		typeof zone === 'string' &&
 		Number.isFinite(issued) &&
+		checked <= served &&
 		Number.isFinite(checked) &&
 		days.length === 7 &&
-		days[0]?.day === localDay(zone, checked) &&
+		days[0]?.day === localDay(zone, served) &&
 		days.every((day) =>
 			[day.low, day.high, day.wind, Date.parse(day.day)].every(Number.isFinite)
 		) &&
@@ -47,7 +48,10 @@ function usableWarnings(warnings: Weather['warnings']) {
 		warnings === 'outside' ||
 		warnings === 'unavailable' ||
 		warnings.every(
-			(warning) => Number.isFinite(warning.expires) && typeof warning.description === 'string'
+			(warning) =>
+				Number.isFinite(warning.expires) &&
+				(warning.ends === undefined || Number.isFinite(warning.ends)) &&
+				typeof warning.description === 'string'
 		)
 	);
 }

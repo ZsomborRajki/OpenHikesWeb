@@ -1,5 +1,5 @@
 import { arrayAt, objectAt, type Fields } from '#lib/hikes/document-fields.ts';
-import type { Warning } from '#lib/hikes/weather.ts';
+import { validUntil, type Warning } from '#lib/hikes/weather.ts';
 
 function text(value: unknown): string {
 	if (value === null || value === undefined) return '';
@@ -11,11 +11,14 @@ function notice(fields: Fields): Warning {
 	const headline = text(fields.headline) || text(fields.event);
 	const description = text(fields.description);
 	const expires = Date.parse(text(fields.expires));
+	const ends = text(fields.ends);
+	if (ends && !Number.isFinite(Date.parse(ends))) throw new Error('Invalid hazard end');
 	if (!headline || !description || !Number.isFinite(expires)) throw new Error('Incomplete warning');
 	return {
 		headline,
 		description,
 		expires,
+		...(ends ? { ends: Date.parse(ends) } : {}),
 		area: text(fields.areaDesc),
 		issuer: text(fields.senderName),
 		instruction: text(fields.instruction)
@@ -40,10 +43,12 @@ export function alerts(raw: unknown, now: number): Warning[] {
 		replaceEarlier(fields, superseded);
 		if (text(fields.messageType).toLowerCase() === 'cancel') continue;
 		const warning = notice(fields);
-		if (warning.expires > now) active.set(id, warning);
+		active.set(id, warning);
 	}
 	for (const id of superseded) active.delete(id);
-	return [...active.values()];
+	const result = [...active.values()];
+	if (result.some((w) => validUntil(w) <= now)) throw new Error('Stale warning');
+	return result;
 }
 
 function replaceEarlier(fields: Fields, superseded: Set<string>) {

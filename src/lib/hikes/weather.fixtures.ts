@@ -6,6 +6,7 @@ export function snapshot(warnings: Weather['warnings'] = 'outside'): Weather {
 	return {
 		issued: noon,
 		checked: noon,
+		served: noon,
 		zone: 'Europe/Vienna',
 		warnings,
 		hours: Array.from({ length: 24 }, (_, i) => ({

@@ -10,6 +10,11 @@ export interface Warning {
 	readonly description: string;
 	readonly instruction: string;
 	readonly expires: number;
+	readonly ends?: number;
+}
+
+export function validUntil(warning: Warning) {
+	return Math.min(warning.expires, warning.ends ?? Infinity);
 }
 
 export interface Forecast {
@@ -36,6 +41,7 @@ export interface Forecast {
 export interface Weather extends Forecast {
 	readonly warnings: 'outside' | 'unavailable' | readonly Warning[];
 	readonly checked: number;
+	readonly served: number;
 }
 
 export type ReadWeather = (at: Coordinate, signal: AbortSignal) => Promise<Weather | null>;

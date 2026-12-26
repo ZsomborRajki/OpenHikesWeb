@@ -4,12 +4,13 @@ import { expect, test, openHike, serveHike, WALK } from './support/app.ts';
 test('a shared route shows local hours and seven days by keyboard and retires an expired warning', async ({
 	page
 }) => {
-	await page.clock.install({ time: noon });
+	await page.clock.install({ time: noon - 600000 });
 	const weather = snapshot([
 		{
 			headline: 'Flood warning',
 			issuer: 'Local NWS office',
 			expires: noon + 120000,
+			ends: noon + 3600000,
 			area: 'Valley',
 			description: 'The river is rising.\nStay away from the bank.',
 			instruction: 'Move uphill.'
@@ -31,6 +32,8 @@ test('a shared route shows local hours and seven days by keyboard and retires an
 	);
 	await expect(region.getByRole('article')).toContainText('Stay away from the bank.');
 	await expect(region.getByRole('article')).toContainText('Move uphill.');
+	await expect(region.getByRole('article')).toContainText('Hazard ends');
+	await expect(region.getByRole('article')).toContainText('Bulletin expires');
 	await region.getByText('Today by the hour').press('Enter');
 	await expect(region.getByRole('listitem')).toHaveCount(24);
 	await region.getByText('Seven-day forecast').press('Space');
@@ -79,4 +82,17 @@ test('an exhausted quota leaves the hike usable without a forecast', async ({ pa
 	await expect(page.getByRole('region', { name: 'Weather' })).toHaveCount(0);
 	await page.getByRole('link', { name: 'Edit Route' }).click();
 	await expect(page.getByRole('heading', { name: 'Edit Route' })).toBeVisible();
+});
+
+test('a slow wall clock cannot extend a cached quiet report', async ({ page }) => {
+	await page.clock.install({ time: noon - 600000 });
+	await page.route('**/api/weather', (r) =>
+		r.fulfill({ json: { ...snapshot([]), served: noon + 20000 } })
+	);
+	await openHike(page);
+	const region = page.getByRole('region', { name: 'Weather' });
+	await expect(region).toContainText('No alerts were reported');
+	await page.clock.fastForward(281000);
+	await expect(region).not.toContainText('No alerts were reported');
+	await expect(region).toContainText('Reload');
 });

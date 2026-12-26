@@ -10,6 +10,7 @@ export function forecastURL(at: Coordinate) {
 		latitude: String(at.latitude),
 		longitude: String(at.longitude),
 		timezone: 'auto',
+		timeformat: 'unixtime',
 		forecast_days: '7',
 		wind_speed_unit: 'kmh',
 		hourly: 'temperature_2m,weather_code,wind_speed_10m,precipitation_probability',
@@ -63,24 +64,54 @@ function condition(fields: Fields, index: number) {
 	return name;
 }
 
-function clock(value: unknown, day: string) {
-	if (
-		typeof value !== 'string' ||
-		!value.startsWith(day + 'T') ||
-		!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
-	)
-		throw new Error('Invalid local time');
-	return value.slice(11);
+// Only the dates use the response's fixed offset. For the actual instants
+// use the route's time zone, including changes within the forecast week.
+function calendar(zone: string, issued: number, rawOffset: unknown) {
+	const offset = reading(rawOffset, -43200, 50400);
+	const today = localDay(zone, issued);
+	const start = Date.parse(today) / 1000 - offset;
+	const clock = new Intl.DateTimeFormat('en-GB', {
+		timeZone: zone,
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23'
+	});
+	const date = new Intl.DateTimeFormat('sv-SE', {
+		timeZone: zone,
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	});
+	return {
+		today,
+		start,
+		offset,
+		time: (seconds: number) => clock.format(seconds * 1000),
+		date: (seconds: number) => date.format(seconds * 1000)
+	};
+}
+type Calendar = ReturnType<typeof calendar>;
+
+function daylight(bucket: number, rise: unknown, set: unknown, local: Calendar) {
+	const event = (v: unknown) =>
+		v === null || v === 0 ? null : reading(v, bucket - 86400, bucket + 172800);
+	const sunrise = event(rise);
+	const sunset = event(set);
+	// As in Android's OpenMeteoResponseDecoder, a polar night can
+	// arrive as two identical midnights, and a polar day as a 24h span.
+	if (sunrise !== null && sunset !== null && (sunset <= sunrise || sunset - sunrise >= 86400))
+		return { sunrise: null, sunset: null };
+	return {
+		sunrise: sunrise === null || sunrise === bucket ? null : local.time(sunrise),
+		sunset: sunset === null || sunset === bucket ? null : local.time(sunset)
+	};
 }
 
-function daylight(value: unknown, day: string) {
-	return value === null ? null : clock(value, day);
-}
-
-function days(fields: Fields, today: string) {
+function days(fields: Fields, local: Calendar) {
 	return Array.from({ length: 7 }, (_, i) => {
-		const day = new Date(Date.parse(today) + i * 86400000).toISOString().slice(0, 10);
-		if (arrayAt(fields, 'time', 'daily')[i] !== day) throw new Error('Missing forecast day');
+		const bucket = local.start + i * 86400;
+		if (arrayAt(fields, 'time', 'daily')[i] !== bucket) throw new Error('Missing forecast day');
+		const day = new Date((bucket + local.offset) * 1000).toISOString().slice(0, 10);
 		const low = reading(arrayAt(fields, 'temperature_2m_min', 'daily')[i], -120, 80);
 		return {
 			day,
@@ -88,20 +119,29 @@ function days(fields: Fields, today: string) {
 			high: reading(arrayAt(fields, 'temperature_2m_max', 'daily')[i], low, 80),
 			condition: condition(fields, i),
 			wind: reading(arrayAt(fields, 'wind_speed_10m_max', 'daily')[i], 0, 500),
-			sunrise: daylight(arrayAt(fields, 'sunrise', 'daily')[i], day),
-			sunset: daylight(arrayAt(fields, 'sunset', 'daily')[i], day)
+			...daylight(
+				bucket,
+				arrayAt(fields, 'sunrise', 'daily')[i],
+				arrayAt(fields, 'sunset', 'daily')[i],
+				local
+			)
 		};
 	});
 }
 
-function hours(fields: Fields, today: string) {
+function hours(fields: Fields, local: Calendar) {
 	const times = arrayAt(fields, 'time', 'hourly');
+	if (times.length !== 168 || times.some((t, i) => t !== local.start + i * 3600))
+		throw new Error('Invalid hourly timeline');
 	const result = [];
-	for (const [i, time] of times.entries()) {
-		if (typeof time === 'string' && !time.startsWith(today)) break;
+	for (let i = 0; i < times.length; i++) {
+		const instant = local.start + i * 3600;
+		const date = local.date(instant);
+		if (date < local.today) continue;
+		if (date !== local.today) break;
 		const chance = arrayAt(fields, 'precipitation_probability', 'hourly')[i];
 		result.push({
-			time: clock(time, today),
+			time: local.time(instant),
 			temperature: reading(arrayAt(fields, 'temperature_2m', 'hourly')[i], -120, 80),
 			condition: condition(fields, i),
 			wind: reading(arrayAt(fields, 'wind_speed_10m', 'hourly')[i], 0, 500),
@@ -115,11 +155,11 @@ function hours(fields: Fields, today: string) {
 export function forecast(raw: unknown, issued: number): Forecast {
 	const fields = objectAt(raw, 'forecast');
 	const zone = rawStringAt(fields, 'timezone', 'forecast');
-	const today = localDay(zone, issued);
+	const local = calendar(zone, issued, fields.utc_offset_seconds);
 	return {
 		issued,
 		zone,
-		days: days(objectAt(fields.daily, 'daily'), today),
-		hours: hours(objectAt(fields.hourly, 'hourly'), today)
+		days: days(objectAt(fields.daily, 'daily'), local),
+		hours: hours(objectAt(fields.hourly, 'hourly'), local)
 	};
 }

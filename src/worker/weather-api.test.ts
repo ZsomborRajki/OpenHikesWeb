@@ -29,29 +29,27 @@ function quota() {
 	return { db, database };
 }
 
-function provider() {
-	const time = Array.from({ length: 7 }, (_, i) =>
-		new Date(midnight + i * 86400000).toISOString().slice(0, 10)
-	);
+function provider(date = midnight, offset = 3600) {
+	const start = date / 1000 - offset;
+	const time = Array.from({ length: 7 }, (_, i) => start + i * 86400);
 	return {
 		timezone: 'Europe/Vienna',
+		utc_offset_seconds: offset,
 		daily: {
 			time,
 			weather_code: time.map(() => 63),
 			temperature_2m_min: time.map(() => -2),
 			temperature_2m_max: time.map(() => 4),
 			wind_speed_10m_max: time.map(() => 15),
-			sunrise: time.map((day) => day + 'T07:30'),
-			sunset: time.map((day) => day + 'T16:00')
+			sunrise: time.map((day) => day + 27000),
+			sunset: time.map((day) => day + 57600)
 		},
 		hourly: {
-			time: time.flatMap((day) =>
-				Array.from({ length: 24 }, (_, i) => day + 'T' + String(i).padStart(2, '0') + ':00')
-			),
-			weather_code: Array<number>(24).fill(2),
-			temperature_2m: Array<number>(24).fill(0),
-			wind_speed_10m: Array<number>(24).fill(10),
-			precipitation_probability: Array<number | null>(24).fill(null)
+			time: Array.from({ length: 168 }, (_, i) => start + i * 3600),
+			weather_code: Array<number>(168).fill(2),
+			temperature_2m: Array<number>(168).fill(0),
+			wind_speed_10m: Array<number>(168).fill(10),
+			precipitation_probability: Array<number | null>(168).fill(null)
 		}
 	};
 }
@@ -118,7 +116,7 @@ describe('weather at the middle of a route', () => {
 		await Promise.all(pending);
 		expect(cache.stored.size).toBe(1);
 		const [key = ''] = [...cache.stored.keys()];
-		expect(key).toMatch(/^https:\/\/weather-v1-cache\.openhikes\.app\/[a-f0-9]{64}$/);
+		expect(key).toMatch(/^https:\/\/weather-v2-cache\.openhikes\.app\/[a-f0-9]{64}$/);
 		expect(cache.stored.get(key)?.cacheControl).toBe('max-age=1800');
 		const saved = (await (await route(post(), runtime)).json()) as Weather;
 		expect(saved.hours).toHaveLength(24);
@@ -127,13 +125,14 @@ describe('weather at the middle of a route', () => {
 		const [request] = asked;
 		const url = new URL(request?.url ?? '');
 		expect(url.origin + url.pathname).toBe('https://api.open-meteo.com/v1/forecast');
+		expect(url.searchParams.get('timeformat')).toBe('unixtime');
 		expect(url.searchParams.get('latitude')).toBe('47.73');
 		expect(url.searchParams.get('longitude')).toBe('12.87');
 		expect(url.searchParams.get('forecast_days')).toBe('7');
 		expect(
 			['daily', 'hourly'].flatMap((k) => url.searchParams.get(k)?.split(',') ?? [])
 		).toHaveLength(10);
-		expect(request?.redirect).toBe('error');
+		expect(request?.redirect).toBe('manual');
 		expect(request?.headers.get('cookie')).toBeNull();
 		expect(request?.headers.get('cf-connecting-ip')).toBe('0.0.0.0');
 		runtime.bindings.CACHE_KEY = 'rotated';
@@ -166,7 +165,12 @@ describe('weather at the middle of a route', () => {
 	});
 
 	it('counts attempts, never caches failures and fails closed on a broken database', async () => {
-		for (const answer of [new Response('', { status: 429 }), {}, new Response('x'.repeat(65537))]) {
+		for (const answer of [
+			new Response('', { status: 302, headers: { location: 'https://other.invalid' } }),
+			new Response('', { status: 429 }),
+			{},
+			new Response('x'.repeat(65537))
+		]) {
 			const { runtime, db, asked, cache } = worker(answer);
 			expect((await route(post(), runtime)).status).toBe(503);
 			expect(db.prepare('SELECT calls FROM weather_calls').get()).toMatchObject({ calls: 1 });
@@ -214,10 +218,39 @@ describe('weather at the middle of a route', () => {
 		});
 		expect(new URL(asked[1]?.url ?? '').searchParams.get('point')).toBe('40.71,-74.01');
 		await Promise.all(pending);
+		expect(asked[1]?.redirect).toBe('manual');
+		runtime.now = () => midnight + 29999;
+		expect(await (await route(post(us), runtime)).json()).toMatchObject({
+			checked: midnight,
+			served: midnight + 29999
+		});
+		expect(asked).toHaveLength(2);
+		runtime.now = () => midnight + 30000;
 		runtime.fetch = send;
 		const second = await route(post(us), runtime);
 		expect(await second.json()).toMatchObject({ warnings: 'unavailable' });
 		expect(asked).toHaveLength(3);
+	});
+
+	it('does not share outstanding provider IO across requests or issue concurrent identical alert checks', async () => {
+		const { runtime, pending, asked } = worker();
+		const started = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<Response>();
+		const send = runtime.fetch;
+		runtime.fetch = (request) => {
+			if (!request.url.startsWith('https://api.weather.gov/')) return send(request);
+			asked.push(request);
+			started.resolve();
+			return release.promise;
+		};
+		const first = route(post(us), runtime);
+		await started.promise;
+		await Promise.all(pending);
+		const second = await route(post(us), runtime);
+		expect(await second.json()).toMatchObject({ warnings: 'unavailable' });
+		expect(asked).toHaveLength(2);
+		release.resolve(Response.json({ features: [] }));
+		expect(await (await first).json()).toMatchObject({ warnings: [] });
 	});
 
 	it('keeps new issues and drops cancellations, superseded issues, tests and expired messages', () => {
@@ -234,7 +267,13 @@ describe('weather at the middle of a route', () => {
 		expect(alerts(collection(warning, { ...updated, messageType: 'Cancel' }), midnight)).toEqual(
 			[]
 		);
-		expect(alerts(collection(warning), midnight + 3600000)).toEqual([]);
+		expect(() => alerts(collection(warning), midnight + 3600000)).toThrow();
+		const ongoing = { ...warning, ends: '2026-12-26T04:00Z' };
+		expect(() => alerts(collection(ongoing), midnight + 3600000)).toThrow();
+		expect(alerts(collection(ongoing), midnight)).toMatchObject([
+			{ ends: midnight + 14400000, expires: midnight + 3600000 }
+		]);
+		expect(() => alerts(collection({ ...ongoing, ends: 'bad' }), midnight)).toThrow();
 		for (const broken of [
 			{},
 			{ ...warning, status: 'broken' },
@@ -267,6 +306,57 @@ describe('weather at the middle of a route', () => {
 			expect(mayCover({ latitude, longitude })).toBe(false);
 	});
 
+	it('uses the fixed calendar and the actual local instants across both clock changes', () => {
+		const spring = Date.parse('2026-03-29T00:00Z');
+		const fall = Date.parse('2026-10-25T00:00Z');
+		const forward = forecast(provider(spring), spring);
+		expect(forward.hours).toHaveLength(23);
+		expect(forward.hours[2]?.time).toBe('03:00');
+		expect(forward.days[1]).toMatchObject({ day: '2026-03-30', sunrise: '08:30', sunset: '17:00' });
+		const back = forecast(provider(fall, 7200), fall);
+		expect(back.hours).toHaveLength(25);
+		expect(back.hours[3]?.time).toBe('02:00');
+		expect(back.days[1]).toMatchObject({ day: '2026-10-26', sunrise: '06:30' });
+		const partial = forecast(provider(fall), fall + 7200000);
+		expect(partial.hours[0]?.time).toBe('01:00');
+		expect(partial.hours).toHaveLength(24);
+		expect(forecast(provider(spring, 7200), spring + 7200000).hours).toHaveLength(23);
+	});
+
+	it('suppresses polar midnight placeholders and preserves a real single event', () => {
+		const raw = provider();
+		raw.daily.sunrise = raw.daily.time;
+		raw.daily.sunset = raw.daily.time;
+		expect(forecast(raw, midnight).days[0]).toMatchObject({ sunrise: null, sunset: null });
+		raw.daily.sunset = provider().daily.sunset;
+		expect(forecast(raw, midnight).days[0]).toMatchObject({ sunrise: null, sunset: '16:00' });
+	});
+
+	it('limits even a quiet report to 30 seconds and shortens the cache for an imminent hazard end', async () => {
+		for (const seconds of [12, 30]) {
+			const { runtime, pending, cache, asked } = worker();
+			const send = runtime.fetch;
+			runtime.fetch = (request) => {
+				if (!request.url.startsWith('https://api.weather.gov/')) return send(request);
+				asked.push(request);
+				const features =
+					seconds === 30 ? [] : [{ properties: { ...warning, ends: '2026-12-26T00:00:12Z' } }];
+				return Promise.resolve(Response.json({ features }));
+			};
+			await route(post(us), runtime);
+			await Promise.all(pending);
+			const entry = [...cache.stored.entries()].find(([key]) =>
+				key.startsWith('https://nws-v1-cache.openhikes.app/')
+			);
+			expect(entry?.[1].cacheControl).toBe('max-age=' + String(seconds));
+			await route(post(us), runtime);
+			expect(asked).toHaveLength(2);
+			runtime.now = () => midnight + seconds * 1000;
+			await route(post(us), runtime);
+			expect(asked).toHaveLength(3);
+		}
+	});
+
 	it('reads the local date and polar nights and rejects incomplete or impossible readings', () => {
 		const raw = provider();
 		const night = { ...raw, daily: { ...raw.daily, sunrise: raw.daily.time.map(() => null) } };
@@ -275,7 +365,7 @@ describe('weather at the middle of a route', () => {
 		raw.hourly.precipitation_probability[0] = 50;
 		raw.hourly.time = raw.hourly.time.slice(0, 22);
 		expect(() => forecast(raw, midnight)).toThrow();
-		raw.hourly.time[0] = 'invalid';
+		raw.hourly.time = Array<number>(168).fill(midnight / 1000);
 		expect(() => forecast(raw, midnight)).toThrow();
 		raw.daily.weather_code[0] = 44;
 		expect(() => forecast(raw, midnight)).toThrow();

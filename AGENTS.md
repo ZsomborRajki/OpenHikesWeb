@@ -150,7 +150,8 @@ site remains noncommercial. The Worker requires a dedicated random
 `WEATHER_BUDGET` D1 binding with `scripts/weather-budget.sql` once.
 Reserve each outbound forecast call before sending it, even if it fails.
 Only aggregate counters go to D1. Never cache the U.S. National Weather
-Service warnings with the forecast. Only check for them within Android’s
+Service warnings with the forecast. Cache successful checks separately for
+at most 30 seconds. Only check for them within Android’s
 coverage outlines, and distinguish failed checks from empty results.
 
 ### Place and trail names

@@ -290,6 +290,8 @@ describe('the documents both apps link', () => {
 							'GPX',
 							'My Location',
 							'Open-Meteo',
+							'https://open-meteo.com/en/terms',
+							'90',
 							'U.S. National Weather Service'
 						]
 					: [
