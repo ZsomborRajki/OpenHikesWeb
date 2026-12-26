@@ -6,6 +6,8 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { ReadWeather } from './weather.ts';
+	import WeatherSection from './WeatherSection.svelte';
 	import Download from '@lucide/svelte/icons/download';
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -25,6 +27,7 @@
 
 	interface Props {
 		places: Snippet;
+		readWeather: ReadWeather;
 		hike: SharedHike;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -39,8 +42,18 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { places, hike, coloring, shades, trail, editHref, onColor, onDownload, onScrub }: Props =
-		$props();
+	let {
+		places,
+		readWeather,
+		hike,
+		coloring,
+		shades,
+		trail,
+		editHref,
+		onColor,
+		onDownload,
+		onScrub
+	}: Props = $props();
 </script>
 
 <Screen>
@@ -76,6 +89,7 @@
 	{/if}
 
 	{@render places()}
+	<WeatherSection route={hike.route} {readWeather} />
 	<ActionRow>
 		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
 		<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>

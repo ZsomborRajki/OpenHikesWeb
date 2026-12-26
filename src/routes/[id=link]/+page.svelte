@@ -13,7 +13,7 @@
 
 	let { params }: PageProps = $props();
 
-	const { createPlaces, viewer, trail, scene, files, routeColoring } = useApp();
+	const { createPlaces, viewer, trail, scene, files, routeColoring, readWeather } = useApp();
 
 	const shown = $derived(viewer.state.status === 'shown' ? viewer.state.hike : null);
 	const browser = $derived(createPlaces(shown?.places.length ?? 0));
@@ -51,6 +51,7 @@
 {#if viewer.state.status === 'shown'}
 	{@const hike = viewer.state.hike}
 	<HikeScreen
+		{readWeather}
 		{hike}
 		coloring={routeColoring.chosen}
 		{shades}

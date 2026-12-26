@@ -22,7 +22,8 @@
 		back: () => void;
 	}
 	let { address, listed, frame, back }: Props = $props();
-	const { createPlaces, scene, createTrailDetail, editor, files, routeColoring } = useApp();
+	const { createPlaces, scene, createTrailDetail, editor, files, routeColoring, readWeather } =
+		useApp();
 	const browser = createPlaces(0);
 	onDestroy(() => browser.stop());
 	const detail = createTrailDetail();
@@ -90,6 +91,7 @@
 	/>
 {:else}
 	<TrailDetailScreen
+		{readWeather}
 		{detail}
 		valid={address !== null}
 		{returning}

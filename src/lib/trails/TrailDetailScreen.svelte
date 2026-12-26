@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { ReadWeather } from '#lib/hikes/weather.ts';
+	import WeatherSection from '#lib/hikes/WeatherSection.svelte';
 	import Download from '@lucide/svelte/icons/download';
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import ActionButton from '#lib/design/ActionButton.svelte';
@@ -15,6 +17,7 @@
 
 	interface Props {
 		places: Snippet;
+		readWeather: ReadWeather;
 		returning: boolean;
 		detail: TrailDetail;
 		valid: boolean;
@@ -29,6 +32,7 @@
 	}
 	let {
 		places,
+		readWeather,
 		returning,
 		detail,
 		valid,
@@ -117,6 +121,7 @@
 			</a>
 		</section>
 		{@render places()}
+		<WeatherSection route={state.trail.route} {readWeather} />
 		<ActionRow>
 			<ActionButton icon={Download} unavailable={pending} onclick={onDownload}>
 				Download GPX
