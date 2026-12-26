@@ -3,7 +3,7 @@ import { nearbyFrame, trailFragment, readTrailAddress } from './trail-address.ts
 
 describe('the address of a waymarked trail', () => {
 	it('places the map near the hint on the same side of the date line', () => {
-		expect(nearbyFrame({ relationId: 42, coordinate: { latitude: 0, longitude: 180 } })).toEqual({
+		expect(nearbyFrame({ latitude: 0, longitude: 180 })).toEqual({
 			south: -0.08,
 			north: 0.08,
 			west: 179.9,
