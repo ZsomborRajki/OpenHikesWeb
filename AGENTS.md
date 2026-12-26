@@ -737,8 +737,12 @@ edit hears of it as it is taken and once more where it is let go.
 The community has no live route, binding, scheduled job or deployment here.
 Production reads, uploads and data copies each need explicit approval. Even
 a dry run against production is a read. Use synthetic data and separate
-in-memory databases as in `src/community/migrations.test.ts`. A launch changes
-the documents in every language first, including the removal deadline.
+in-memory databases as in `src/community/migrations.fixtures.ts`. Proposed
+translations of the mirror disclosure stay in
+`src/community/mirror/disclosures.json` while it is off. Before enabling
+copies, adapt those paragraphs to the approved behavior and move them into
+the website privacy sections in every language. Update all policy dates and
+move the reference checks with them.
 
 ### The gate
 
@@ -833,7 +837,7 @@ the edge within **15 minutes**.
   to its submission. Never enumerate submissions, notices or HikeLink.
   Queries can lag. Before deciding a record is gone, including after a
   complete scan, look up its exact public ID. Only an explicit CloudKit
-  unknown-item for that publication confirms removal. Then delete it and
+  REST `NOT_FOUND` on that item confirms removal. Then delete it and
   dependent sets immediately, including web sets whose parent expired earlier.
 - Renew `verified_until` to ten minutes from pass **start** only after direct
   reads confirm both record change tags (`publication_revision` and
@@ -871,7 +875,8 @@ the edge within **15 minutes**.
   swap and old generation's `removals` entry commit together.
   Delete only the queued generation, including variants. Retry until gone,
   then acknowledge by its never-reused queue ID. Sweep failed staging
-  prefixes after writers finish. Alert on delays and test the deadline
+  prefixes after writers finish. If a create loses its reply, retain the
+  reservation until a minute after the five-minute pass deadline. Alert on delays and test the deadline
   under load and upstream failure before enabling copies.
 - Cache only immutable bytes under generation keys. Check current D1
   visibility and generation for every hit and again before serving a fill.
@@ -882,6 +887,93 @@ the edge within **15 minutes**.
   before return, take down and drain, then resume. Assert no resurrection,
   residual files or readable stale bytes. Also simulate an omitted page
   result, an unchanged listing with changed pins and a missing asset.
+
+#### Mirror rehearsal and release checks
+
+`src/community/mirror/schedule.ts` exports `dryRun` and `scheduled`.
+Exercise them with `npx vitest run src/community`. The dry run verifies
+assets too, but never stages a file or writes a row. Its results list
+public IDs by action for each type. Any failed item or incomplete scan
+blocks acceptance. Keep reports private and log only aggregate counts.
+
+- Check every known public ID for removal before opening submissions.
+  Use exact REST batches of at most 200, starting with parents of
+  orphaned web sets. Check all response names before applying any
+  deletion. Retry uncertain outcomes on the next pass. Rotate unfinished
+  batches across passes. Drain confirmed removals before asset work.
+- Reserve the first tenth of the remaining pass for hike deletion checks
+  and the next tenth for contributions. Refresh the earliest leases first
+  in each type, then try restoring orphan parents in the hike phase.
+  On renewal verify unchanged originals against fresh size and checksum
+  proof from the asset host. Re-read pin data in order. Missing proof
+  fails closed. Each discovery query can advance 20 pages per pass.
+  Persist its private continuation marker and position in a partial page.
+  A resumed scan counts as incomplete. The read-only rehearsal always
+  starts from the beginning.
+- A late invocation shortens every phase proportionally. Lease expiry,
+  the write cutoff and cleanup stay anchored to the scheduled tick.
+  In an approved development run measure delays, the full backlog of
+  exact checks after an outage, database mutations, file deletion and
+  global purge together. Prove the deadline at peak load, bound individual
+  operations well below the shortest phase and verify the host supplies
+  trustworthy proof. Partition the work before launch if capacity falls
+  short. Unverified leases can expire. An unavailable source can delay
+  confirmation of orphan removal.
+- Trim creator IDs using the iOS whitespace rules before deriving blocking
+  IDs. Use CloudKit creation time when older records lack a publication
+  timestamp. Keep missing hike and photo days null in D1 and in the
+  listing and photo APIs. Only share v1 requires the placeholder
+  `0001-01-01`. A community client must use the listing's nullable
+  `hikeDate` and omit the date when null. Never format the placeholder.
+  Only when the count is absent take it from the approved submission.
+- `route_key` names `route.json`, UTF-8 share v1. Use the UTC day of
+  CloudKit timestamps and the full measured distance. Community does
+  not supply recording provenance or a tint. Use false and a fixed
+  green. The optional outline is JSON, up to 128 objects with
+  `latitude` and `longitude`.
+- `photos` is JSON in asset order. Each entry has `coordinate` (the same
+  pair or null), `original`, `small` and `large`. Each image has a full
+  `key` and the stored JPEG's SHA-256 `digest` in lowercase hex. Slots
+  are `<index>-<size>.jpg` for 1600, 320 and 1280 respectively. Fit within
+  that square without enlargement. Re-encode even the largest size
+  without metadata. Accept the app's single JPEG up to 1600 pixels per
+  side. Cap inputs and outputs at 16 MiB per photo and the optional
+  pin asset at 64 KiB. Legacy absent pins give null coordinates. Discard
+  capture times and place IDs.
+- The publication fingerprint covers both revisions and stable asset
+  descriptors, excluding URLs. Use SHA-256 for it and a separately keyed
+  derivation for blocking IDs. All writers must honor reservations.
+- For each reservation, `generation()` and `ownerNonce()` each draw 16
+  independent cryptographically random bytes encoded as lowercase hex.
+  Keep the nonce private, out of URLs, manifests and logs. Record it in
+  `mirror_stage` before dispatch. Publication or abandonment transfers it
+  to `mirror_owners` in the same transaction, until removal is acknowledged.
+  `Files.create` writes bytes and immutable owner metadata together only if
+  the key is absent. A definitive collision quarantines the generation.
+- Even if the writer dies before reporting a collision, `Files.eraseOwned`
+  must atomically match that nonce and delete each object, including late
+  writes. Absence succeeds. Missing or different metadata returns false
+  and quarantines the generation for investigation. Transport errors reject
+  for retry. Reserve bulk `erase` for confirmed publications outside this
+  protocol. Before enabling copies, prove conditional deletion or exclusive
+  serialization across all writers. A separate read and unguarded delete
+  leaves a race.
+- Before enabling anything, verify the CloudKit query indexes, exact
+  lookup errors, asset host allowlist, streaming caps and checksum
+  verification against synthetic development records with explicit
+  approval. Require finite request deadlines and a bound below one
+  minute on in-flight object writes. Confirm primary D1 reads, R2
+  preconditions, image decoding limits and global purge. Exercise
+  `sweep` independently each minute, alert on skipped passes, errors
+  or a growing removal queue, and test the worst-case route and backlog
+  against memory, subrequest and time limits. The in-memory tests
+  establish no Worker capacity guarantee.
+- In the approved development environment, compare both types by distinct
+  public name and ordered file counts, repeat, then delete a listing and
+  verify the deadline across D1, private files and warmed edge locations
+  under load and interrupted access. After separate production approval,
+  reconcile the first real pass against CloudKit before opening reads.
+  No schedule, credentials, real data or deployment are part of rehearsal.
 
 ### Moderated web uploads
 

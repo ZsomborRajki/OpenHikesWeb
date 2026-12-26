@@ -22,6 +22,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import disclosures from './community/mirror/disclosures.json' with { type: 'json' };
 
 const STATIC = path.join(import.meta.dirname, '../static');
 const SITE = 'https://openhikes.app';
@@ -273,6 +274,15 @@ describe('the documents both apps link', () => {
 		).map((page) => page.address);
 
 		expect(strays).toEqual([]);
+	});
+
+	it('keeps the mirror disclosure ready in every language and off the public site', () => {
+		expect(Object.keys(disclosures).sort()).toEqual([...LANGUAGES].sort());
+		for (const [language, draft] of Object.entries(disclosures)) {
+			for (const reference of ['CloudKit', 'Cloudflare', '15'])
+				expect(draft, language).toContain(reference);
+			expect(read(language, 'privacy').html, language).not.toContain(draft);
+		}
 	});
 
 	it('gives both apps and the website their own linked parts in each policy', () => {
