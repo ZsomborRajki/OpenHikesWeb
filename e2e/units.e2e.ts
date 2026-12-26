@@ -20,13 +20,16 @@ for (const locale of ['en-US', 'en-GB']) {
 			await expect(figures.first()).toHaveText('3.3 mi');
 			await expect(figures.nth(1)).toHaveText('663 ft');
 			await expect(figures.nth(3)).toHaveText('2,365 ft');
+			await expect(figures.last()).toHaveText('2.0 mph');
+			const segments = page.getByRole('region', { name: 'Segments' });
+			await expect(segments).toContainText('Average Speed 1.7 mph');
 			const chart = page.getByRole('slider', { name: 'Position along the hike' });
 			await expect(chart).toContainText('2,000 ft');
 			await expect(chart).toContainText(/\d mi/);
 			await chart.press('End');
 			await expect(chart).toHaveAttribute(
 				'aria-valuetext',
-				/^3\.3 miles · 1,732 feet · -?\d+% grade · /
+				/^3\.3 miles · 1,732 feet · .* elapsed · -?\d+% grade · /
 			);
 			await page.getByRole('button', { name: 'Places Around Trail' }).press('Enter');
 			await expect(
@@ -43,6 +46,8 @@ for (const locale of ['en-US', 'en-GB']) {
 			await expect(weather).toContainText(us ? 'Low 1°C' : 'Low 34°F');
 			await expect(weather).toContainText('Peak wind 17 km/h');
 			await expect(figures.first()).toHaveText('5.3 km');
+			await expect(figures.last()).toHaveText('3.2 km/h');
+			await expect(segments).toContainText('Average Speed 2.7 km/h');
 			await expect(scale).toHaveText(/m\s*$/);
 			await expect(page.getByRole('radio', { name: '50 m', exact: true })).toBeVisible();
 			await roads.selectOption('auto');

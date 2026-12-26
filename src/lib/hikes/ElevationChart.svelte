@@ -20,7 +20,7 @@
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { onDestroy } from 'svelte';
 	import { useMapLayout } from '#lib/map/map-layout.svelte.ts';
-	import { formatPercent } from '#lib/general/formatting.ts';
+	import { formatDuration, formatPercent } from '#lib/general/formatting.ts';
 	import { surfaceAt } from '#lib/routing/trail-breakdown.ts';
 	import { SURFACES } from './trail-legend.ts';
 	import { gradeReader } from './route-steepness.ts';
@@ -128,7 +128,11 @@
 			: trail?.status === 'measuring'
 				? 'Reading surface…'
 				: 'Surface unavailable';
-		return slope + ' · ' + ground;
+		const elapsed =
+			scrubbed.seconds === undefined || scrubbed.seconds < 0
+				? ''
+				: formatDuration(scrubbed.seconds, units.locale) + ' elapsed · ';
+		return elapsed + slope + ' · ' + ground;
 	});
 	function readout(width: 'long' | 'short') {
 		if (!scrubbed)

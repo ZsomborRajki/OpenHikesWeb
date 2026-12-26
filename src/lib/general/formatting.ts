@@ -214,6 +214,18 @@ export class Measurements {
 		return formatUnit(celsius * 1.8 + 32, 'fahrenheit', 0, this.locale);
 	}
 
+	// HikeFormat.speed uses road units and always shows tenths.
+	speed(metersPerSecond: number): string {
+		const metric = this.road === 'metric';
+		return new Intl.NumberFormat(this.locale, {
+			style: 'unit',
+			unit: metric ? 'kilometer-per-hour' : 'mile-per-hour',
+			minimumFractionDigits: 1,
+			maximumFractionDigits: 1,
+			roundingMode: 'halfEven'
+		}).format(metersPerSecond * (3600 / (metric ? METERS_PER_KILOMETER : METERS_PER_MILE)));
+	}
+
 	wind(kph: number): string {
 		if (this.road === 'metric') return formatWind(kph, this.locale);
 		return formatUnit((kph * 1000) / METERS_PER_MILE, 'mile-per-hour', 0, this.locale);

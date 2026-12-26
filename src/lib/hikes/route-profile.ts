@@ -15,6 +15,7 @@ export interface ProfileSample {
 	readonly distanceMeters: number;
 	readonly elevationMeters: number;
 	readonly coordinate: Coordinate;
+	readonly seconds?: number | undefined;
 }
 
 export interface RouteProfile {
@@ -37,6 +38,7 @@ interface Place {
 	readonly distanceMeters: number;
 	readonly elevationMeters: number | undefined;
 	readonly coordinate: Coordinate;
+	readonly seconds?: number | undefined;
 }
 
 /** The profile of `route`, or `null` when fewer than two of its points carry a height. */
@@ -97,9 +99,14 @@ export function sampleAt(profile: RouteProfile, distanceMeters: number): Profile
 		return end;
 	}
 
+	if (distanceMeters === after.distanceMeters) return after;
 	const fraction = fractionBetween(before, after, distanceMeters);
 	return {
 		distanceMeters,
+		seconds:
+			before.seconds !== undefined && after.seconds !== undefined && after.seconds >= before.seconds
+				? mix(before.seconds, after.seconds, fraction)
+				: undefined,
 		elevationMeters: mix(before.elevationMeters, after.elevationMeters, fraction),
 		coordinate: {
 			latitude: mix(before.coordinate.latitude, after.coordinate.latitude, fraction),
@@ -118,6 +125,7 @@ function* placesAlong(route: readonly RoutePoint[]): Generator<Place> {
 		const { latitude, longitude, elevation } = point;
 		yield {
 			distanceMeters: traveled,
+			seconds: point.seconds,
 			elevationMeters: Number.isFinite(elevation) ? elevation : undefined,
 			coordinate: { latitude, longitude }
 		};

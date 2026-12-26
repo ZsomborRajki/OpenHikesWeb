@@ -16,7 +16,10 @@ test.describe('a shared hike', () => {
 			'Highest Point',
 			'Lowest Point',
 			'Duration',
-			'Moving Time'
+			'Moving Time',
+			'Overall Average Speed',
+			'Moving Average Speed',
+			'Max Speed'
 		]);
 		await expect(page.getByRole('definition')).toHaveText([
 			'5.3 km',
@@ -25,8 +28,55 @@ test.describe('a shared hike', () => {
 			'721 m',
 			'519 m',
 			'2 hrs 10 mins',
-			'2 hrs'
+			'2 hrs',
+			'2.4 km/h',
+			'2.6 km/h',
+			'3.2 km/h'
 		]);
+	});
+
+	test('splits the walk at its stop and keeps its clock relative', async ({ page }) => {
+		await openHike(page);
+		const rows = page.getByRole('region', { name: 'Segments' }).getByRole('listitem');
+		await expect(rows).toHaveText([
+			/Segment 1 · 2.7 km\s*Duration 1 hr\s*Average Speed 2.7 km\/h\s*Ascent 184 m\s*Stopped for 13 mins/,
+			/Segment 2 · 2.6 km\s*Duration 58 mins\s*Average Speed 2.7 km\/h\s*Ascent 12 m/
+		]);
+	});
+
+	test('leaves a walk in one piece without a segments list', async ({ page }) => {
+		const document = JSON.parse(WALK.text) as { line: { breaks: number[] } };
+		document.line.breaks = [];
+		await openHike(page, { ...WALK, text: JSON.stringify(document) });
+		await expect(page.getByRole('region', { name: 'Segments' })).toHaveCount(0);
+		await expect(page.getByText('Moving Average Speed')).toBeVisible();
+	});
+
+	test('omits speeds, segments and elapsed time when the sender left times out', async ({
+		page
+	}) => {
+		const document = JSON.parse(WALK.text) as {
+			line: { seconds: string | null };
+			figures: { durationSeconds: number | null; movingSeconds: number | null };
+		};
+		document.line.seconds = null;
+		document.figures.durationSeconds = null;
+		document.figures.movingSeconds = null;
+		await openHike(page, { ...WALK, text: JSON.stringify(document) });
+		await expect(page.getByRole('region', { name: 'Segments' })).toHaveCount(0);
+		await expect(page.getByRole('term')).toHaveText([
+			'Distance',
+			'Ascent',
+			'Descent',
+			'Highest Point',
+			'Lowest Point'
+		]);
+		const chart = page.getByRole('slider', { name: 'Position along the hike' });
+		await chart.press('End');
+		await expect(chart).toHaveAttribute(
+			'aria-valuetext',
+			/^5\.3 kilometres · 528 metres · -?\d+% grade · /
+		);
 	});
 
 	test('draws the walk in its color, cut where the hiker paused, with a pin on each place', async ({
@@ -76,7 +126,7 @@ test.describe('a shared hike', () => {
 
 		await expect(chart).toHaveAttribute(
 			'aria-valuetext',
-			/^5\.3 kilometres · 528 metres · -?\d+% grade · /
+			/^5\.3 kilometres · 528 metres · 2 hrs 10 mins elapsed · -?\d+% grade · /
 		);
 		await expect(highlight(page)).toBeVisible();
 

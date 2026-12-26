@@ -30,6 +30,25 @@ describe('routeProfile', () => {
 		expect(sampleAt(part, pause.distanceMeters + 1).coordinate.latitude).toBe(1);
 	});
 
+	it('interpolates the clock only along timed legs, keeping the pause at one distance', () => {
+		const profile = routeProfile([
+			{ latitude: 0, longitude: 0, elevation: 0, seconds: 0 },
+			{ latitude: 0, longitude: 1, elevation: 10, seconds: 100 },
+			{ latitude: 0, longitude: 2, elevation: 15, startsSegment: true, seconds: 300 },
+			{ latitude: 0, longitude: 3, elevation: 5, seconds: 400 },
+			{ latitude: 0, longitude: 4, elevation: 0 },
+			{ latitude: 0, longitude: 5, elevation: 10, seconds: 900 }
+		]);
+		const pause = profile?.samples[1];
+		if (!pause) throw new Error('The route has a pause.');
+		const d = pause.distanceMeters;
+		expect(sampleAt(profile, d / 2).seconds).toBeCloseTo(50);
+		expect(sampleAt(profile, d).seconds).toBe(100);
+		expect(sampleAt(profile, 1.5 * d).seconds).toBeCloseTo(350);
+		expect(sampleAt(profile, 2.5 * d).seconds).toBeUndefined();
+		expect(sampleAt(profile, profile.endMeters).seconds).toBe(900);
+	});
+
 	it('indexes the points that carry a height by their distance along the route', () => {
 		const profile = equatorProfile();
 

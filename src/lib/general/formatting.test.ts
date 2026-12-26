@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	Measurements,
 	formatDateTime,
 	formatDay,
 	formatDistance,
@@ -12,6 +13,18 @@ import {
 const LOCALE = 'en-US';
 
 describe('formatting', () => {
+	it.each([
+		['en-US', 'us', '3.1 mph'],
+		['en-GB', 'uk', '3.1 mph'],
+		['de-DE', 'metric', '5,0 km/h'],
+		['ja-JP', 'metric', '5.0 km/h']
+	] as const)(
+		'uses the road speed unit in %s, to tenths as in SpeedFormatTests.swift',
+		(locale, road, expected) => {
+			expect(new Measurements(locale, road, 'celsius').speed(1.3888888)).toBe(expected);
+		}
+	);
+
 	it.each([
 		[0, '0 m'],
 		[849.6, '850 m'],

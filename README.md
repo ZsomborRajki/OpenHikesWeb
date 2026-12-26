@@ -20,10 +20,13 @@ the hike without installing anything:
 - **What it runs on**: how much of it is paved, gravel, ground or rock, and
   how much is at each difficulty grade, as OpenStreetMap maps its trails.
 - **Its figures**: distance, climb, the highest and lowest points, and the
-  time it took or should take.
+  time it took or should take. A timed walk can also show overall and
+  moving average speeds, the fastest sustained speed, and each segment
+  between pauses with its distance, time, speed and climb.
 - **Its elevation**. Move along the chart to read the distance, height,
-  grade and surface at the point marked on the map. Drag across a stretch
-  to zoom the chart and map together. On the keyboard, use the arrows
+  grade and surface at the point marked on the map, plus elapsed time on
+  timed walks. Drag across a stretch to zoom the chart and map together.
+  On the keyboard, use the arrows
   and press Enter at each end. Escape cancels a selection. **Reset Zoom**
   and **Fit to Trail** bring back the full hike.
 - **The hiker's notes**, when they chose to share them.
