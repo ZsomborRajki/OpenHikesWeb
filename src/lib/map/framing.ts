@@ -1,3 +1,4 @@
+import type { Insets } from './map-surface.ts';
 import type { Bounds } from '#lib/general/geodesy.ts';
 
 /** What the map shows when it has no hike to show: the Alps. */
@@ -31,4 +32,20 @@ export function withBreathingRoom(bounds: Bounds): Bounds {
 function roomFor(span: number): number {
 	const padded = span * (1 + 2 * BREATHING_ROOM);
 	return (Math.max(padded, MINIMUM_SPAN_DEGREES) - span) / 2;
+}
+
+/** Room between a framed hike and whatever covers the map, in pixels. */
+const FRAME_MARGIN = 16;
+
+/** Keep the entire panel clear even on a narrow map. MapLibre requires positive space inside the padding. */
+export function framePadding(insets: Insets, width: number, height: number): Insets {
+	const [top, bottom] = shrunk(insets.top, insets.bottom, height);
+	const [left, right] = shrunk(insets.left, insets.right, width);
+	return { top, bottom, left, right };
+}
+
+function shrunk(start: number, end: number, size: number): [number, number] {
+	const [first, second] = [start + FRAME_MARGIN, end + FRAME_MARGIN];
+	const scale = Math.min(1, Math.max(0, size - 1) / (first + second));
+	return [first * scale, second * scale];
 }

@@ -41,7 +41,7 @@ import {
 	TILE_SERVER,
 	type TileArchives
 } from '#lib/tiles/tile-manifest.ts';
-import { withBreathingRoom } from '../framing.ts';
+import { framePadding, withBreathingRoom } from '../framing.ts';
 import { candidateLines, linePointAt, type ScreenPoint } from '../line-hit.ts';
 import { nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
@@ -73,8 +73,6 @@ import './maplibre-map-surface.css';
 
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
 const MAXIMUM_PIXEL_RATIO = 2;
-/** Room between a framed hike and whatever covers the map, in pixels. */
-const FRAME_MARGIN = 16;
 /** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
 const MAXIMUM_ZOOM = 18;
 const HIGHLIGHT_LABEL = 'Position on the hike';
@@ -437,8 +435,9 @@ class MapLibreMapSurface implements MapSurface {
 
 	#fit(bounds: Bounds, animate = true): void {
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const { clientWidth, clientHeight } = this.#map.getContainer();
 		this.#map.fitBounds(lngLatBounds(withBreathingRoom(bounds)), {
-			padding: framePadding(this.#coveredInsets(), this.#map.getContainer()),
+			padding: framePadding(this.#coveredInsets(), clientWidth, clientHeight),
 			animate: animate && !reduceMotion,
 			maxZoom: MAXIMUM_ZOOM - 2
 		});
@@ -582,19 +581,6 @@ async function readArchives(): Promise<TileArchives> {
 	} catch {
 		return DEFAULT_ARCHIVES;
 	}
-}
-
-/** Keep the entire panel clear even on a narrow map. MapLibre requires positive space inside the padding. */
-function framePadding(insets: Insets, container: HTMLElement): Insets {
-	const [top, bottom] = shrunk(insets.top, insets.bottom, container.clientHeight);
-	const [left, right] = shrunk(insets.left, insets.right, container.clientWidth);
-	return { top, bottom, left, right };
-}
-
-function shrunk(start: number, end: number, size: number): [number, number] {
-	const [first, second] = [start + FRAME_MARGIN, end + FRAME_MARGIN];
-	const scale = Math.min(1, Math.max(0, size - 1) / (first + second));
-	return [first * scale, second * scale];
 }
 
 function crosshairElement(): HTMLElement {

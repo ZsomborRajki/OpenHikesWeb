@@ -680,9 +680,9 @@ edit hears of it as it is taken and once more where it is let go.
   `prefers-color-scheme`. The tokens do, so a component that names tokens
   does; the map frames without animating for someone who asked for less
   motion.
-- `e2e/accessibility.e2e.ts` audits every screen and every state of a link
+- The accessibility suites in `e2e/` audit every screen and every state of a link
   with axe, and the documents in English and in two translations. A new
-  screen joins it in the same change.
+  screen joins them in the same change.
 
 ### Tests
 
