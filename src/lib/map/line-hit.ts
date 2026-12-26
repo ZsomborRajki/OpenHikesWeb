@@ -114,6 +114,35 @@ function fractionAlong(start: ScreenPoint, end: ScreenPoint, press: ScreenPoint)
 	return Math.min(Math.max(along, 0), 1);
 }
 
+type SegmentTest = (from: Coordinate, to: Coordinate) => boolean;
+
+// Many walks can share the same valley and bounds. Check segment boxes
+// without asking the map to project every vertex on each pointer move.
+function touches(
+	piece: readonly Coordinate[],
+	nw: Coordinate,
+	se: Coordinate,
+	offset: number,
+	hit?: SegmentTest
+) {
+	let from = piece[0];
+	if (!from) return false;
+	const west = nw.longitude - offset;
+	const east = se.longitude - offset;
+	for (const to of piece) {
+		if (
+			Math.max(from.latitude, to.latitude) >= se.latitude &&
+			Math.min(from.latitude, to.latitude) <= nw.latitude &&
+			Math.max(from.longitude, to.longitude) >= west &&
+			Math.min(from.longitude, to.longitude) <= east &&
+			(!hit || hit(from, to))
+		)
+			return true;
+		from = to;
+	}
+	return false;
+}
+
 // On a north-up unpitched map a line cannot hit outside the rectangle of
 // its vertices. Keep the original order and run the exact screen test on
 // candidates. A rectangle split by the current world seam cannot safely
@@ -123,7 +152,16 @@ export function candidateLines(lines: readonly MapLine[]) {
 	const boxes = lines
 		.filter((line) => line.pressable)
 		.map((line) => ({ line, box: boundsOf(line.pieces.flat()) }));
-	return (press: ScreenPoint, center: number, unproject: (x: number, y: number) => Coordinate) => {
+	return (
+		press: ScreenPoint,
+		center: number,
+		unproject: (x: number, y: number) => Coordinate,
+		forCursor?: (p: Coordinate) => ScreenPoint
+	) => {
+		const hit = forCursor
+			? (from: Coordinate, to: Coordinate) =>
+					(nearestOnPiece([from, to], press, forCursor)?.distance ?? Infinity) <= PRESS_REACH_PIXELS
+			: undefined;
 		const radius = PRESS_REACH_PIXELS + 1;
 		const nw = unproject(press.x - radius, press.y - radius);
 		const se = unproject(press.x + radius, press.y + radius);
@@ -132,12 +170,15 @@ export function candidateLines(lines: readonly MapLine[]) {
 			if (!box || box.south > nw.latitude || box.north < se.latitude) continue;
 			const west = longitudeNear(box.west, center);
 			const east = west + (box.east - box.west);
-			if (
-				east >= center + 180 ||
-				nw.longitude > se.longitude ||
-				(west <= se.longitude && east >= nw.longitude)
-			)
+			if (east >= center + 180 || nw.longitude > se.longitude) {
 				nearby.push(line);
+				continue;
+			}
+			if (west > se.longitude || east < nw.longitude) continue;
+			if (!line.pieces.some((piece) => touches(piece, nw, se, west - box.west, hit))) continue;
+			// A cursor needs only the first real hit. A press ranks all candidates.
+			if (hit) return [line];
+			nearby.push(line);
 		}
 		return nearby;
 	};

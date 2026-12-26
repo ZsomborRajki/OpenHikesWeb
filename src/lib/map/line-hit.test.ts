@@ -40,6 +40,26 @@ describe('line hit', () => {
 		expect(candidates({ x: -18000, y: 0 }, -180, unproject)).toContain(seam);
 		expect(candidateLines([ACROSS])({ x: 0, y: 0 }, 0, unproject)).toEqual([ACROSS]);
 	});
+	it('skips empty space inside overlapping route bounds and stops projecting after the first cursor hit', () => {
+		const candidates = candidateLines(
+			Array.from({ length: 1000 }, (_, i) => line(String(i), [[at(0), at(0, 1), at(1, 1)]]))
+		);
+		const unproject = (x: number, y: number) => at(x / 100, -y / 100);
+		expect(candidates({ x: 50, y: -50 }, 0, unproject)).toEqual([]);
+		const point = { x: 10, y: -50 };
+		const lines = candidates(point, 0, unproject);
+		let projections = 0;
+		const hits = candidates(point, 0, unproject, (p) => {
+			projections++;
+			return project(p);
+		});
+		expect(hits).toHaveLength(1);
+		expect(hits[0]?.id).toBe('0');
+		expect(projections).toBe(2);
+		expect(candidates({ ...point, x: 10.1 }, 0, unproject, project)).toEqual([]);
+		expect(linePointAt(lines, point, project)?.lineId).toBe('999');
+	});
+
 	it('finds the point of a line nearest a press beside it, and the segment it is on', () => {
 		const point = linePointAt([ACROSS], { x: 150, y: 6 }, project);
 

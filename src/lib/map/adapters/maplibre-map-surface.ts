@@ -408,20 +408,25 @@ class MapLibreMapSurface implements MapSurface {
 		this.#isHovering = true;
 		requestAnimationFrame(() => {
 			this.#isHovering = false;
-			this.#map.getCanvas().style.cursor = this.#lineAt(point) === null ? '' : 'pointer';
+			this.#map.getCanvas().style.cursor = this.#lineAt(point, 'any') === null ? '' : 'pointer';
 		});
 	}
 
-	#lineAt(point: ScreenPoint): LinePoint | null {
+	#lineAt(point: ScreenPoint, mode: 'nearest' | 'any' = 'nearest'): LinePoint | null {
 		if (this.#interaction.onLinePress === null) return null;
 		const center = this.#map.getCenter().lng;
-		const nearby = this.#candidates(point, center, (x, y) => {
-			const { lat, lng } = this.#map.unproject([x, y]);
-			return { latitude: lat, longitude: lng };
-		});
-		return linePointAt(nearby, point, ({ longitude, latitude }) =>
-			this.#map.project([longitudeNear(longitude, center), latitude])
+		const project = ({ longitude, latitude }: Coordinate) =>
+			this.#map.project([longitudeNear(longitude, center), latitude]);
+		const nearby = this.#candidates(
+			point,
+			center,
+			(x, y) => {
+				const { lat, lng } = this.#map.unproject([x, y]);
+				return { latitude: lat, longitude: lng };
+			},
+			mode === 'any' ? project : undefined
 		);
+		return linePointAt(nearby, point, project);
 	}
 
 	/**
