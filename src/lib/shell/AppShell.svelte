@@ -6,7 +6,7 @@
 	handed the answer.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { Locate } from '#lib/map/map-controls.ts';
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
@@ -32,6 +32,13 @@
 
 	const layout = $derived(panelLayout({ width: windowWidth, height: windowHeight }));
 	const insets = $derived(mapInsets(layout, detent, windowHeight));
+
+	// An expanded sheet covers the map. Make room for Show on Map
+	// before the surface frames the pin, once per request.
+	const focus = $derived(scene.content.focus);
+	$effect.pre(() => {
+		if (focus && untrack(() => layout === 'bottomSheet' && detent === 'large')) detent = 'medium';
+	});
 </script>
 
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />

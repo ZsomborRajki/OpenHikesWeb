@@ -171,6 +171,9 @@
 	/* What dims the page behind an alert. */
 	--scrim: rgb(0 0 0 / 30%);
 
+	--photo-width: 13rem;
+	--viewer-ground: #101113;
+	--viewer-label: #fff;
 	--radius-panel: 28px;
 	--radius-group: 16px;
 	--radius-control: 12px;

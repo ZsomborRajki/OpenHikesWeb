@@ -10,12 +10,14 @@
 	import { areaSearch, REACHES } from './place-search.ts';
 	import { KINDS } from './place-square.ts';
 	import PlaceCard from './PlaceCard.svelte';
+	import type { Media } from './photos/media.ts';
 	interface Props {
+		media: Media;
 		browser: PlaceBrowser;
 		route: readonly RoutePoint[];
 		area: MapArea | undefined;
 	}
-	let { browser, route, area }: Props = $props();
+	let { media, browser, route, area }: Props = $props();
 	const findId = $props.id();
 	const options = REACHES.map((meters) => ({
 		label: formatDistance(meters),
@@ -151,7 +153,7 @@
 		</details>
 	{/if}
 	{#if browser.card}
-		<PlaceCard {browser} place={browser.card} {findId} />
+		<PlaceCard {media} {browser} place={browser.card} {findId} />
 	{/if}
 </section>
 

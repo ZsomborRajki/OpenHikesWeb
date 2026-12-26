@@ -14,6 +14,8 @@
 	import type { Place } from '#lib/trails/name-search.ts';
 	import Find from '../Find.svelte';
 
+	import { areaPhotos } from '#lib/places/photos/selection.ts';
+	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
 	let place = $state.raw<Place>();
 	async function navigate(fragment: string, id?: number): Promise<void> {
 		restore = undefined;
@@ -30,7 +32,15 @@
 			state: id ? { trailId: id } : {}
 		});
 	}
-	const { scene, createTrailBrowser } = useApp();
+	const { scene, createTrailBrowser, createGallery, media } = useApp();
+	const gallery = createGallery();
+	function searchPhotos() {
+		const area = scene.area;
+		if (area && !media.saveData()) void gallery.search(areaPhotos(area));
+	}
+	$effect(() => {
+		if (detail || place) gallery.clear();
+	});
 	const browser = createTrailBrowser();
 	let hash = $derived((page.shallow?.url ?? page.url).hash);
 	const shared = $derived(readSearch(hash));
@@ -59,6 +69,7 @@
 	$effect(() => {
 		place = undefined;
 		if (detail || hash === lastList) return;
+		gallery.clear();
 		if (!lastList && !returnToBare) returnToBare = untrack(() => browser.remember());
 		lastList = hash;
 		const link = shared;
@@ -107,13 +118,16 @@
 			current = false;
 		};
 	});
+	const content = $derived(trailMap(browser.trails, highlight, frame, open));
 	$effect(() => {
 		if (!detail) {
-			const content = trailMap(browser.trails, highlight, frame, open);
-			scene.show(place ? placeMap(place) : { ...content, view: frame ?? bareView });
+			scene.show(
+				place ? placeMap(place) : gallery.withPins({ ...content, view: frame ?? bareView })
+			);
 		}
 	});
 	onDestroy(() => {
+		gallery.clear();
 		browser.stop();
 	});
 </script>
@@ -136,6 +150,7 @@
 	{/key}
 {:else}
 	<TrailScreen
+		{searchPhotos}
 		{browser}
 		{write}
 		{restore}
@@ -147,6 +162,7 @@
 		}}
 		previewing={!!place}
 	>
+		{#snippet photos()}<PhotoStrip {gallery} heading="Photos in This Area" />{/snippet}
 		{#snippet find()}<Find bind:place {navigate} />{/snippet}
 	</TrailScreen>
 {/if}

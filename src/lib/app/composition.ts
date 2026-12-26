@@ -24,6 +24,9 @@ import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
+import { Gallery } from '#lib/places/photos/gallery.svelte.ts';
+import { HttpMedia } from '#lib/places/adapters/http-media.ts';
+import type { Media } from '#lib/places/photos/media.ts';
 import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
 import { readPlaces } from '#lib/places/place-library.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
@@ -56,6 +59,8 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly media: Media;
+	readonly createGallery: () => Gallery;
 	readonly createPlaces: (existing: number) => PlaceBrowser;
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
@@ -89,7 +94,13 @@ export function composeApp(configuration: AppConfiguration): App {
 		now: () => Date.now(),
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
+	const media = new HttpMedia(
+		(url, options) => fetch(url, options),
+		() => Date.now()
+	);
 	return {
+		media,
+		createGallery: () => new Gallery(media, trailTurns),
 		createPlaces: (existing) =>
 			new PlaceBrowser((search, signal) => {
 				const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);

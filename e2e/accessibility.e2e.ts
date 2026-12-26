@@ -5,6 +5,7 @@
 // and name.
 //
 
+import { servePhotos } from './support/photos.ts';
 import { noon, snapshot } from '../src/lib/hikes/weather.fixtures.ts';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
@@ -44,6 +45,16 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('a photo strip, its pins and the full-screen viewer', async ({ page }) => {
+		await servePhotos(page);
+		await page.goto('/trails#29768@49.35,8.27');
+		const strip = page.getByRole('region', { name: 'Photos Along the Trail' });
+		await expect(strip.getByRole('button')).toHaveCount(2);
+		expect(await violations(page)).toEqual([]);
+		await strip.getByRole('button').first().press('Enter');
+		await expect(page.getByRole('dialog', { name: 'Photos' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('a place list, its pins and an unnamed spring card', async ({ page }) => {
 		await openHike(page, WALK);
 		await page.getByRole('button', { name: 'Places Around Trail' }).click();

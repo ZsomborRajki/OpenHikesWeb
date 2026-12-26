@@ -13,7 +13,7 @@
 
 	let { params }: PageProps = $props();
 
-	const { createPlaces, viewer, trail, scene, files, routeColoring, readWeather } = useApp();
+	const { media, createPlaces, viewer, trail, scene, files, routeColoring, readWeather } = useApp();
 
 	const shown = $derived(viewer.state.status === 'shown' ? viewer.state.hike : null);
 	const browser = $derived(createPlaces(shown?.places.length ?? 0));
@@ -61,7 +61,12 @@
 		onDownload={() => files.save(gpxFile({ ...hike, places: browser.waypoints(hike.places) }))}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
 	>
-		{#snippet places()}<PlaceSection {browser} route={hike.route} area={scene.area} />{/snippet}
+		{#snippet places()}<PlaceSection
+				{media}
+				{browser}
+				route={hike.route}
+				area={scene.area}
+			/>{/snippet}
 	</HikeScreen>
 {:else}
 	<HikeStatusScreen

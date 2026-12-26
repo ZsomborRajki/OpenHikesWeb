@@ -7,8 +7,16 @@
 	import { phone, website } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
-	let { browser, place, findId }: { browser: PlaceBrowser; place: Place; findId: string } =
-		$props();
+	import type { Media } from './photos/media.ts';
+	import PlaceSummary from './photos/PlaceSummary.svelte';
+
+	let {
+		media,
+		browser,
+		place,
+		findId
+	}: { media: Media; browser: PlaceBrowser; place: Place; findId: string } = $props();
+	const q = $derived(place.tags.get('wikidata')?.trim());
 	let open = $state(true);
 	$effect(() => {
 		if (!open) {
@@ -43,6 +51,7 @@
 	title={place.name}
 	message="{place.kind.label} · {place.latitude.toFixed(5)}, {place.longitude.toFixed(5)}"
 >
+	{#if q && /^Q[1-9]\d{0,9}$/.test(q)}<PlaceSummary id={q} {media} />{/if}
 	<dl>
 		{#each facts as [key, label] (key)}
 			{@const value = place.tags.get(key)?.trim()}
