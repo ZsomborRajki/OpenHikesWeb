@@ -39,7 +39,7 @@ const ELEVATION = link(
 
 // Reserve the right height for the current style before its tiles load.
 // MapLibre deduplicates these against the corresponding source credits.
-export function mapCredits(mode: MapStyle) {
+export function mapCredits(mode: MapStyle): string[] {
 	if (mode === 'carto') return [OSM];
 	return MAP_STYLES[mode].relief ? [MAP_ATTRIBUTION, ELEVATION] : [MAP_ATTRIBUTION];
 }

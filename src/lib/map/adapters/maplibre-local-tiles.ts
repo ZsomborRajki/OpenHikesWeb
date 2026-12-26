@@ -35,14 +35,17 @@ export class LocalTiles {
 			const [zoom = 0, x = 0, y = 0] = pathname.slice(1).split('/').map(Number);
 			const reply = await this.#ask({ zoom, x, y }, hostname, searchParams.has('feet'), signal);
 			const dem = hostname === 'ground';
-			if ((!dem && generation !== this.#generation) || !this.#enabled || this.#stale(reply)) {
+			if (
+				signal.aborted ||
+				(!dem && generation !== this.#generation) ||
+				!this.#enabled ||
+				this.#stale(reply)
+			) {
 				release(reply);
 				return { data: new ArrayBuffer(0) };
 			}
-			if (!signal.aborted) {
-				this.#record(url, reply.partial, dem ? GROUND : source, { zoom, x, y });
-				this.#refresh(map, source, reply);
-			}
+			this.#record(url, reply.partial, dem ? GROUND : source, { zoom, x, y });
+			this.#refresh(map, source, reply);
 			return { data: reply.data ?? new ArrayBuffer(0) };
 		});
 		map.on('moveend', () => {

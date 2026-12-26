@@ -473,7 +473,9 @@ class MapLibreMapSurface implements MapSurface {
 		// MapLibre pans a hundred pixels. A short step lets a keyboard put a
 		// thin trail under the ring without changing zoom.
 		const step =
-			(this.#ground.active ? event.altKey : event.shiftKey) && this.routes.enabled
+			!(event.ctrlKey || event.metaKey) &&
+			(this.#ground.active ? event.altKey : event.shiftKey) &&
+			this.routes.enabled
 				? nudgeFor(event.key, false)
 				: null;
 		if (step) {

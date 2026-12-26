@@ -145,6 +145,16 @@ can open it too. Undo and Redo keep earlier versions only in the page’s
 memory. Reloading or closing the page clears that history and any GPX file
 being edited. The file never leaves the browser.
 
+There is no personal library or Google sign-in on the site.
+[The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a
+library in this browser, lost if its site data is cleared, with optional backup
+to the hiker’s own Google Drive. Removing that backup would leave local hikes
+intact. Offline checks cover edits to places, recordings and settings in
+Android’s format, which omits sharing keys. Access to the same Drive
+folder is still [untested on real clients](scripts/drive/README.md).
+Tests of the Android sync code [reproduce place loss, links left active
+and deleted hikes returning after a rename](scripts/drive/README.md#release-blockers).
+
 The site also publishes the documents both OpenHikes apps, for iPhone and for
 Android, link to: the [privacy policy](https://openhikes.app/privacy/), the
 [terms](https://openhikes.app/terms/) and the

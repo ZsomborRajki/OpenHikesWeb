@@ -12,7 +12,7 @@
 	import { withinRadius } from '#lib/trails/trail-search.ts';
 	import { nearbyFrame, readTrailAddress, trailFragment } from '#lib/trails/trail-address.ts';
 	import { readList, listFragment } from '#lib/trails/list-link.ts';
-	import { useReturn } from './list-return.ts';
+	import { plannerLauncher, rememberControl, useReturn } from './list-return.ts';
 
 	import TrailPage from './TrailPage.svelte';
 	import type { Place } from '#lib/trails/name-search.ts';
@@ -53,8 +53,8 @@
 		memory.visit?.path === path && memory.visit.hash === hash ? memory.visit : undefined
 	);
 	let place = $state.raw<Place | undefined>(prior?.place);
-	const browser = prior?.browser ?? createTrailBrowser();
-	if (prior && browser.status === 'looking') void browser.retry();
+	const browser = createTrailBrowser();
+	if (prior) browser.resume(prior.browser);
 	const list = $derived(readList(hash));
 	const shared = $derived(list?.shared);
 	const detail = $derived(!list);
@@ -84,13 +84,19 @@
 		if (type !== 'link' && !(type === 'popstate' && navigation.delta === 1)) return;
 		const planner = to.url.pathname;
 		if (planner === resolve('/make') || planner === resolve('/edit')) {
-			const launcher =
-				planner === resolve('/edit')
-					? 'import-gpx'
-					: to.url.hash && place
-						? 'start-here'
-						: 'make-trail';
-			memory.visit = { path, hash, planner, browser, frame, position, bareView, place, launcher };
+			const launcher = plannerLauncher(to.url, type === 'popstate' ? prior : undefined);
+			memory.visit = {
+				path,
+				hash,
+				planner,
+				browser,
+				frame,
+				position,
+				bareView,
+				place,
+				launcher,
+				restoreControl: rememberControl(launcher)
+			};
 			if (type === 'link') {
 				navigation.cancel();
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the planner link already has its resolved path and drawing
@@ -101,7 +107,7 @@
 	afterNavigate(() => {
 		if (!prior || memory.visit !== prior) return;
 		delete memory.visit;
-		document.getElementById(prior.launcher)?.focus();
+		prior.restoreControl();
 	});
 	let returnToBare: (() => void) | undefined;
 	let lastList = prior?.hash ?? '';
@@ -151,11 +157,11 @@
 		}
 	});
 	let highlight = $state<number>();
-	let restore = $state<number>();
+	let restore = $state<() => void>();
 	function open(id: number): void {
 		const trail = browser.trails.find((t) => t.relationId === id);
 		if (!trail || id === address?.relationId) return;
-		restore = id;
+		restore = rememberControl('trail-' + String(id));
 		highlight = undefined;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the relation's fragment to the resolved list
 		void goto(path + trailFragment(trail), {
@@ -217,8 +223,9 @@
 <!-- A pasted fragment can change without replacing the last shallow URL. -->
 <svelte:window
 	onhashchange={({ newURL }) => {
-		// Back can deliver its event after the next shallow navigation.
-		if (newURL === window.location.href) hash = window.location.hash;
+		// The old screen can receive a hash change as the planner opens.
+		if (newURL === window.location.href && window.location.pathname === path)
+			hash = window.location.hash;
 	}}
 />
 
