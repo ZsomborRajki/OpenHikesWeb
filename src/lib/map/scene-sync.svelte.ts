@@ -42,14 +42,15 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 				drawn = lines;
 			}
 			surface.setMarkers(markers, scene.content.dragOrigin);
-			const preview = scene.content.preview;
+			const stretch = scene.stretch?.bounds;
+			const preview = scene.content.preview ? (stretch ?? scene.content.preview) : null;
 			if (preview) {
 				restore ??= surface.saveView();
 				if (!isSameBounds(preview, previewed)) surface.frame(preview);
 			} else {
 				restore?.();
 				restore = undefined;
-				showFrame(frame, scene.content.view);
+				showFrame(stretch ?? frame, scene.content.view);
 			}
 			previewed = preview ?? null;
 		});

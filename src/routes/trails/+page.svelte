@@ -4,6 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { useApp } from '#lib/app/app-context.ts';
+	import { useCompanion } from '#lib/shell/companion.svelte.ts';
+	import TrailRows from '#lib/trails/TrailRows.svelte';
 	import TrailScreen from '#lib/trails/TrailScreen.svelte';
 	import { placeMap, trailMap } from '#lib/trails/trail-map.ts';
 	import { withinRadius } from '#lib/trails/trail-search.ts';
@@ -79,17 +81,25 @@
 	let restore = $state<number>();
 	function open(id: number): void {
 		const trail = browser.trails.find((t) => t.relationId === id);
-		if (!trail || detail) return;
+		if (!trail || id === address?.relationId) return;
 		restore = id;
 		highlight = undefined;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the relation's fragment to the resolved list
 		void goto(resolve('/trails') + trailFragment(trail), {
 			shallow: true,
 			// A reload can return to the search in the preceding history entry.
-			persistState: Boolean(shared),
+			replace: detail,
+			persistState: Boolean(shared) || (detail && !!lastList),
 			state: { trailId: id }
 		});
 	}
+	const companion = useCompanion();
+	const listed = $derived(browser.trails.find((t) => t.relationId === address?.relationId));
+	$effect(() => {
+		if (!listed || page.state.editingTrail) return;
+		companion(results);
+		return () => companion();
+	});
 	function back(): void {
 		if (address && page.state.trailId === address.relationId) history.back();
 		else void goto(resolve('/trails'), { shallow: true, replace: true });
@@ -125,14 +135,13 @@
 	}}
 />
 
+{#snippet results()}
+	{#if listed}<TrailRows {browser} {open} current={listed.relationId} />{/if}
+{/snippet}
+
 {#if detail}
 	{#key hash}
-		<TrailPage
-			{address}
-			listed={browser.trails.find((t) => t.relationId === address?.relationId)}
-			{frame}
-			{back}
-		/>
+		<TrailPage {address} {listed} {frame} {back} />
 	{/key}
 {:else}
 	<TrailScreen

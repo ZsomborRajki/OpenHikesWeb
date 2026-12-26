@@ -9,11 +9,16 @@
 // nothing that reads the content should run again for it.
 //
 
-import type { Coordinate } from '#lib/general/geodesy.ts';
+import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from './map-content.ts';
 import type { MarkedRoute } from './routes/route-square.ts';
 import type { MapArea, RouteLayer } from './map-surface.ts';
 
+interface Stretch {
+	readonly bounds: Bounds;
+	readonly startMeters: number;
+	readonly endMeters: number;
+}
 type RouteSheet = { layer: RouteLayer } | { routes: MarkedRoute[]; at: Coordinate };
 export class MapScene {
 	#sheet = $state.raw<RouteSheet>();
@@ -30,6 +35,15 @@ export class MapScene {
 	}
 	settled(area: MapArea | undefined): void {
 		this.#area = area;
+	}
+
+	#stretch = $state.raw<Stretch>();
+	get stretch() {
+		return this.#stretch;
+	}
+	selectStretch(stretch?: Stretch) {
+		this.#stretch = stretch;
+		this.#highlight = null;
 	}
 
 	#content = $state.raw<MapContent>(EMPTY_MAP_CONTENT);
@@ -52,7 +66,7 @@ export class MapScene {
 	 * subject is a subject of its own.
 	 */
 	show(content: MapContent, subject: unknown = content): void {
-		if (subject !== this.#subject) this.#highlight = null;
+		if (subject !== this.#subject) this.selectStretch();
 		this.#subject = subject;
 		this.#content = content;
 	}

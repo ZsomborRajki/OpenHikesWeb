@@ -138,6 +138,22 @@ test.describe('accessibility', () => {
 		await expect(page.getByRole('alert')).toBeVisible();
 		expect(await violations(page)).toEqual([]);
 	});
+	test('the list beside a zoomed trail', async ({ page }, info) => {
+		test.skip(info.project.name !== 'desktop', 'A phone shows a single column.');
+		await page.setViewportSize({ width: 1680, height: 960 });
+		await page.goto('/trails');
+		await page
+			.getByRole('button', { name: /Mühlenweg/ })
+			.first()
+			.press('Enter');
+		await expect(page.getByRole('complementary', { name: 'Trail results' })).toBeVisible();
+		const chart = page.getByRole('slider', { name: 'Position along the trail' });
+		await chart.press('Home');
+		await chart.press('Shift+ArrowRight');
+		await chart.press('Enter');
+		await expect(page.getByRole('button', { name: 'Reset Zoom' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('waymarked trails, detail, moved map and zoom limit', async ({ page }) => {
 		await page.goto('/trails');
 		const row = page.getByRole('listitem').first().getByRole('button');

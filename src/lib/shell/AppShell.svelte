@@ -11,6 +11,8 @@
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
 	import MapView from '#lib/map/MapView.svelte';
+	import { provideMapLayout } from '#lib/map/map-layout.svelte.ts';
+	import { provideCompanion } from './companion.svelte.ts';
 	import UnitPicker from './UnitPicker.svelte';
 	import Panel from './Panel.svelte';
 	import { mapInsets, PANEL_MARGIN, PANEL_WIDTH, panelLayout } from './panel-layout.ts';
@@ -31,22 +33,54 @@
 	let windowHeight = $state(window.innerHeight);
 	let detent = $state<Detent>('medium');
 
-	const layout = $derived(panelLayout({ width: windowWidth, height: windowHeight }));
-	const insets = $derived(mapInsets(layout, detent, windowHeight));
+	let preferred = $state(PANEL_WIDTH);
+	let chartHeight = $state(0);
+	let column = $state.raw<Snippet>();
+	provideCompanion((value) => {
+		column = value;
+	});
+	const layout = $derived(
+		panelLayout({ width: windowWidth, height: windowHeight }, preferred, !!column)
+	);
+	provideMapLayout({
+		get scene() {
+			return scene;
+		},
+		get docked() {
+			return layout.docked;
+		},
+		measureChart(height) {
+			chartHeight = height;
+		}
+	});
+	const insets = $derived(mapInsets(layout, detent, chartHeight));
 </script>
 
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
 
-<div class="shell" style:--panel-width="{PANEL_WIDTH}px" style:--panel-margin="{PANEL_MARGIN}px">
+<div
+	class="shell"
+	style:--panel-width="{layout.panel}px"
+	style:--list-width="{PANEL_WIDTH}px"
+	style:--panel-left="{layout.offset + PANEL_MARGIN}px"
+	style:--map-left="{insets.left}px"
+	style:--panel-margin="{PANEL_MARGIN}px"
+>
 	<MapView
 		{scene}
 		{locate}
-		shortMap={windowHeight - insets.bottom < 280}
-		covered={layout === 'bottomSheet' && detent === 'large'}
+		shortMap={layout.shortMap(insets.bottom)}
+		covered={layout.kind === 'bottomSheet' && detent === 'large'}
 		createSurface={createMapSurface}
 		{insets}
 	/>
-	<Panel {layout} bind:detent {windowHeight} contentKey={screenKey}>
+	<Panel
+		{layout}
+		bind:detent
+		bind:preferred
+		column={layout.paired ? column : undefined}
+		contentKey={screenKey}
+	>
 		{@render children()}
 		<UnitPicker />
 	</Panel>

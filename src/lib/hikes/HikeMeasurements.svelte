@@ -37,6 +37,8 @@
 
 {#if profile !== null}
 	<ElevationChart
+		route={hike.route}
+		{trail}
 		{profile}
 		{shades}
 		color={hike.tint ?? 'var(--route-color)'}
