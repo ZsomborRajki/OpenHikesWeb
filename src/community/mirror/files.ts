@@ -8,7 +8,8 @@ export interface Files {
 	// Compare metadata and delete atomically. An absent key is success.
 	// False means another owner or missing metadata, never a transport error.
 	eraseOwned(key: string, owner: string): Promise<boolean>;
-	// At most one page. Drain repeats until the prefix is empty.
+	// At most one page (at least 110 keys so available() sees a full generation).
+	// Drain repeats until the prefix is empty.
 	list(prefix: string): Promise<string[]>;
 	erase(keys: string[]): Promise<void>;
 	purge(generation: string): Promise<void>;

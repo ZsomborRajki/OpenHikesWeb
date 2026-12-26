@@ -60,7 +60,7 @@ async function load(edge: Edge, item: { key: string; expires: number }, began: n
 	const hit = cached && cached.expires > edge.now() ? cached : null;
 	const expires = Math.min(began + 60, item.expires, hit?.expires ?? Infinity);
 	const data = hit?.data ?? (await edge.read(item.key));
-	check(data.length > 0);
+	if (!data.length) return null;
 	if (!hit && edge.now() < expires) await edge.put(item.key, data, expires);
 	return { data, expires };
 }
@@ -69,7 +69,12 @@ export async function visibleFile(edge: Edge, request: Request) {
 	const began = edge.now();
 	const item = await current(edge.db, request);
 	if (!item) return null;
-	const { data, expires } = await load(edge, item, began);
+	const loaded = await load(edge, item, began);
+	if (!loaded) {
+		await edge.forget(item.key);
+		return null;
+	}
+	const { data, expires } = loaded;
 	const live = await current(edge.db, request);
 	if (live?.key !== item.key || edge.now() >= Math.min(expires, live.expires)) {
 		await edge.forget(item.key);

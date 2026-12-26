@@ -80,4 +80,9 @@ describe('Community edge visibility', () => {
 		expect(await visibleFile(edge, route)).toBeNull();
 		expect(deadlines).toEqual([start + 60, start + 600]);
 	});
+	it('returns null instead of throwing when a concurrent takedown leaves an empty read', async () => {
+		const { edge, objects, photo } = await prepared();
+		objects.clear();
+		expect(await visibleFile(edge, photo)).toBeNull();
+	});
 });

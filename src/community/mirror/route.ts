@@ -97,7 +97,7 @@ function readPlaces(raw: unknown): SharedPlace[] {
 				...fix,
 				name: boundedTitle(string(p.name)) ?? 'Place',
 				kind,
-				note: boundedText(string(p.note), 1024)
+				note: boundedText(string(p.note ?? ''), 1024)
 			});
 		}
 	} catch {

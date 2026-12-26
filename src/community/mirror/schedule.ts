@@ -264,7 +264,7 @@ export async function scheduled(env: Services) {
 	const won = await rows(
 		env.db,
 		`UPDATE mirror_clock SET started=? WHERE id=1 AND started+300<=?
- AND ? BETWEEN unixepoch()-299 AND unixepoch() RETURNING id`,
+ AND ? BETWEEN unixepoch()-299 AND unixepoch()+5 RETURNING id`,
 		started,
 		started,
 		started
