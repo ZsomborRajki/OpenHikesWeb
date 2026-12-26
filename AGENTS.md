@@ -580,8 +580,9 @@ edit hears of it as it is taken and once more where it is let go.
 The community has no live route, binding, scheduled job or deployment here.
 Production reads, uploads and data copies each need explicit approval. Even
 a dry run against production is a read. Use synthetic data and separate
-in-memory databases as in `src/community/migrations.test.ts`. A launch changes
-the documents in every language first, including the removal deadline.
+in-memory databases as in `src/community/migrations.fixtures.ts`. The website
+privacy sections describe the conditional mirror. Update all languages
+before launch to reflect actual processing.
 
 ### The gate
 
@@ -725,6 +726,50 @@ the edge within **15 minutes**.
   before return, take down and drain, then resume. Assert no resurrection,
   residual files or readable stale bytes. Also simulate an omitted page
   result, an unchanged listing with changed pins and a missing asset.
+
+#### Mirror rehearsal and release checks
+
+`src/community/mirror/schedule.ts` exports `dryRun` and `scheduled`.
+Exercise them with `npx vitest run src/community`. The dry run verifies
+assets too, but never stages a file or writes a row. Its results list
+public IDs by action for each type. Any failed item or incomplete scan
+blocks acceptance. Keep reports private and log only aggregate counts.
+
+- `route_key` names `route.json`, UTF-8 share v1. Use the UTC day of
+  CloudKit timestamps and the full measured distance. Community does
+  not supply recording provenance or a tint. Use false and a fixed
+  green. The optional outline is JSON, up to 128 objects with
+  `latitude` and `longitude`.
+- `photos` is JSON in asset order. Each entry has `coordinate` (the same
+  pair or null), `original`, `small` and `large`. Each image has a full
+  `key` and the stored JPEG's SHA-256 `digest` in lowercase hex. Slots
+  are `<index>-<size>.jpg` for 1600, 320 and 1280 respectively. Fit within
+  that square without enlargement. Re-encode even the largest size
+  without metadata. Accept the app's single JPEG up to 1600 pixels per
+  side. Cap inputs and outputs at 16 MiB per photo and the optional
+  pin asset at 64 KiB. Legacy absent pins give null coordinates. Discard
+  capture times and place IDs.
+- The publication fingerprint covers both revisions and stable asset
+  descriptors, excluding URLs. Use SHA-256 for it and a separately keyed
+  derivation for blocking IDs. Generate 16 random bytes per reservation,
+  encoded as lowercase hex. All writers must honor reservations. A failed
+  create-only precondition quarantines the prefix for investigation.
+- Before enabling anything, verify the CloudKit query indexes, exact
+  lookup errors, asset host allowlist, streaming caps and checksum
+  verification against synthetic development records with explicit
+  approval. Require finite request deadlines and a bound below one
+  minute on in-flight object writes. Confirm primary D1 reads, R2
+  preconditions, image decoding limits and global purge. Exercise
+  `sweep` independently each minute, alert on skipped passes, errors
+  or a growing removal queue, and test the worst-case route and backlog
+  against memory, subrequest and time limits. The in-memory tests
+  establish no Worker capacity guarantee.
+- In the approved development environment, compare both types by distinct
+  public name and ordered file counts, repeat, then delete a listing and
+  verify the deadline across D1, private files and warmed edge locations
+  under load and interrupted access. After separate production approval,
+  reconcile the first real pass against CloudKit before opening reads.
+  No schedule, credentials, real data or deployment are part of rehearsal.
 
 ### Moderated web uploads
 
