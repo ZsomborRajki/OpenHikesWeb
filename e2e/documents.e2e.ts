@@ -74,6 +74,7 @@ test.describe('the documents both apps link', () => {
 		await page.goto('/about/');
 
 		await expect(page.getByRole('heading', { name: 'OpenHikes', level: 1 })).toBeVisible();
+		await expect(page.getByRole('main')).not.toContainText(/\bPro\b/i);
 		const icon = page.locator('img.icon');
 		await expect(icon).toHaveJSProperty('complete', true);
 		expect(await icon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(512);

@@ -162,6 +162,8 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   `static/about/images/`. It loads nothing from anywhere else and runs no
   script. Its screenshots are copies of App Store frames, which the iOS
   repository's `Screenshots/README.md` (_The About page_) says how to remake.
+  Copy only the frames shown on the page. Omit the map chooser frame
+  advertising OpenHikes Pro, even if the app's export includes it.
   It shares nothing with the documents, and links them in English.
 - **The iOS repository keeps no copy.** Its `docs/` folder only forwards
   every address GitHub Pages served (`zsomborrajki.github.io/OpenHikes/…`),
