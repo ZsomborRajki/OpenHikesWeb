@@ -78,7 +78,7 @@ import {
 	tokenReader,
 	type TokenReader
 } from './maplibre-route-layers.ts';
-import { framePadding } from './maplibre-padding.ts';
+import { framePadding, mapPadding } from './maplibre-padding.ts';
 import './maplibre-map-surface.css';
 
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
@@ -150,8 +150,7 @@ class MapLibreMapSurface implements MapSurface {
 	#interaction: MapInteraction = NO_INTERACTION;
 	/** Whether a frame is already asked for the pointer's cursor over the lines. */
 	#isHovering = false;
-	#panel: Insets = NO_INSETS;
-	#creditBottom = 0;
+	readonly #padding;
 	#insets: Insets = NO_INSETS;
 	/** What was last framed, framed again when the panel changes what it covers. */
 	#framed: Bounds | null = null;
@@ -186,7 +185,7 @@ class MapLibreMapSurface implements MapSurface {
 			this.setInteraction(this.#interaction)
 		);
 		this.#map = map;
-		this.#installCredits(map);
+		this.#padding = this.#installCredits(map);
 		const ground = ({ x, y }: ScreenPoint) => coordinateOf(map.unproject([x, y]));
 		this.#ink = new MapDrawing(map.getCanvasContainer(), {
 			ground,
@@ -237,7 +236,13 @@ class MapLibreMapSurface implements MapSurface {
 	#installCredits(map: MapLibreMap) {
 		map.addControl(this.#credits, 'top-right');
 		map.on('drag', () => this.#credits.close());
-		this.#credits.observe(map.getContainer(), (bottom) => this.#layout(this.#panel, bottom));
+		const padding = mapPadding(
+			map,
+			(insets) => this.#layout(insets),
+			() => this.#settled?.()
+		);
+		this.#credits.observe(map.getContainer(), padding.credits);
+		return padding;
 	}
 
 	setLanguage(locale: string, t: Catalog) {
@@ -356,13 +361,12 @@ class MapLibreMapSurface implements MapSurface {
 			)
 				moving();
 		});
-		const subscription = map.on('moveend', update);
+
 		update();
 		return () => {
 			this.#settled = null;
 			start.unsubscribe();
 			wheel.unsubscribe();
-			subscription.unsubscribe();
 		};
 	}
 
@@ -433,13 +437,10 @@ class MapLibreMapSurface implements MapSurface {
 	 * sketch map does, unless the reader has moved the map to look elsewhere.
 	 */
 	setInsets(insets: Insets): void {
-		this.#layout(insets, this.#creditBottom);
+		this.#padding.panel(insets);
 	}
 
-	#layout(panel: Insets, creditBottom: number) {
-		const insets = { ...panel, top: Math.max(panel.top, creditBottom) };
-		this.#panel = panel;
-		this.#creditBottom = creditBottom;
+	#layout(insets: Insets) {
 		// A second column can arrive before the list camera is saved, or
 		// disappear after it is restored. Keep the point the reader panned
 		// to in the middle of the exposed map through either transition.
@@ -447,8 +448,7 @@ class MapLibreMapSurface implements MapSurface {
 		// Credits can wrap without a panel change. Save against the previous
 		// geometry before publishing the new one. Never interrupt an active drag.
 		const preserve = insets.left > 0 || this.#insets.left > 0 || this.#insets.top !== insets.top;
-		const restore =
-			this.#readerMoved && preserve && !this.#map.isMoving() ? this.saveView() : undefined;
+		const restore = this.#readerMoved && preserve ? this.saveView() : undefined;
 		this.#insets = insets;
 		restore?.();
 		this.#limitFocus();
@@ -456,7 +456,6 @@ class MapLibreMapSurface implements MapSurface {
 		if (this.#framed === null || this.#readerMoved) {
 			// The exposed center can change latitude without moving the camera.
 			this.#reportCamera?.();
-			this.#settled?.();
 			return;
 		}
 		// The window may have changed size with the layout, before MapLibre has looked.
@@ -480,6 +479,7 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
+		this.#padding.destroy();
 		this.#ink.destroy();
 		this.#destroyed = true;
 		this.routes.destroy();

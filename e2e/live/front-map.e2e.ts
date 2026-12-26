@@ -72,3 +72,27 @@ test.describe('a German browser', () => {
 		await expect.poll(address).toBe(panned.replace(/13\.50$/, '14.50'));
 	});
 });
+
+test('closing credits mid-drag does not turn a horizontal pan into a change in latitude', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 720 });
+	await page.goto('/#map=49.300,8.310,11.50');
+	const credits = page.locator('.maplibregl-ctrl-attrib');
+	await expect(credits.getByRole('link').first()).toBeVisible();
+	await expect(page.getByRole('listitem').first()).toBeVisible();
+	const bottom = () => credits.evaluate((el) => el.getBoundingClientRect().bottom);
+	const initial = await bottom();
+	await page.mouse.move(185, 245);
+	await page.mouse.down();
+	try {
+		await page.mouse.move(140, 245, { steps: 5 });
+		await expect.poll(bottom).toBeLessThan(initial);
+		await page.mouse.move(90, 245, { steps: 5 });
+	} finally {
+		await page.mouse.up();
+	}
+	await expect(page).toHaveURL(/map=49\.300,(?!8\.310,)[\d.]+,11\.50$/);
+	await page.getByRole('button', { name: en.zoomIn, exact: true }).press('Enter');
+	await expect(page).toHaveURL(/map=49\.300,(?!8\.310,)[\d.]+,12\.50$/);
+});
