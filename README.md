@@ -32,7 +32,10 @@ OpenStreetMap, nearest the middle of the visible map first. Move the map
 with a drag or the arrow keys, then choose **Search This Area**. Zoom in
 if the map spans more than 200 km. Point at a row or tab to it to highlight
 its line. Open a row or press a line to see the trail, its waymark and
-who maintains it. Back returns to the list and the map you were looking at.
+who maintains it. The address opens the same trail again. See the climb,
+walking time and trail surface, color the line by steepness or difficulty,
+or choose **Edit Route**. Use **Download GPX** to keep an edit before
+leaving the editor. Back returns to the list and the map you were looking at.
 
 Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make):
 

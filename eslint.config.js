@@ -31,7 +31,7 @@ const FOLDER_DEPENDENCIES = {
 	routing: ['general', 'tiles'],
 	elevation: ['general', 'tiles'],
 	hikes: ['general', 'design', 'map', 'routing'],
-	trails: ['general', 'tiles', 'map', 'design', 'hikes'],
+	trails: ['general', 'tiles', 'map', 'design', 'hikes', 'elevation'],
 	maker: ['general', 'design', 'map', 'hikes', 'routing', 'elevation'],
 	editor: ['general', 'design', 'map', 'hikes', 'routing', 'elevation'],
 	shell: ['general', 'design', 'map'],
