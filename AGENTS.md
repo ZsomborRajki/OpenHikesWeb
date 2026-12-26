@@ -1015,7 +1015,9 @@ The deployed routes and the public sharing format stay unchanged.
 
 The browser draft stores each hike in a summary and a detail record at
 one revision. The list reads summaries and checks only keys in the detail
-store. An edit or deletion compares the revision in the same transaction
+store. Hikes predating chart surface stretches keep their measured totals and
+show no surface under the pointer until the trail is measured again.
+An edit or deletion compares the revision in the same transaction
 that changes both records. Treat these revisions as local concurrency
 checks only. Never send them as Drive clocks. The schema contains no
 withdrawal keys. Adding them needs a separate private store and a migration
@@ -1023,6 +1025,9 @@ that preserves pending withdrawals independently of the visible hike.
 See [the Safari retention check](e2e/library.md).
 
 The following is proposed behavior for review before integration.
+Require Android fixes and passing
+[release regressions](scripts/drive/README.md#release-blockers) for
+place loss, link withdrawal and explicit restore before enabling sync.
 
 - A local library (IndexedDB on web) works offline without signing in.
   Clearing site data or browser eviction loses that local copy. Sharing by
@@ -1048,11 +1053,30 @@ The following is proposed behavior for review before integration.
   Android archive representation. Unchanged parts keep their stamps.
 - Discard a version only when another clock covers all its counters and
   advances at least one. Merge the remaining clocks by maximum per writer.
-  For concurrent live edits, choose trail, custom name, style, auto-follow
-  and places separately by greatest order, breaking ties by greatest digest.
-  A rename and a style change both survive. In the synthetic tie “Hill”
-  wins over “Day one”. This deterministic rule can lose an alternative.
+  For concurrent live edits, choose trail, custom name, style and
+  `autoFollowEnabled` separately by greatest order, breaking ties by
+  greatest digest. Auto-follow defaults to on. A rename and a style
+  change both survive. In the synthetic tie “Hill” wins over “Day one”.
   Preview conflicts and keep a recoverable local copy before replacement.
+- Track each displayed place in `version.places` by its value digest
+  (the archive of an otherwise empty hike with the place’s ID and that
+  one place). Keep the previous mark for an unchanged digest, including
+  hidden alternatives. A new value gets the writer and its new tick.
+  In a merge consider all writes from the remaining live revisions,
+  including hidden alternatives. Drop a write only if a live revision’s
+  clock covers that tick but lacks that exact digest, writer and tick.
+  A concurrent deletion of the whole hike contributes only its clock.
+- Combine surviving writes of the same value. Per place ID show the
+  greatest digest. Record its first writer in lexical order and tick,
+  the remaining writers and ticks in `others`, and the other values
+  with their writes in descending digest order in `alternatives`.
+  In the live place examples this preserves an unseen edit when a device
+  removes the displayed value based on its earlier copy. Compacting a
+  whole-hike tombstone with a live revision can instead lose a place,
+  even with the same final clock as a direct merge. Editing or
+  removing the place after seeing the merge replaces or removes all
+  observed alternatives. Use the winning PLACES stamp only to order
+  the surviving IDs, appending missing IDs in lexical order.
 - Union walks by ID, sorted by start time then ID. Keep the winning
   trail's own updated recording with its line. Any other differing walks
   with the same ID block that hike. Recompute merged digests with the
@@ -1060,11 +1084,12 @@ The following is proposed behavior for review before integration.
   retiring only observed superseded files. Never infer history from time
   of day, file order or an absent row.
 - Only an explicit deletion of a previously synced hike creates a tombstone
-  (`hike: null`, no parts). It suppresses ancestors. Concurrent deletions
-  coalesce. A concurrent live edit survives and includes the deletion in
-  its merged clock. A later deletion covering that merge wins. Replaying a
-  stale backup cannot undo it. Explicit restore is a fresh edit based on
-  the tombstone. Preview imports without checkpoints as new items.
+  (`hike: null`, no parts or place marks). It suppresses ancestors.
+  Concurrent deletions coalesce. A concurrent live edit survives and
+  includes the deletion in its merged clock. A later deletion covering
+  that merge wins. Replaying a stale backup cannot undo it. Explicit
+  restore is a fresh edit based on the tombstone. Preview imports
+  without checkpoints as new items.
 - Signing out pauses sync and leaves both copies intact. Deleting hidden
   app data in Drive can remove the backup. Local copies stay on the device.
   An empty, missing or unreadable folder, invalid record, partial listing or revoked grant
