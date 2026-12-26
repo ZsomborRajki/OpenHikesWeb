@@ -57,7 +57,7 @@ import {
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
 import { openHikesStyle } from '../style/openhikes-style.ts';
-import { loadIcons, ICON_PIXEL_RATIO } from './maplibre-icons.ts';
+import { loadIcons, ICON_PIXEL_RATIO, waymarkPixels } from './maplibre-icons.ts';
 import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
 import type { MapPins } from './map-pins.ts';
 import { coordinateOf, isOnMarker, mapLibrePins } from './maplibre-pins.ts';
@@ -114,7 +114,7 @@ export async function createMapLibreSurface(
 	map.addControl(new AttributionControl({ compact: true }), 'top-right');
 	// Every icon is drawn to pixels before the map starts, and handed over the moment a tile asks for it.
 	map.setMissingStyleImageResolver((id) => {
-		const icon = icons.get(id);
+		const icon = icons.get(id) ?? waymarkPixels(id);
 		if (icon !== undefined && !map.hasImage(id)) {
 			map.addImage(id, icon, { pixelRatio: ICON_PIXEL_RATIO });
 		}

@@ -7,6 +7,8 @@ import type { Inflate } from '#lib/tiles/packed-bytes.ts';
 import type { SquareSource, SquareOutcome } from '#lib/tiles/square-source.ts';
 import type { SquareTile } from '#lib/tiles/tile-manifest.ts';
 import { BUFFER, EXTENT, squaresFor } from '../routes/route-grid.ts';
+import { waymark } from '../style/waymarks.ts';
+import { routeSigns } from './route-signs.ts';
 import { joined, readRouteSquare } from '../routes/route-square.ts';
 
 interface Index {
@@ -35,7 +37,11 @@ async function buildIndex(file: Uint8Array, inflate: Inflate, zoom: number): Pro
 		return {
 			type: 'Feature' as const,
 			geometry: { type: 'MultiLineString' as const, coordinates },
-			properties: { mask, members: JSON.stringify(routes, ['id', 'name', 'ref', 'network']) }
+			properties: {
+				mask,
+				marks: routes.map(waymark).filter((sign) => sign !== undefined),
+				members: JSON.stringify(routes, ['id', 'name', 'ref', 'network'])
+			}
 		};
 	});
 	// Simplify against the deepest zoom that will use this level, since
@@ -97,7 +103,10 @@ export class RouteTiles {
 		return {
 			archive,
 			partial: indexes.includes(null),
-			data: fromGeojsonVt({ routes: { features } }, { extent: EXTENT, version: 2 })
+			data: fromGeojsonVt(
+				{ routes: { features }, signs: { features: routeSigns(features, tile.zoom) } },
+				{ extent: EXTENT, version: 2 }
+			)
 		};
 	}
 

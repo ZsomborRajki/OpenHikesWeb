@@ -1,12 +1,12 @@
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { describe, it, expect } from 'vitest';
-import { ROUTES, routeLayers } from './hiking-routes.ts';
+import { ROUTES, routeLayers, signLayer } from './hiking-routes.ts';
 describe('hiking route strokes', () => {
 	it('passes MapLibre validation at all six stroke scales', () => {
 		const style = {
 			version: 8,
 			sources: { [ROUTES]: { type: 'vector', tiles: ['routes://tiles/{z}/{x}/{y}'] } },
-			layers: routeLayers
+			layers: [...routeLayers, signLayer]
 		};
 		expect(validateStyleMin(style as unknown as Parameters<typeof validateStyleMin>[0])).toEqual(
 			[]

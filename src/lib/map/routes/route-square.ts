@@ -20,7 +20,6 @@ export interface MarkedRoute {
 	ref: string | null;
 	network: number;
 	symbol?: string | null;
-	color?: string | null;
 }
 
 function readRoutes(reader: PackedReader): MarkedRoute[] {
@@ -40,8 +39,7 @@ function readRoutes(reader: PackedReader): MarkedRoute[] {
 			name: boundedTitle(tags.get('name')),
 			ref: boundedText(tags.get('ref'), 32),
 			network: Math.max(network, 0),
-			symbol: boundedTitle(tags.get('osmc:symbol')),
-			color: boundedText(tags.get('colour'), 24)
+			symbol: boundedTitle(tags.get('osmc:symbol'))
 		});
 	}
 	return routes;

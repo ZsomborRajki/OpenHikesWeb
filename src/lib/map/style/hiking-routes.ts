@@ -1,6 +1,7 @@
 // HikingRoutesStyle.swift. The masks below are the shared light palette
 // in Android's HikingRoutesOverLightMap fixture. Low to high bits stand
 // for local (including unclassified), regional, national and international.
+import { FONTS } from './carto-palette.ts';
 import { mapZoom } from './zoom-curves.ts';
 
 type Stroke = [masks: number[], color: string, width: number, dash?: number[]];
@@ -78,3 +79,23 @@ export const routeLayers = bands.flatMap(([from, to, strokes]) =>
 		}
 	}))
 );
+
+export const signLayer = {
+	id: 'hiking-signs',
+	type: 'symbol',
+	source: ROUTES,
+	'source-layer': 'signs',
+	minzoom: mapZoom(7),
+	layout: {
+		'symbol-sort-key': ['-', ['get', 'rank']],
+		'icon-image': ['get', 'icon'],
+		'icon-text-fit': 'width',
+		'icon-text-fit-padding': [0, 5, 0, 5],
+		'text-field': ['get', 'text'],
+		'text-font': FONTS.bold,
+		'text-size': 8,
+		'text-max-width': 0,
+		'icon-padding': 5
+	},
+	paint: { 'text-color': ['get', 'ink'] }
+};

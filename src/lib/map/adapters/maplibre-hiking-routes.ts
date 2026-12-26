@@ -6,12 +6,12 @@ import {
 } from 'maplibre-gl';
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import type { ScreenPoint } from '../line-hit.ts';
-import { ROUTES, routeLayers } from '../style/hiking-routes.ts';
+import { ROUTES, routeLayers, signLayer } from '../style/hiking-routes.ts';
 import type { MarkedRoute } from '../routes/route-square.ts';
 import type { RouteReply } from '../routes/route-messages.ts';
 import type { RouteLayer, RoutePress } from '../map-surface.ts';
 
-const layers = routeLayers as unknown as LayerSpecification[];
+const layers = [...routeLayers, signLayer] as unknown as LayerSpecification[];
 const ids = layers.map((layer) => layer.id);
 
 let serial = 0;
