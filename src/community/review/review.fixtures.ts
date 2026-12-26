@@ -137,7 +137,8 @@ function files(): Host['files'] & { read(key: string): Promise<Uint8Array> } {
 			data.delete(key);
 			return Promise.resolve(true);
 		},
-		list: (prefix) => Promise.resolve([...data.keys()].filter((k) => k.startsWith(prefix))),
+		list: (prefix, after = '') =>
+			Promise.resolve([...data.keys()].filter((k) => k.startsWith(prefix) && k > after).sort()),
 		erase: () => Promise.reject(new Error()),
 		purge: () => Promise.resolve()
 	};

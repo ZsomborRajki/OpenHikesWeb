@@ -25,7 +25,8 @@ export async function setup() {
 	const purged: string[] = [];
 	const owners = new Map<string, string>();
 	const files: Files = {
-		list: (root) => Promise.resolve([...objects.keys()].filter((k) => k.startsWith(root))),
+		list: (root, after = '') =>
+			Promise.resolve([...objects.keys()].filter((k) => k.startsWith(root) && k > after).sort()),
 		create(key, data, owner) {
 			if (objects.has(key)) return Promise.resolve(false);
 			objects.set(key, data);

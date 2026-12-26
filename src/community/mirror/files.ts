@@ -9,8 +9,8 @@ export interface Files {
 	// Compare metadata and delete atomically. An absent key is success.
 	// False means another owner or missing metadata, never a transport error.
 	eraseOwned(key: string, owner: string): Promise<boolean>;
-	// At most one page. Drain repeats until the prefix is empty.
-	list(prefix: string): Promise<string[]>;
+	// One ordered page. Skip keys through the optional exclusive lower bound.
+	list(prefix: string, after?: string): Promise<string[]>;
 	erase(keys: string[]): Promise<void>;
 	purge(generation: string): Promise<void>;
 }
@@ -153,30 +153,97 @@ interface Job {
 	publication_id: string;
 }
 
-class ForeignObject extends Error {}
+type Store = Pick<Services, 'db' | 'files'>;
 
-async function drain(
-	files: Files,
-	{ generation, nonce, publication_id }: Job,
-	deadline: AbortSignal
-) {
+// Persist each conflict at the point of observation. Neither a stalled
+// sibling nor a missing purge reply can delay the quarantine.
+async function eraseKey({ files, db }: Store, generation: string, key: string, nonce: string) {
+	try {
+		if (await files.eraseOwned(key, nonce)) return true;
+	} catch {
+		// An unavailable key must not strand unrelated files in this prefix.
+		return false;
+	}
+	await rows(
+		db,
+		'UPDATE mirror_owners SET quarantined=1 WHERE generation=? AND nonce=?',
+		generation,
+		nonce
+	);
+	throw new Error('Generation conflict');
+}
+
+interface Claim extends Job {
+	busy_until: number;
+	purged: number;
+	last_key: string | null;
+}
+
+// Record progress before dispatch, including when a worker dies mid-pair.
+// A stale claim cannot move the next worker's starting point.
+async function checkpoint(db: Catalog, claim: Claim, key: string) {
+	const result = await rows(
+		db,
+		`UPDATE removals SET last_key=?
+ WHERE id=? AND generation=? AND busy_until=? AND busy_until>unixepoch()
+ AND NOT EXISTS (SELECT 1 FROM mirror_owners WHERE generation=? AND quarantined=1)
+ RETURNING id`,
+		key,
+		claim.id,
+		claim.generation,
+		claim.busy_until,
+		claim.generation
+	);
+	check(result.length === 1);
+}
+
+async function erasePage(store: Store, job: Claim, keys: string[], deadline: AbortSignal) {
+	const { nonce, generation } = job;
+	if (nonce === null) {
+		await store.files.erase(keys);
+		return true;
+	}
+	let complete = true;
+	for (let i = 0; i < keys.length; i += 2) {
+		deadline.throwIfAborted();
+		const pair = keys.slice(i, i + 2);
+		const last = pair.at(-1);
+		check(last !== undefined);
+		await checkpoint(store.db, job, last);
+		deadline.throwIfAborted();
+		const results = await Promise.allSettled(
+			pair.map((key) => eraseKey(store, generation, key, nonce))
+		);
+		for (const result of results) {
+			check(result.status === 'fulfilled');
+			if (!result.value) complete = false;
+		}
+	}
+	return complete;
+}
+
+async function drain(store: Store, job: Claim, deadline: AbortSignal) {
+	const { generation, nonce, publication_id, last_key } = job;
 	// Only confirmed, non-mirror publications use the legacy bulk delete.
 	check(nonce !== null || publication_id !== '');
 	const root = prefix(generation);
-
-	// A page may be shorter than requested. A failed drain keeps the row.
+	let after = last_key === null ? undefined : checkedKey(generation, last_key);
+	let failed = false;
+	// At most 109 single-key pages plus the end of the suffix and the
+	// final unfiltered check. A cursor can never certify an empty prefix.
 	for (let batch = 0; batch <= 110; batch++) {
 		deadline.throwIfAborted();
-		const keys = await files.list(root);
-		if (!keys.length) return;
+		const keys = await store.files.list(root, after);
+		if (!keys.length) {
+			check(!failed);
+			if (after === undefined) return;
+			after = undefined;
+			continue;
+		}
 		deadline.throwIfAborted();
 		const safe = keys.map((key) => checkedKey(generation, key));
-		if (nonce === null) await files.erase(safe);
-		else
-			for (const key of safe) {
-				deadline.throwIfAborted();
-				if (!(await files.eraseOwned(key, nonce))) throw new ForeignObject();
-			}
+		if (!(await erasePage(store, job, safe, deadline))) failed = true;
+		if (failed || after !== undefined) after = safe.at(-1);
 	}
 	throw new Error('Incomplete removal');
 }
@@ -190,33 +257,80 @@ export async function sweep({ db, files }: Pick<Services, 'db' | 'files'>) {
 	return drainQueue({ db, files });
 }
 
-type Store = Pick<Services, 'db' | 'files'>;
-
-async function clearGeneration({ files, db }: Store, job: Job, deadline: AbortSignal) {
-	prefix(job.generation);
-	const results = await Promise.allSettled([
-		Promise.resolve().then(() => files.purge(job.generation)),
-		drain(files, job, deadline)
-	]);
-	const deletion = results[1];
-	if (deletion.status === 'rejected' && deletion.reason instanceof ForeignObject) {
-		await rows(
-			db,
-			'UPDATE mirror_owners SET quarantined=1 WHERE generation=? AND nonce=?',
-			job.generation,
-			job.nonce
-		);
-	}
-	check(results.every((r) => r.status === 'fulfilled'));
-	// A slot may already have moved on. Both operations still confirmed
-	// this generation, so even a late reply can retire its durable receipt.
-	await rows(db, 'DELETE FROM removals WHERE id=? AND generation=?', job.id, job.generation);
-	return true;
+async function purge({ files, db }: Store, job: Job) {
+	await files.purge(job.generation);
+	// A purge confirmation is durable even if the origin stalls or the
+	// caller loses its slot. Never transfer it to a different generation.
+	await rows(
+		db,
+		'UPDATE removals SET purged=1 WHERE id=? AND generation=?',
+		job.id,
+		job.generation
+	);
 }
 
-async function attempt(store: Store, job: Job, deadline: AbortSignal) {
+async function clearGeneration(store: Store, job: Claim, deadline: AbortSignal) {
+	const { db } = store;
+	prefix(job.generation);
+	const results = await Promise.allSettled([
+		job.purged === 1 ? undefined : purge(store, job),
+		drain(store, job, deadline)
+	]);
+	check(results.every((r) => r.status === 'fulfilled'));
+	// Even a late confirmation is valid until a successor claims the row.
+	// Its quarantine may still be in transit when this purge completes.
+	const removed = await rows(
+		db,
+		`DELETE FROM removals WHERE id=? AND generation=? AND purged=1 AND busy_until=?
+ AND NOT EXISTS (SELECT 1 FROM mirror_owners WHERE generation=? AND quarantined=1)
+ RETURNING id`,
+		job.id,
+		job.generation,
+		job.busy_until,
+		job.generation
+	);
+	return removed.length > 0 || retired(db, job);
+}
+
+async function retired(db: Catalog, job: Job) {
+	return !(await rows(db, 'SELECT id FROM removals WHERE id=?', job.id)).length;
+}
+
+async function claim(store: Store, job: Job, deadline: AbortSignal) {
+	const { db } = store;
+	const [lease] = await rows<Pick<Claim, 'busy_until' | 'purged' | 'last_key'>>(
+		db,
+		`UPDATE removals SET busy_until=unixepoch()+11
+ WHERE id=? AND generation=? AND busy_until<=unixepoch()
+ AND NOT EXISTS (SELECT 1 FROM mirror_owners WHERE generation=? AND quarantined=1)
+ RETURNING busy_until,purged,last_key`,
+		job.id,
+		job.generation,
+		job.generation
+	);
+	if (!lease) {
+		// A stale snapshot may include a completed job. A busy one still
+		// needs confirmation, so the caller must not report it as cleared.
+		return retired(db, job);
+	}
 	try {
-		return await beforeDeadline(clearGeneration(store, job, deadline), deadline);
+		deadline.throwIfAborted();
+		return await clearGeneration(store, { ...job, ...lease }, deadline);
+	} catch (error) {
+		// Release a failed operation promptly without unlocking a newer retry.
+		await rows(
+			db,
+			'UPDATE removals SET busy_until=0 WHERE id=? AND busy_until=?',
+			job.id,
+			lease.busy_until
+		);
+		throw error;
+	}
+}
+
+async function attempt(task: Promise<boolean>, deadline: AbortSignal) {
+	try {
+		return await beforeDeadline(task, deadline);
 	} catch {
 		return false;
 	}
@@ -230,18 +344,28 @@ export async function drainQueue(store: Store, deadline = () => AbortSignal.time
 	const queue = await rows<Job>(
 		db,
 		`SELECT id,r.generation,publication_id,nonce FROM removals r
- LEFT JOIN mirror_owners USING(generation) WHERE coalesce(quarantined,0)=0 ORDER BY id`
+ LEFT JOIN mirror_owners USING(generation) WHERE coalesce(quarantined,0)=0
+ ORDER BY busy_until=0,busy_until,id`
 	);
 
 	let oldest = 0;
 	let newest = queue.length - 1;
 	let failed = 0;
+	// An expired timer frees a slot, but the operation may still be alive.
+	// Allow one replacement wave before yielding to the next sweep.
+	let outstanding = 0;
 	async function work(retry: boolean) {
-		while (oldest <= newest) {
+		while (oldest <= newest && outstanding < 12) {
 			const job = queue[retry ? oldest++ : newest--];
-			if (job && !(await attempt(store, job, deadline()))) failed++;
+			if (!job) continue;
+			const signal = deadline();
+			outstanding++;
+			const task = claim(store, job, signal).finally(() => {
+				outstanding--;
+			});
+			if (!(await attempt(task, signal))) failed++;
 		}
 	}
-	await Promise.all([work(true), work(false), work(true), work(false)]);
-	return failed;
+	await Promise.all(Array.from({ length: 6 }, (_, index) => work(index % 2 === 0)));
+	return failed + (newest - oldest + 1);
 }
