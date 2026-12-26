@@ -22,6 +22,7 @@
 	outline-offset: -3px;
 }
 
+.sketch-map canvas,
 .sketch-map svg {
 	position: absolute;
 	inset: 0;

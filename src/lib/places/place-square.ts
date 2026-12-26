@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 // PlaceSquareFile.swift v2 and TrailPointQuery.swift, in classification
 // order. The app groups several kinds under the same GPX symbol.
 import type { Coordinate, Bounds } from '#lib/general/geodesy.ts';
@@ -16,6 +17,7 @@ export const KINDS = [
 		key: 'natural',
 		value: 'peak',
 		label: 'Summit',
+		message: 'summit',
 		symbol: 'summit',
 		icon: 'natural-peak--D08F55',
 		areas: false
@@ -24,6 +26,7 @@ export const KINDS = [
 		key: 'natural',
 		value: 'saddle',
 		label: 'Saddle',
+		message: 'saddle',
 		symbol: 'summit',
 		icon: 'natural-saddle--D08F55',
 		areas: false
@@ -33,6 +36,7 @@ export const KINDS = [
 		key: 'waterway',
 		value: 'waterfall',
 		label: 'Waterfall',
+		message: 'waterfall',
 		symbol: 'water',
 		icon: 'natural-spring--7ABCEC',
 		areas: false
@@ -41,6 +45,7 @@ export const KINDS = [
 		key: 'natural',
 		value: 'spring',
 		label: 'Spring',
+		message: 'spring',
 		symbol: 'water',
 		icon: 'natural-spring--7ABCEC',
 		areas: false
@@ -49,6 +54,7 @@ export const KINDS = [
 		key: 'amenity',
 		value: 'drinking_water',
 		label: 'Drinking water',
+		message: 'drinkingWater',
 		symbol: 'water',
 		icon: 'amenity-drinking_water--734A08',
 		areas: false
@@ -57,6 +63,7 @@ export const KINDS = [
 		key: 'tourism',
 		value: 'alpine_hut',
 		label: 'Alpine hut',
+		message: 'alpineHut',
 		symbol: 'shelter',
 		icon: 'tourism-alpinehut--0092DA',
 		areas: true
@@ -65,6 +72,7 @@ export const KINDS = [
 		key: 'tourism',
 		value: 'wilderness_hut',
 		label: 'Wilderness hut',
+		message: 'wildernessHut',
 		symbol: 'shelter',
 		icon: 'tourism-wilderness_hut--0092DA',
 		areas: true
@@ -73,6 +81,7 @@ export const KINDS = [
 		key: 'amenity',
 		value: 'shelter',
 		label: 'Shelter',
+		message: 'shelter',
 		symbol: 'shelter',
 		icon: 'amenity-shelter--666666',
 		areas: true
@@ -81,6 +90,7 @@ export const KINDS = [
 		key: 'tourism',
 		value: 'viewpoint',
 		label: 'Viewpoint',
+		message: 'viewpoint',
 		symbol: 'viewpoint',
 		icon: 'tourism-viewpoint--734A08',
 		areas: false
@@ -89,6 +99,7 @@ export const KINDS = [
 		key: 'tourism',
 		value: 'camp_site',
 		label: 'Campsite',
+		message: 'campsite',
 		symbol: 'camp',
 		icon: 'tourism-camping--0092DA',
 		areas: true
@@ -97,6 +108,7 @@ export const KINDS = [
 		key: 'amenity',
 		value: 'parking',
 		label: 'Parking',
+		message: 'parking',
 		symbol: 'parking',
 		icon: 'amenity-parking--0092DA',
 		areas: false
@@ -107,6 +119,7 @@ export interface Place extends Coordinate {
 	readonly box: Bounds;
 	readonly kind: (typeof KINDS)[number];
 	readonly name: string;
+	readonly fallback?: (typeof KINDS)[number]['message'];
 	readonly tags: ReadonlyMap<string, string>;
 }
 
@@ -169,9 +182,15 @@ export async function decodePlaces(
 				id: String(element) + '/' + String(id),
 				kind,
 				tags,
-				name: name.length > 0 ? name : kind.label
+				name: name.length > 0 ? name : kind.label,
+				...(!name ? { fallback: kind.message } : {})
 			});
 	}
 	if (!reader.isAtEnd) throw new PackedFileError('corrupt');
 	return places;
+}
+
+/** Only the archive's missing-name fallback is a UI label. */
+export function placeName(t: Catalog, place: Place): string {
+	return place.fallback ? t[place.fallback] : place.name;
 }

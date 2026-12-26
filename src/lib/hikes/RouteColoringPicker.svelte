@@ -25,11 +25,15 @@
 	map's line keeps its own.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import SegmentedControl from '#lib/design/SegmentedControl.svelte';
 	import { formatPercent } from '#lib/general/formatting.ts';
 	import { ROUTE_SHADES } from '#lib/map/route-shade.ts';
 	import type { ColoringOutcome, RouteColoring } from './route-shading.ts';
 	import { lowerBoundPercent } from './route-steepness.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		coloring: RouteColoring;
@@ -44,56 +48,56 @@
 
 	let { coloring, outcome, hasHeights, caption: ownCaption, onChoose }: Props = $props();
 
-	const OPTIONS: readonly { value: RouteColoring; label: string }[] = [
-		{ value: 'difficulty', label: 'Difficulty' },
-		{ value: 'elevation', label: 'Elevation' },
-		{ value: 'off', label: 'None' }
-	];
+	const OPTIONS: readonly { value: RouteColoring; label: string }[] = $derived([
+		{ value: 'difficulty', label: t.difficulty },
+		{ value: 'elevation', label: t.elevation },
+		{ value: 'off', label: t.none }
+	]);
 
 	const id = $props.id();
 
 	const caption = $derived(ownCaption ?? captionFor(coloring, outcome, hasHeights));
 
 	function captionFor(chosen: RouteColoring, shown: ColoringOutcome, heights: boolean): string {
-		if (chosen === 'off') return 'The line is drawn in its own color.';
+		if (chosen === 'off') return t.plainColor;
 		if (chosen === 'elevation') {
-			return shown === 'colored'
-				? 'Colors the line by how steep it is, uphill or down.'
-				: 'This hike has no heights, so its steepness can’t be shown. Choose Difficulty to color it by how hard its trails are.';
+			return shown === 'colored' ? t.steepnessHint : t.noHikeHeights;
 		}
-		if (shown === 'finding') return 'Finding the difficulty grades…';
-		if (shown === 'colored') return 'Colors the line by its OpenStreetMap difficulty grade.';
-		const none = 'No OpenStreetMap difficulty grades were found along this hike.';
-		return heights ? `${none} Choose Elevation to color it by how steep it is.` : none;
+		if (shown === 'finding') return t.findingGrades;
+		if (shown === 'colored') return t.gradeHint;
+		const none = t.noHikeGrades;
+		return heights ? `${none} ${t.chooseElevation}` : none;
 	}
 </script>
 
 <div class="coloring">
-	<SegmentedControl label="Color By" options={OPTIONS} chosen={coloring} {onChoose} />
+	<SegmentedControl label={t.colorBy} options={OPTIONS} chosen={coloring} {onChoose} />
 	{#if coloring === 'elevation'}
 		<div
 			class="key steps"
 			class:faded={outcome !== 'colored'}
 			role="img"
-			aria-label="Steepness colors"
+			aria-label={t.steepnessColors}
 			aria-describedby="{id}-key"
 		>
 			{#each ROUTE_SHADES as shade (shade)}
 				<span class="step">
 					<span class="swatch" style:background-color="var(--route-shade-{shade})"></span>
-					<span class="label">{formatPercent(lowerBoundPercent(shade) / 100)}</span>
+					<span class="label">
+						{formatPercent(lowerBoundPercent(shade) / 100, language.locale)}
+					</span>
 				</span>
 			{/each}
 		</div>
 		<p id="{id}-key" hidden>
-			From green for level ground to black for grades of 40 percent or more
+			{t.steepnessKey}
 		</p>
 	{:else}
 		<div
 			class="key ends"
 			class:faded={outcome !== 'colored'}
 			role="img"
-			aria-label="Difficulty colors"
+			aria-label={t.difficultyColors}
 			aria-describedby="{id}-key"
 		>
 			<span class="bar">
@@ -101,12 +105,12 @@
 					<span class="swatch" style:background-color="var(--route-shade-{shade})"></span>
 				{/each}
 			</span>
-			<span class="label">Easier</span>
-			<span class="label">Harder</span>
+			<span class="label">{t.easier}</span>
+			<span class="label">{t.harder}</span>
 		</div>
-		<p id="{id}-key" hidden>From green for hiking to black for difficult alpine hiking</p>
+		<p id="{id}-key" hidden>{t.difficultyKey}</p>
 	{/if}
-	<p class="caption" role="status" aria-label="Color By">{caption}</p>
+	<p class="caption" role="status" aria-label={t.colorBy}>{caption}</p>
 </div>
 
 <style>

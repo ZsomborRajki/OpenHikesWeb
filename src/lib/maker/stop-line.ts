@@ -1,3 +1,4 @@
+import { fill, type Catalog } from '#lib/general/catalog.ts';
 //
 // What a stop says in words, in its row: its heading, and the line under it.
 // The iOS app's `TrailStopLine`.
@@ -18,11 +19,17 @@ import type { Measurements } from '#lib/general/formatting.ts';
 import { roleTitle, type StopRole, type TrailStop } from './trail-draft.ts';
 
 /** The stop's name, a height for a stop along the way nothing has named, or its role. */
-export function stopHeading(stop: TrailStop, role: StopRole, format: Measurements): string {
+export function stopHeading(
+	t: Catalog,
+	stop: TrailStop,
+	role: StopRole,
+	format: Measurements
+): string {
+	if (stop.fallback) return t[stop.fallback];
 	if (stop.name !== '') return stop.name;
 	const height = headingHeight(stop, role);
-	if (height !== null) return `Point at ${format.elevation(height)}`;
-	return roleTitle(role);
+	if (height !== null) return fill(t.pointAt, { height: format.elevation(height) });
+	return roleTitle(t, role);
 }
 
 /**
@@ -32,13 +39,14 @@ export function stopHeading(stop: TrailStop, role: StopRole, format: Measurement
  * stop is.
  */
 export function stopDetail(
+	t: Catalog,
 	stop: TrailStop,
 	role: StopRole,
 	alongMeters: number,
 	format: Measurements
 ): string | null {
-	const title = roleTitle(role);
-	const saysRole = role.kind !== 'stop' && stopHeading(stop, role, format) !== title;
+	const title = roleTitle(t, role);
+	const saysRole = role.kind !== 'stop' && stopHeading(t, stop, role, format) !== title;
 	const height = headingHeight(stop, role) === null ? stop.heightMeters : null;
 	const parts = [
 		saysRole ? title : null,
