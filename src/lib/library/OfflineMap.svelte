@@ -1,105 +1,37 @@
 <script lang="ts">
 	import { useLanguage } from '#lib/general/language.svelte.ts';
-	import { fill, type Label } from '#lib/general/catalog.ts';
-	import { onMount, tick } from 'svelte';
+	import { fill } from '#lib/general/catalog.ts';
+	import { onMount, tick, untrack } from 'svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import { MAP_ZOOM } from '#lib/tiles/tile-manifest.ts';
 	import type { LibraryHike, Version } from './hike-library.ts';
-
-	interface Info {
-		bytes: number;
-		stamp: string | null;
-		total: number;
-	}
-	interface Maps {
-		status: (version: Version) => Promise<Info>;
-		change: (
-			version: Version,
-			stamp: string | null,
-			hike: LibraryHike | null,
-			signal: AbortSignal,
-			report: (done: number, total: number) => void
-		) => Promise<void>;
-		watch: (refresh: () => void) => () => void;
-	}
+	import { OfflineMapState, type Maps } from './offline-map.svelte.ts';
 	const language = useLanguage();
 	const t = $derived(language.text);
 	let { maps, hike, version }: { maps: Maps; hike: LibraryHike; version: Version } = $props();
-	let info = $state.raw<Info>();
-	let problem = $state<Label>();
-	let notice = $state<'mapRemoved' | 'mapSaved' | 'mapCanceled' | 'mapConflict'>();
-	let progress = $state.raw<{ done: number; total: number }>();
-	let running = $state.raw<AbortController>();
-	let removing = $state(false);
-	let request = 0;
+	// The route remounts this section for each revision.
+	const model = untrack(() => new OfflineMapState(maps, version));
+	const info = $derived(model.info);
+	const notice = $derived(model.notice);
+	const problem = $derived(model.problem);
+	const progress = $derived(model.progress);
+	const running = $derived(model.running);
+	const removing = $derived(model.removing);
 	let message = $state<HTMLParagraphElement>();
-	async function refresh() {
-		const ticket = ++request;
-		try {
-			const result = await maps.status(version);
-			if (ticket !== request) return;
-			info = result;
-			if (problem === 'mapCheckFailed') problem = undefined;
-			if (notice === 'mapConflict') notice = undefined;
-		} catch (error) {
-			if (ticket !== request) return;
-			info = undefined;
-			running?.abort();
-			// A tab changing the hike invalidates our map too. Announce it
-			// quietly so it cannot interrupt the failed edit’s own alert.
-			const changed = explain(error) === 'mapConflict';
-			notice = changed ? 'mapConflict' : undefined;
-			problem = changed ? undefined : 'mapCheckFailed';
-		}
-	}
 	onMount(() => {
-		void refresh();
-		const off = maps.watch(() => void refresh());
+		void model.refresh();
+		const off = maps.watch(() => void model.refresh());
 		return () => {
 			off();
-			request++;
-			running?.abort();
+			model.close();
 		};
 	});
-	function explain(error: unknown): Label {
-		if (error instanceof Error) {
-			if (error.name === 'QuotaExceededError' || error.message === 'full') return 'mapFull';
-			if (error.message === 'size') return 'mapTooLarge';
-			if (error.message === 'conflict') return 'mapConflict';
-			if (error.message === 'worker') return 'mapOfflineUnavailable';
-		}
-		return 'mapChangeFailed';
-	}
-	async function change(remove: boolean) {
-		if (!info || running) return;
-		const controller = new AbortController();
-		running = controller;
-		removing = remove;
-		problem = undefined;
-		notice = undefined;
-		progress = undefined;
-		try {
-			await maps.change(
-				version,
-				info.stamp,
-				remove ? null : hike,
-				controller.signal,
-				(done, total) => {
-					progress = { done, total };
-				}
-			);
-			notice = remove ? 'mapRemoved' : 'mapSaved';
-		} catch (error) {
-			if (controller.signal.aborted) notice = 'mapCanceled';
-			else problem = explain(error);
-		} finally {
-			await refresh();
-			running = undefined;
-			if (remove && notice) {
-				await tick();
-				message?.focus();
-			}
+	async function remove() {
+		await model.change(null);
+		if (model.notice) {
+			await tick();
+			message?.focus();
 		}
 	}
 	function size(bytes: number) {
@@ -123,13 +55,13 @@
 	{/if}
 	<ActionRow>
 		<ActionButton
-			unavailable={!info || (removing && !!running)}
-			onclick={() => (running ? running.abort() : void change(false))}
+			unavailable={!info || (removing && running)}
+			onclick={() => (running ? model.cancel() : void model.change(hike))}
 		>
 			{running && !removing ? t.mapCancel : info?.stamp ? t.mapRefresh : t.mapKeep}
 		</ActionButton>
 		{#if info?.stamp}
-			<ActionButton unavailable={!!running} onclick={() => void change(true)}>
+			<ActionButton unavailable={running} onclick={() => void remove()}>
 				{t.removeMap}
 			</ActionButton>
 		{/if}
