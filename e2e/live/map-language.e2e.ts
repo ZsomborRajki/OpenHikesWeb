@@ -15,7 +15,7 @@ test('switches map labels, credits and pin names in place on the same shared hik
 	await expect(start).toBeInViewport();
 	const original = await canvas.evaluateHandle((element) => element);
 	const address = page.url();
-	await page.getByText(/^Language · English/).press('Enter');
+	await page.getByText('Language · English', { exact: true }).press('Enter');
 	for (const [choice, current, next] of [
 		['de', en, de],
 		['auto', de, en]
