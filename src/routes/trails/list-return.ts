@@ -1,3 +1,4 @@
+import { useLanguage } from '#lib/general/language.svelte.ts';
 import { page } from '$app/state';
 import { goto, beforeNavigate } from '$app/navigation';
 import type { Place } from '#lib/trails/name-search.ts';
@@ -153,9 +154,15 @@ export function listBack(personal = false) {
 			personalVisit.restoreRow = personalVisit.restoreMap;
 		}
 	}
-	if (page.state.fromLibrary || page.state.fromTrails)
-		return { label: page.state.fromLibrary ? 'My Hikes' : 'Trails', onclick: () => history.back() };
-	return personal
-		? { label: 'My Hikes', href: resolve('/hikes') }
-		: { label: 'Trails', href: resolve('/') };
+	const language = useLanguage();
+	const returning = page.state.fromLibrary === true || page.state.fromTrails === true;
+	const library = returning ? page.state.fromLibrary : personal;
+	return {
+		get label() {
+			return library ? language.text.myHikes : language.text.trails;
+		},
+		...(returning
+			? { onclick: () => history.back() }
+			: { href: library ? resolve('/hikes') : resolve('/') })
+	};
 }

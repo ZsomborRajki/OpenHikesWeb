@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack, onDestroy, tick } from 'svelte';
 	import { goto, afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -21,6 +22,11 @@
 
 	import { areaPhotos } from '#lib/places/photos/selection.ts';
 	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
+
+	const privacyId = $props.id();
+	let asked = $state(false);
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { front = false }: { front?: boolean } = $props();
 	const path = untrack(() => (front ? resolve('/') : resolve('/trails')));
 	const memory = useReturn();
@@ -205,7 +211,7 @@
 		if (!detail) {
 			const map = place
 				? placeMap(place)
-				: gallery.withPins({ ...content, position, view: position ?? frame ?? bareView });
+				: gallery.withPins(t, { ...content, position, view: position ?? frame ?? bareView });
 			scene.show({ ...map, visit: visitKey });
 		}
 	});
@@ -244,14 +250,26 @@
 		}}
 		previewing={!!place}
 	>
-		{#snippet photos()}<PhotoStrip {gallery} heading="Photos in This Area" />{/snippet}
+		{#snippet photos()}<PhotoStrip {gallery} heading={t.areaPhotos} />{/snippet}
 		{#snippet header()}<ListHeader>
 				<Find
+					{privacyId}
+					bind:asked
 					focus={fromLink && restore === undefined}
 					search={prior?.launcher === 'search' && returning}
 					bind:place
 					{navigate}
 				/>
-			</ListHeader>{/snippet}
+			</ListHeader>
+			{#if !asked}<p id={privacyId}>{t.searchPrivacy}</p>{/if}
+		{/snippet}
 	</TrailScreen>
 {/if}
+
+<style>
+	p {
+		font: var(--text-footnote);
+		color: var(--secondary-label);
+		overflow-wrap: anywhere;
+	}
+</style>
