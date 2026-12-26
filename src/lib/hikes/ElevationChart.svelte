@@ -28,6 +28,7 @@
 	const units = useUnits();
 
 	interface Props {
+		photoMeters?: number | undefined;
 		profile: RouteProfile;
 		/** The stretches the map colors the line in, which the chart colors too. None for its own color. */
 		shades: readonly ShadedRun[];
@@ -42,7 +43,7 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { profile, shades, color, subject = 'hike', onScrub }: Props = $props();
+	let { photoMeters, profile, shades, color, subject = 'hike', onScrub }: Props = $props();
 
 	const gradientId = $props.id();
 
@@ -51,7 +52,10 @@
 	const KEY_STEP = 0.02;
 
 	let width = $state(0);
-	let scrubbed = $state.raw<ProfileSample | null>(null);
+	let manual = $state.raw<ProfileSample | null>(null);
+	const scrubbed = $derived(
+		manual ?? (photoMeters === undefined ? null : sampleAt(profile, photoMeters))
+	);
 
 	const size = $derived({ width, height: HEIGHT });
 	const length = $derived(profile.endMeters - profile.startMeters);
@@ -73,12 +77,12 @@
 
 	function scrubTo(distanceMeters: number): void {
 		const clamped = Math.min(Math.max(distanceMeters, profile.startMeters), profile.endMeters);
-		scrubbed = sampleAt(profile, clamped);
-		onScrub(scrubbed.coordinate);
+		manual = sampleAt(profile, clamped);
+		onScrub(manual.coordinate);
 	}
 
 	function endScrub(): void {
-		scrubbed = null;
+		manual = null;
 		onScrub(null);
 	}
 

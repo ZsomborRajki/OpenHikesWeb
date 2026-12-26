@@ -12,6 +12,8 @@ import { snapshot } from '#lib/hikes/weather.fixtures.ts';
 
 // Only the map is live. The static preview has no weather Worker.
 test.beforeEach(async ({ page }) => {
+	await page.route('**/api/photos', (r) => r.fulfill({ json: { photos: [] } }));
+	await page.route('**/api/places/*', (r) => r.fulfill({ json: { article: null, photo: null } }));
 	await page.route('**/api/search/square', (route) => route.fulfill({ json: [] }));
 	await page.route('**/api/weather', (route) => route.fulfill({ json: snapshot() }));
 });

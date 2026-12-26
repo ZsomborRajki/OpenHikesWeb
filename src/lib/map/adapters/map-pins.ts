@@ -209,11 +209,15 @@ export function labelPin(pin: HTMLElement, marker: MapMarker, prefix: string): v
 	pin.textContent = marker.glyph ?? '';
 	if (marker.action) {
 		const action = marker.action;
-		const icon = document.createElement('img');
-		icon.alt = '';
-		icon.src = '/map/icons/carto-' + action.icon + '.svg';
-		icon.draggable = false;
-		pin.append(icon);
+		if (action.current) pin.setAttribute('aria-current', 'true');
+		else pin.removeAttribute('aria-current');
+		if (action.icon) {
+			const icon = document.createElement('img');
+			icon.alt = '';
+			icon.src = '/map/icons/carto-' + action.icon + '.svg';
+			icon.draggable = false;
+			pin.append(icon);
+		}
 		pin.setAttribute('aria-haspopup', 'dialog');
 		pin.onclick = () => {
 			pin.focus({ preventScroll: true });

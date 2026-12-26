@@ -14,6 +14,8 @@
 	import type { Place } from '#lib/trails/name-search.ts';
 	import Find from '../Find.svelte';
 
+	import { areaPhotos } from '#lib/places/photos/selection.ts';
+	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
 	let place = $state.raw<Place>();
 	async function navigate(fragment: string, id?: number): Promise<void> {
 		restore = undefined;
@@ -30,11 +32,22 @@
 			state: id ? { trailId: id } : {}
 		});
 	}
-	const { scene, createTrailBrowser } = useApp();
+	const { scene, createTrailBrowser, createGallery, photoSearch, media } = useApp();
+	const gallery = createGallery();
+	function searchPhotos() {
+		if (!media.saveData()) photoSearch.request(browser.fragment);
+	}
 	const browser = createTrailBrowser();
 	let hash = $derived((page.shallow?.url ?? page.url).hash);
 	const shared = $derived(readSearch(hash));
 	const detail = $derived(Boolean(hash) && !shared);
+	const requested = $derived(!place && shared && photoSearch.requested(hash));
+	$effect(() => {
+		if (!requested || media.saveData()) return;
+		const link = untrack(() => shared);
+		if (link) untrack(() => void gallery.search(areaPhotos(link.area)));
+		return () => gallery.clear();
+	});
 	const address = $derived(readTrailAddress(hash));
 	// Keep a place the reader has already zoomed to. From the broad
 	// opening map, begin with the walks around Haßloch.
@@ -107,13 +120,16 @@
 			current = false;
 		};
 	});
+	const content = $derived(trailMap(browser.trails, highlight, frame, open));
 	$effect(() => {
 		if (!detail) {
-			const content = trailMap(browser.trails, highlight, frame, open);
-			scene.show(place ? placeMap(place) : { ...content, view: frame ?? bareView });
+			scene.show(
+				place ? placeMap(place) : gallery.withPins({ ...content, view: frame ?? bareView })
+			);
 		}
 	});
 	onDestroy(() => {
+		gallery.clear();
 		browser.stop();
 	});
 </script>
@@ -136,6 +152,7 @@
 	{/key}
 {:else}
 	<TrailScreen
+		{searchPhotos}
 		{browser}
 		{write}
 		{restore}
@@ -147,6 +164,7 @@
 		}}
 		previewing={!!place}
 	>
+		{#snippet photos()}<PhotoStrip {gallery} heading="Photos in This Area" />{/snippet}
 		{#snippet find()}<Find bind:place {navigate} />{/snippet}
 	</TrailScreen>
 {/if}

@@ -16,6 +16,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 	let framed: Bounds | null = null;
 	const views = new WeakMap<object, () => void>();
 	let showing: object | undefined;
+	let focused: MapContent['focus'];
 	function showFrame(frame: Bounds | null, view: object | undefined) {
 		if (showing && showing !== view) views.set(showing, surface.saveView());
 		const saved = view && view !== showing ? views.get(view) : undefined;
@@ -52,6 +53,9 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 				showFrame(frame, scene.content.view);
 			}
 			previewed = preview ?? null;
+			const focus = scene.content.focus;
+			if (focus && focus !== focused) surface.frame(focus);
+			focused = focus;
 		});
 
 		$effect(() => {
