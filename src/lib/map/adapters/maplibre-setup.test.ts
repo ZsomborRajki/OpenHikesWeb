@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CARTO_SERVER } from '#lib/tiles/tile-manifest.ts';
 import { MAP_FOCUS_ID } from '../map-surface.ts';
-import { installCredits, openMap, styleLoaded } from './maplibre-setup.ts';
+import { openMap, styleLoaded } from './maplibre-setup.ts';
 
 interface MapOptions {
 	pixelRatio: number;
@@ -53,7 +53,7 @@ describe('opening the map', () => {
 		expect(open).toThrow('No WebGL');
 		expect(container.replaceChildren).toHaveBeenCalledOnce();
 	});
-	it('reserves the active credits, sends only the origin to Carto and waits for the style', async () => {
+	it('sends only the origin to Carto and waits for the style', async () => {
 		const map = start().open();
 		expect(recording.canvas.id).toBe(MAP_FOCUS_ID);
 		const options = recording.settings.mock.lastCall?.[0];
@@ -64,24 +64,6 @@ describe('opening the map', () => {
 		expect(ask(url)).toEqual({ url, referrerPolicy: 'strict-origin' });
 		const other = CARTO_SERVER + '.example.org/file';
 		expect(ask(other)).toEqual({ url: other });
-		const plain = installCredits(map, 'openhikes');
-		expect(plain).toMatchObject({
-			options: { customAttribution: [expect.stringContaining('ESA WorldCover')] }
-		});
-		expect(installCredits(map, 'terrainDark')).toMatchObject({
-			options: {
-				customAttribution: [
-					expect.stringContaining('ESA WorldCover'),
-					expect.stringContaining('Copernicus')
-				]
-			}
-		});
-		expect(installCredits(map, 'carto')).toMatchObject({
-			options: {
-				compact: false,
-				customAttribution: [expect.stringContaining('© OpenStreetMap contributors')]
-			}
-		});
 		const first = styleLoaded(map);
 		expect(recording.listen.mock.lastCall?.[0]).toBe('style.load');
 		recording.listen.mock.lastCall?.[1]();

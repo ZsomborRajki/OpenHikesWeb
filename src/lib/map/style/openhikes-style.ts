@@ -25,24 +25,23 @@ export interface StyleOptions {
 	readonly reliefProtocol: string;
 }
 
-// TileAttribution.swift and ElevationCredit.swift. MapLibre renders these as HTML.
-const OSM = link('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors');
+/**
+ * The map's credits, as the iOS app gives them (TileAttribution.swift): the
+ * OpenStreetMap credit links to its copyright page, as the OSM Foundation's
+ * guidelines ask, and ESA WorldCover's to its CC BY 4.0 licence. MapLibre
+ * writes a source's attribution into the page as HTML.
+ */
+export const OSM_COPYRIGHT = 'https://www.openstreetmap.org/copyright';
+export const LAND_LICENSE = 'https://creativecommons.org/licenses/by/4.0/';
+export const ELEVATION_LINK =
+	'https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM';
+const OSM = link(OSM_COPYRIGHT, '© OpenStreetMap contributors');
 const MAP_ATTRIBUTION = [
 	OSM,
-	`Landcover ${link('https://creativecommons.org/licenses/by/4.0/', '© ESA WorldCover (CC BY 4.0)')}`,
+	`Landcover ${link(LAND_LICENSE, '© ESA WorldCover (CC BY 4.0)')}`,
 	'Icons © OpenStreetMap Carto'
 ].join(' · ');
-const ELEVATION = link(
-	'https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM',
-	'© Copernicus DEM'
-);
-
-// Reserve the right height for the current style before its tiles load.
-// MapLibre deduplicates these against the corresponding source credits.
-export function mapCredits(mode: MapStyle): string[] {
-	if (mode === 'carto') return [OSM];
-	return MAP_STYLES[mode].relief ? [MAP_ATTRIBUTION, ELEVATION] : [MAP_ATTRIBUTION];
-}
+const ELEVATION = link(ELEVATION_LINK, '© Copernicus DEM');
 
 function link(href: string, text: string): string {
 	return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;

@@ -12,6 +12,7 @@
 	by the keyboard but the pull, whose way is Change a Stretch, as in the app.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { Snippet } from 'svelte';
 	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -31,6 +32,9 @@
 	import type { EditRefusal, RouteEditor } from './route-editor.svelte.ts';
 	import TrimChart from './TrimChart.svelte';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	const units = useUnits();
 
 	interface Props {
@@ -58,35 +62,33 @@
 	const line = $derived(editor.line);
 	const session = $derived(editor.session);
 	const basis = $derived(line === null ? null : distanceBasis(line));
-	const press = $derived(touch.current ? 'tap' : 'click');
+
 	const isFile = $derived(editor.source?.kind === 'file');
 	/** Whether the line is as it was opened: no step made, and nothing cut off. */
 	const isAsOpened = $derived(session !== null && session.steps.length === 0 && !editor.hasChanges);
 
-	const REFUSALS: Readonly<Record<EditRefusal, { title: string; message: string }>> = {
+	const REFUSALS: Readonly<Record<EditRefusal, { title: string; message: string }>> = $derived({
 		noMappedWay: {
-			title: 'No trail was found between these points.',
-			message: 'Move the handles onto mapped trails, or straighten the stretch instead.'
+			title: t.noMappedTrail,
+			message: t.moveHandles
 		},
 		trailsUnreachable: {
-			title: 'OpenStreetMap trails couldn’t be reached.',
-			message: 'Try again in a moment, or straighten the stretch instead.'
+			title: t.trailsUnreachable,
+			message: t.tryStraightening
 		},
 		tooMuchToKeep: {
-			title: 'This stretch is too long to redraw.',
-			message: 'Pick a shorter stretch, or undo an earlier change first.'
+			title: t.tooLongToRedraw,
+			message: t.pickShorter
 		},
 		tooManySteps: {
-			title: 'This route has as many changes as an edit keeps.',
-			message: 'Download it as a GPX file and edit that, or undo a change first.'
+			title: t.tooManyChanges,
+			message: t.downloadToEdit
 		}
-	};
+	});
 	const refusal = $derived(editor.refusal === null ? null : REFUSALS[editor.refusal]);
 
 	function linkProblemText(problem: EditLinkProblem): string {
-		return problem === 'otherLine'
-			? 'The edit in this link was made on another version of this hike, so the hike opens as it was shared.'
-			: 'The edit in this link couldn’t be read, so the hike opens as it was shared.';
+		return problem === 'otherLine' ? t.editVersion : t.editUnreadable;
 	}
 
 	function download(title: string): void {
@@ -111,7 +113,7 @@
 
 {#if line !== null && session !== null && basis !== null}
 	<Screen>
-		<ScreenHeader title="Edit Route" subtitle={line.title} {back} />
+		<ScreenHeader title={t.editRoute} subtitle={line.unnamed ? t.hike : line.title} {back} />
 
 		{#if linkProblem !== null}
 			<p class="problem" role="alert">{linkProblemText(linkProblem)}</p>
@@ -142,28 +144,27 @@
 			onAllTaken={(handle) => chart?.focusHandle(handle)}
 		/>
 
-		<HistoryControls model={editor} onEscape={escape} />
+		<HistoryControls {t} model={editor} onEscape={escape} />
 		<EditorSteps {editor} onBeganStretch={() => chart?.focusHandle('start')} />
 
 		{#if !session.isSelectingStretch}
 			<div class="pull">
 				<p class="tip" tabindex="-1" bind:this={pullTip}>
 					{#if editor.grip === null}
-						To pull the line onto another path, {press} it on the map, then drag the orange spot.
+						{touch.current ? t.tapPull : t.clickPull}
 					{:else}
-						Drag the orange spot on the map, and the line between the junctions either side goes
-						through where it’s let go. Drag it again to move it on.
+						{t.dragSpot}
 					{/if}
 				</p>
 				{#if editor.grip !== null}
-					<ActionButton onclick={() => void letGo()}>Let Go</ActionButton>
+					<ActionButton onclick={() => void letGo()}>{t.letGo}</ActionButton>
 				{/if}
 			</div>
 		{/if}
 
 		<EditorActions
 			canStartOver={editor.canMakeSteps && (editor.hasChanges || session.steps.length > 0)}
-			title={line.title}
+			title={line.unnamed ? t.hike : line.title}
 			onDownload={download}
 			onStartOver={() => {
 				editor.startOver();
@@ -171,35 +172,36 @@
 		/>
 
 		<section class="figures" aria-labelledby="{id}-figures">
-			<h2 id="{id}-figures">Figures</h2>
+			<h2 id="{id}-figures">{t.figures}</h2>
 			{#if editor.figures !== null}
 				<HikeStatistics
-					tiles={figureTiles({ figures: editor.figures, route: editor.editedRoute }, units.format)}
+					tiles={figureTiles(
+						{ figures: editor.figures, route: editor.editedRoute },
+						units.format,
+						t
+					)}
 				/>
 			{/if}
 			<p class="footnote">
 				{#if editor.source?.kind === 'trail' && isAsOpened}
-					Worked out for the waymarked trail.
+					{t.trailFigures}
 				{:else if editor.figures === line.figures}
-					The hike’s own, as the app worked them out.
+					{t.hikeFigures}
 				{:else if isFile && isAsOpened}
-					Worked out for the route in the file, as the app works them out.
+					{t.fileFigures}
 				{:else}
-					Worked out for the edited route, as the app works them out.
+					{t.editedFigures}
 				{/if}
 			</p>
 		</section>
 
 		<p class="footnote">
 			{#if editor.source?.kind === 'trail'}
-				This edit lasts until you leave the editor. Download GPX to keep it. The trail on
-				OpenStreetMap stays as it is.
+				{t.trailEditHint}
 			{:else if isFile}
-				The file isn’t changed, and this edit lives only on this page: leave it, and it’s gone.
-				Download GPX keeps it.
+				{t.fileEditHint}
 			{:else}
-				The shared hike isn’t changed. This page’s address keeps the edit, and Download GPX makes it
-				a file to open in OpenHikes.
+				{t.hikeEditHint}
 			{/if}
 		</p>
 	</Screen>
@@ -214,7 +216,7 @@
 		title={refusal?.title ?? ''}
 		message={refusal?.message ?? ''}
 	>
-		<ActionButton variant="prominent" onclick={() => editor.dismissRefusal()}>OK</ActionButton>
+		<ActionButton variant="prominent" onclick={() => editor.dismissRefusal()}>{t.ok}</ActionButton>
 	</Dialog>
 {/if}
 

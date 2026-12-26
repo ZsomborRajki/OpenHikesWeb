@@ -1,13 +1,6 @@
-import {
-	AttributionControl,
-	Map as MapLibreMap,
-	type LngLatBounds,
-	type StyleSpecification
-} from 'maplibre-gl';
+import { Map as MapLibreMap, type LngLatBounds, type StyleSpecification } from 'maplibre-gl';
 import { CARTO_SERVER } from '#lib/tiles/tile-manifest.ts';
 import { MAXIMUM_ZOOM, MAP_FOCUS_ID } from '../map-surface.ts';
-import type { MapStyle } from '../map-style.ts';
-import { mapCredits } from '../style/openhikes-style.ts';
 
 /** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
 const MAXIMUM_PIXEL_RATIO = 2;
@@ -47,12 +40,6 @@ export function openMap(
 
 	map.getCanvas().id = MAP_FOCUS_ID;
 	return map;
-}
-
-export function installCredits(map: MapLibreMap, mode: MapStyle) {
-	const control = new AttributionControl({ compact: false, customAttribution: mapCredits(mode) });
-	map.addControl(control, 'top-right');
-	return control;
 }
 
 export function styleLoaded(map: MapLibreMap): Promise<void> {

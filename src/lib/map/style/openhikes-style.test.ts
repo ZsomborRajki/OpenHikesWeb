@@ -2,7 +2,7 @@ import { createExpression, validateStyleMin } from '@maplibre/maplibre-gl-style-
 import { describe, expect, it } from 'vitest';
 import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
 import { MAP_STYLES, type MapStyle } from '../map-style.ts';
-import { mapCredits, openHikesStyle } from './openhikes-style.ts';
+import { openHikesStyle } from './openhikes-style.ts';
 import { pointIconIds } from './point-layers.ts';
 
 const ARCHIVES: TileArchives = {
@@ -72,9 +72,6 @@ describe('the OpenHikes style', () => {
 		});
 		expect(style.sources.carto?.attribution).toContain('© OpenStreetMap contributors');
 		expect(style.layers).toEqual([{ id: 'carto', type: 'raster', source: 'carto' }]);
-		expect(mapCredits('carto')).toEqual([style.sources.carto?.attribution]);
-		expect(mapCredits('openhikes')).toEqual([STYLE.sources.basemap?.attribution]);
-		expect(mapCredits('terrain')).toHaveLength(2);
 	});
 
 	it.each(['dark', 'terrainDark'] as const)(

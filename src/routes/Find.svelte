@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { tick, onMount } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -10,6 +11,9 @@
 	import { nearbyFrame, trailFragment } from '#lib/trails/trail-address.ts';
 	import { searchArea, searchFragment } from '#lib/trails/trail-search-link.ts';
 	import { ALL_TRAILS } from '#lib/trails/trail-filters.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	let {
 		focus,
@@ -67,10 +71,10 @@
 	<strong>{chosen.name}</strong>
 	<ActionRow>
 		<ActionButton {id} variant="prominent" onclick={() => nearby(chosen)}>
-			Search This Area
+			{t.searchArea}
 		</ActionButton>
 		<ActionButton id="start-here" href={resolve('/make') + '#' + draft}>
-			Start a Trail Here
+			{t.startTrailHere}
 		</ActionButton>
 		<ActionButton
 			onclick={() => {
@@ -78,7 +82,7 @@
 				field.focus();
 			}}
 		>
-			Close
+			{t.close}
 		</ActionButton>
 	</ActionRow>
 {/if}

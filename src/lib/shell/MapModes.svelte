@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
@@ -11,13 +12,15 @@
 
 	let { scene, layer }: { scene: MapScene; layer: RouteLayer | undefined } = $props();
 	const id = $props.id();
+	const language = useLanguage();
+	const t = $derived(language.text);
 	const units = useUnits();
 	// Without WebGL the sketch can change its colors but has no tile sources.
 	const choices = $derived(
 		layer ? (Object.keys(MAP_STYLES) as MapStyle[]) : (['openhikes', 'dark'] as const)
 	);
 	const label = (mode: MapStyle) =>
-		layer ? MAP_STYLES[mode].name : MAP_STYLES[mode].dark ? 'Dark' : 'Light';
+		layer ? MAP_STYLES[mode].name : MAP_STYLES[mode].dark ? t.dark : t.light;
 	let shown = $state(true);
 	let routes = $state(true);
 	onMount(() => {
@@ -30,7 +33,7 @@
 
 <Dialog
 	bind:open={shown}
-	title="Map Modes"
+	title={t.mapModes}
 	message={layer
 		? 'Zoom in on a terrain map to see shaded slopes and contour heights in ' +
 			(units.format.road === 'metric' ? 'meters' : 'feet') +
@@ -72,7 +75,7 @@
 		{/if}
 		{#if layer}
 			<Switch
-				label="Hiking Routes"
+				label={t.hikingRoutes}
 				on={routes}
 				onChange={(on) => {
 					routes = on;
@@ -95,7 +98,7 @@
 				: 'Shift'} and press an arrow key to pan a little, then Enter to select under the ring.
 		</p>
 	{/if}
-	<ActionButton variant="prominent" onclick={() => (shown = false)}>Done</ActionButton>
+	<ActionButton variant="prominent" onclick={() => (shown = false)}>{t.done}</ActionButton>
 </Dialog>
 
 <style>

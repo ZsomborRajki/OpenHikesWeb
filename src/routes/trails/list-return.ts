@@ -1,3 +1,4 @@
+import { useLanguage } from '#lib/general/language.svelte.ts';
 import { page } from '$app/state';
 import type { Place } from '#lib/trails/name-search.ts';
 import { resolve } from '$app/paths';
@@ -23,9 +24,20 @@ interface Visit {
 export const [useReturn, provideReturn] = createContext<{ visit?: Visit }>();
 
 export function plannerBack(path: string) {
+	const language = useLanguage();
 	return page.state.fromTrails || useReturn().visit?.planner === path
-		? { label: 'Trails', onclick: () => history.back() }
-		: { label: 'Trails', href: resolve('/') };
+		? {
+				get label() {
+					return language.text.trails;
+				},
+				onclick: () => history.back()
+			}
+		: {
+				get label() {
+					return language.text.trails;
+				},
+				href: resolve('/')
+			};
 }
 
 // A drawing's fragment changes as stops are added or removed. Forward

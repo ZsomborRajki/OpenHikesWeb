@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack, onDestroy, tick } from 'svelte';
 	import { beforeNavigate, goto, afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -20,6 +21,9 @@
 
 	import { areaPhotos } from '#lib/places/photos/selection.ts';
 	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { front = false }: { front?: boolean } = $props();
 	const path = untrack(() => (front ? resolve('/') : resolve('/trails')));
 	const memory = useReturn();
@@ -210,7 +214,7 @@
 			scene.show(
 				place
 					? placeMap(place)
-					: gallery.withPins({ ...content, position, view: position ?? frame ?? bareView })
+					: gallery.withPins(t, { ...content, position, view: position ?? frame ?? bareView })
 			);
 		}
 	});
@@ -251,7 +255,7 @@
 		}}
 		previewing={!!place}
 	>
-		{#snippet photos()}<PhotoStrip {gallery} heading="Photos in This Area" />{/snippet}
+		{#snippet photos()}<PhotoStrip {gallery} heading={t.areaPhotos} />{/snippet}
 		{#snippet find()}<Find
 				focus={fromLink && restore === undefined}
 				bind:place

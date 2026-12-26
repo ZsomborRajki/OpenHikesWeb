@@ -6,12 +6,15 @@ import { regionalUnits, type Road, type Temperature } from './units.ts';
 // the browser again, and a shared address never carries a preference.
 export class UnitSettings {
 	readonly defaults;
-	readonly locale: string;
+	readonly #locale: () => string;
+	get locale() {
+		return this.#locale();
+	}
 	#distance = $state<Road | 'auto'>('auto');
 	#temperature = $state<Temperature | 'auto'>('auto');
 
-	constructor(language: string) {
-		this.locale = language;
+	constructor(language: string, locale = () => language) {
+		this.#locale = locale;
 		this.defaults = regionalUnits(language);
 	}
 

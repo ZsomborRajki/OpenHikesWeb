@@ -70,7 +70,9 @@ describe('formatting', () => {
 		expect(formatPercent(0.4, 'de-DE')).toBe('40\u00a0%');
 	});
 
-	it('joins a list in the English of the copy', () => {
+	it('joins a list in the language of the page', () => {
+		expect(formatList(['Kies', 'Asphalt'], 'de')).toBe('Kies und Asphalt');
+		expect(formatList(['a', 'b', 'c'], 'ja')).toBe('a、b、c');
 		expect(formatList(['62% Gravel', '30% Ground', '8% Unknown'])).toBe(
 			'62% Gravel, 30% Ground, and 8% Unknown'
 		);

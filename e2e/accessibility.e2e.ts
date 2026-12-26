@@ -7,7 +7,7 @@
 
 import { servePhotos } from './support/photos.ts';
 import { noon, snapshot } from '../src/lib/hikes/weather.fixtures.ts';
-import AxeBuilder from '@axe-core/playwright';
+import { violations } from './support/accessibility.ts';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -44,11 +44,6 @@ async function openEditor(page: Page, fragment = ''): Promise<void> {
 	await expect(page.getByRole('heading', { name: 'Edit Route' })).toBeVisible();
 }
 
-async function violations(page: Page): Promise<string[]> {
-	const { violations: found } = await new AxeBuilder({ page }).analyze();
-	return found.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.html).join(' ')}`);
-}
-
 test.describe('accessibility', () => {
 	test('a photo strip, its pins and the full-screen viewer', async ({ page }) => {
 		await servePhotos(page);
@@ -60,9 +55,10 @@ test.describe('accessibility', () => {
 		await expect(page.getByRole('dialog', { name: 'Photos' })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
 	});
-	test('distance and temperature settings', async ({ page }) => {
+	test('language, distance and temperature settings', async ({ page }) => {
 		await openHike(page);
 		await page.getByText(/^Units ·/).press('Enter');
+		await page.getByText(/Language · English/).press('Enter');
 		await page
 			.getByRole('combobox', { name: 'Distance, elevation, speed and wind' })
 			.selectOption('us');

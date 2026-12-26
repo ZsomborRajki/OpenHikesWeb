@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
@@ -7,6 +9,9 @@
 	import type { TrailAddress } from './trail-address.ts';
 	import type { Answer } from './trail-cell-library.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	interface Props {
 		sheet: RouteSelection;
 		inspect: (address: TrailAddress, signal: AbortSignal) => Promise<Answer>;
@@ -14,7 +19,13 @@
 		close: () => void;
 	}
 	let { sheet, inspect, open, close }: Props = $props();
-	const networks = ['Unclassified', 'Local', 'Regional', 'National', 'International'];
+	const networks = $derived([
+		t.unclassifiedRoute,
+		t.localRoute,
+		t.regionalRoute,
+		t.nationalRoute,
+		t.internationalRoute
+	]);
 	let shown = $state(true);
 	let picked = $state.raw<MarkedRoute>();
 	let status = $state<'loading' | 'missing' | 'failed'>('loading');
@@ -30,10 +41,10 @@
 		if (!shown) void tick().then(close);
 	});
 	function label(route: MarkedRoute) {
-		return [route.name, route.ref].filter(Boolean).join(' · ') || 'Route ' + String(route.id);
+		return [route.name, route.ref].filter(Boolean).join(' · ') || fill(t.routeId, { id: route.id });
 	}
 	function network(route: MarkedRoute) {
-		return (networks[route.network] ?? 'Other') + ' hiking route';
+		return networks[route.network] ?? t.otherRoute;
 	}
 	async function choose(route: MarkedRoute) {
 		picked = route;
@@ -56,16 +67,16 @@
 
 <Dialog
 	bind:open={shown}
-	title={picked ? label(picked) : 'Hiking Routes'}
-	message={picked ? network(picked) : 'Choose a route on this stretch.'}
+	title={picked ? label(picked) : t.hikingRoutes}
+	message={picked ? network(picked) : t.chooseRoute}
 >
 	{#if picked}
 		<p role="status">
 			{status === 'failed'
-				? 'Day hikes couldn’t be checked.'
+				? t.dayHikeFailed
 				: status === 'loading'
-					? 'Checking for a day hike…'
-					: 'This route has no day hike page.'}
+					? t.checkingDayHike
+					: t.noDayHike}
 		</p>
 		{#if status === 'failed'}
 			<ActionButton
@@ -73,11 +84,11 @@
 					if (picked) void choose(picked);
 				}}
 			>
-				Try Again
+				{t.tryAgain}
 			</ActionButton>
 		{/if}
 		{#if sheet.routes.length > 1 && status !== 'loading'}
-			<ActionButton onclick={() => void others()}>Other Routes</ActionButton>
+			<ActionButton onclick={() => void others()}>{t.otherRoutes}</ActionButton>
 		{/if}
 	{:else}
 		{#each sheet.routes as route (route.id)}
@@ -87,7 +98,7 @@
 		{/each}
 	{/if}
 	<button type="button" class="done" bind:this={done} onclick={() => (shown = false)}>
-		Done
+		{t.done}
 	</button>
 </Dialog>
 
