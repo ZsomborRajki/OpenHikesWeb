@@ -88,6 +88,11 @@
 		inset: 0;
 	}
 
+	/* The stroke preview belongs above pins but below the controls and panel. */
+	.surface {
+		isolation: isolate;
+	}
+
 	/* A tab stop must never scroll the map independently of its camera. */
 	.surface:global(.maplibregl-map),
 	.surface :global(.sketch-map) {

@@ -37,6 +37,7 @@ import {
 	ROUTING,
 	straightened,
 	straightLeg,
+	splitDrawing,
 	taking,
 	type LegChoice,
 	type LegMemo,
@@ -51,6 +52,8 @@ export interface TrailStop extends Coordinate {
 	readonly name: string;
 	/** Only places become waypoints. A path name merely helps identify a stop. */
 	readonly symbol?: string;
+	/** A named place can be beside the path the stop stands on. */
+	readonly placeAt?: Coordinate;
 	/** How high the spot is, or `null` until it is known. A stop that moves loses it. */
 	readonly heightMeters: number | null;
 }
@@ -208,6 +211,8 @@ export function worstNotice(draft: TrailDraft): LegNotice | null {
 /** What a notice says, in a line under the route. */
 export function noticeText(notice: LegNotice): string {
 	switch (notice) {
+		case 'drawn':
+			return 'Kept as drawn';
 		case 'unavailable':
 			return 'OpenStreetMap trails unavailable';
 		case 'noPathBetween':
@@ -246,10 +251,12 @@ export function fillingField(draft: TrailDraft, role: RouteEnd, stop: TrailStop)
 
 /** `stop` put into the leg at `index`, between the two stops it joins (TrailDraft.swift:810-821). */
 export function insertingStop(draft: TrailDraft, stop: TrailStop, index: number): TrailDraft {
-	if (draft.legs[index] === undefined) return draft;
+	const source = draft.legs[index];
+	if (!source) return draft;
 	const stops = [...draft.stops];
 	stops.splice(index + 1, 0, stop);
-	return rebuilt({ ...draft, stops });
+	const next = rebuilt({ ...draft, stops });
+	return source.drawing ? { ...next, legs: splitDrawing(source, next.legs, index) } : next;
 }
 
 /**
@@ -365,7 +372,9 @@ export function beginningRouting(draft: TrailDraft, keys: Iterable<string>): Tra
 	const waiting = new Set(keys);
 	return published(
 		draft,
-		draft.legs.map((leg) => (waiting.has(leg.key) ? { ...leg, snap: ROUTING } : leg))
+		draft.legs.map((leg) =>
+			!leg.drawing && waiting.has(leg.key) ? { ...leg, snap: ROUTING } : leg
+		)
 	);
 }
 
@@ -407,7 +416,7 @@ export function restoringRoutes(
 		current.legs.filter((leg) => leg.snap.status === 'routing').map((leg) => leg.key)
 	);
 	const legs = draft.legs.map((leg) => {
-		if (leg.snap.status === 'snapped' || leg.snap.status === 'unmapped') return leg;
+		if (leg.drawing || leg.snap.status === 'snapped' || leg.snap.status === 'unmapped') return leg;
 		if (pending.has(leg.key)) return { ...leg, snap: ROUTING };
 		const route = answers.get(leg.key);
 		if (route === undefined)
@@ -447,15 +456,18 @@ export function stoppingRouting(draft: TrailDraft): TrailDraft {
  * first, each kept from the legs drawn where its ends are, then from the
  * memo while Follow Paths is on, and otherwise born straight (TrailDraft.swift:598-619).
  */
-function rebuilt(draft: TrailDraft): TrailDraft {
+export function rebuilt(draft: TrailDraft): TrailDraft {
 	const returnsToStart = draft.returnsToStart && draft.stops.length >= FEWEST_STOPS_IN_A_LOOP;
-	const drawn = new Map(draft.legs.map((leg) => [leg.key, leg]));
+	const traced = new Map(draft.legs.filter((leg) => leg.drawing).map((leg) => [leg.id, leg]));
+	const drawn = new Map(draft.legs.filter((leg) => !leg.drawing).map((leg) => [leg.key, leg]));
 	const pairs = [...adjacentPairs(draft.stops)];
 	const [first, last] = [draft.stops[0], draft.stops.at(-1)];
 	if (returnsToStart && first !== undefined && last !== undefined) pairs.push([last, first]);
 	const legs = pairs.map(([from, to]) => {
 		const ends = { start: coordinateOf(from), end: coordinateOf(to) };
 		const key = legKey(ends);
+		const trace = traced.get(to.id);
+		if (trace?.key === key) return trace;
 		const kept = drawn.get(key) ?? (draft.followsPaths ? draft.memo.get(key) : undefined);
 		return kept === undefined ? straightLeg(to.id, ends) : { ...kept, id: to.id };
 	});

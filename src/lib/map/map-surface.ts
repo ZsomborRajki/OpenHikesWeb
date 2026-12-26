@@ -125,6 +125,7 @@ export type MarkerStep = 1 | -1;
  * over `NO_INTERACTION`.
  */
 export interface MapInteraction {
+	readonly onDraw?: (points: readonly Coordinate[], reach: number) => void;
 	/**
 	 * A click on bare map, or Enter on the map, which presses the middle of
 	 * what is uncovered as a click there would.
@@ -146,6 +147,9 @@ export interface MapInteraction {
 	/** An arrow key on a draggable handle: a step along its line, and a long one with Shift. */
 	readonly onMarkerStep: ((markerId: string, by: MarkerStep, isLong: boolean) => void) | null;
 }
+
+// Keep one extra sample to report an overflow instead of truncating the line.
+export const MAX_DRAW_POINTS = 4098;
 
 export const NO_INTERACTION: MapInteraction = {
 	onMapPress: null,

@@ -18,6 +18,7 @@ import { HttpSharedHikeSource } from '#lib/hikes/adapters/http-shared-hike-sourc
 import { HikeTrailAnalysis } from '#lib/hikes/hike-trail-analysis.svelte.ts';
 import { HikeViewer } from '#lib/hikes/hike-viewer.svelte.ts';
 import { RouteColoringChoice } from '#lib/hikes/route-coloring.svelte.ts';
+import { traceStroke } from '#lib/maker/trail-stroke-tracer.ts';
 import { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
 import { browserLocation } from '#lib/map/adapters/browser-location.ts';
 import type { Locate } from '#lib/map/map-controls.ts';
@@ -169,6 +170,19 @@ function heightReader(squares: SquareSource): HeightReader {
 function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
+		trace: (stroke, signal) =>
+			traceStroke(
+				stroke,
+				{
+					index: (corridor, abort) => router.strokeIndex(corridor, abort),
+					pause: trailTurns(signal),
+					places: (line, abort) => {
+						const timeout = AbortSignal.any([abort, AbortSignal.timeout(6000)]);
+						return readPlaces(line, squares, inflateRaw, timeout, trailTurns(timeout));
+					}
+				},
+				signal
+			),
 		readStops: (points, signal) => {
 			const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
 			// A stalled places tile must leave time for the names index.

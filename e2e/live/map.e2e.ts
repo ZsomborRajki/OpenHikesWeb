@@ -484,3 +484,26 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 	await page.keyboard.press('Escape');
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
 });
+
+test('Draw captures a line on MapLibre without taking over wheel zoom', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/make');
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+	const draw = page.getByRole('switch', { name: 'Draw', exact: true });
+	await draw.click();
+	const x = (page.viewportSize()?.width ?? 0) * 0.6;
+	await page.mouse.move(x, 100);
+	await page.mouse.down();
+	await page.mouse.move(x + 65, 190, { steps: 10 });
+	await page.mouse.move(x - 40, 210, { steps: 10 });
+	await page.mouse.up();
+	await expect(page).toHaveURL(/#2\./);
+	await expect(page.getByRole('button', { name: /^Stop \d+/ })).toHaveCount(3);
+	const pin = page.getByRole('button', { name: 'Stop 1, Start' });
+	const xOfStart = async () => Number((await pin.boundingBox())?.x);
+	const before = await xOfStart();
+	await page.mouse.move(x + 55, 120);
+	await page.mouse.wheel(0, -400);
+	await expect.poll(xOfStart).toBeLessThan(before - 5);
+	await expect(page.getByRole('button', { name: /^Stop \d+/ })).toHaveCount(3);
+});

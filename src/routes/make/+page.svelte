@@ -16,6 +16,7 @@
 	the trail the address holds then is opened, and framed, as on arrival.
 -->
 <script lang="ts">
+	import type { MapInteraction } from '#lib/map/map-surface.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -38,6 +39,9 @@
 	// The stops as opened, framed once: the camera does not chase every stop put down.
 	let frame = $state.raw(draftFrame(maker.draft));
 
+	let draw = $state(false);
+	const stroke: NonNullable<MapInteraction['onDraw']> = (points, reach) =>
+		maker.draw(points, reach);
 	const shades = $derived(maker.shadesFor(routeColoring.chosen));
 
 	$effect(() => {
@@ -48,6 +52,7 @@
 					shades,
 					frame,
 					{
+						onDraw: draw ? stroke : undefined,
 						onAddStop: (at, onLeg) => {
 							maker.addStop(at, onLeg);
 						},
@@ -82,6 +87,7 @@
 		if (hash.slice(1) === written) return;
 		written = hash.slice(1);
 		opened = maker.openLink(hash);
+		draw = false;
 		places = createPlaces(0);
 		frame = draftFrame(maker.draft);
 	}
@@ -95,6 +101,8 @@
 
 {#key opened}
 	<MakerScreen
+		{draw}
+		onDraw={(on) => (draw = on)}
 		{places}
 		{scene}
 		{createPlaces}

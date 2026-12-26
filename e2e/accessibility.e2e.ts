@@ -294,6 +294,13 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
+	test('the trail maker with Draw on', async ({ page }) => {
+		await page.goto('/make');
+		const draw = page.getByRole('switch', { name: 'Draw', exact: true });
+		await draw.click();
+		await expect(draw).toBeChecked();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('the trail maker, with a trail drawn and measured', async ({ page }) => {
 		await page.goto(`/make#${WALK_STOPS}`);
 		await expect(page.getByRole('definition')).toHaveText(['3.4 km', '216 m', '166 m']);
