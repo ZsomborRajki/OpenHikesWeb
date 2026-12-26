@@ -82,6 +82,32 @@
 		inset: 0;
 	}
 
+	/* A tab stop must never scroll the map independently of its camera. */
+	.surface:global(.maplibregl-map),
+	.surface :global(.sketch-map) {
+		overflow: clip;
+	}
+
+	.surface :global(button[aria-haspopup='dialog']) {
+		display: grid;
+		place-items: center;
+		width: var(--tap-target-compact);
+		height: var(--tap-target-compact);
+		background: var(--pin-edge);
+		pointer-events: auto;
+		cursor: pointer;
+	}
+
+	.surface :global(button[aria-haspopup='dialog'] img) {
+		width: var(--space-5);
+		height: var(--space-5);
+		pointer-events: none;
+	}
+
+	.surface :global(button[aria-haspopup='dialog']:focus-visible) {
+		z-index: 1;
+	}
+
 	.failure {
 		position: absolute;
 		top: var(--space-4);
