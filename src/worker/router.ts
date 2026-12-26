@@ -8,9 +8,9 @@
 //
 
 import { isLinkId } from '#lib/hikes/share-document.ts';
-import { apiResponse, SECURITY_HEADERS, type Endpoint, type Runtime } from './api.ts';
+import { apiResponse, SECURITY_HEADERS, ApiTable } from './api.ts';
 import { spend } from './budget.ts';
-import { hikeApi, hikeDependencies, type HikeBindings, type HikeDependencies } from './hike-api.ts';
+import { hikeApi, hikeDependencies, openHikes, type HikeDependencies } from './hike-api.ts';
 import { readHike, type HikeAnswer } from './hike-reader.ts';
 import { withHikePreview, withSitePreview } from './link-preview.ts';
 
@@ -27,7 +27,10 @@ const API_PREFIX = '/api/';
 /** What follows a link to edit its hike. */
 const EDIT_SUFFIX = '/edit';
 
-export type WorkerRuntime = Runtime<HikeBindings> & { readonly files: StaticFiles };
+const HIKES = 'hikes';
+const endpoints = new ApiTable().add(HIKES, openHikes);
+
+export type WorkerRuntime = Parameters<typeof endpoints.bind>[0] & { readonly files: StaticFiles };
 
 export async function route(
 	request: Request,
@@ -42,8 +45,11 @@ export async function route(
 	const isRead = request.method === 'GET' || request.method === 'HEAD';
 
 	if (url.pathname.startsWith(API_PREFIX)) {
-		const endpoints = new Map<string, () => Endpoint>([['hikes', () => hikeApi(hikes())]]);
-		return apiResponse(request, url.pathname.slice(API_PREFIX.length), endpoints);
+		const table =
+			'bindings' in dependencies
+				? endpoints.bind(dependencies)
+				: new Map([[HIKES, () => hikeApi(hikes())]]);
+		return apiResponse(request, url.pathname.slice(API_PREFIX.length), table);
 	}
 	// A link id holds no slash, so a path that is one is a link and nothing deeper.
 	const segment = url.pathname.slice(1);

@@ -1,5 +1,5 @@
 import { spend, type Failure, type RateLimiter } from './budget.ts';
-import type { CacheDependencies } from './edge-cache.ts';
+import { isPictureType, type Picture, type CacheDependencies } from './edge-cache.ts';
 import type { Digest } from './link-key.ts';
 
 export interface Runtime<Bindings> extends CacheDependencies {
@@ -20,15 +20,49 @@ interface Answer {
 	readonly problem?: string;
 	readonly retryAfterSeconds?: number;
 	readonly body?: unknown;
+	readonly picture?: Picture;
 }
 
 type Handler = (path: string, request: Request) => Promise<Answer>;
 
-export interface Endpoint {
+/** GET (including HEAD) and body-only POST lookups share a network budget. */
+export type Endpoint = {
 	readonly limiter: RateLimiter;
-	readonly read: Handler;
 	/** The writer checks ownership before spending its separate budget. */
 	readonly write?: Handler;
+} & (
+	| { readonly read: Handler; readonly post?: Handler }
+	| { readonly read?: never; readonly post: Handler }
+);
+
+type Factory<B> = (runtime: Runtime<B>) => Endpoint;
+
+/** Adding an endpoint also adds its bindings to the type of the Worker's environment. */
+export class ApiTable<B = unknown> {
+	private readonly entries: ReadonlyMap<string, Factory<B>>;
+	constructor(entries: ReadonlyMap<string, Factory<B>> = new Map()) {
+		this.entries = entries;
+	}
+	add<T>(name: string, open: Factory<T>): ApiTable<B & T> {
+		const entries = new Map<string, Factory<B & T>>(this.entries);
+		entries.set(name, open);
+		return new ApiTable(entries);
+	}
+	bind(runtime: Runtime<B>) {
+		return new Map([...this.entries].map(([name, open]) => [name, () => open(runtime)]));
+	}
+}
+
+function allowed(endpoint: Endpoint): string {
+	const methods = endpoint.read === undefined ? [] : ['GET', 'HEAD'];
+	if (endpoint.post !== undefined) methods.push('POST');
+	if (endpoint.write !== undefined) methods.push('PUT', 'DELETE');
+	return methods.join(', ');
+}
+
+function lookup(method: string, endpoint: Endpoint): Handler | undefined {
+	if (method === 'GET' || method === 'HEAD') return endpoint.read;
+	return method === 'POST' ? endpoint.post : undefined;
 }
 
 const MISSING: Failure = { status: 404, problem: 'notFound' };
@@ -44,9 +78,10 @@ export async function apiResponse(
 	if (open === undefined) return respond(request, MISSING);
 	try {
 		const endpoint = open();
-		if (request.method === 'GET' || request.method === 'HEAD') {
+		const read = lookup(request.method, endpoint);
+		if (read !== undefined) {
 			const refusal = await spend(request, endpoint.limiter);
-			return respond(request, refusal ?? (await endpoint.read(rest, request)));
+			return respond(request, refusal ?? (await read(rest, request)));
 		}
 		if (endpoint.write !== undefined && (request.method === 'PUT' || request.method === 'DELETE')) {
 			return respond(request, await endpoint.write(rest, request));
@@ -54,7 +89,9 @@ export async function apiResponse(
 		return respond(
 			request,
 			{ status: 405, problem: 'methodNotAllowed' },
-			{ allow: endpoint.write === undefined ? 'GET, HEAD' : 'GET, HEAD, PUT, DELETE' }
+			{
+				allow: allowed(endpoint)
+			}
 		);
 	} catch {
 		// A failed binding must never expose an exception containing a secret or the request URL.
@@ -67,6 +104,12 @@ function respond(request: Request, answer: Answer, extra: Record<string, string>
 	const headers = new Headers({ ...SECURITY_HEADERS, 'cache-control': 'no-store', ...extra });
 	if (answer.retryAfterSeconds !== undefined)
 		headers.set('retry-after', String(answer.retryAfterSeconds));
+	if (answer.picture !== undefined && answer.status === 200) {
+		const { mime, bytes } = answer.picture;
+		if (!isPictureType(mime)) throw new Error('Unsupported picture type');
+		headers.set('content-type', mime);
+		return new Response(request.method === 'HEAD' ? null : bytes, { headers });
+	}
 	const value = answer.problem === undefined ? answer.body : { problem: answer.problem };
 	if (value !== undefined) headers.set('content-type', 'application/json; charset=utf-8');
 	return new Response(

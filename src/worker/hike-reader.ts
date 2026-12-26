@@ -33,7 +33,7 @@ const MISSING_SECONDS = 60;
 export async function readHike(id: string, dependencies: ReaderDependencies): Promise<HikeAnswer> {
 	const cache = edgeCache(dependencies, 'hike', id);
 	const cached = await cache.read();
-	if (cached !== null) return answerFrom(cached.status, cached.text);
+	if (cached !== null && 'text' in cached) return answerFrom(cached.status, cached.text);
 
 	const lookup = await dependencies.lookUp(id);
 	if (!lookup.found && lookup.problem === 'unavailable') {

@@ -7,7 +7,7 @@ import { lookingIn } from './link-lookup.ts';
 import { lookUpStoredLink, type LinkBucket } from './link-store.ts';
 import { writeLink, type WriterDependencies } from './link-writer.ts';
 
-export interface HikeBindings {
+interface HikeBindings {
 	readonly HIKE_LINKS: LinkBucket;
 	readonly LINK_WRITES: RateLimiter;
 	readonly LINK_READS: RateLimiter;
@@ -41,6 +41,10 @@ export function hikeDependencies(runtime: Runtime<HikeBindings>): HikeDependenci
 		reads: bindings.LINK_READS,
 		digest: runtime.digest
 	};
+}
+
+export function openHikes(runtime: Runtime<HikeBindings>): Endpoint {
+	return hikeApi(hikeDependencies(runtime));
 }
 
 export function hikeApi(dependencies: HikeDependencies): Endpoint {

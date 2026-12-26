@@ -124,6 +124,7 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   `Runtime` with its bindings, fetch, clock and cache. Keep a missing secret
   local to the service that needs it.
 - Give each service a limiter with its own namespace in `wrangler.jsonc`.
+  Use a 60-second period for every binding to match `Retry-After`.
   `budget.ts` counts by network. Link previews spend the same budget as
   document reads, so neither can use up the budget for stopping a link.
 - `api.ts` writes failures as a status and a JSON `problem`, with
@@ -131,6 +132,8 @@ Each analyzer is a gate, and each has a counterpart in the iOS app's tooling:
   by the endpoint's own key and lifetime. Keep no refusals. An absent or
   unreadable hike is a lookup result and lives at the edge for one minute.
 - Keep request URLs, search text and coordinates out of logs and analytics.
+  Send private inputs in a POST body and use a keyed digest for private
+  cache names as described in `edge-cache.ts`.
 
 ### The documents
 
