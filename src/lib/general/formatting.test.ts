@@ -14,6 +14,12 @@ import {
 const LOCALE = 'en-US';
 
 describe('formatting', () => {
+	it('keeps short and spoken units separate in the default locale', () => {
+		const locale = new Intl.NumberFormat().resolvedOptions().locale;
+		expect(formatDistance(180)).toBe(formatDistance(180, locale));
+		expect(formatElevation(170, undefined, 'long')).toBe(formatElevation(170, locale, 'long'));
+		expect(formatElevation(170)).toBe(formatElevation(170, locale));
+	});
 	it.each([
 		['en-US', 'us', '3.1 mph'],
 		['en-GB', 'uk', '3.1 mph'],
@@ -70,7 +76,9 @@ describe('formatting', () => {
 		expect(formatPercent(0.4, 'de-DE')).toBe('40\u00a0%');
 	});
 
-	it('joins a list in the English of the copy', () => {
+	it('joins a list in the language of the page', () => {
+		expect(formatList(['Kies', 'Asphalt'], 'de')).toBe('Kies und Asphalt');
+		expect(formatList(['a', 'b', 'c'], 'ja')).toBe('a、b、c');
 		expect(formatList(['62% Gravel', '30% Ground', '8% Unknown'])).toBe(
 			'62% Gravel, 30% Ground, and 8% Unknown'
 		);

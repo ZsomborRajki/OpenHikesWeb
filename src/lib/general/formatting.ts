@@ -85,14 +85,8 @@ export function formatPercent(fraction: number, locale?: string): string {
 	);
 }
 
-/**
- * A list joined as the page's copy joins one: “62% Gravel, 30% Ground, and
- * 8% Unknown”. The words between the items are copy, in the English the page
- * declares itself written in (`src/app.html`), and not figures, so they do
- * not follow the reader's locale; the figures in each item do.
- */
-export function formatList(items: readonly string[]): string {
-	return new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(items);
+export function formatList(items: readonly string[], locale = 'en'): string {
+	return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(items);
 }
 
 /**
@@ -126,7 +120,7 @@ function formatUnit(
 	locale: string | undefined,
 	unitDisplay: Width = 'short'
 ): string {
-	const key = unit + String(fractionDigits);
+	const key = unit + String(fractionDigits) + unitDisplay;
 	const cached = locale === undefined ? defaultUnits.get(key) : undefined;
 	if (cached) return cached.format(value);
 	const formatter = new Intl.NumberFormat(locale, {

@@ -17,6 +17,8 @@
 	light scheme, is drawn over the same casing (`tint-legibility.ts`).
 -->
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { onDestroy } from 'svelte';
 	import { useMapLayout } from '#lib/map/map-layout.svelte.ts';
@@ -37,6 +39,9 @@
 	} from './route-profile.ts';
 	import type { ShadedRun } from './shaded-run.ts';
 	import { tintLegibility } from './tint-legibility.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	const units = useUnits();
 
@@ -119,24 +124,29 @@
 		const grade = gradeAt(meters);
 		const slope =
 			grade === null
-				? 'Grade unavailable'
-				: formatPercent(Math.abs(grade) < 0.005 ? 0 : grade, units.locale) + ' grade';
+				? t.gradeUnavailable
+				: fill(t.grade, {
+						percent: formatPercent(Math.abs(grade) < 0.005 ? 0 : grade, units.locale)
+					});
 		const surface =
 			trail?.status === 'measured' ? surfaceAt(trail.analysis.surfaceRuns, meters) : undefined;
 		const ground = surface
-			? SURFACES[surface].name
+			? t[SURFACES[surface].name]
 			: trail?.status === 'measuring'
-				? 'Reading surface…'
-				: 'Surface unavailable';
+				? t.readingSurface
+				: t.surfaceUnavailable;
 		const elapsed =
 			scrubbed.seconds === undefined || scrubbed.seconds < 0
 				? ''
-				: formatElapsed(scrubbed.seconds, units.locale) + ' elapsed · ';
+				: fill(t.elapsed, { time: formatElapsed(scrubbed.seconds, units.locale) }) + ' · ';
 		return elapsed + slope + ' · ' + ground;
 	});
 	function readout(width: 'long' | 'short') {
 		if (!scrubbed)
-			return `${units.format.elevation(profile.minimumMeters, width)} to ${units.format.elevation(profile.maximumMeters, width)}`;
+			return fill(t.elevationRange, {
+				low: units.format.elevation(profile.minimumMeters, width),
+				high: units.format.elevation(profile.maximumMeters, width)
+			});
 		// A zoomed stretch can be shorter than the rounding of a route total.
 		const distance = selection
 			? units.format.axisDistance(scrubbed.distanceMeters, axes.miles, width)
@@ -260,19 +270,17 @@
 	bind:offsetHeight={chartHeight}
 >
 	<figcaption>
-		<span class="caption">Elevation</span>
+		<span class="caption">{t.elevation}</span>
 		<span class="readout">
 			{readout('short')}{#if conditions}
 				· {conditions}{/if}
 		</span>
 		{#if zoomable || selection}
 			<span class="caption" id="{gradientId}-help">
-				{anchor !== undefined && pointer === undefined
-					? 'Move with the arrow keys, then press Enter to zoom. Escape cancels.'
-					: 'Drag to zoom or press Enter at each end.'}
+				{anchor !== undefined && pointer === undefined ? t.zoomKeys : t.zoomGesture}
 			</span>
 			{#if selection}
-				<button type="button" onclick={reset}>Reset Zoom</button>
+				<button type="button" onclick={reset}>{t.resetZoom}</button>
 			{/if}
 		{/if}
 	</figcaption>
@@ -281,7 +289,7 @@
 		bind:clientWidth={width}
 		role="slider"
 		tabindex="0"
-		aria-label="Position along the {subject}"
+		aria-label={subject === 'trail' ? t.chartTrail : t.chartHike}
 		bind:this={plot}
 		aria-describedby={zoomable || selection ? gradientId + '-help' : undefined}
 		aria-valuemin={Math.round(profile.startMeters)}
