@@ -45,11 +45,11 @@ test('a keyboard search opens a town, then a nearby trail, and Back returns to t
 	await expect(pin(page, 'Haßloch')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeFocused();
 	await page.keyboard.press('Enter');
-	await expect(page).toHaveURL(/\/trails#search=/);
+	await expect(page).toHaveURL(/\/#search=/);
 	const first = page.getByRole('listitem').first().getByRole('button');
 	await expect(first).toBeFocused();
 	await page.keyboard.press('Enter');
-	await expect(page).toHaveURL(/\/trails#\d+@/);
+	await expect(page).toHaveURL(/\/#\d+@/);
 	await page.goBack();
 	await expect(first).toBeFocused();
 });

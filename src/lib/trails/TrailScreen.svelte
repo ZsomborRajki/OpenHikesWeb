@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import Route from '@lucide/svelte/icons/route';
+	import FileUp from '@lucide/svelte/icons/file-up';
+	import ActionRow from '#lib/design/ActionRow.svelte';
+	import { APP_STORE_URL } from '#lib/hikes/app-store.ts';
 	import Search from '@lucide/svelte/icons/search';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import TrailRows from './TrailRows.svelte';
@@ -16,24 +20,24 @@
 		previewing: boolean;
 		browser: TrailBrowser;
 		write: () => void;
-		fromLink: boolean;
 		restore: number | undefined;
 		open: (id: number) => void;
 		point: (id: number | undefined) => void;
-		home: string;
+		makeHref: string;
+		editHref: string;
 	}
 	let {
 		photos,
 		searchPhotos,
 		find,
 		previewing,
-		fromLink,
 		browser,
 		write,
 		restore,
 		open,
 		point,
-		home
+		makeHref,
+		editHref
 	}: Props = $props();
 	let status = $state<HTMLDivElement>();
 	let awaitingRow = $state(false);
@@ -75,13 +79,18 @@
 </script>
 
 <Screen>
-	<ScreenHeader
-		focusBack={fromLink && restore === undefined}
-		title="Trails"
-		back={{ href: home, label: 'Shared Hikes' }}
-	/>
+	<ScreenHeader title="Trails" />
 	{@render find()}
+	<ActionRow>
+		<ActionButton id="make-trail" icon={Route} href={makeHref}>Make a Trail</ActionButton>
+		<ActionButton id="import-gpx" icon={FileUp} href={editHref}>Import GPX</ActionButton>
+	</ActionRow>
 	{#if !previewing}
+		<p class="intro">
+			Explore trails or draw your own and share the full address to show the area or drawing after
+			#. Imported GPX files stay in this browser, so download edits before leaving or reloading.
+			<a href={APP_STORE_URL}>Get OpenHikes</a>
+		</p>
 		<div class="search">
 			{#if browser.tooWide}
 				<p role="status">Zoom in to search a smaller area.</p>
@@ -159,6 +168,11 @@
 </Screen>
 
 <style>
+	.intro {
+		color: var(--secondary-label);
+		font: var(--text-footnote);
+	}
+
 	a {
 		justify-self: start;
 		color: var(--accent);

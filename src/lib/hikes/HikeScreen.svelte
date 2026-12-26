@@ -26,6 +26,7 @@
 	import type { SharedHike } from './share-document.ts';
 
 	interface Props {
+		homeHref: string;
 		places: Snippet;
 		readWeather: ReadWeather;
 		hike: SharedHike;
@@ -43,6 +44,7 @@
 	}
 
 	let {
+		homeHref,
 		places,
 		readWeather,
 		hike,
@@ -57,7 +59,11 @@
 </script>
 
 <Screen>
-	<ScreenHeader title={hike.title} subtitle={hikeSubtitle(hike)} />
+	<ScreenHeader
+		back={{ href: homeHref, label: 'Trails' }}
+		title={hike.title}
+		subtitle={hikeSubtitle(hike)}
+	/>
 
 	{#if hike.sharedBy !== null}
 		<p class="shared-by">Shared by {hike.sharedBy}</p>

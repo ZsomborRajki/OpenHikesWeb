@@ -201,7 +201,7 @@ test.describe('accessibility', () => {
 	});
 	test('the front page', async ({ page }) => {
 		await page.goto('/');
-		await expect(page.getByRole('heading', { name: 'Shared Hikes' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Trails' })).toBeVisible();
 		await expect(page.getByRole('img', { name: /^Map scale,/ })).toBeVisible();
 
 		expect(await violations(page)).toEqual([]);

@@ -75,6 +75,16 @@ export class TrailBrowser {
 		if (!this.#asked) void this.search();
 	}
 
+	// A camera without a search starts a fresh list at the next settle,
+	// even when pasted over a filtered list in the same tab.
+	begin(): void {
+		this.stop();
+		this.#asked = undefined;
+		this.#rectangle = undefined;
+		this.#answer = undefined;
+		this.choose(ALL_TRAILS);
+	}
+
 	// A bare URL carries no rectangle to recover when Back returns to it.
 	// Keep only that one opening answer and cancel unfinished work on departure.
 	remember(): () => void {

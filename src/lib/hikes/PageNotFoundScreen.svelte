@@ -14,5 +14,5 @@
 	<EmptyState icon={Compass} title="Nothing Is at This Address">
 		A link to a shared hike ends in 22 letters and digits. Check that the whole link was copied.
 	</EmptyState>
-	<ActionButton href={homeHref}>About Shared Hikes</ActionButton>
+	<ActionButton href={homeHref}>Trails</ActionButton>
 </Screen>
