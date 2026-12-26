@@ -31,12 +31,7 @@
 	});
 	provideApp(app);
 	$effect(() => app.publications?.blocks.watch());
-	provideReturn({
-		maker: 'make-trail',
-		library: new LibraryList(app.library),
-		entries: new Map(),
-		nextEntry: 0
-	});
+	provideReturn(new LibraryList(app.library));
 	provideUnits(new UnitSettings(navigator.language));
 	afterNavigate(() => app.scene.showRoutes());
 	function open(address: TrailAddress) {

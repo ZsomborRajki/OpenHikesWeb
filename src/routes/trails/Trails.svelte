@@ -14,7 +14,7 @@
 	import { nearbyFrame, readTrailAddress, trailFragment } from '#lib/trails/trail-address.ts';
 	import { readList, listFragment } from '#lib/trails/list-link.ts';
 	import ListHeader from '../ListHeader.svelte';
-	import { rememberRow, rememberList, trailPath, useReturn } from './list-return.ts';
+	import { rememberRow, rememberList, trailPath, useEntry, useReturn } from './list-return.ts';
 
 	import TrailPage from './TrailPage.svelte';
 	import type { Place } from '#lib/trails/name-search.ts';
@@ -26,6 +26,7 @@
 	const { scene, createTrailBrowser, createGallery, photoSearch, media, publications } = useApp();
 	const path = untrack(() => trailPath(front, !!publications));
 	const memory = useReturn();
+	const visitKey = useEntry();
 	const entry = untrack(() => page.state.listEntry ?? 0);
 
 	async function navigate(fragment: string, id?: number): Promise<void> {
@@ -54,19 +55,21 @@
 	}
 	let hash = $derived((page.shallow?.url ?? page.url).hash);
 	const prior = untrack(() => {
-		const visit = memory.entries.get(entry);
+		const visit = visitKey.trails;
 		return visit?.path === path && visit.hash === hash ? visit : undefined;
 	});
 	let place = $state.raw<Place | undefined>(prior?.place);
 	const cached = prior && prior === memory.visit ? memory.browser : undefined;
+	// An older visit may need to repeat its search. Keep only the active result.
+	delete memory.browser;
 	const browser = cached ?? createTrailBrowser();
 	if (cached?.status === 'looking') void cached.retry();
 	$effect(() => browser.watchPublished());
 	function publish(id: string, query?: string, fromMap = false) {
-		memory.publishedLauncher = fromMap ? MAP_FOCUS_ID : query ? 'search' : publicKey(id);
-		if (detail) remember(memory.publishedLauncher);
-		if (query) memory.query = query;
-		else delete memory.query;
+		visitKey.publishedLauncher = fromMap ? MAP_FOCUS_ID : query ? 'search' : publicKey(id);
+		if (detail) remember(visitKey.publishedLauncher);
+		if (query) visitKey.query = query;
+		else delete visitKey.query;
 		void goto(resolve('/community/[key=published]', { key: publicKey(id) }), {
 			state: { fromTrails: true },
 			persistState: true
@@ -112,7 +115,7 @@
 			...(detail && { listHash: lastList })
 		};
 		memory.browser = browser;
-		memory.entries.set(entry, memory.visit);
+		visitKey.trails = memory.visit;
 	}
 	rememberList(false, remember, () => !detail);
 	let companionFocus = $state<string>();
@@ -240,11 +243,10 @@
 	const content = $derived(browser.nearby?.map(base, (id) => publish(id, undefined, true)) ?? base);
 	$effect(() => {
 		if (!detail) {
-			scene.show(
-				place
-					? placeMap(place)
-					: gallery.withPins({ ...content, position, view: position ?? frame ?? bareView })
-			);
+			const map = place
+				? placeMap(place)
+				: gallery.withPins({ ...content, position, view: position ?? frame ?? bareView });
+			scene.show({ ...map, visit: visitKey });
 		}
 	});
 	onDestroy(() => {

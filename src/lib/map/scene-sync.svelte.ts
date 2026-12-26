@@ -54,23 +54,43 @@ function isSameBounds(bounds: Bounds, other: Bounds | null): boolean {
 	);
 }
 
+// A new visit inherits the most recent pan. Back restores the exact pan
+// for that visit, even when two history entries show the same place.
+function savedCameras(surface: MapSurface) {
+	type Camera = () => void;
+	const latest = new WeakMap<object, Camera>();
+	const visits = new WeakMap<object, WeakMap<object, Camera>>();
+	function remember(view: object, visit: object | undefined) {
+		const save = surface.saveView();
+		latest.set(view, save);
+		if (!visit) return;
+		const cameras = visits.get(visit) ?? new WeakMap<object, Camera>();
+		cameras.set(view, save);
+		visits.set(visit, cameras);
+	}
+	let previousView: object | undefined;
+	let previousVisit: object | undefined;
+	return ({ view, visit }: MapContent) => {
+		const changed = previousView !== view || previousVisit !== visit;
+		if (changed && previousView) remember(previousView, previousVisit);
+		previousView = view;
+		previousVisit = visit;
+		if (!changed || !view) return { changed };
+		const saved = visit && visits.get(visit)?.get(view);
+		return { changed, saved: saved ?? latest.get(view) };
+	};
+}
+
 function cameraFor(scene: MapScene, surface: MapSurface) {
 	let framed: Bounds | null = null;
-	const views = new WeakMap<object, () => void>();
-	let showing: object | undefined;
+	const camera = savedCameras(surface);
 	let focused: MapContent['focus'];
-	function showFrame(
-		frame: Bounds | null,
-		view: object | undefined,
-		position: MapContent['position']
-	) {
-		if (showing && showing !== view) views.set(showing, surface.saveView());
-		const saved = view && view !== showing ? views.get(view) : undefined;
+	function showFrame(frame: Bounds | null, content: MapContent) {
+		const { changed, saved } = camera(content);
 		if (saved) saved();
-		else if (position && view !== showing) surface.moveTo(position);
-		else if (frame !== null && ((view && view !== showing) || !isSameBounds(frame, framed)))
+		else if (content.position && changed) surface.moveTo(content.position);
+		else if (frame !== null && ((content.view && changed) || !isSameBounds(frame, framed)))
 			surface.frame(frame);
-		showing = view;
 		framed = frame;
 	}
 	let restore: (() => void) | undefined;
@@ -85,7 +105,7 @@ function cameraFor(scene: MapScene, surface: MapSurface) {
 		} else {
 			restore?.();
 			restore = undefined;
-			showFrame(stretch ?? content.frame, content.view, content.position);
+			showFrame(stretch ?? content.frame, content);
 		}
 		previewed = preview ?? null;
 		const focus = content.focus;
