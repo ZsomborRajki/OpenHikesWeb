@@ -67,13 +67,17 @@ test.describe('the layout', () => {
 		await openHike(page);
 		await expect(page.getByRole('region', { name: 'Trail' })).toBeVisible();
 
-		await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+		await page.addStyleTag({
+			content: 'html { font-size: 200% !important; letter-spacing: 0.12em !important; }'
+		});
 
 		const panel = page.getByRole('main');
 		const colorBy = page.getByRole('radiogroup', { name: 'Color By' });
 		for (const target of [
 			...(await colorBy.getByRole('radio').all()),
 			page.getByRole('img', { name: 'Steepness colors' }),
+			page.getByRole('button', { name: 'Places Around Trail', exact: true }),
+			page.getByRole('link', { name: 'Get OpenHikes', exact: true }),
 			page.getByRole('heading', { name: 'Trail', level: 2 })
 		]) {
 			await expect.poll(() => isAcross(target, panel)).toBe(true);
