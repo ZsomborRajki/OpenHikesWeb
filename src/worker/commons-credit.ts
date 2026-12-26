@@ -98,7 +98,7 @@ export async function revision(service: Wikimedia, page: Fields) {
 		[id, address, sha1, timestamp, by],
 		'revision-v2'
 	);
-	return { address, file, by, fingerprint, uploaded };
+	return { address, file, by, fingerprint, uploaded, sha1 };
 }
 
 export async function photograph(service: Wikimedia, page: Fields) {

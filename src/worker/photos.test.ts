@@ -10,7 +10,10 @@ const query = () => post('photos', { square });
 const hit = { pageid: 1, lat: 47.72, lon: 12.88 };
 const found = { query: { geosearch: [hit] } };
 const jpeg = new Uint8Array([255, 216, 255, 1, 255, 217]);
-const image = (bytes = jpeg) => new Response(bytes, { headers: { 'content-type': 'image/jpeg' } });
+const image = (bytes = jpeg) =>
+	new Response(bytes, {
+		headers: { 'content-type': 'image/jpeg', 'last-modified': 'Thu, 03 Dec 2026 10:00:00 GMT' }
+	});
 const read = (path: string, method = 'GET') =>
 	new Request('https://openhikes.app' + path, { method });
 
@@ -148,7 +151,11 @@ describe('Commons photographs', () => {
 	it('keeps a width-like prefix in the original name while choosing a smaller preview', async () => {
 		const original = 'https://upload.wikimedia.org/wikipedia/commons/a/a1/960px-Lake.jpg';
 		const page = {
-			...file(attributes, { thumburl: original, width: 800 }),
+			...file(attributes, {
+				thumburl: original,
+				width: 800,
+				sha1: '9498fc4b748278f4866a6a3eda87a3add071ab1b'
+			}),
 			title: 'File:960px-Lake.jpg'
 		};
 		const { small, large } = await paths(page);
@@ -160,6 +167,30 @@ describe('Commons photographs', () => {
 			'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/960px-Lake.jpg/250px-960px-Lake.jpg',
 			original
 		]);
+	});
+
+	it('refuses original bytes that disagree with the Commons checksum and undated derivatives', async () => {
+		const page = file(attributes, {
+			width: 800,
+			thumburl: 'https://upload.wikimedia.org/wikipedia/commons/a/a1/Blue_lake.jpg'
+		});
+		const { small, large } = await paths(page);
+		const undated = image();
+		undated.headers.delete('last-modified');
+		const { runtime, stored } = worker(image(), pages(page), undated, pages(page));
+		expect((await route(read(large), runtime)).status).toBe(409);
+		expect((await route(read(small), runtime)).status).toBe(503);
+		expect(stored.size).toBe(0);
+	});
+
+	it('does not deliver a ticket which expires while saving its JPEG', async () => {
+		const { small } = await paths();
+		const { runtime, clock } = worker(image(), pages(file()));
+		runtime.cache.put = () => {
+			clock.time = start + 86400000;
+			return Promise.resolve();
+		};
+		expect((await route(read(small), runtime)).status).toBe(404);
 	});
 
 	it('validates paths, repeated titles and percent encoding before signing', () => {

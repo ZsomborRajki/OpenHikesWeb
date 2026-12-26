@@ -7,7 +7,7 @@ export interface Runtime<Bindings> extends CacheDependencies {
 	readonly now: () => number;
 	readonly bindings: Bindings;
 	readonly digest: Digest;
-	readonly subtle?: Pick<SubtleCrypto, 'importKey' | 'sign' | 'verify'>;
+	readonly subtle?: Pick<SubtleCrypto, 'importKey' | 'sign' | 'verify' | 'digest'>;
 }
 
 export const SECURITY_HEADERS = {

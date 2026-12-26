@@ -47,12 +47,38 @@ export async function namedPhoto(service: Wikimedia, name: string) {
 	return photograph(service, await namedPage(service, name));
 }
 
+// Commons publishes a checksum for the original JPEG only. The thumbnail
+// server re-encodes derivatives and supplies their own generation time.
+async function matchesOriginal(service: Wikimedia, bytes: ArrayBuffer, sha1: string) {
+	const digest = await service.subtle.digest('SHA-1', bytes);
+	return (
+		Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('') ===
+		sha1
+	);
+}
+
 // A Commons URL can change hands. Verify after the download, since a
 // replacement between a check and the download could carry another license.
+async function confirmed(
+	service: Wikimedia,
+	claim: NonNullable<Awaited<ReturnType<typeof verified>>>
+) {
+	const { url, file, fingerprint } = claim;
+	const download = await jpeg(service, url);
+	const current = await revision(service, await namedPage(service, file.replaceAll('_', ' ')));
+	if (current?.fingerprint !== fingerprint) return null;
+	if (claim.unscaled) {
+		if (!(await matchesOriginal(service, download.picture.bytes, current.sha1))) return null;
+	} else if (download.modified === null || !(Date.parse(download.modified) >= current.uploaded)) {
+		throw new Error('Unconfirmed thumbnail');
+	}
+	return download.picture;
+}
+
 export async function picture(service: Wikimedia, path: string) {
 	const claim = await verified(service, path);
 	if (!claim) return { status: 404, problem: 'notFound' };
-	const { url, fingerprint, file, expires } = claim;
+	const { url, fingerprint, expires } = claim;
 	const scope = 'jpeg-v2';
 	const cache = edgeCache(
 		service,
@@ -62,15 +88,12 @@ export async function picture(service: Wikimedia, path: string) {
 	const entry = await cache.read();
 	if (service.now() >= expires) return { status: 404, problem: 'notFound' };
 	if (entry && 'picture' in entry && entry.picture.mime === 'image/jpeg') return entry;
-	const download = await jpeg(service, url);
-	const current = await revision(service, await namedPage(service, file.replaceAll('_', ' ')));
-	if (current?.fingerprint !== fingerprint) return { status: 409, problem: 'photoChanged' };
-	if (download.modified !== null && !(Date.parse(download.modified) >= current.uploaded))
-		throw new Error('Stale thumbnail');
+	const photo = await confirmed(service, claim);
+	if (!photo) return { status: 409, problem: 'photoChanged' };
 	if (service.now() >= expires) return { status: 404, problem: 'notFound' };
-	const result = { status: 200, picture: download.picture } as const;
+	const result = { status: 200, picture: photo } as const;
 	await cache.save(result, 86400);
-	return result;
+	return service.now() >= expires ? { status: 404, problem: 'notFound' } : result;
 }
 
 interface Candidate extends Coordinate {

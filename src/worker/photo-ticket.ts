@@ -63,11 +63,13 @@ export async function verified(service: Wikimedia, path: string) {
 	const address = decode(encoded);
 	const file = photoFile(address);
 	if (!file) return null;
+	const url = width === '960' ? new URL(address) : smallPreview(address);
 	return {
 		file,
 		fingerprint,
 		expires: Number(expires),
-		url: width === '960' ? new URL(address) : smallPreview(address)
+		unscaled: original.test(url.href),
+		url
 	};
 }
 
