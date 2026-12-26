@@ -148,7 +148,8 @@
 <!-- A pasted fragment can change without replacing the last shallow URL. -->
 <svelte:window
 	onhashchange={({ newURL }) => {
-		hash = new URL(newURL).hash;
+		// Back can deliver its event after the next shallow navigation.
+		if (newURL === window.location.href) hash = window.location.hash;
 	}}
 />
 

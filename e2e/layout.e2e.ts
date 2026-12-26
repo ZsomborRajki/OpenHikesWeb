@@ -233,3 +233,29 @@ test.describe('working beside the map', () => {
 		await expect(rows.nth(1)).toBeFocused();
 	});
 });
+
+test('returning to the list and immediately reopening a trail ignores a late Back event', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1680, height: 960 });
+	await page.goto('/trails');
+	const listAddress = page.url();
+	const row = page.getByRole('main').getByRole('listitem').first().getByRole('button');
+	await row.press('Enter');
+	const back = page.getByRole('button', { name: 'Trails', exact: true });
+	await back.waitFor();
+	const trailAddress = page.url();
+	await back.press('Enter');
+	await expect(row).toBeFocused();
+	await row.press('Enter');
+	await expect(page).toHaveURL(trailAddress);
+	// History traversal can queue the original hashchange behind the next activation.
+	await page.evaluate(
+		({ oldURL, newURL }) => {
+			window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL }));
+		},
+		{ oldURL: trailAddress, newURL: listAddress }
+	);
+	await expect(page.getByRole('complementary', { name: 'Trail results' })).toBeVisible();
+	await expect(back).toBeVisible();
+});
