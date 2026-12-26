@@ -50,6 +50,9 @@ function breakdown(categories: readonly string[]) {
 }
 const analysis = z.strictObject({
 	surface: breakdown(SURFACES),
+	surfaceRuns: z
+		.array(z.strictObject({ category: z.enum(SURFACES), end: count }))
+		.check(z.refine((runs) => runs.every((run, i) => run.end >= (runs[i - 1]?.end ?? 0)))),
 	difficulty: breakdown(DIFFICULTIES),
 	difficultyRuns: z.array(
 		z.strictObject({
@@ -91,6 +94,15 @@ type Detail = Omit<LibraryHike, keyof Summary> & Pick<Summary, 'id' | 'revision'
 export interface Records {
 	summary: Summary;
 	detail: Detail;
+}
+
+// Earlier drafts only kept totals by surface. They cannot say where
+// each surface began. Leave the chart empty there until the next analysis.
+export function withSurfaceRuns(row: unknown): unknown {
+	if (!row || typeof row !== 'object' || !('analysis' in row)) return row;
+	const { analysis } = row;
+	if (!analysis || typeof analysis !== 'object' || 'surfaceRuns' in analysis) return row;
+	return { ...row, analysis: { ...analysis, surfaceRuns: [] } };
 }
 
 export function validHike(value: unknown): value is LibraryHike {
@@ -171,7 +183,8 @@ function matchesEarlierOutline(saved: Summary['outline'], route: LibraryHike['ro
 	});
 }
 
-export function checked(summary: unknown, detail: unknown): Records | null {
+export function checked(summary: unknown, stored: unknown): Records | null {
+	const detail = withSurfaceRuns(stored);
 	if (summary === undefined && detail === undefined) return null;
 	if (!validSummary(summary) || !detailSchema.safeParse(detail).success)
 		throw new Error('unreadable');

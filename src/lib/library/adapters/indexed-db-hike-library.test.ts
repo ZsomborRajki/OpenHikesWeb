@@ -33,6 +33,15 @@ describe('IndexedDB storage', () => {
 		expect(value(await store.list())).toHaveLength(2);
 		expect(value(await store.load('lake')).hike).toEqual(walk());
 	});
+	it('adds no inferred stretches to a v1 hike that stores totals alone', async () => {
+		const factory = new IDBFactory();
+		const hike = walk();
+		const analysis = { ...hike.analysis };
+		Reflect.deleteProperty(analysis, 'surfaceRuns');
+		(await seed(factory, 1, [{ ...hike, analysis }])).close();
+		const result = value(await library(factory).load(hike.id));
+		expect(result.hike.analysis).toEqual({ ...analysis, surfaceRuns: [] });
+	});
 	it.each([1, 3])(
 		'leaves a database of version %i alone when it cannot read it',
 		async (version) => {

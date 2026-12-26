@@ -18,6 +18,7 @@ export function walk(id = 'lake'): LibraryHike {
 				surveyedFraction: 1,
 				shares: [{ category: 'hiking', fraction: 1, meters: 4 }]
 			},
+			surfaceRuns: [{ category: 'rock', end: 4 }],
 			difficultyRuns: [
 				{
 					category: 'hiking',

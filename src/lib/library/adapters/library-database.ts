@@ -1,4 +1,4 @@
-import { split, validHike } from '../records.ts';
+import { split, validHike, withSurfaceRuns } from '../records.ts';
 
 export const databaseName = 'openhikes-library';
 const stores = ['summaries', 'details', 'settings'];
@@ -29,7 +29,7 @@ function upgrade(transaction: IDBTransaction, version: number) {
 			return;
 		}
 		try {
-			const value: unknown = cursor.value;
+			const value = withSurfaceRuns(cursor.value);
 			if (!validHike(value)) throw new Error('unreadable');
 			const { summary, detail } = split(value, crypto.randomUUID());
 			transaction.objectStore('summaries').add(summary);
