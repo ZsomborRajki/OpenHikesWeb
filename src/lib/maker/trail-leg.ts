@@ -49,6 +49,8 @@ export type LegNotice = 'drawn' | 'unavailable' | LegGap | 'routing';
 export type Drawing = 'path' | 'unchecked' | 'loose' | 'unavailable';
 export interface TrailLeg {
 	readonly drawing?: Drawing;
+	/** Restores the exact shape if the inserted stop leaves again. */
+	readonly splitFrom?: TrailLeg;
 	/** The id of the stop it arrives at. */
 	readonly id: string;
 	readonly ends: TrailLegEnds;
@@ -235,6 +237,18 @@ export function drawnLeg(
 	};
 }
 
+// A stop on an existing vertex replaces it. Keeping both would
+// duplicate the bend in the link and in an exported track.
+function halves(line: readonly Coordinate[], cut: number, point: Coordinate) {
+	const prefix = line.slice(0, cut);
+	const suffix = line.slice(cut);
+	if (prefix.length > 1 && distanceMeters(prefix[prefix.length - 1] ?? point, point) === 0)
+		prefix.pop();
+	if (suffix.length > 1 && distanceMeters(suffix[0] ?? point, point) === 0) suffix.shift();
+
+	return { prefix, suffix };
+}
+
 // A stop dropped into a drawn way divides its shape at the nearest
 // segment. Asking the router for both halves would discard the detour.
 export function splitDrawing(leg: TrailLeg, legs: readonly TrailLeg[], index: number) {
@@ -256,7 +270,29 @@ export function splitDrawing(leg: TrailLeg, legs: readonly TrailLeg[], index: nu
 	}
 	const result = [...legs];
 	const kind = leg.drawing === 'path' && nearest > SNAP_RADIUS_METERS ? 'unchecked' : leg.drawing;
-	result[index] = drawnLeg(left, kind, [...line.slice(0, cut), point]);
-	result[index + 1] = drawnLeg(right, kind, [point, ...line.slice(cut)]);
+	const { prefix, suffix } = halves(line, cut, point);
+	result[index] = drawnLeg({ ...left, splitFrom: leg }, kind, [...prefix, point]);
+	result[index + 1] = drawnLeg({ ...right, splitFrom: leg }, kind, [point, ...suffix]);
+	return result;
+}
+
+// Links carry the two halves themselves. After reload the stop becomes
+// an interior vertex, so the detour still survives its removal.
+export function joinedDrawing(
+	before: readonly TrailLeg[],
+	after: readonly TrailLeg[],
+	index: number
+) {
+	const left = before[index - 1],
+		right = before[index],
+		leg = after[index - 1];
+	if (!left?.drawing || !right?.drawing || !leg) return after;
+	const result = [...after];
+	if (left.splitFrom && left.splitFrom === right.splitFrom && left.splitFrom.key === leg.key)
+		result[index - 1] = left.splitFrom;
+	else {
+		const kind = left.drawing === right.drawing ? left.drawing : 'unchecked';
+		result[index - 1] = drawnLeg(leg, kind, flattened([left, right]));
+	}
 	return result;
 }

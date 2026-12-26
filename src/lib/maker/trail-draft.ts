@@ -38,6 +38,7 @@ import {
 	straightened,
 	straightLeg,
 	splitDrawing,
+	joinedDrawing,
 	taking,
 	type LegChoice,
 	type LegMemo,
@@ -82,6 +83,8 @@ export interface TrailDraft {
 	/** Whether legs follow mapped paths. On, as the app starts. */
 	readonly followsPaths: boolean;
 	readonly memo: LegMemo;
+	/** A drawn return belongs to these stops, never another leg at the same coordinates. */
+	readonly savedReturn?: TrailLeg | undefined;
 	/** The ways the hiker picked, by their legs' keys. Kept for ends no longer drawn too. */
 	readonly choices: ReadonlyMap<string, LegChoice>;
 }
@@ -284,7 +287,8 @@ export function removingStop(draft: TrailDraft, index: number): TrailDraft {
 	const kept = draft.stops.filter((_, each) => each !== index);
 	const leftIndex = index === 0 ? 1 : 0;
 	const wasDestination = kept.length === 1 && roleOf(draft, leftIndex).kind === 'end';
-	return rebuilt({ ...draft, stops: kept, startIsOpen: wasDestination });
+	const next = rebuilt({ ...draft, stops: kept, startIsOpen: wasDestination });
+	return { ...next, legs: joinedDrawing(draft.legs, next.legs, index) };
 }
 
 /** The stop at `index` moved one place up the list or down it: Move Up and Move Down. */
@@ -303,7 +307,9 @@ export function reorderingStop(draft: TrailDraft, index: number, by: -1 | 1): Tr
 export function settingReturnsToStart(draft: TrailDraft, returns: boolean): TrailDraft {
 	const wanted = returns && draft.stops.length >= FEWEST_STOPS_IN_A_LOOP;
 	if (wanted === draft.returnsToStart) return draft;
-	return rebuilt({ ...draft, returnsToStart: wanted });
+	const last = draft.legs.at(-1);
+	const savedReturn = !wanted && last?.drawing ? last : draft.savedReturn;
+	return rebuilt({ ...draft, savedReturn, returnsToStart: wanted });
 }
 
 /**
@@ -459,6 +465,13 @@ export function stoppingRouting(draft: TrailDraft): TrailDraft {
 export function rebuilt(draft: TrailDraft): TrailDraft {
 	const returnsToStart = draft.returnsToStart && draft.stops.length >= FEWEST_STOPS_IN_A_LOOP;
 	const traced = new Map(draft.legs.filter((leg) => leg.drawing).map((leg) => [leg.id, leg]));
+	if (
+		returnsToStart &&
+		draft.savedReturn &&
+		draft.stops[0]?.id === draft.savedReturn.id &&
+		!traced.has(draft.savedReturn.id)
+	)
+		traced.set(draft.savedReturn.id, draft.savedReturn);
 	const drawn = new Map(draft.legs.filter((leg) => !leg.drawing).map((leg) => [leg.key, leg]));
 	const pairs = [...adjacentPairs(draft.stops)];
 	const [first, last] = [draft.stops[0], draft.stops.at(-1)];

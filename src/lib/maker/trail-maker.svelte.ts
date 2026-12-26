@@ -275,9 +275,10 @@ export class TrailMaker {
 	#drawing(): Drawing {
 		return { draft: this.#draft, pending: this.tracing.pending };
 	}
-	#record() {
+	#record(next?: TrailDraft) {
 		this.#history.record(this.#drawing());
-		this.tracing.reset();
+		if (next) this.tracing.edit(next, (drawing) => this.#accept(drawing));
+		else this.tracing.reset();
 	}
 	draw(points: readonly Coordinate[], reach: number) {
 		const drawing = this.tracing.draw(this.#draft, points, reach);
@@ -347,7 +348,7 @@ export class TrailMaker {
 	chooseAlternative(legIndex: number, alternative: number): void {
 		const next = choosingAlternative(this.#draft, legIndex, alternative);
 		if (next === this.#draft) return;
-		this.#record();
+		this.#record(next);
 		this.#draft = next;
 		this.#lineDidChange();
 	}
@@ -432,8 +433,8 @@ export class TrailMaker {
 	/** One edit to the stops and, if it changed them, its legs asked about and its climb forgotten. */
 	#editLine(change: (draft: TrailDraft) => TrailDraft): void {
 		const next = change(this.#draft);
-		if (next === this.#draft) return;
-		this.#record();
+		if (next === this.#draft || !this.tracing.fits(next)) return;
+		this.#record(next);
 		this.#draft = this.#namingUnnamed(next);
 		this.#resolveLegs(false);
 		this.#lineDidChange();

@@ -131,7 +131,7 @@ describe('TrailTracePlan and TrailStrokeTracer', () => {
 					],
 					100
 				)
-			)
+			).centers
 		).toHaveLength(2);
 		const asked: (readonly Coordinate[])[] = [];
 		const finger = stroke([ridge(47.718, 12), ridge(47.726, -10)]);
@@ -154,6 +154,27 @@ describe('TrailTracePlan and TrailStrokeTracer', () => {
 			'Saddle Hut',
 			''
 		]);
+	});
+	it('marks uncovered ground past the region limit as unavailable even when every read succeeded', async () => {
+		const finger = stroke(Array.from({ length: 26 }, (_, i) => ridge(47 + i / 10)));
+		let read = 0;
+		const result = await traceStroke(
+			finger,
+			{
+				index: (centers) => {
+					read = centers.length;
+					return Promise.resolve({ index: ground(), partial: false });
+				},
+				pause: () => undefined,
+				places: () => Promise.resolve({ rows: [], partial: false })
+			},
+			new AbortController().signal
+		);
+		expect(read).toBe(24);
+		expect(result.incomplete).toBe(true);
+		expect(placeTrace(EMPTY_DRAFT, finger, result, () => 'id').legs.at(-1)?.drawing).toBe(
+			'unavailable'
+		);
 	});
 	it('retains the drawing on a graph failure and skips places on empty ground', async () => {
 		const points = stroke([ridge(47.718, 2000), ridge(47.726, 2000)]);

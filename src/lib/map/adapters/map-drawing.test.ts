@@ -4,6 +4,8 @@ import { MapDrawing } from './map-drawing.ts';
 
 function sheet() {
 	const host = document.createElement('div');
+	const hits: Element[] = [];
+	Object.defineProperty(document, 'elementsFromPoint', { configurable: true, value: () => hits });
 	const move = vi.fn(),
 		press = vi.fn(),
 		draw = vi.fn(),
@@ -34,9 +36,30 @@ function sheet() {
 			})
 		);
 	}
-	return { host, drawing, pointer, move, press, draw, vertices, svg, wheel };
+	return { hits, host, drawing, pointer, move, press, draw, vertices, svg, wheel };
 }
 describe('one pointer draws and two move the map', () => {
+	it.each(['maplibre-pin', 'sketch-pin'])(
+		'passes taps to a %s but lets a stroke begin there',
+		(className) => {
+			const { pointer, draw, press, host, hits, svg, drawing } = sheet();
+			const pin = document.createElement('button');
+			pin.className = className;
+			const open = vi.fn();
+			pin.onclick = open;
+			host.append(pin);
+			hits.push(svg, pin);
+			pointer('pointerdown', 10);
+			pointer('pointerup', 10);
+			expect(open).toHaveBeenCalledOnce();
+			expect(press).not.toHaveBeenCalled();
+			pointer('pointerdown', 10);
+			pointer('pointerup', 100);
+			expect(draw).toHaveBeenCalledOnce();
+			expect(open).toHaveBeenCalledOnce();
+			drawing.destroy();
+		}
+	);
 	it('keeps ink on the surface until lift and gives one line with its reach', () => {
 		const { pointer, draw, press, vertices, drawing } = sheet();
 		pointer('pointerdown', 10);

@@ -121,6 +121,90 @@ describe('holding a line until its paths arrive', () => {
 		expect(maker.routeCoordinates).toEqual([a, b, inserted, c]);
 		expect(router.asked).toHaveLength(0);
 	});
+	it('restores a drawn bend on removing an inserted stop, even after reload', () => {
+		const { maker } = subject();
+		maker.setFollowsPaths(false);
+		const bend = ridge(47.722, 10);
+		maker.draw(finger, 40);
+		const original = maker.fragment;
+		maker.addStop(bend, 0);
+		expect(maker.draft.stops).toHaveLength(3);
+		const split = maker.fragment;
+		maker.removeStop(1);
+		expect(maker.fragment).toBe(original);
+		maker.openLink(split);
+		maker.removeStop(1);
+		expect(maker.fragment).toBe(original);
+	});
+	it('keeps the original bend when the extra stop was off the line', () => {
+		const { maker } = subject();
+		maker.setFollowsPaths(false);
+		maker.draw(finger, 40);
+		maker.addStop(ridge(47.724, 90), 0);
+		maker.removeStop(1);
+		expect(maker.routeCoordinates).toEqual(finger);
+	});
+	it('restores a curved way back when the same loop is closed again', () => {
+		const { maker } = subject();
+		maker.setFollowsPaths(false);
+		maker.addStop(a);
+		maker.addStop(ridge(47.722, 300));
+		maker.addStop(c);
+		maker.draw([c, ridge(47.722, -18), a], 40);
+		expect(maker.draft.returnsToStart).toBe(true);
+		const original = maker.fragment;
+		maker.setReturnsToStart(false);
+		expect(maker.draft.legs).toHaveLength(2);
+		maker.setReturnsToStart(true);
+		expect(maker.fragment).toBe(original);
+		maker.setReturnsToStart(false);
+		maker.moveStop(2, b);
+		maker.setReturnsToStart(true);
+		expect(maker.draft.legs.at(-1)?.drawing).toBeUndefined();
+	});
+	it('keeps endpoint identities when a provisional bend disappears', async () => {
+		const { maker, settle } = subject();
+		maker.draw([a, ridge(47.722, 90), c], 40);
+		expect(maker.draft.stops.map((p) => p.id)).toEqual(['1', '2', '3']);
+		await settle(0, [ridge(47.718, 5), b, ridge(47.726, 5)]);
+		expect(maker.draft.stops.map((p) => p.id)).toEqual(['1', '3']);
+	});
+	it('accepts a held line after an earlier stop moves without undoing that move', async () => {
+		const { maker, asks, settle } = subject();
+		maker.addStop(ridge(47.71));
+		maker.addStop(a);
+		maker.draw(finger, 40);
+		const moved = ridge(47.714);
+		maker.moveStop(0, moved);
+		expect(asks[0]?.signal.aborted).toBe(false);
+		await settle(0);
+		expect(maker.draft.stops[0]).toMatchObject(moved);
+		expect(maker.draft.legs.at(-1)?.drawing).toBe('path');
+		expect(maker.routeCoordinates).toMatchObject([moved, a, b, c]);
+	});
+	it('keeps matching a later intact line when an earlier line changes', async () => {
+		const { maker, asks, settle } = subject();
+		const d = ridge(47.73);
+		maker.draw(finger, 40);
+		maker.draw([c, d], 40);
+		maker.moveStop(0, b);
+		expect(asks[0]?.signal.aborted).toBe(true);
+		await settle(0);
+		await settle(1, [c, d]);
+		expect(maker.draft.stops[0]).toMatchObject(b);
+		expect(maker.draft.legs.at(-1)?.drawing).toBe('path');
+	});
+	it('rejects new strokes off the slippy map while keeping old links readable', () => {
+		const { maker, asks } = subject();
+		const pole = ridge(86);
+		maker.draw([a, pole], 40);
+		expect(maker.tracing.problem).toBe('outside');
+		expect(maker.fragment).toBe('');
+		expect(asks).toHaveLength(0);
+		const old = draftFragment({ ...EMPTY_DRAFT, stops: [pole] });
+		expect(maker.openLink(old)).toEqual({ ok: true });
+		expect(maker.fragment).toBe(old);
+	});
 	it('keeps a line when tracing is off or too wide and ignores slips', () => {
 		const { maker, asks } = subject();
 		maker.draw([a, b], 401);

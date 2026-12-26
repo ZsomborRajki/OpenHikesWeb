@@ -3,20 +3,26 @@
 // line is a complete, dashed drawing in the link from the moment of lift.
 // A deliberate edit of that drawing takes ownership of it. History keeps
 // the unanswered questions too, so Undo can resume a canceled match.
-import { isCoordinate, longitudeNear, type Coordinate } from '#lib/general/geodesy.ts';
+import { isRepresentable, longitudeNear, type Coordinate } from '#lib/general/geodesy.ts';
 import { asStroke, type TrailStroke } from '#lib/routing/trail-stroke.ts';
 import { fits, MAX_INTERIOR } from './drawing-link.ts';
 import { loose, type Trace } from './trail-stroke-tracer.ts';
 import { placeTrace } from './trail-trace-plan.ts';
-import type { TrailDraft } from './trail-draft.ts';
+import type { TrailLeg } from './trail-leg.ts';
+import { rebuilt, settingReturnsToStart, type TrailDraft, type TrailStop } from './trail-draft.ts';
 
 export type TraceStroke = (stroke: TrailStroke, signal: AbortSignal) => Promise<Trace>;
 interface Held {
 	readonly stroke: TrailStroke;
-	readonly ids: string[];
+	readonly points: readonly TrailStop[];
+	readonly ways: readonly TrailLeg[];
+	readonly first: boolean;
+	readonly closed: boolean;
+	readonly startWasOpen: boolean;
 }
 export interface Pending {
 	readonly base: TrailDraft;
+	readonly ownLoop: boolean;
 	readonly lines: readonly Held[];
 }
 export interface Drawing {
@@ -24,15 +30,74 @@ export interface Drawing {
 	readonly pending: Pending | null;
 }
 
-function place(draft: TrailDraft, line: Held, trace: Trace, id: () => string) {
-	let index = 0;
-	return placeTrace(draft, line.stroke, trace, () => (line.ids[index++] ??= id()));
+function hold(before: TrailDraft, stroke: TrailStroke, id: () => string, old?: Held) {
+	const draft = placeTrace(before, stroke, loose(stroke), id, old?.points);
+	const points = draft.stops.filter((p) => !before.stops.includes(p));
+	const prior = new Set(before.legs);
+	const ways = draft.legs.filter((l) => l.drawing && !prior.has(l));
+	const first = before.stops.length === 1 && draft.stops.at(-1) === before.stops[0];
+	const line = {
+		stroke,
+		points,
+		ways,
+		first,
+		closed: draft.returnsToStart && !before.returnsToStart,
+		startWasOpen: before.startIsOpen
+	};
+	return { draft, line };
 }
+
+// Lift in reverse order. Stop where an edit took a line out of its
+// place, so its replacement cannot overwrite the edit beneath it.
+function lift(draft: TrailDraft, line: Held) {
+	const count = line.points.length;
+	const index = line.first ? 0 : draft.stops.length - count;
+	if (line.first && draft.stops.length !== count + 1) return null;
+	if (!line.points.every((p, i) => draft.stops[index + i]?.id === p.id)) return null;
+	if (!line.ways.every((l) => draft.legs.includes(l))) return null;
+	const stops = [...draft.stops];
+	stops.splice(index, count);
+	return rebuilt({
+		...draft,
+		stops,
+		startIsOpen: line.startWasOpen,
+		returnsToStart: draft.returnsToStart && !line.closed,
+		legs: draft.legs.filter((l) => !line.ways.includes(l))
+	});
+}
+
+function remaining(next: TrailDraft, pending: Pending): Pending | null {
+	let base = next;
+	const lines: Held[] = [];
+	for (const line of pending.lines.toReversed()) {
+		const lifted = lift(base, line);
+		if (!lifted) break;
+		lines.unshift(line);
+		base = lifted;
+	}
+	const ownLoop = next.returnsToStart && !lines.some((line) => line.closed);
+	return lines.length ? { base, lines, ownLoop } : null;
+}
+
+function replace(pending: Pending, line: Held, trace: Trace, id: () => string): Drawing {
+	const { ownLoop } = pending;
+	const keepLoop = (d: TrailDraft) => (ownLoop ? settingReturnsToStart(d, true) : d);
+	const base = keepLoop(placeTrace(pending.base, line.stroke, trace, id, line.points));
+	const lines: Held[] = [];
+	let draft = base;
+	for (const next of pending.lines.slice(1)) {
+		const put = hold(draft, next.stroke, id, next);
+		lines.push(put.line);
+		draft = keepLoop(put.draft);
+	}
+	return { draft, pending: lines.length ? { base, lines, ownLoop } : null };
+}
+
 export class TrailDraftTracing {
 	#pending = $state.raw<Pending | null>(null);
-	#problem = $state<'limit' | 'short' | null>(null);
+	#problem = $state<'limit' | 'outside' | 'short' | null>(null);
 	#request: AbortController | null = null;
-	readonly #found = new WeakMap<Held, Trace>();
+	readonly #found = new WeakMap<TrailStroke, Trace>();
 	readonly #id: () => string;
 	readonly #trace: TraceStroke | undefined;
 
@@ -47,6 +112,12 @@ export class TrailDraftTracing {
 		return this.#problem;
 	}
 
+	fits(draft: TrailDraft) {
+		if (fits(draft)) return true;
+		this.#problem = 'limit';
+		return false;
+	}
+
 	draw(draft: TrailDraft, points: readonly Coordinate[], reach: number): Drawing | null {
 		this.#problem = 'limit';
 		if (points.length > MAX_INTERIOR + 2) return null;
@@ -54,25 +125,39 @@ export class TrailDraftTracing {
 			latitude,
 			longitude: longitudeNear(longitude, 0)
 		}));
-		if (!coordinates.every((p) => isCoordinate(p.latitude, p.longitude))) return null;
+		if (!coordinates.every(isRepresentable)) {
+			this.#problem = 'outside';
+			return null;
+		}
 		const stroke = asStroke(coordinates, reach);
 		if (!stroke) {
 			this.#problem = 'short';
 			return null;
 		}
-		const line = { stroke, ids: [] };
-		const drawn = place(draft, line, loose(stroke), this.#id);
+		const { draft: drawn, line } = hold(draft, stroke, this.#id);
 		if (!fits(drawn)) return null;
 		this.#problem = null;
 		// TrailStroke.maximumReachMeters
 		const ask = draft.followsPaths && stroke.reach <= 400 && !!this.#trace;
-		if (!ask) this.#found.set(line, loose(stroke));
+		if (!ask) this.#found.set(line.stroke, loose(stroke));
 		return { draft: drawn, pending: this.#queue(ask, line, draft) };
 	}
 	#queue(ask: boolean, line: Held, draft: TrailDraft) {
 		return ask || this.#pending
-			? { base: this.#pending?.base ?? draft, lines: [...(this.#pending?.lines ?? []), line] }
+			? {
+					ownLoop: this.#pending?.ownLoop ?? draft.returnsToStart,
+					base: this.#pending?.base ?? draft,
+					lines: [...(this.#pending?.lines ?? []), line]
+				}
 			: null;
+	}
+
+	edit(next: TrailDraft, commit: (drawing: Drawing) => void) {
+		this.#problem = null;
+		if (!this.#pending) return;
+		const kept = remaining(next, this.#pending);
+		if (kept?.lines[0] !== this.#pending.lines[0]) this.reset();
+		if (kept) void this.resolve(kept, commit);
 	}
 
 	reset(pending: Pending | null = null) {
@@ -89,20 +174,18 @@ export class TrailDraftTracing {
 		if (!line || !this.#trace) return;
 		const controller = new AbortController();
 		this.#request = controller;
-		const trace = await (this.#found.get(line) ?? this.#trace(line.stroke, controller.signal));
+		const trace = await (this.#found.get(line.stroke) ??
+			this.#trace(line.stroke, controller.signal));
 		if (controller.signal.aborted) return;
-		this.#found.set(line, trace);
+		this.#found.set(line.stroke, trace);
 		this.#request = null;
-		const base = place(this.#pending.base, line, trace, this.#id);
-		const lines = this.#pending.lines.slice(1);
-		let draft = base;
-		for (const next of lines) draft = place(draft, next, loose(next.stroke), this.#id);
-		if (!fits(draft)) {
+		const drawing = replace(this.#pending, line, trace, this.#id);
+		if (!fits(drawing.draft)) {
 			this.#pending = null;
 			this.#problem = 'limit';
 			return;
 		}
-		this.#pending = lines.length ? { base, lines } : null;
-		commit({ draft, pending: this.#pending });
+		this.#pending = drawing.pending;
+		commit(drawing);
 	}
 }

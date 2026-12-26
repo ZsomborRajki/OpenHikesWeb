@@ -159,7 +159,14 @@ export class MapDrawing {
 		const first = points[0];
 		if (!first) return;
 		if (points.length === 1) {
-			this.#surface.press(first);
+			// Only a tap belongs to the pin beneath the ink. A drag can start on it.
+			const pin = document
+				.elementsFromPoint(event.clientX, event.clientY)
+				.find(
+					(element) => this.#host.contains(element) && element.matches('.sketch-pin, .maplibre-pin')
+				);
+			if (pin instanceof HTMLElement) pin.click();
+			else this.#surface.press(first);
 			return;
 		}
 		const center = midpoint(points);

@@ -187,6 +187,8 @@
 		<div role="status" class="footnote">
 			{#if maker.tracing.problem === 'limit'}
 				The line won’t fit in the link. Try a shorter line or remove stops.
+			{:else if maker.tracing.problem === 'outside'}
+				The line goes beyond the map. Draw closer to the equator.
 			{:else if maker.tracing.problem === 'short'}
 				Drag farther to draw a line.
 			{:else if maker.tracing.pending}

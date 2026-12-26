@@ -17,6 +17,11 @@ test('a drawing keeps its bends, survives reload and takes one Undo', async ({ p
 	await expect(page).toHaveURL(/#2\./);
 	await expect(stops(page)).toHaveCount(3);
 	const url = page.url();
+	const box = await stops(page).first().boundingBox();
+	if (!box) throw new Error('Missing start pin');
+	await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+	await expect(stops(page)).toHaveCount(3);
+	await expect(page).toHaveURL(url);
 	const geometry = await legPoints(page, 'longDashes');
 	expect(geometry).toEqual([11, 11]);
 	await page.getByRole('button', { name: 'Undo', exact: true }).click();

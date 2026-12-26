@@ -540,8 +540,9 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   `trail-trace-plan.ts` cuts the chosen walk at named places, loop points
   and every 8 km at most. Loose stretches keep their bends between stops,
   dashed, even if the router could join their ends by another path.
-  Hold strokes in drawing order while matching. A stop edit takes the
-  drawing as it stands. Undo can resume a match.
+  Hold strokes in drawing order while matching. After a stop edit,
+  lift the strokes from the newest back to the first changed line. Only
+  those lifted can still take a match. Undo can resume a canceled match.
 - Undo and Redo keep drafts in memory for the open drawing. The router’s
   answers stay with the drawing across changes, so going back to a leg that
   has since been answered uses its route with the choice made at that step.

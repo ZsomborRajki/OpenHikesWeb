@@ -38,10 +38,12 @@ function* corridorPoints({ coordinates, reach }: TrailStroke) {
 }
 
 export function strokeCorridor(stroke: TrailStroke) {
-	return regionsCovering(corridorPoints(stroke)).regions.map((region) => {
+	const { regions, isTruncated } = regionsCovering(corridorPoints(stroke));
+	const centers = regions.map((region) => {
 		const { south, north, east, west } = regionBounds(region);
 		return { latitude: (south + north) / 2, longitude: (east + west) / 2 };
 	});
+	return { centers, isTruncated };
 }
 
 export function loose(stroke: TrailStroke, incomplete = false): Trace {
@@ -54,16 +56,18 @@ export async function traceStroke(
 	signal: AbortSignal
 ): Promise<Trace> {
 	try {
-		const ground = await sources.index(strokeCorridor(stroke), signal);
+		const { centers, isTruncated } = strokeCorridor(stroke);
+		const ground = await sources.index(centers, signal);
 		if (!ground || signal.aborted) return loose(stroke, true);
+		const incomplete = isTruncated || ground.partial;
 		const pieces = await matchStroke(stroke, ground.index, sources.pause);
-		if (!pieces.some((p) => p.matched)) return loose(stroke, ground.partial);
+		if (!pieces.some((p) => p.matched)) return loose(stroke, incomplete);
 		const line = pieces.flatMap((p, i) => p.coordinates.slice(i ? 1 : 0));
 		const passed = await sources.places(line, signal).then(
 			(result) => result.rows,
 			() => []
 		);
-		return { pieces, passed, incomplete: ground.partial };
+		return { pieces, passed, incomplete };
 	} catch {
 		return loose(stroke, true);
 	}

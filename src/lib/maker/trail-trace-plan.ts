@@ -161,11 +161,26 @@ function joined(
 	return { points, loop };
 }
 
+// TrailDraft.standing(_:inPlaceOf:). A match can add or remove any
+// number of bends. Only the two ends are still the same stops.
+function keepEnds(points: TrailStop[], held: readonly TrailStop[], stroke: TrailStroke) {
+	for (const i of [0, -1]) {
+		const end = stroke.coordinates.at(i);
+		const point = points.at(i);
+		if (!end || !point || distanceMeters(point, end) > stroke.reach) continue;
+		const old = held.find((p) => p.latitude === end.latitude && p.longitude === end.longitude);
+		if (!old || points.some((p) => p.id === old.id)) continue;
+		points[i === 0 ? 0 : points.length - 1] =
+			distanceMeters(point, old) === 0 ? old : { ...point, id: old.id };
+	}
+}
+
 export function placeTrace(
 	draft: TrailDraft,
 	stroke: TrailStroke,
 	trace: Trace,
-	newId: () => string
+	newId: () => string,
+	held: readonly TrailStop[] = []
 ) {
 	const join = ends(draft, stroke);
 	const { from, destination, closes } = join;
@@ -175,6 +190,7 @@ export function placeTrace(
 	const plan = joined(draft, ways, join, newId);
 	if (!plan) return draft;
 	const { points, loop } = plan;
+	keepEnds(points, held, stroke);
 	const prepend = draft.startIsOpen || !!destination;
 	const stops = prepend ? [...points, ...draft.stops] : [...draft.stops, ...points];
 	const placed = rebuilt({

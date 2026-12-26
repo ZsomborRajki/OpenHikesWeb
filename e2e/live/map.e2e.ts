@@ -8,6 +8,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { checkDrawing } from './map-drawing.ts';
 import { hasMapColors } from './map-colors.ts';
 import { serveTileServer } from '../support/tiles.ts';
 import { snapshot } from '#lib/hikes/weather.fixtures.ts';
@@ -492,26 +493,7 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 });
 
 test('Draw captures a line on MapLibre without taking over wheel zoom', async ({ page }) => {
-	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await page.goto('/make');
-	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
-	const draw = page.getByRole('switch', { name: 'Draw', exact: true });
-	await draw.click();
-	const x = (page.viewportSize()?.width ?? 0) * 0.6;
-	await page.mouse.move(x, 100);
-	await page.mouse.down();
-	await page.mouse.move(x + 65, 190, { steps: 10 });
-	await page.mouse.move(x - 40, 210, { steps: 10 });
-	await page.mouse.up();
-	await expect(page).toHaveURL(/#2\./);
-	await expect(page.getByRole('button', { name: /^Stop \d+/ })).toHaveCount(3);
-	const pin = page.getByRole('button', { name: 'Stop 1, Start' });
-	const xOfStart = async () => Number((await pin.boundingBox())?.x);
-	const before = await xOfStart();
-	await page.mouse.move(x + 55, 120);
-	await page.mouse.wheel(0, -400);
-	await expect.poll(xOfStart).toBeLessThan(before - 5);
-	await expect(page.getByRole('button', { name: /^Stop \d+/ })).toHaveCount(3);
+	await checkDrawing(page);
 });
 
 test('repaints the same camera, forest, water and shaded hike in both appearances', async ({
