@@ -462,8 +462,8 @@
 	"removeStop": "{stop} entfernen",
 	"wholeLoop": "Gesamte Runde, {distance}",
 	"takeWay": "Weg mit {distance} nehmen",
-	"takeWayTo": "Weg mit {distance} zu „{stop}“ nehmen",
-	"takeWayBack": "Weg mit {distance} zurück zum Start nehmen",
+	"takeWayTo": "Bis „{stop}“ den Weg mit {distance} nehmen",
+	"takeWayBack": "Zurück zum Start den Weg mit {distance} nehmen",
 	"noOtherPlaces": "Im Umkreis von {distance} um den Weg gibt es keine weiteren Orte.",
 	"waypointLimit": "OpenHikes für iOS liest nur die ersten {limit} Wegpunkte ein. Du kannst keine weiteren hinzufügen.",
 	"selectedWaypoints": {

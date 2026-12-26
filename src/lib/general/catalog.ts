@@ -32,18 +32,22 @@ export function supported(value: string): value is Language {
 	return Object.hasOwn(LANGUAGES, value);
 }
 
-export function browserLanguage(preferences: readonly string[]) {
+export function browserLanguage(preferences: readonly string[]): {
+	language: Language;
+	tag: string;
+} {
 	for (const tag of preferences) {
 		try {
 			const locale = new Intl.Locale(tag);
 			const language = locale.language;
-			if (language === 'pt') return locale.maximize().region === 'BR' ? 'pt-BR' : 'pt-PT';
-			if (supported(language)) return language;
+			if (language === 'pt')
+				return { language: locale.maximize().region === 'BR' ? 'pt-BR' : 'pt-PT', tag };
+			if (supported(language)) return { language, tag };
 		} catch {
 			// Ignore a malformed preference and try the next language.
 		}
 	}
-	return 'en';
+	return { language: 'en', tag: 'en' };
 }
 
 // One pass, including when a name itself contains braces or replacement syntax.

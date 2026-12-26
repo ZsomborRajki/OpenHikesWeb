@@ -462,8 +462,8 @@
 	"removeStop": "Αφαίρεση «{stop}»",
 	"wholeLoop": "Ολόκληρη η κυκλική διαδρομή, {distance}",
 	"takeWay": "Επιλογή διαδρομής μήκους {distance}",
-	"takeWayTo": "Επιλογή διαδρομής {distance} προς «{stop}»",
-	"takeWayBack": "Επιλογή διαδρομής {distance} για επιστροφή στην αφετηρία",
+	"takeWayTo": "Επιλογή διαδρομής μήκους {distance} προς «{stop}»",
+	"takeWayBack": "Επιλογή διαδρομής μήκους {distance} για επιστροφή στην αφετηρία",
 	"noOtherPlaces": "Δεν υπάρχουν άλλες τοποθεσίες σε απόσταση έως {distance} από το μονοπάτι.",
 	"waypointLimit": "Το OpenHikes στο iOS διαβάζει μόνο τα πρώτα {limit} σημεία διαδρομής. Δεν μπορείτε να προσθέσετε άλλα.",
 	"selectedWaypoints": {

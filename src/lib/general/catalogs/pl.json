@@ -462,8 +462,8 @@
 	"removeStop": "Usuń: {stop}",
 	"wholeLoop": "Cała pętla, {distance}",
 	"takeWay": "Wybierz drogę o długości {distance}",
-	"takeWayTo": "Wybierz drogę do „{stop}” ({distance})",
-	"takeWayBack": "Wybierz drogę powrotną do początku trasy ({distance})",
+	"takeWayTo": "Wybierz drogę o długości {distance} do „{stop}”",
+	"takeWayBack": "Wybierz drogę o długości {distance} z powrotem do początku trasy",
 	"noOtherPlaces": "W odległości do {distance} od szlaku nie ma innych miejsc.",
 	"waypointLimit": "OpenHikes na iOS odczytuje tylko pierwsze {limit} punktów trasy. Nie możesz dodać więcej.",
 	"selectedWaypoints": {

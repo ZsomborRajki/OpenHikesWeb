@@ -463,7 +463,7 @@
 	"wholeLoop": "Întregul circuit, {distance}",
 	"takeWay": "Alegeți calea de {distance}",
 	"takeWayTo": "Alegeți calea de {distance} până la „{stop}”",
-	"takeWayBack": "Reveniți la punctul de plecare pe calea de {distance}",
+	"takeWayBack": "Alegeți calea de {distance} înapoi la punctul de plecare",
 	"noOtherPlaces": "Nu există alte locuri la cel mult {distance} de traseu.",
 	"waypointLimit": "OpenHikes pentru iOS citește doar primele {limit} de puncte de trecere. Nu mai puteți adăuga altele.",
 	"selectedWaypoints": {

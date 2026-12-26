@@ -462,8 +462,8 @@
 	"removeStop": "{stop} eltávolítása",
 	"wholeLoop": "Teljes kör, {distance}",
 	"takeWay": "Út választása ({distance})",
-	"takeWayTo": "Útvonal választása a következő megállóig: {stop} ({distance})",
-	"takeWayBack": "Vissza a kiindulópontra ezen az úton: {distance}",
+	"takeWayTo": "Út választása ({distance}) a következő megállóig: {stop}",
+	"takeWayBack": "Út választása ({distance}) vissza a kiindulópontra",
 	"noOtherPlaces": "Az útvonaltól számított {distance} távolságon belül nincs más hely.",
 	"waypointLimit": "Az OpenHikes iOS-en csak az első {limit} útvonalpontot olvassa be. Több pont nem adható hozzá.",
 	"selectedWaypoints": {

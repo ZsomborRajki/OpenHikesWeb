@@ -463,7 +463,7 @@
 	"wholeLoop": "Circuito completo, {distance}",
 	"takeWay": "Seguir pelo caminho de {distance}",
 	"takeWayTo": "Seguir pelo caminho de {distance} até “{stop}”",
-	"takeWayBack": "Voltar ao início pelo caminho de {distance}",
+	"takeWayBack": "Seguir pelo caminho de {distance} de volta ao início",
 	"noOtherPlaces": "Não há outros lugares a até {distance} da trilha.",
 	"waypointLimit": "O OpenHikes para iOS lê apenas os primeiros {limit} pontos de passagem. Não é possível adicionar mais.",
 	"selectedWaypoints": {

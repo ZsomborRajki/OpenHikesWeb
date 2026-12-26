@@ -72,6 +72,7 @@ test('a failed catalog request and a retry leave the local edit and Undo in plac
 	await expect(end).toHaveAttribute('aria-valuenow', String(edited));
 	await page.getByRole('button', { name: en.tryAgain }).press('Enter');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+	await expect(page.getByRole('combobox', { name: ja.language, exact: true })).toBeFocused();
 	await expect(page.getByRole('slider', { name: ja.endRoute })).toHaveAttribute(
 		'aria-valuenow',
 		String(edited)
@@ -86,6 +87,26 @@ test('a failed catalog request and a retry leave the local edit and Undo in plac
 
 test.describe('a Japanese browser', () => {
 	test.use({ locale: 'ja-JP' });
+	test('can reopen the same drawing when neither catalog nor the fallback module loads', async ({
+		page
+	}) => {
+		await page.route('**/assets/ja.*.json', (r) => r.abort(), { times: 1 });
+		await page.route(
+			'**/assets/en.*.json',
+			async (r) => {
+				await page.route('**/chunks/*.js', (chunk) => chunk.abort(), { times: 1 });
+				await r.abort();
+			},
+			{ times: 1 }
+		);
+		await page.goto(drawing);
+		await expect(page.getByRole('alert')).toHaveText(en.languageFailed);
+		const url = page.url();
+		await page.getByRole('button', { name: en.tryAgain }).press('Enter');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(ja.newTrail);
+		await expect(page.getByRole('button', { name: ja.downloadGpx })).toBeEnabled();
+		expect(page.url()).toBe(url);
+	});
 	test('falls back to English if the first catalog is unavailable', async ({ page }) => {
 		await page.route('**/assets/ja.*.json', (r) => r.fulfill({ json: { ...ja, newTrail: null } }), {
 			times: 1
@@ -94,6 +115,7 @@ test.describe('a Japanese browser', () => {
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.newTrail);
 		await page.getByRole('alert').getByRole('button', { name: en.tryAgain }).press('Enter');
 		await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+		await expect(page.getByRole('combobox', { name: ja.language, exact: true })).toBeFocused();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(ja.newTrail);
 	});
 });

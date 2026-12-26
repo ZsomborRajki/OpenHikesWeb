@@ -462,8 +462,8 @@
 	"removeStop": "Odstranit: {stop}",
 	"wholeLoop": "Celý okruh, {distance}",
 	"takeWay": "Zvolit cestu dlouhou {distance}",
-	"takeWayTo": "Zvolit cestu k cíli „{stop}“ ({distance})",
-	"takeWayBack": "Zvolit cestu zpět na začátek ({distance})",
+	"takeWayTo": "Zvolit cestu dlouhou {distance} k cíli „{stop}“",
+	"takeWayBack": "Zvolit cestu dlouhou {distance} zpět na začátek",
 	"noOtherPlaces": "Do {distance} od trasy nejsou žádná další místa.",
 	"waypointLimit": "OpenHikes na iOS načte jen prvních {limit} trasových bodů. Další už nelze přidat.",
 	"selectedWaypoints": {

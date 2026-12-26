@@ -38,14 +38,23 @@ describe('the page’s words', () => {
 			}
 		}
 	});
+	it.each(Object.keys(LANGUAGES))(
+		'%s names both alternate routes with their visible button text',
+		(tag) => {
+			const t = catalogs['./catalogs/' + tag + '.json'];
+			if (!t) throw new Error(tag);
+			expect(t.takeWayTo).toContain(t.takeWay);
+			expect(t.takeWayBack).toContain(t.takeWay);
+		}
+	);
 	it('uses the first supported preference, recognizes regions and ignores invalid tags', () => {
-		expect(browserLanguage(['%', 'zh', 'de-AT', 'it'])).toBe('de');
-		expect(browserLanguage(['en-CA', 'fr'])).toBe('en');
-		expect(browserLanguage(['pt'])).toBe('pt-BR');
-		expect(browserLanguage(['pt-BR'])).toBe('pt-BR');
-		expect(browserLanguage(['pt-PT'])).toBe('pt-PT');
-		expect(browserLanguage(['pt-AO'])).toBe('pt-PT');
-		expect(browserLanguage(['zh'])).toBe('en');
+		expect(browserLanguage(['%', 'zh', 'de-AT', 'it']).language).toBe('de');
+		expect(browserLanguage(['en-CA', 'fr']).language).toBe('en');
+		expect(browserLanguage(['pt']).language).toBe('pt-BR');
+		expect(browserLanguage(['pt-BR']).language).toBe('pt-BR');
+		expect(browserLanguage(['pt-PT']).language).toBe('pt-PT');
+		expect(browserLanguage(['pt-AO']).language).toBe('pt-PT');
+		expect(browserLanguage(['zh']).language).toBe('en');
 	});
 	it('substitutes names only once, regardless of order or punctuation', () => {
 		expect(fill('{b} {a}', { a: '$&', b: '<img>{a}' })).toBe('<img>{a} $&');
