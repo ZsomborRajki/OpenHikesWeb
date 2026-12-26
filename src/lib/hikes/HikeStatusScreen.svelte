@@ -3,6 +3,7 @@
 	why it will not come, and what to do about it.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import FileX from '@lucide/svelte/icons/file-x';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import MapPinOff from '@lucide/svelte/icons/map-pin-off';
@@ -15,12 +16,13 @@
 	import type { LoadProblem } from './shared-hike-source.ts';
 
 	interface Props {
+		children?: Snippet;
 		status: 'loading' | LoadProblem;
 		/** Asks for the hike again, after it could not be had. */
 		onRetry: () => void;
 	}
 
-	let { status, onRetry }: Props = $props();
+	let { status, onRetry, children }: Props = $props();
 </script>
 
 <Screen>
@@ -37,6 +39,7 @@
 			The person who shared it may have stopped sharing it, or the link may be cut short. Ask them
 			to share it again.
 		</EmptyState>
+		{@render children?.()}
 	{:else if status === 'unreadable'}
 		<ScreenHeader title="Hike Can’t Be Shown" />
 		<EmptyState icon={FileX} title="This Hike Can’t Be Read Here">

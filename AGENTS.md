@@ -304,13 +304,13 @@ dependencies between folders point one way:
 | `map/`       | The map port and what it reports, the scene, the route color scale, the style and the two maps    | `general`, `tiles`                                                              |
 | `routing/`   | OpenStreetMap's trail graph, what a line runs on, and a leg routed over it                        | `general`, `tiles`                                                              |
 | `elevation/` | The heights under a line, from the elevation squares, and what it climbs                          | `general`, `tiles`                                                              |
-| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`                                           |
+| `hikes/`     | What a shared hike is: the share document, its figures, steepness and trail, GPX, and its screens | `general`, `design`, `map`, `routing`, `elevation`                              |
 | `places/`    | OpenStreetMap places, their cards and GPX waypoints                                               | `general`, `tiles`, `design`, `map`, `hikes`                                    |
 | `trails/`    | OpenStreetMap’s waymarked day hikes, read from the trails archive                                 | `general`, `tiles`, `map`, `design`, `hikes`, `elevation`                       |
 | `maker/`     | The trail maker: a trail drawn stop by stop, its legs, its link, and its screen                   | `general`, `design`, `map`, `hikes`, `routing`, `elevation`, `places`, `trails` |
 | `editor/`    | Edit Route: a line cut and changed step by step, its figures, its link, and its screens           | `general`, `design`, `map`, `hikes`, `routing`, `elevation`                     |
 | `shell/`     | The window: panel, sheet, layout rule                                                             | `general`, `design`, `map`                                                      |
-| `library/`   | My Hikes, local hike records and storage                                                          | `general`, `design`, `map`, `hikes`, `routing`                                  |
+| `library/`   | My Hikes, local hike records and storage                                                          | `general`, `design`, `map`, `hikes`, `routing`, `trails`, `maker`, `editor`     |
 | `app/`       | The composition root                                                                              | everything                                                                      |
 
 A folder that outgrows one level nests by job (`hikes/gpx/`, `map/style/`),
@@ -537,23 +537,34 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   drawing has stood still. It is handed the router, a height reader, a
   scheduler, a clock and a maker of ids, as a domain module is handed
   anything ambient.
+- Draw keeps the ink in the map adapter until lift. The app’s
+  `TrailStrokeMatcher` scores whole walks over the router’s walking index.
+  `trail-trace-plan.ts` cuts the chosen walk at named places, loop points
+  and every 8 km at most. Loose stretches keep their bends between stops,
+  dashed, even if the router could join their ends by another path.
+  Hold strokes in drawing order while matching. After a stop edit,
+  lift the strokes from the newest back to the first changed line. Only
+  those lifted can still take a match. Undo can resume a canceled match.
 - Undo and Redo keep drafts in memory for the open drawing. The router’s
   answers stay with the drawing across changes, so going back to a leg that
   has since been answered uses its route with the choice made at that step.
   A new edit takes away Redo. A routing or elevation answer leaves it alone.
-- `/make` reads the drawing from the address's fragment (`draft-link.ts`)
+- `/make` reads the drawing from the address's fragment (`drawing-link.ts`)
   once as it opens, and writes it back after every change, replacing the
   history entry, so a reload or a link sent on draws the trail again and the
   back button leaves the maker. It reads the address the browser shows
   (`page.shallow`), which is what Back brings the page back to. A drawing
-  holds no more stops than its link does. The drawing leaves as a GPX file:
+  holds no more stops than its link does. Stop-only links retain version 1
+  (`draft-link.ts`). Version 2 also holds the drawn legs, with up to 4096
+  interior points, and the coordinates of places used to name drawn stops.
+  The drawing leaves as a GPX file:
   the one way a trail made here reaches the app.
 - Choosing a stop by name, coordinates or My Location fills the selected
   field and frames the stops. The map’s place cards use the same screen
   distance as a click on a leg. Only coordinates enter the fragment.
   On reopening, look for matching names in place squares. Named places
   become GPX waypoints, with room for optional places near the line.
-- The map frames the stops a link opened with, once; the camera does not
+- The map frames the stops and drawn ways a link opened with, once; the camera does not
   chase every stop put down (`maker-map-content.ts`).
 - The line is colored as a hike's is, from what is there already
   (`trail-shading.ts`): by difficulty from whatever of the regions under it
@@ -624,7 +635,7 @@ edit hears of it as it is taken and once more where it is let go.
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
 - **Figures are formatted per locale** through `general/formatting.ts`.
-  Road distances, elevation and wind follow the browser region’s road units.
+  Road distances, elevation, speed and wind follow the browser region’s road units.
   Temperature follows its weather units independently. The Units controls
   in the panel override either until reload. Links, files, measurements and
   requests keep their original units. The figures a hike shows are the app's own, as the document
@@ -669,9 +680,9 @@ edit hears of it as it is taken and once more where it is let go.
   `prefers-color-scheme`. The tokens do, so a component that names tokens
   does; the map frames without animating for someone who asked for less
   motion.
-- `e2e/accessibility.e2e.ts` audits every screen and every state of a link
+- The accessibility suites in `e2e/` audit every screen and every state of a link
   with axe, and the documents in English and in two translations. A new
-  screen joins it in the same change.
+  screen joins them in the same change.
 
 ### Tests
 
@@ -994,7 +1005,7 @@ links, in a distinct namespace. Never store the bearer key on the server.
 - **npm.** It ships with Node, so there is nothing to install first.
 - **A shared hike stays available until its sender stops sharing it.** There
   is no account, library or persistent browser storage for edits. The address
-  holds the current stops of a drawing or the current edit of a shared hike
+  holds the stops and lines of a drawing or the current edit of a shared hike
   in a fragment the server never sees. Undo and Redo keep earlier versions
   in page memory only. Reloading or closing the page discards this history
   and any GPX file being edited. The page never uploads the file or changes
@@ -1011,7 +1022,11 @@ at `/hikes`. Version three assigns random browser addresses independent of
 storage keys, includes notes and place names in summaries, and keeps the
 original line in the detail through edits. Delete and Undo each commit the
 whole selection in one transaction. Undo lives only in the open page.
-The deployed routes and the public sharing format stay unchanged.
+Version four allows optional OpenStreetMap facts on trail sources. Earlier
+records need no rewrite. Keep the public sharing format unchanged. A direct
+copy uses the immutable link or relation ID. An edited copy, a drawing or a
+file track has a deterministic local key for the snapshot, so simultaneous
+creates contend in the existing revision check. The address stays random.
 
 The browser draft stores each hike in a summary and a detail record at
 one revision. The list reads summaries and checks only keys in the detail

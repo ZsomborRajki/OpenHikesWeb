@@ -1,9 +1,12 @@
 <!--
 	Edit a GPX File: a file chosen or dropped onto the page, opened in Edit
-	Route. Nothing of it is in the address or anywhere else: the edit goes
-	when the page does, and leaves as a GPX file.
+	Route. A file edit never enters the address. Only an explicit save or
+	download keeps a copy after the page closes.
 -->
 <script lang="ts">
+	import SaveHike from '../SaveHike.svelte';
+	import { edited } from '#lib/library/save-copy.svelte.ts';
+
 	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -27,4 +30,9 @@
 	});
 </script>
 
-<GpxFileScreen {editor} homeHref={resolve('/')} onSave={(file) => files.save(file)} />
+<GpxFileScreen {editor} homeHref={resolve('/')} onSave={(file) => files.save(file)}>
+	{#snippet saveCopyAction(reading)}<SaveHike
+			label="Save as a New Hike"
+			candidate={reading ? null : edited(editor)}
+		/>{/snippet}
+</GpxFileScreen>

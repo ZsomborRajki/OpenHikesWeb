@@ -57,7 +57,7 @@ import { routeProfile, type RouteProfile } from '#lib/hikes/route-profile.ts';
 import type { SharedHike } from '#lib/hikes/share-document.ts';
 import type { TrailGraphLoad } from '#lib/routing/trail-graph-loader.ts';
 import { junctionPasses } from '#lib/routing/trail-junctions.ts';
-import { distanceBasis, lineOfGpx, lineOfHike, type EditableLine } from './editable-line.ts';
+import * as lines from './editable-line.ts';
 import { cutFigures, editedFigures, type CutFigures, type HikeFigures } from './edited-figures.ts';
 import { editFragment, readEditFragment, type EditLinkProblem } from './edit-link.ts';
 import type { EditPoint } from './edit-point.ts';
@@ -157,7 +157,7 @@ const PULL_REACH_METERS = 250;
 
 interface Opened {
 	readonly history: RouteHistory;
-	readonly line: EditableLine;
+	readonly line: lines.EditableLine;
 	readonly source: EditSource;
 	readonly session: EditSession;
 }
@@ -201,7 +201,7 @@ export class RouteEditor {
 	}
 
 	/** The line opened, with its title, notes, places and figures. */
-	get line(): EditableLine | null {
+	get line(): lines.EditableLine | null {
 		return this.#opened?.line ?? null;
 	}
 
@@ -271,7 +271,7 @@ export class RouteEditor {
 	/** The strip under the chart: cheap, read as a handle moves. */
 	get cutFigures(): CutFigures | null {
 		const opened = this.#opened;
-		return opened === null ? null : cutFigures(opened.session, distanceBasis(opened.line));
+		return opened === null ? null : cutFigures(opened.session, lines.distanceBasis(opened.line));
 	}
 
 	/**
@@ -286,7 +286,7 @@ export class RouteEditor {
 	// MARK: Opening
 
 	#start(
-		line: EditableLine | null,
+		line: lines.EditableLine | null,
 		source: EditSource,
 		session = line && openedSession(line.route)
 	): void {
@@ -297,12 +297,12 @@ export class RouteEditor {
 		);
 	}
 
-	openLine(line: EditableLine, kind: 'library' | 'trail'): void {
+	openLine(line: lines.EditableLine, kind: 'library' | 'trail'): void {
 		this.#start(line, { kind });
 	}
 	/** Edits the shared hike behind link `id`, as far as the address's `fragment` had edited it. */
 	openHike(id: string, hike: SharedHike, fragment: string): LinkOpening {
-		const line = lineOfHike(hike);
+		const line = lines.lineOfHike(hike);
 		const read = readEditFragment(fragment, line.route.length);
 		const session = read.ok
 			? openedSession(line.route, read.steps, read.cuts ?? undefined)
@@ -320,7 +320,7 @@ export class RouteEditor {
 		if (!read.ok) return read;
 		this.#fileLines = read.lines;
 		this.#fileEdits = [];
-		this.#openFileLine(name, 0);
+		this.#openFileLine(lines.localFileName(name), 0);
 		return { ok: true, lineCount: read.lines.length };
 	}
 
@@ -364,7 +364,7 @@ export class RouteEditor {
 			return;
 		}
 		const found = this.#fileLines[index];
-		const line = found === undefined ? null : lineOfGpx(found, name);
+		const line = found === undefined ? null : lines.lineOfGpx(found, name);
 		this.#start(line, {
 			kind: 'file',
 			name,
@@ -734,7 +734,7 @@ function figuresOf(opened: Opened | null, edited: readonly EditPoint[]): HikeFig
 	const { line, session } = opened;
 	const isAsOpened = session.steps.length === 0 && !isTrimmed(session);
 	if (line.figures !== null && isAsOpened) return line.figures;
-	return editedFigures(edited, distanceBasis(line));
+	return editedFigures(edited, lines.distanceBasis(line));
 }
 
 /** The address's fragment for the edit of a shared hike, or `null` for a file's. */

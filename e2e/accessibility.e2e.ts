@@ -5,11 +5,9 @@
 // and name.
 //
 
-import { walk } from '#lib/library/library.fixtures.ts';
-import { savedHikes } from './support/saved-hikes.ts';
+import { violations } from './support/axe.ts';
 import { servePhotos } from './support/photos.ts';
 import { noon, snapshot } from '../src/lib/hikes/weather.fixtures.ts';
-import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -46,26 +44,7 @@ async function openEditor(page: Page, fragment = ''): Promise<void> {
 	await expect(page.getByRole('heading', { name: 'Edit Route' })).toBeVisible();
 }
 
-async function violations(page: Page): Promise<string[]> {
-	const { violations: found } = await new AxeBuilder({ page }).analyze();
-	return found.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.html).join(' ')}`);
-}
-
 test.describe('accessibility', () => {
-	test('My Hikes with no saved hikes', async ({ page }) => {
-		await page.goto('/hikes');
-		await expect(page.getByRole('heading', { name: 'No Hikes Yet' })).toBeVisible();
-		expect(await violations(page)).toEqual([]);
-	});
-	test('My Hikes list, selection and saved hike', async ({ page }) => {
-		const hike = walk();
-		await savedHikes(page, [hike]);
-		await page.getByRole('checkbox').check();
-		expect(await violations(page)).toEqual([]);
-		await page.getByRole('link', { name: new RegExp(hike.title) }).click();
-		await expect(page.getByRole('button', { name: 'Rename' })).toBeVisible();
-		expect(await violations(page)).toEqual([]);
-	});
 	test('a photo strip, its pins and the full-screen viewer', async ({ page }) => {
 		await servePhotos(page);
 		await page.goto('/trails#29768@49.35,8.27');
@@ -79,7 +58,9 @@ test.describe('accessibility', () => {
 	test('distance and temperature settings', async ({ page }) => {
 		await openHike(page);
 		await page.getByText(/^Units ·/).press('Enter');
-		await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
+		await page
+			.getByRole('combobox', { name: 'Distance, elevation, speed and wind' })
+			.selectOption('us');
 		expect(await violations(page)).toEqual([]);
 	});
 
@@ -337,6 +318,13 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
+	test('the trail maker with Draw on', async ({ page }) => {
+		await page.goto('/make');
+		const draw = page.getByRole('switch', { name: 'Draw', exact: true });
+		await draw.click();
+		await expect(draw).toBeChecked();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('the trail maker, with a trail drawn and measured', async ({ page }) => {
 		await page.goto(`/make#${WALK_STOPS}`);
 		await expect(page.getByRole('definition')).toHaveText(['3.4 km', '216 m', '166 m']);

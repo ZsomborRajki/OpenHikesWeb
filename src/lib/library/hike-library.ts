@@ -1,11 +1,12 @@
 import type { RoutePoint } from '#lib/hikes/route.ts';
 import type { SharedHike } from '#lib/hikes/share-document.ts';
 import type { TrailAnalysis } from '#lib/routing/trail-breakdown.ts';
+import type { CuratedTrail } from '#lib/trails/trail-cell-library.ts';
 
 type Origin =
 	| { readonly kind: 'file'; readonly name: string; readonly track: number }
 	| { readonly kind: 'link'; readonly linkId: string }
-	| { readonly kind: 'trail'; readonly relationId: number }
+	| { readonly kind: 'trail'; readonly relationId: number; readonly facts?: CuratedTrail['facts'] }
 	| { readonly kind: 'maker' };
 
 interface LibraryPoint extends RoutePoint {

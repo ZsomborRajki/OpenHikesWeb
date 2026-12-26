@@ -11,6 +11,7 @@
 	Start Over leaves the focus on how to begin again.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Locate } from '#lib/map/map-controls.ts';
 	import type { MapScene } from '#lib/map/map-scene.svelte.ts';
 	import type { ReadNames } from '#lib/trails/name-search.ts';
@@ -42,6 +43,9 @@
 
 	import type { Media } from '#lib/places/photos/media.ts';
 	interface Props {
+		saveCopy?: Snippet;
+		draw: boolean;
+		onDraw: (on: boolean) => void;
 		media: Media;
 		places: PlaceBrowser;
 		createPlaces: (count: number) => PlaceBrowser;
@@ -63,6 +67,9 @@
 	}
 
 	let {
+		saveCopy,
+		draw,
+		onDraw,
 		media,
 		places,
 		createPlaces,
@@ -172,6 +179,33 @@
 		<p class="problem" role="alert">{linkProblemText(linkProblem)}</p>
 	{/if}
 
+	<div class="setting">
+		<div class="group"><Switch label="Draw" on={draw} onChange={onDraw} /></div>
+		{#if draw}
+			<p class="footnote">
+				Drag to draw. Use two fingers to move the map, or the wheel to zoom. Turn Draw off to move a
+				pin. You can still add stops with Enter.
+			</p>
+		{/if}
+		<div role="status" class="footnote">
+			{#if maker.tracing.problem === 'limit'}
+				The line won’t fit in the link. Try a shorter line or remove stops.
+			{:else if maker.tracing.problem === 'outside'}
+				The line goes beyond the map. Draw closer to the equator.
+			{:else if maker.tracing.problem === 'short'}
+				Drag farther to draw a line.
+			{:else if maker.tracing.pending}
+				Finding paths under the line…
+			{:else if draft.legs.some((leg) => leg.drawing === 'unavailable')}
+				Some paths couldn’t be read. The dashed line stays as drawn.
+			{:else if draft.legs.some((leg) => leg.drawing === 'unchecked')}
+				The dashed line includes a connection to a stop that may have no path.
+			{:else if draft.legs.some((leg) => leg.drawing === 'loose')}
+				Dashed stretches stay as drawn. Check for a path before you walk.
+			{/if}
+		</div>
+	</div>
+
 	{#if draft.stops.length === 0}
 		<div class="how-to" tabindex="-1" bind:this={howTo}>
 			<p>
@@ -191,7 +225,7 @@
 		</p>
 	{:else}
 		<p class="tip">
-			Drag a stop to move it{touch.current
+			{draw ? 'Turn Draw off, then drag' : 'Drag'} a stop to move it{touch.current
 				? ''
 				: ', or focus it and use the arrow keys to move it or Delete to remove it'}.
 			{press} the line to put a stop between two others. Where a fainter way runs beside a leg,
@@ -254,7 +288,8 @@
 			/>
 		</div>
 		<p class="footnote">
-			Legs run along paths mapped in OpenStreetMap. Turn this off to draw straight lines.
+			Legs run along paths mapped in OpenStreetMap. Turn this off to connect stops with straight
+			lines. Lines you’ve drawn stay in place.
 		</p>
 	</div>
 
@@ -267,6 +302,7 @@
 		onDownload={download}
 		onStartOver={() => void startOver()}
 	/>
+	{@render saveCopy?.()}
 </Screen>
 
 <style>

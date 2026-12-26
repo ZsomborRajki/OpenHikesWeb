@@ -106,7 +106,7 @@
 		</div>
 		<p id="{id}-key" hidden>From green for hiking to black for difficult alpine hiking</p>
 	{/if}
-	<p class="caption" role="status">{caption}</p>
+	<p class="caption" role="status" aria-label="Color By">{caption}</p>
 </div>
 
 <style>

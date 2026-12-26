@@ -41,6 +41,7 @@ import { isDegraded, type TrailLeg } from './trail-leg.ts';
 
 /** What a press on the map asks of the drawing. */
 export interface MakerMapActions {
+	readonly onDraw?: MapInteraction['onDraw'];
 	/** A stop put down at `at`: into the leg at `onLeg` when the press was on one. */
 	readonly onAddStop: (at: Coordinate, onLeg?: number) => void;
 	readonly onMoveStop: (index: number, to: Coordinate) => void;
@@ -95,7 +96,12 @@ export function makerMapContent(
 
 /** What frames `draft`'s stops: with continuous longitudes, the short way across the antimeridian. */
 export function draftFrame(draft: TrailDraft): Bounds | null {
-	return boundsOf(continuousLongitudes(draft.stops));
+	return boundsOf(
+		continuousLongitudes([
+			...draft.stops,
+			...draft.legs.flatMap((leg) => (leg.drawing ? leg.coordinates : []))
+		])
+	);
 }
 
 /** Moves a coordinate by whole turns of longitude to the side of the world `draft`'s stops are on. */
@@ -175,6 +181,7 @@ function interactionFor(
 	actions: MakerMapActions
 ): MapInteraction {
 	return {
+		...(actions.onDraw ? { onDraw: actions.onDraw } : {}),
 		onMapPress: (at) => {
 			actions.onAddStop(onGlobe(at));
 		},

@@ -1,5 +1,5 @@
 <!--
-	A trail drawn on the map, kept in the page's address and nowhere else:
+	A trail drawn on the map, kept in the page's address until saved:
 	opened from the address's fragment as the screen opens, and written back
 	into it, in place, after every change, so a reload or a link sent on
 	draws it again.
@@ -16,6 +16,10 @@
 	the trail the address holds then is opened, and framed, as on arrival.
 -->
 <script lang="ts">
+	import SaveHike from '../SaveHike.svelte';
+	import { drawing } from '#lib/library/save-copy.svelte.ts';
+
+	import type { MapInteraction } from '#lib/map/map-surface.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -38,6 +42,9 @@
 	// The stops as opened, framed once: the camera does not chase every stop put down.
 	let frame = $state.raw(draftFrame(maker.draft));
 
+	let draw = $state(false);
+	const stroke: NonNullable<MapInteraction['onDraw']> = (points, reach) =>
+		maker.draw(points, reach);
 	const shades = $derived(maker.shadesFor(routeColoring.chosen));
 
 	$effect(() => {
@@ -48,6 +55,7 @@
 					shades,
 					frame,
 					{
+						onDraw: draw ? stroke : undefined,
 						onAddStop: (at, onLeg) => {
 							maker.addStop(at, onLeg);
 						},
@@ -82,6 +90,7 @@
 		if (hash.slice(1) === written) return;
 		written = hash.slice(1);
 		opened = maker.openLink(hash);
+		draw = false;
 		places = createPlaces(0);
 		frame = draftFrame(maker.draft);
 	}
@@ -95,6 +104,8 @@
 
 {#key opened}
 	<MakerScreen
+		{draw}
+		onDraw={(on) => (draw = on)}
 		{media}
 		{places}
 		{scene}
@@ -110,5 +121,17 @@
 		onColor={(coloring) => routeColoring.choose(coloring)}
 		onSave={(file) => files.save(file)}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
-	/>
+	>
+		{#snippet saveCopy()}<SaveHike
+				label="Save"
+				candidate={drawing(maker)}
+				waiting={maker.tracing.pending || maker.awaitsHeights
+					? 'Waiting for paths and elevations…'
+					: maker.recovery === 'pending'
+						? 'Looking up stop names…'
+						: maker.recovery === 'partial'
+							? 'Some stop names couldn’t be checked. Save keeps the available waypoints.'
+							: ''}
+			/>{/snippet}
+	</MakerScreen>
 {/key}

@@ -54,6 +54,17 @@ const dayFormat = (locale?: string) =>
 const defaultDay = dayFormat();
 const defaultUnits = new Map<string, Intl.NumberFormat>();
 
+/** HikeFormat.duration keeps seconds for pauses and stretches shorter than an hour. */
+export function formatElapsed(seconds: number, locale?: string): string {
+	const rounded = Math.round(seconds);
+	if (rounded >= SECONDS_PER_MINUTE * MINUTES_PER_HOUR) return formatDuration(seconds, locale);
+	const minutes = Math.floor(rounded / SECONDS_PER_MINUTE);
+	const remainder = rounded % SECONDS_PER_MINUTE;
+	if (!remainder && minutes) return formatUnit(minutes, 'minute', 0, locale);
+	const tail = formatUnit(remainder, 'second', 0, locale);
+	return minutes ? `${formatUnit(minutes, 'minute', 0, locale)} ${tail}` : tail;
+}
+
 /**
  * A calendar day, "2026-09-06", as the locale writes it: "September 6,
  * 2026". The document carries no time of day, so the day is read and
@@ -107,6 +118,7 @@ function formatUnit(
 		| 'meter'
 		| 'kilometer'
 		| 'minute'
+		| 'second'
 		| 'hour'
 		| 'celsius'
 		| 'kilometer-per-hour',
@@ -223,6 +235,18 @@ export class Measurements {
 	temperature(celsius: number): string {
 		if (this.degrees === 'celsius') return formatTemperature(celsius, this.locale);
 		return formatUnit(celsius * 1.8 + 32, 'fahrenheit', 0, this.locale);
+	}
+
+	// HikeFormat.speed uses road units and always shows tenths.
+	speed(metersPerSecond: number): string {
+		const metric = this.road === 'metric';
+		return new Intl.NumberFormat(this.locale, {
+			style: 'unit',
+			unit: metric ? 'kilometer-per-hour' : 'mile-per-hour',
+			minimumFractionDigits: 1,
+			maximumFractionDigits: 1,
+			roundingMode: 'halfEven'
+		}).format(metersPerSecond * (3600 / (metric ? METERS_PER_KILOMETER : METERS_PER_MILE)));
 	}
 
 	wind(kph: number): string {

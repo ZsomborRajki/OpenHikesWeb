@@ -1,6 +1,7 @@
 // Version one stored a LibraryHike by id. Version two separates its list
 // fields from its detail. A new field needs a migration: an older reader
 // must never silently discard it on the next save.
+import { COLORS } from '#lib/trails/curated-trail-facts.ts';
 import * as z from 'zod/mini';
 import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
 import { routePieceRanges } from '#lib/hikes/route.ts';
@@ -22,10 +23,25 @@ const point = z.strictObject({
 	elevation: z.optional(z.number()),
 	seconds: z.optional(z.number())
 });
+const credit = z.nullable(z.string());
+const facts = z.strictObject({
+	waymark: z.nullable(z.strictObject({ color: z.nullable(z.enum(COLORS)), reference: credit })),
+	network: credit,
+	origin: credit,
+	destination: credit,
+	via: credit,
+	maintainer: credit,
+	website: credit,
+	shape: z.nullable(z.enum(['loop', 'pointToPoint']))
+});
 const source = z.discriminatedUnion('kind', [
 	z.strictObject({ kind: z.literal('file'), name: text, track: z.int().check(z.nonnegative()) }),
 	z.strictObject({ kind: z.literal('link'), linkId: z.string().check(z.refine(isLinkId)) }),
-	z.strictObject({ kind: z.literal('trail'), relationId: z.int().check(z.positive()) }),
+	z.strictObject({
+		kind: z.literal('trail'),
+		relationId: z.int().check(z.positive()),
+		facts: z.optional(facts)
+	}),
 	z.strictObject({ kind: z.literal('maker') })
 ]);
 const figures = z.strictObject({

@@ -70,6 +70,11 @@ export class TrailRoutingIndex {
 		});
 	}
 
+	/** Shared with the stroke matcher so it can consider several ways at a junction. */
+	get walking(): TrailGraphIndex {
+		return this.#index;
+	}
+
 	/** What crossing all of edge `edge` costs. */
 	cost(edge: number): number {
 		return this.#costs[edge] ?? Infinity;

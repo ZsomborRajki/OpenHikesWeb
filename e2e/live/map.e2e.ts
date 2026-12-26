@@ -8,6 +8,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { checkDrawing } from './map-drawing.ts';
 import { hasMapColors } from './map-colors.ts';
 import { serveTileServer } from '../support/tiles.ts';
 import { snapshot } from '#lib/hikes/weather.fixtures.ts';
@@ -319,7 +320,7 @@ test('zooms around a fix on the visible map and returns to the hike', async ({ p
 	const before = await centerOf(dot);
 	const label = await scale.innerText();
 	await page.getByText(/^Units ·/).press('Enter');
-	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 	await roads.selectOption('us');
 	await expect(scale).toHaveText(/(mi|ft)\s*$/);
 	await expect(
@@ -489,6 +490,10 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 	await toggle.press('Space');
 	await page.keyboard.press('Escape');
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
+});
+
+test('Draw captures a line on MapLibre without taking over wheel zoom', async ({ page }) => {
+	await checkDrawing(page);
 });
 
 test('repaints the same camera, forest, water and shaded hike in both appearances', async ({

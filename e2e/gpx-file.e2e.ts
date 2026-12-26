@@ -17,13 +17,13 @@ test.describe('Edit a GPX File', () => {
 	}) => {
 		await page.goto('/edit');
 		await expect(page.getByRole('heading', { name: 'Edit a GPX File', level: 1 })).toBeVisible();
-		await expect(page.getByText('nothing is sent anywhere')).toBeVisible();
+		await expect(page.getByText('The file stays on this device')).toBeVisible();
 
 		await chooseFile(page, await loopFile());
 
 		await expect(page.getByRole('heading', { name: 'Edit Route', level: 1 })).toBeVisible();
 		await expect(page.getByText('From the file “thumsee-loop.gpx”.')).toBeFocused();
-		await expect(page.getByText('this edit lives only on this page')).toBeVisible();
+		await expect(page.getByText('Save or download this track before leaving')).toBeVisible();
 		await expect(marker(page, 'End handle on the map')).toBeVisible();
 		await expect.poll(() => legPoints(page, 'solid')).toEqual([49]);
 		await expect(page.getByText('Worked out for the route in the file')).toBeVisible();

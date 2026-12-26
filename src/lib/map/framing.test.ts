@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { withBreathingRoom } from './framing.ts';
+import { framePadding, withBreathingRoom } from './framing.ts';
 
-describe('withBreathingRoom', () => {
+describe('framing a hike', () => {
+	it('clears the panel and chart but leaves at least one pixel of map in each direction', () => {
+		const covered = { top: 0, bottom: 200, left: 400, right: 0 };
+		expect(framePadding(covered, 1200, 800)).toEqual({
+			top: 16,
+			bottom: 216,
+			left: 416,
+			right: 16
+		});
+		const narrow = framePadding(covered, 400, 180);
+		expect(narrow.top + narrow.bottom).toBeCloseTo(179);
+		expect(narrow.left + narrow.right).toBeCloseTo(399);
+		expect(narrow.left / narrow.right).toBeCloseTo(416 / 16);
+	});
+
 	it('gives a subject room on every side, in proportion to its size', () => {
 		const framed = withBreathingRoom({ south: 10, west: 20, north: 12, east: 24 });
 

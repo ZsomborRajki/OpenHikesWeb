@@ -14,6 +14,8 @@ import type { DistanceBasis, HikeFigures } from './edited-figures.ts';
 
 export interface EditableLine {
 	readonly title: string;
+	/** Before falling back to the file name for display. */
+	readonly trackName?: string | null;
 	readonly notes: string | null;
 	/** Two points or more. */
 	readonly route: readonly EditPoint[];
@@ -39,11 +41,19 @@ export function lineOfHike(hike: SharedHike): EditableLine {
 	return { title, notes, route, places, figures, tint, startsAt: null };
 }
 
+// A file picker supplies a basename. Keep the same boundary for dropped
+// files and other sources, before the name can become a title or a source.
+export function localFileName(path: string): string {
+	const name = path.split(/[\\/]/).at(-1)?.trim() ?? '';
+	return name.length ? name : 'Hike.gpx';
+}
+
 /** A line of a GPX file called `fileName`, to edit: named by its track, its file, or the file's name. */
 export function lineOfGpx(line: GpxLine, fileName: string): EditableLine {
 	const stem = boundedTitle(fileName.replace(/\.gpx$/i, ''));
 	return {
 		title: line.name ?? stem ?? UNNAMED,
+		trackName: line.name,
 		notes: line.notes,
 		route: line.route,
 		places: line.places,

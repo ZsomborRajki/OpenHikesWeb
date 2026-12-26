@@ -20,10 +20,15 @@ the hike without installing anything:
 - **What it runs on**: how much of it is paved, gravel, ground or rock, and
   how much is at each difficulty grade, as OpenStreetMap maps its trails.
 - **Its figures**: distance, climb, the highest and lowest points, and the
-  time it took or should take.
+  time it took or should take. A timed walk can also show overall and
+  moving average speeds and each segment between pauses with its distance,
+  time, speed and climb. Speeds use the figures and times in the link.
+  The fastest sustained speed is an estimate because a shared route can
+  have fewer points and filled-in times.
 - **Its elevation**. Move along the chart to read the distance, height,
-  grade and surface at the point marked on the map. Drag across a stretch
-  to zoom the chart and map together. On the keyboard, use the arrows
+  grade and surface at the point marked on the map, plus elapsed time on
+  timed walks. Drag across a stretch to zoom the chart and map together.
+  On the keyboard, use the arrows
   and press Enter at each end. Escape cancels a selection. **Reset Zoom**
   and **Fit to Trail** bring back the full hike.
 - **The hiker's notes**, when they chose to share them.
@@ -76,7 +81,10 @@ Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make)
 - **Choose Start**, **Choose Destination** and **Add Stop** let you search by
   name, enter coordinates or use My Location. You can also click the map or
   use **Search This Area** to choose a hut, spring or summit.
-- Each leg between two stops follows the
+- Turn on **Draw** and drag with a finger, pen or mouse. Zoom in to follow
+  mapped paths. Dashed stretches keep the line you drew. Use two fingers
+  to move the map or the wheel to zoom. Turn Draw off to drag a stop.
+- Each leg between two stops you add individually follows the
   paths mapped in OpenStreetMap, or runs straight with Follow Paths off.
 - **Change it on the map**: drag a stop, click the line to put a stop between
   two others, or click a fainter way beside a leg to take it instead. Every
@@ -110,14 +118,19 @@ removes the focused stop. Escape cancels a drag or lets go of the line.
 Back and Forward still take you between pages.
 
 A shared link works for as long as the hiker shares it. The page’s address
-keeps the current stops of a drawing or the current edit of a shared hike.
+keeps the stops and lines you draw or the current edit of a shared hike.
 Reloading the page restores that version. Anyone you send the address to
 can open it too. Undo and Redo keep earlier versions only in the page’s
 memory. Reloading or closing the page clears that history and any GPX file
 being edited. The file never leaves the browser.
 
 There is no personal library or Google sign-in on the live site.
-This draft tests local storage with synthetic hikes, including a
+In this draft, **Add to My Hikes** keeps a copy of a shared hike or
+waymarked trail even after the original link stops working. Choose **Save**
+for a drawing or **Save as a New Hike** for an edit. **Open in My Hikes**
+returns to that copy. Saving uploads nothing. Keep a GPX file too, since
+this browser can remove saved hikes.
+The draft tests local storage with synthetic hikes, including a
 [separate Safari retention check](e2e/library.md).
 [The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a
 library in this browser, lost if its site data is cleared, with optional backup

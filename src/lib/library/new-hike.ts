@@ -1,0 +1,130 @@
+import type { Coordinate } from '#lib/general/geodesy.ts';
+import { COORDINATE_FACTOR } from '#lib/hikes/polyline.ts';
+import type { SharedHike } from '#lib/hikes/share-document.ts';
+import type { LibraryHike, Summary } from './hike-library.ts';
+
+type Snapshot = Omit<LibraryHike, 'id' | 'date' | 'tint'> & {
+	date: string | null;
+	tint: string | null;
+};
+export interface Candidate {
+	readonly hike: Snapshot;
+	/** Distinguish variants made by editing from the original behind the same link. */
+	readonly changed: boolean;
+	readonly fragment?: string;
+	readonly trackName?: string | null;
+}
+
+export function shared(
+	linkId: string,
+	hike: SharedHike,
+	analysis: LibraryHike['analysis']
+): Candidate {
+	return {
+		changed: false,
+		hike: { ...hike, source: { kind: 'link', linkId }, startsAt: null, analysis }
+	};
+}
+
+function localDay(instant: Date) {
+	const month = String(instant.getMonth() + 1).padStart(2, '0');
+	const day = String(instant.getDate()).padStart(2, '0');
+	return [String(instant.getFullYear()).padStart(4, '0'), month, day].join('-');
+}
+
+// Map gestures can land on any wrapped copy of the world. Keep in-range
+// coordinates exactly as supplied, including both spellings of the dateline.
+function onGlobe<T extends Coordinate>(point: T): T {
+	if (Math.abs(point.longitude) <= 180) return point;
+	const longitude = point.longitude % 360;
+	return {
+		...point,
+		longitude: longitude > 180 ? longitude - 360 : longitude < -180 ? longitude + 360 : longitude
+	};
+}
+
+export function personalCopy(
+	{ hike }: Candidate,
+	id: string,
+	now: Date,
+	tint: string
+): LibraryHike {
+	const { analysis, startsAt } = hike;
+	const first =
+		startsAt === null
+			? undefined
+			: hike.route.find((point) => point.seconds !== undefined)?.seconds;
+	const date =
+		hike.date ??
+		localDay(startsAt !== null && first !== undefined ? new Date(startsAt + 1000 * first) : now);
+	return {
+		...hike,
+		id,
+		date,
+		tint: hike.tint ?? tint,
+		route: hike.route.map(onGlobe),
+		places: hike.places.map(onGlobe),
+		analysis: analysis && {
+			...analysis,
+			difficultyRuns: analysis.difficultyRuns.map((run) => ({
+				...run,
+				coordinates: run.coordinates.map(onGlobe)
+			}))
+		}
+	};
+}
+
+export function originalKey(source: LibraryHike['source']) {
+	switch (source.kind) {
+		case 'link':
+			return 'link/' + source.linkId;
+		case 'trail':
+			return 'trail/' + String(source.relationId);
+		default:
+			return null;
+	}
+}
+
+export function matchCopy(rows: readonly Summary[], key: string) {
+	// Before deterministic keys a saved link or relation could have any ID.
+	return rows.find(
+		(row) => row.id === key || (!row.id.startsWith('edit/') && originalKey(row.source) === key)
+	);
+}
+
+type Digest = (text: string) => Promise<string>;
+// Bound serialization work per turn, especially while dragging a cut on
+// a large file. A file name alone neither identifies nor distinguishes tracks.
+export async function copyKey(candidate: Candidate, digest: Digest, signal: AbortSignal) {
+	const { source, route, places, notes, startsAt } = candidate.hike;
+	const original = originalKey(source);
+	if (original && !candidate.changed) return original;
+	const maker = source.kind === 'maker';
+	const parts: string[] = [];
+	const batch = 2048;
+	for (let i = 0; i < route.length; i += batch) {
+		signal.throwIfAborted();
+		const points = route.slice(i, i + batch).map((point) => {
+			const { latitude, longitude, elevation, seconds, startsSegment, inferred } = onGlobe(point);
+			// A drawing reopens at the precision of its address. Heights and
+			// recovered names are handled separately from the shape.
+			return maker
+				? [Math.round(latitude * COORDINATE_FACTOR), Math.round(longitude * COORDINATE_FACTOR)]
+				: [latitude, longitude, elevation, seconds, !!startsSegment, !!inferred];
+		});
+		parts.push(await digest(JSON.stringify(points)));
+	}
+	const identity =
+		source.kind === 'file'
+			? [source.track, startsAt, candidate.trackName, notes, places]
+			: (original ?? [
+					candidate.fragment,
+					places.map(({ latitude, longitude, name, kind }) => [
+						Math.round(latitude * COORDINATE_FACTOR),
+						Math.round(longitude * COORDINATE_FACTOR),
+						name,
+						kind
+					])
+				]);
+	return (maker ? 'maker/' : 'edit/') + (await digest(JSON.stringify([identity, parts])));
+}
