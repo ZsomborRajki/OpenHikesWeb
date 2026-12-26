@@ -54,6 +54,18 @@ import {
 	type Climb,
 	type LineHeights
 } from '#lib/elevation/line-elevation.ts';
+import { IOS_WAYPOINTS } from '#lib/hikes/gpx/gpx-reader.ts';
+import type { SharedPlace } from '#lib/hikes/share-document.ts';
+import { StopRecovery } from './stop-recovery.svelte.ts';
+import { TrailDraftTracing, type TraceStroke, type Drawing } from './trail-draft-tracing.svelte.ts';
+import { readDrawing, drawingFragment } from './drawing-link.ts';
+import {
+	namedStop,
+	stopWaypoints,
+	withPlaces,
+	type StopChoice,
+	type ReadStopPlaces
+} from './stop-places.ts';
 import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 import { routeProfile, type RouteProfile } from '#lib/hikes/route-profile.ts';
 import type { RouteColoring } from '#lib/hikes/route-shading.ts';
@@ -67,8 +79,8 @@ import {
 	type TrailLegEnds,
 	type TrailLegRouting
 } from '#lib/routing/trail-leg-router.ts';
-import { draftFragment, readDraftFragment, type DraftLinkProblem } from './draft-link.ts';
-import { placementOf, placingStop } from './stop-placement.ts';
+import { type DraftLinkProblem } from './draft-link.ts';
+import { placementOf, placingStop, type StopPlacement } from './stop-placement.ts';
 import { measuredTrail, trailShades } from './trail-shading.ts';
 import {
 	abandoningRouting,
@@ -78,7 +90,6 @@ import {
 	choosingAlternative,
 	describingStop,
 	distancesAlongLine,
-	draftOf,
 	EMPTY_DRAFT,
 	hasRetryableLegs,
 	isRouting,
@@ -96,8 +107,8 @@ import {
 	stopAt,
 	stoppingRouting,
 	type StopSlot,
-	type TrailDraft,
-	type TrailStop
+	type TrailStop,
+	type TrailDraft
 } from './trail-draft.ts';
 
 /** Runs `task` once, `delayMilliseconds` from now, unless the answer is called first. */
@@ -106,6 +117,8 @@ export type Schedule = (task: () => void, delayMilliseconds: number) => () => vo
 /** What a maker is handed: everything it asks, and everything ambient. */
 export interface TrailMakerParts {
 	readonly router: TrailLegRouting;
+	readonly trace?: TraceStroke;
+	readonly readStops?: ReadStopPlaces;
 	readonly heights: HeightReader;
 	readonly schedule: Schedule;
 	readonly now: () => Date;
@@ -128,10 +141,9 @@ export interface TrailFigures {
 export type LinkOutcome =
 	{ readonly ok: true } | { readonly ok: false; readonly problem: DraftLinkProblem };
 
-/** Why a drawing makes no file: it has no line, with fewer than two stops. */
 export type DownloadOutcome =
 	| { readonly ok: true; readonly file: TextFile }
-	| { readonly ok: false; readonly problem: 'tooFewStops' };
+	| { readonly ok: false; readonly problem: 'tooFewStops' | 'tooManyPlaces' };
 
 /** How long the drawing stands still before its climb is asked (TrailDraftElevation.swift:114). */
 const QUIET_MILLISECONDS = 2000;
@@ -140,7 +152,7 @@ const SHORTEST_WALK_SECONDS = 60;
 
 export class TrailMaker {
 	readonly #parts: TrailMakerParts;
-	#history = $state.raw(new EditHistory<TrailDraft>());
+	#history = $state.raw(new EditHistory<Drawing>());
 	readonly #answers = new SvelteMap<string, LegRoute>();
 	#draft = $state.raw<TrailDraft>(EMPTY_DRAFT);
 	#samples = $state.raw<LineHeights | null>(null);
@@ -148,13 +160,20 @@ export class TrailMaker {
 	/** Whether the wait before the climb is asked is running. */
 	#isWaiting = $state(false);
 
+	readonly #names = new StopRecovery();
+	get recovery() {
+		return this.#names.status(this.#draft.stops);
+	}
+	readonly tracing: TrailDraftTracing;
+	readonly #shown = $derived(withPlaces(this.#draft, this.#names.places));
+	readonly #waypoints = $derived(stopWaypoints(this.#shown.stops));
 	readonly #slots = $derived(slotsOf(this.#draft));
 	readonly #distances = $derived(distancesAlongLine(this.#draft));
 	readonly #route = $derived(routeCoordinates(this.#draft));
 	readonly #heighted = $derived(heighted(this.#route, this.#samples));
 	readonly #climb = $derived(this.#samples === null ? null : climbOf(this.#samples));
 	readonly #profile = $derived(this.#samples === null ? null : routeProfile(this.#heighted));
-	readonly #fragment = $derived(draftFragment(this.#draft));
+	readonly #fragment = $derived(drawingFragment(this.#draft));
 	/** What OpenStreetMap says of the line, from the regions held: read only when asked for. */
 	readonly #trail = $derived.by(() => this.#measureTrail());
 
@@ -167,11 +186,12 @@ export class TrailMaker {
 
 	constructor(parts: TrailMakerParts) {
 		this.#parts = parts;
+		this.tracing = new TrailDraftTracing(parts.newId, parts.trace);
 	}
 
 	/** The whole drawing, for whatever reads it: `trail-draft.ts` and `stop-placement.ts` read it further. */
 	get draft(): TrailDraft {
-		return this.#draft;
+		return this.#shown;
 	}
 
 	/** The route list's rows. */
@@ -243,20 +263,39 @@ export class TrailMaker {
 	}
 
 	undo(): void {
-		this.#restore(this.#history.undo(this.#draft));
+		this.#restore(this.#history.undo(this.#drawing()));
 	}
 
 	redo(): void {
-		this.#restore(this.#history.redo(this.#draft));
+		this.#restore(this.#history.redo(this.#drawing()));
 	}
 
 	/** Reuse answers that came in after this draft was saved. Any question
 	 * still out for a shared leg stays out, and a cancelled one starts again. */
-	#restore(saved: TrailDraft | null): void {
-		if (saved === null) return;
-		this.#draft = this.#namingUnnamed(restoringRoutes(saved, this.#answers, this.#draft));
+	#drawing(): Drawing {
+		return { draft: this.#draft, pending: this.tracing.pending };
+	}
+	#record(next?: TrailDraft) {
+		this.#history.record(this.#drawing());
+		if (next) this.tracing.edit(next, (drawing) => this.#accept(drawing));
+		else this.tracing.reset();
+	}
+	draw(points: readonly Coordinate[], reach: number) {
+		const drawing = this.tracing.draw(this.#draft, points, reach);
+		if (!drawing) return;
+		this.#history.record(this.#drawing());
+		this.#accept(drawing);
+	}
+	#accept({ draft, pending }: Drawing) {
+		this.#draft = this.#namingUnnamed(restoringRoutes(draft, this.#answers, this.#draft));
+		if (pending) void this.tracing.resolve(pending, (next) => this.#accept(next));
 		this.#resolveLegs(false);
 		this.#lineDidChange();
+	}
+	#restore(saved: Drawing | null): void {
+		if (saved === null) return;
+		this.tracing.reset(saved.pending);
+		this.#accept(saved);
 	}
 
 	// MARK: Editing
@@ -266,8 +305,11 @@ export class TrailMaker {
 	 * on (`onLeg`), or at the end — see `stop-placement.ts`.
 	 */
 	addStop(at: Coordinate, onLeg?: number): void {
-		const stop = stopAt(this.#parts.newId(), at);
-		this.#editLine((draft) => placingStop(draft, stop, placementOf(draft, onLeg)));
+		this.chooseStop(at, placementOf(this.#draft, onLeg));
+	}
+	chooseStop(at: StopChoice, placement: StopPlacement): void {
+		const stop = namedStop(stopAt(this.#parts.newId(), at), at);
+		this.#editLine((draft) => placingStop(draft, stop, placement));
 	}
 
 	/** Moves the stop at `index` to `to`: what a drag lets go at. Its name and height go. */
@@ -295,7 +337,7 @@ export class TrailMaker {
 	 */
 	setFollowsPaths(follows: boolean): void {
 		if (follows === this.#draft.followsPaths) return;
-		this.#history.record(this.#draft);
+		this.#record();
 		this.#cancelRouting();
 		this.#draft = this.#namingUnnamed(settingFollowsPaths(this.#draft, follows));
 		this.#resolveLegs(false);
@@ -306,7 +348,7 @@ export class TrailMaker {
 	chooseAlternative(legIndex: number, alternative: number): void {
 		const next = choosingAlternative(this.#draft, legIndex, alternative);
 		if (next === this.#draft) return;
-		this.#history.record(this.#draft);
+		this.#record(next);
 		this.#draft = next;
 		this.#lineDidChange();
 	}
@@ -328,34 +370,30 @@ export class TrailMaker {
 	 * drawn. A fragment that cannot be read leaves an empty drawing, and says why.
 	 */
 	openLink(fragment: string): LinkOutcome {
-		const read = readDraftFragment(fragment);
+		this.tracing.reset();
+		const read = readDrawing(fragment, this.#parts.newId);
 		this.#history = new EditHistory();
 		this.#answers.clear();
 		this.#cancelRouting();
-		this.#draft = read.ok
-			? this.#namingUnnamed(
-					draftOf(
-						read.link.stops.map((at) => stopAt(this.#parts.newId(), at)),
-						read.link
-					)
-				)
-			: EMPTY_DRAFT;
+		this.#draft = read.ok ? this.#namingUnnamed(read.draft) : EMPTY_DRAFT;
 		this.#resolveLegs(false);
 		this.#lineDidChange();
+		void this.#names.open(this.#draft.stops, this.#parts.readStops);
 		return read.ok ? { ok: true } : { ok: false, problem: read.problem };
 	}
 
 	/** Throws the drawing away. Follow Paths stays as it was. */
 	clear(): void {
 		if (this.#draft.stops.length === 0) return;
-		this.#history.record(this.#draft);
+		this.#record();
 		this.#cancelRouting();
 		this.#forget();
 		this.#draft = { ...EMPTY_DRAFT, followsPaths: this.#draft.followsPaths };
 	}
 
-	/** Stops asking anything, keeping the drawing: what leaving the maker does. */
 	close(): void {
+		this.#names.clear();
+		this.tracing.reset();
 		this.#history = new EditHistory();
 		this.#answers.clear();
 		this.#cancelRouting();
@@ -363,6 +401,9 @@ export class TrailMaker {
 	}
 
 	// MARK: Saving
+	get waypoints() {
+		return this.#waypoints;
+	}
 
 	/** What the file is called when the hiker names it nothing: "Trail, Dec 3, 2026, 4:05 PM". */
 	defaultTitle(): string {
@@ -375,12 +416,15 @@ export class TrailMaker {
 	 * the line as drawn, a leg still waiting as its straight line, with
 	 * heights where the line has been measured.
 	 */
-	download(title?: string): DownloadOutcome {
+	download(title?: string, additional: readonly SharedPlace[] = []): DownloadOutcome {
+		const places = [...this.#waypoints, ...additional];
+		if (additional.length && places.length > IOS_WAYPOINTS)
+			return { ok: false, problem: 'tooManyPlaces' };
 		if (this.#draft.stops.length < 2) return { ok: false, problem: 'tooFewStops' };
 		const name = boundedTitle(title) ?? this.defaultTitle();
 		return {
 			ok: true,
-			file: gpxFile({ title: name, notes: null, route: this.#heighted, places: [] })
+			file: gpxFile({ title: name, notes: null, route: this.#heighted, places })
 		};
 	}
 
@@ -389,8 +433,8 @@ export class TrailMaker {
 	/** One edit to the stops and, if it changed them, its legs asked about and its climb forgotten. */
 	#editLine(change: (draft: TrailDraft) => TrailDraft): void {
 		const next = change(this.#draft);
-		if (next === this.#draft) return;
-		this.#history.record(this.#draft);
+		if (next === this.#draft || !this.tracing.fits(next)) return;
+		this.#record(next);
 		this.#draft = this.#namingUnnamed(next);
 		this.#resolveLegs(false);
 		this.#lineDidChange();

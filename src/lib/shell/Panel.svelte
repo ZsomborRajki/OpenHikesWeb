@@ -11,19 +11,29 @@
 -->
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import type { PanelLayout } from './panel-layout.ts';
+	import PanelEdge from './PanelEdge.svelte';
+	import { PANEL_WIDTH, type Layout } from './panel-layout.ts';
 	import { detentHeight, nearestDetent, nextDetent, type Detent } from './sheet-detents.ts';
 
 	interface Props {
-		layout: PanelLayout;
+		layout: Layout;
+		preferred: number;
+		column: Snippet | undefined;
 		detent: Detent;
-		windowHeight: number;
+
 		/** Names the screen inside. A new screen starts at its top. */
 		contentKey: string;
 		children: Snippet;
 	}
 
-	let { layout, detent = $bindable(), windowHeight, contentKey, children }: Props = $props();
+	let {
+		layout,
+		detent = $bindable(),
+		preferred = $bindable(),
+		column,
+		contentKey,
+		children
+	}: Props = $props();
 
 	/** How far a pointer travels before a press on the grabber is a drag and not a tap. */
 	const DRAG_THRESHOLD = 4;
@@ -39,12 +49,19 @@
 	/** A drag ends in a click event too. This is how that click is told from a tap. */
 	let endedInDrag = false;
 	let content = $state<HTMLDivElement>();
+	let results = $state<HTMLElement>();
+	// A keyboard reader in the extra column stays with the open detail when it folds away.
+	$effect.pre(() => {
+		if (!column && results?.contains(document.activeElement))
+			content?.querySelector<HTMLButtonElement>('header button')?.focus();
+	});
 	/** The screen last shown, so a new screen can be told from the same one redrawn. */
 	let shownKey = untrack(() => contentKey);
 
-	const height = $derived(drag?.height ?? detentHeight(detent, windowHeight));
+	const height = $derived(drag?.height ?? detentHeight(detent, layout.height));
 
-	$effect(() => {
+	// Reset before the incoming screen restores its focused control and offset.
+	$effect.pre(() => {
 		if (contentKey === shownKey) return;
 		shownKey = contentKey;
 		content?.scrollTo({ top: 0 });
@@ -59,8 +76,8 @@
 	function continueDrag(event: PointerEvent): void {
 		if (drag === null) return;
 		const travel = drag.startY - event.clientY;
-		const lowest = detentHeight('compact', windowHeight);
-		const highest = detentHeight('large', windowHeight);
+		const lowest = detentHeight('compact', layout.height);
+		const highest = detentHeight('large', layout.height);
 		drag = {
 			...drag,
 			height: Math.min(Math.max(drag.startHeight + travel, lowest), highest),
@@ -71,7 +88,7 @@
 	function endDrag(): void {
 		if (drag === null) return;
 		if (drag.moved) {
-			detent = nearestDetent(drag.height, windowHeight);
+			detent = nearestDetent(drag.height, layout.height);
 			endedInDrag = true;
 		}
 		drag = null;
@@ -87,13 +104,18 @@
 	}
 </script>
 
+{#if column}
+	<aside bind:this={results} class="glass" aria-label="Trail results">
+		{@render column()}
+	</aside>
+{/if}
 <main
-	class="panel"
+	class="panel glass"
 	class:dragging={drag !== null}
-	data-layout={layout}
-	style:height={layout === 'bottomSheet' ? `${String(height)}px` : null}
+	data-layout={layout.kind}
+	style:height={layout.kind === 'bottomSheet' ? `${String(height)}px` : null}
 >
-	{#if layout === 'bottomSheet'}
+	{#if layout.kind === 'bottomSheet'}
 		<button
 			type="button"
 			class="grabber"
@@ -105,26 +127,58 @@
 			onclick={stepDetent}
 		></button>
 	{/if}
-	<div class="content" bind:this={content}>
+	{#if layout.kind === 'sidePanel' && layout.maximum > PANEL_WIDTH}
+		<PanelEdge
+			{layout}
+			onResize={(width) => {
+				preferred = width;
+			}}
+		/>
+	{/if}
+	<div id="screen-panel" class="content" bind:this={content}>
 		{@render children()}
 	</div>
 </main>
 
 <style>
-	.panel {
+	.glass {
 		position: absolute;
+		isolation: isolate;
+		border-radius: var(--radius-panel);
+		box-shadow: var(--shadow);
+	}
+
+	/* A filter on the panel itself would trap the fixed chart inside it. */
+	.panel::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		background: var(--material);
+		backdrop-filter: var(--material-blur);
+	}
+
+	aside {
+		background: var(--material);
+		backdrop-filter: var(--material-blur);
+		inset: var(--panel-margin) auto var(--panel-margin) var(--panel-margin);
+		width: var(--list-width);
+		padding: var(--space-5) var(--space-4);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.panel {
 		display: flex;
 		flex-direction: column;
 		border: 0.5px solid var(--material-edge);
-		background: var(--material);
-		box-shadow: var(--shadow);
-		backdrop-filter: var(--material-blur);
 	}
 
 	.panel[data-layout='sidePanel'] {
 		top: var(--panel-margin);
 		bottom: var(--panel-margin);
-		left: var(--panel-margin);
+		left: var(--panel-left);
 		width: var(--panel-width);
 		border-radius: var(--radius-panel);
 	}

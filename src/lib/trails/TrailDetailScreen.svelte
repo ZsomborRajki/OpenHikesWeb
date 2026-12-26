@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { ReadWeather } from '#lib/hikes/weather.ts';
 	import WeatherSection from '#lib/hikes/WeatherSection.svelte';
 	import Download from '@lucide/svelte/icons/download';
@@ -15,6 +16,9 @@
 	import Waymark from './Waymark.svelte';
 
 	interface Props {
+		photos: Snippet;
+		photoMeters: number | undefined;
+		places: Snippet;
 		readWeather: ReadWeather;
 		returning: boolean;
 		detail: TrailDetail;
@@ -29,6 +33,9 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 	let {
+		photos,
+		photoMeters,
+		places,
 		readWeather,
 		returning,
 		detail,
@@ -79,6 +86,7 @@
 	{:else if state.status === 'shown' && detail.line}
 		{@const facts = state.trail.facts}
 		<HikeMeasurements
+			{photoMeters}
 			hike={detail.line}
 			{coloring}
 			{shades}
@@ -96,6 +104,7 @@
 					Surface and difficulty couldn’t be read.
 				</p>{/if}
 		</div>
+		{@render photos()}
 		<section aria-labelledby="on-the-trail">
 			<h2 id="on-the-trail">On the Trail</h2>
 			<dl>
@@ -117,6 +126,7 @@
 				View on OpenStreetMap
 			</a>
 		</section>
+		{@render places()}
 		<WeatherSection route={state.trail.route} {readWeather} />
 		<ActionRow>
 			<ActionButton icon={Download} unavailable={pending} onclick={onDownload}>

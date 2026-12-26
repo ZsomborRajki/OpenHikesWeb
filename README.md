@@ -1,13 +1,22 @@
 # OpenHikes Web
 
-Where hikes shared from OpenHikes, the hiking app for
-[iOS](https://github.com/ZsomborRajki/OpenHikes) and
-[Android](https://github.com/ZsomborRajki/OpenHikesAndroid), open, and where a
-trail can be drawn or a route edited for it:
-[openhikes.app](https://openhikes.app).
+[OpenHikes](https://openhikes.app) opens on a map and a list of waymarked
+**Trails**. Search for a walk or a place, choose **Make a Trail** to draw
+your own or **Import GPX** to edit a file in your browser. The **Trails**
+button takes you back to your results. Download a GPX file before leaving
+the editor to keep your changes.
 
-A hiker shares a hike from the app and sends the link. Whoever opens it sees
-the hike without installing anything:
+Move the map on the front page and the address keeps the approximate map
+center and zoom, even if you used **My Location**. Reopen that address to
+return to the same place. The browser keeps the part after `#` out of
+requests to the server. Anyone you share the full address with can see
+that place too.
+
+A hiker can also share a hike from OpenHikes for
+[iOS](https://github.com/ZsomborRajki/OpenHikes) or
+[Android](https://github.com/ZsomborRajki/OpenHikesAndroid).
+A shared link opens straight to the hike. Choose **Trails** to explore the
+map. The link shows the hike without installing anything.
 
 - **The line on the OpenHikes map**, with its start, its finish and its
   places. Zoom in or out, read distances on the scale, or choose Fit to
@@ -20,37 +29,79 @@ the hike without installing anything:
 - **What it runs on**: how much of it is paved, gravel, ground or rock, and
   how much is at each difficulty grade, as OpenStreetMap maps its trails.
 - **Its figures**: distance, climb, the highest and lowest points, and the
-  time it took or should take.
-- **Its elevation**, to scrub along, with the place under the finger marked
-  on the map.
+  time it took or should take. A timed walk can also show overall and
+  moving average speeds and each segment between pauses with its distance,
+  time, speed and climb. Speeds use the figures and times in the link.
+  The fastest sustained speed is an estimate because a shared route can
+  have fewer points and filled-in times.
+- **Its elevation**. Move along the chart to read the distance, height,
+  grade and surface at the point marked on the map, plus elapsed time on
+  timed walks. Drag across a stretch to zoom the chart and map together.
+  On the keyboard, use the arrows
+  and press Enter at each end. Escape cancels a selection. **Reset Zoom**
+  and **Fit to Trail** bring back the full hike.
 - **The hiker's notes**, when they chose to share them.
 - **A GPX file** to take into another app.
 - **Edit Route**, to make the hike one's own: see below.
 
-[Browse Trails](https://openhikes.app/trails) shows waymarked day hikes from
+In a wide window the chart spans the bottom of the map. Drag the right
+edge of the panel or focus it and use the arrow keys to change its width.
+Reloading restores the default. In the widest windows, opening a trail
+keeps the results beside it so you can select another directly.
+
+In **Map Modes**, choose **Light** or **Dark** for the map, or **Automatic**
+to follow your browser. Reloading the page restores **Automatic**.
+You can also hide or show **Hiking Routes**, on by default.
+International routes are red, national blue, regional orange and local
+teal. Select a marked line to see its name and network or open its day
+hike page. On the keyboard, focus the map, use Shift and the arrow keys
+for small steps and press Enter at the ring. While drawing or editing,
+presses still work on your own route.
+
+In Trails, press **/** to search by name. Use the
+arrow keys and Enter to open a trail or show a place. Coordinates such as
+`47.63, 12.95` work offline. Choose **Search This Area** to find trails near
+the pin, or **Start a Trail Here** to put the first stop there.
+
+[Trails](https://openhikes.app/trails) shows waymarked day hikes from
 OpenStreetMap, nearest the middle of the visible map first. Move the map
 with a drag or the arrow keys, then choose **Search This Area**. Zoom in
 if the map spans more than 200 km. Use **Filter and Sort** to set a length
 range, look for loops, choose a network or waymark color, or sort by length
 or name. After **Apply** or **Search This Area**, send the page address to
-share the search. It includes the approximate area you searched, even if
-you move the map again. Point at a row or tab to it to highlight
+share the search. It includes the approximate area you searched. Moving
+the map leaves those results in place. Point at a row or tab to it to highlight
 its line. Open a row or press a line to see the trail, its waymark and
 who maintains it. The address opens the same trail again. See the climb,
 walking time and trail surface, color the line by steepness or difficulty,
 or choose **Edit Route**. Use **Download GPX** to keep an edit before
 leaving the editor. Back returns to the list and the map you were looking at.
 
+Open a trail or choose **Search This Area** in the trails list to see
+nearby photos from Wikimedia Commons when available. Point at a photo or
+tab to it to find its numbered pin and its position on the elevation chart.
+Open a photo and swipe or use the arrow keys to browse. Pinch, scroll or
+use **+** and **−** to zoom. **Show on Map** takes you to the pin. Press
+Escape to return to the photo you opened. Place cards can also show a
+Wikipedia extract. If your browser requests less data, photos stay off.
+
 Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make):
 
-- **Click the map to put a stop down.** Each leg between two stops follows the
+- **Choose Start**, **Choose Destination** and **Add Stop** let you search by
+  name, enter coordinates or use My Location. You can also click the map or
+  use **Search This Area** to choose a hut, spring or summit.
+- Turn on **Draw** and drag with a finger, pen or mouse. Zoom in to follow
+  mapped paths. Dashed stretches keep the line you drew. Use two fingers
+  to move the map or the wheel to zoom. Turn Draw off to drag a stop.
+- Each leg between two stops you add individually follows the
   paths mapped in OpenStreetMap, or runs straight with Follow Paths off.
 - **Change it on the map**: drag a stop, click the line to put a stop between
   two others, or click a fainter way beside a leg to take it instead. Every
   one of these has a way by the keyboard too.
 - **See what it adds up to**: its distance, climb and walking time, its
   elevation, and its line colored by steepness or difficulty.
-- **Download it as a GPX file**, and open the file with OpenHikes to walk it.
+- **Download it as a GPX file** with named stops and any nearby waypoints
+  you choose. Open the file with OpenHikes to walk it.
 
 Anyone can edit a route too, as the app's Edit Route does: a shared hike's,
 from its Edit Route button, or a GPX file of their own at
@@ -76,11 +127,21 @@ removes the focused stop. Escape cancels a drag or lets go of the line.
 Back and Forward still take you between pages.
 
 A shared link works for as long as the hiker shares it. The page’s address
-keeps the current stops of a drawing or the current edit of a shared hike.
+keeps the stops and lines you draw or the current edit of a shared hike.
 Reloading the page restores that version. Anyone you send the address to
 can open it too. Undo and Redo keep earlier versions only in the page’s
 memory. Reloading or closing the page clears that history and any GPX file
 being edited. The file never leaves the browser.
+
+There is no personal library or Google sign-in on the site.
+[The proposal](AGENTS.md#library-proposal-for-android-and-web) would keep a
+library in this browser, lost if its site data is cleared, with optional backup
+to the hiker’s own Google Drive. Removing that backup would leave local hikes
+intact. Offline checks cover edits to places, recordings and settings in
+Android’s format, which omits sharing keys. Access to the same Drive
+folder is still [untested on real clients](scripts/drive/README.md).
+Tests of the Android sync code [reproduce place loss, links left active
+and deleted hikes returning after a rename](scripts/drive/README.md#release-blockers).
 
 The site also publishes the documents both OpenHikes apps, for iPhone and for
 Android, link to: the [privacy policy](https://openhikes.app/privacy/), the

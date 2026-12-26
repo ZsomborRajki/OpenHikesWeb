@@ -1,12 +1,7 @@
 <script lang="ts">
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import GroupedList from '#lib/design/GroupedList.svelte';
-	import {
-		formatDateTime,
-		formatPercent,
-		formatTemperature,
-		formatWeekday,
-		formatWind
-	} from '#lib/general/formatting.ts';
+	import { formatDateTime, formatPercent, formatWeekday } from '#lib/general/formatting.ts';
 	import type { RoutePoint } from './route.ts';
 	import {
 		validUntil,
@@ -15,6 +10,8 @@
 		type Weather,
 		type ReadWeather
 	} from './weather.ts';
+
+	const units = useUnits();
 
 	let { route, readWeather }: { route: readonly RoutePoint[]; readWeather: ReadWeather } = $props();
 	let weather = $state.raw<Weather | null>(null);
@@ -112,9 +109,8 @@
 		<p>Check local official warnings for the whole route before you set out.</p>
 		<h3>Today · {today.condition}</h3>
 		<p>
-			Low {formatTemperature(today.low)} · High {formatTemperature(today.high)} · Peak wind {formatWind(
-				today.wind
-			)}
+			Low {units.format.temperature(today.low)} · High {units.format.temperature(today.high)} · Peak wind
+			{units.format.wind(today.wind)}
 		</p>
 		<p>Sunrise {today.sunrise ?? 'unavailable'} · Sunset {today.sunset ?? 'unavailable'}</p>
 		<details>
@@ -124,7 +120,9 @@
 				{#each weather.hours as hour, i (i)}
 					<li>
 						<strong>{hour.time} · {hour.condition}</strong>
-						<span>{formatTemperature(hour.temperature)} · Wind {formatWind(hour.wind)}</span>
+						<span>
+							{units.format.temperature(hour.temperature)} · Wind {units.format.wind(hour.wind)}
+						</span>
 						{#if hour.chance !== null}<span>
 								Chance of precipitation {formatPercent(hour.chance / 100)}
 							</span>{/if}
@@ -138,8 +136,10 @@
 				{#each weather.days as day (day.day)}
 					<li>
 						<strong>{formatWeekday(day.day)} · {day.condition}</strong>
-						<span>Low {formatTemperature(day.low)} · High {formatTemperature(day.high)}</span>
-						<span>Peak wind {formatWind(day.wind)}</span>
+						<span>
+							Low {units.format.temperature(day.low)} · High {units.format.temperature(day.high)}
+						</span>
+						<span>Peak wind {units.format.wind(day.wind)}</span>
 						<span>
 							Sunrise {day.sunrise ?? 'unavailable'} · Sunset {day.sunset ?? 'unavailable'}
 						</span>

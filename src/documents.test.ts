@@ -301,6 +301,8 @@ describe('the documents both apps link', () => {
 							'My Location',
 							'Open-Meteo',
 							'https://open-meteo.com/en/terms',
+							'Wikimedia',
+							'24',
 							'90',
 							'U.S. National Weather Service'
 						]
@@ -308,12 +310,35 @@ describe('the documents both apps link', () => {
 							'openstreetmap.org/copyright',
 							'https://open-meteo.com/',
 							'https://www.weather.gov/',
+							'href="https://hiking.waymarkedtrails.org/"',
+							'https://commons.wikimedia.org/',
+							'https://www.wikipedia.org/',
+							'https://creativecommons.org/licenses/by-sa/4.0/',
 							'ESA WorldCover',
 							'creativecommons.org/licenses/by/4.0/',
 							'OpenStreetMap Carto',
 							'Copernicus WorldDEM-30'
 						];
 			for (const reference of references) expect(web, page.address).toContain(reference);
+		}
+	});
+
+	it('links the Android Drive terms and support to the matching privacy controls in every language', () => {
+		for (const language of LANGUAGES) {
+			const privacy = read(language, 'privacy');
+			const android = section(privacy.html, 'android');
+			expect(ids(android), privacy.address).toContain('android-drive');
+			expect(android, privacy.address).toContain('www.googleapis.com');
+			expect(android, privacy.address).toContain('https://policies.google.com/privacy');
+			expect(android, privacy.address).toContain('https://myaccount.google.com/connections');
+			for (const name of ['terms', 'support']) {
+				const page = read(language, name);
+				const part = section(page.html, 'android');
+				expect(siteLinks(part), page.address).toContain(privacy.address + '#android-drive');
+				if (name === 'terms') {
+					expect(part, page.address).toContain('https://www.google.com/drive/terms-of-service/');
+				}
+			}
 		}
 	});
 

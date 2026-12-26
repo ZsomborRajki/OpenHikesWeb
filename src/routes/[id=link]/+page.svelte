@@ -1,6 +1,7 @@
 <!-- A shared hike, opened from its link: on the map, with its figures in the panel. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import PlaceSection from '#lib/places/PlaceSection.svelte';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 	import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
@@ -12,9 +13,14 @@
 
 	let { params }: PageProps = $props();
 
-	const { viewer, trail, scene, files, routeColoring, readWeather } = useApp();
+	const { media, createPlaces, viewer, trail, scene, files, routeColoring, readWeather } = useApp();
 
 	const shown = $derived(viewer.state.status === 'shown' ? viewer.state.hike : null);
+	const browser = $derived(createPlaces(shown?.places.length ?? 0));
+	$effect(() => {
+		const active = browser;
+		return () => active.stop();
+	});
 	const analysis = $derived(
 		trail.measurement.status === 'measured' ? trail.measurement.analysis : null
 	);
@@ -35,15 +41,17 @@
 		if (shown !== null) void trail.measure(shown.route);
 	});
 
+	const base = $derived(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(shown, shades));
 	// The hike is the subject: its line recolored keeps the place a scrub marks on it.
 	$effect(() => {
-		scene.show(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(shown, shades), shown);
+		scene.show(shown === null ? EMPTY_MAP_CONTENT : browser.withPins(base), shown);
 	});
 </script>
 
 {#if viewer.state.status === 'shown'}
 	{@const hike = viewer.state.hike}
 	<HikeScreen
+		homeHref={resolve('/')}
 		{readWeather}
 		{hike}
 		coloring={routeColoring.chosen}
@@ -51,11 +59,19 @@
 		trail={trail.measurement}
 		editHref={resolve('/[id=link]/edit', { id: params.id })}
 		onColor={(coloring) => routeColoring.choose(coloring)}
-		onDownload={() => files.save(gpxFile(hike))}
+		onDownload={() => files.save(gpxFile({ ...hike, places: browser.waypoints(hike.places) }))}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
-	/>
+	>
+		{#snippet places()}<PlaceSection
+				{media}
+				{browser}
+				route={hike.route}
+				area={scene.area}
+			/>{/snippet}
+	</HikeScreen>
 {:else}
 	<HikeStatusScreen
+		homeHref={resolve('/')}
 		status={viewer.state.status === 'loading' ? 'loading' : viewer.state.problem}
 		onRetry={() => void viewer.open(params.id)}
 	/>

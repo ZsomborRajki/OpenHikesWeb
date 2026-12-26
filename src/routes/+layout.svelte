@@ -6,10 +6,17 @@
 	import '#lib/design/tokens.css';
 	import '#lib/design/base.css';
 	import { MAP_ENGINE } from '$app/env/public';
+	import { goto, afterNavigate } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { readList } from '#lib/trails/list-link.ts';
+	import { provideReturn } from './trails/list-return.ts';
+	import { trailFragment, type TrailAddress } from '#lib/trails/trail-address.ts';
+	import HikingRoutes from '#lib/trails/HikingRoutes.svelte';
 	import { page } from '$app/state';
 	import { provideApp } from '#lib/app/app-context.ts';
 	import { composeApp } from '#lib/app/composition.ts';
 	import favicon from '#lib/assets/favicon.svg';
+	import { provideUnits, UnitSettings } from '#lib/general/unit-settings.svelte.ts';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -17,6 +24,23 @@
 
 	const app = composeApp({ mapEngine: MAP_ENGINE, language: navigator.language });
 	provideApp(app);
+	provideReturn({});
+	provideUnits(new UnitSettings(navigator.language));
+	afterNavigate(() => app.scene.showRoutes());
+	function open(address: TrailAddress) {
+		const fragment = trailFragment(address);
+		const front = page.url.pathname === resolve('/');
+		const shallow = front || page.url.pathname === resolve('/trails');
+		const current = (page.shallow?.url ?? page.url).hash;
+		const fromList = shallow && !!readList(current);
+		app.scene.showRoutes();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the selected relation to the resolved trail page
+		void goto((front ? resolve('/') : resolve('/trails')) + fragment, {
+			shallow,
+			persistState: fromList,
+			state: fromList ? { trailId: address.relationId, fromMap: true } : {}
+		});
+	}
 </script>
 
 <svelte:head>
@@ -31,3 +55,12 @@
 >
 	{@render children()}
 </AppShell>
+{#if app.scene.routeSheet}
+	<HikingRoutes
+		scene={app.scene}
+		sheet={app.scene.routeSheet}
+		inspect={app.inspectRoute}
+		{open}
+		close={() => app.scene.showRoutes()}
+	/>
+{/if}

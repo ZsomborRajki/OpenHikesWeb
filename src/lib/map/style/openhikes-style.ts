@@ -1,5 +1,5 @@
 //
-// The OpenHikes map in its light colors, as a MapLibre style: the iOS app's
+// The OpenHikes map in either appearance, as a MapLibre style: the iOS app's
 // default map mode, OpenStreetMap Carto's look, drawn from the owner's own
 // tile server and nothing else.
 //
@@ -7,7 +7,9 @@
 // the adapter loads each icon when the map first asks for it.
 //
 
+import { regionalUnits } from '#lib/general/units.ts';
 import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
+import { darkLayer } from './dark-layer.ts';
 import { groundLayers } from './ground-layers.ts';
 import { labelLayers, placeLayer, waterNameLayer } from './label-layers.ts';
 import { lineLayers } from './line-layers.ts';
@@ -19,8 +21,9 @@ export interface StyleOptions {
 	/** The tile server, with no slash at the end: "https://tiles.openhikes.app". */
 	readonly tileServer: string;
 	readonly archives: TileArchives;
-	/** The reader's language, "de", for the names the map has in it. */
+	/** The full locale formats heights. Its primary language selects map names. */
 	readonly language: string;
+	readonly dark?: boolean;
 }
 
 /**
@@ -29,7 +32,7 @@ export interface StyleOptions {
  * guidelines ask, and ESA WorldCover's to its CC BY 4.0 licence. MapLibre
  * writes a source's attribution into the page as HTML.
  */
-const MAP_ATTRIBUTION = [
+export const MAP_ATTRIBUTION = [
 	link('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors'),
 	`Landcover ${link('https://creativecommons.org/licenses/by/4.0/', '© ESA WorldCover (CC BY 4.0)')}`,
 	'Icons © OpenStreetMap Carto'
@@ -41,26 +44,35 @@ function link(href: string, text: string): string {
 
 export interface Style {
 	readonly version: 8;
+	readonly state: { readonly elevationFeet: { readonly default: boolean } };
 	readonly name: string;
 	readonly sources: Readonly<Record<string, unknown>>;
 	readonly layers: readonly StyleLayer[];
 }
 
-export function openHikesStyle({ tileServer, archives, language }: StyleOptions): Style {
+export function openHikesStyle({
+	tileServer,
+	archives,
+	language: locale,
+	dark = false
+}: StyleOptions): Style {
+	const language = new Intl.Locale(locale).language;
 	const tiles = (archive: string) => [`${tileServer}/${archive}/{z}/{x}/{y}.mvt`];
 	const { basemap, extras } = archives;
-	const layers = [
+	const carto = [
 		...groundLayers(),
 		...roadLayers(),
 		...lineLayers(),
 		...labelLayers(language),
-		pointLayer('extras', language),
-		pointLayer('basemap', language),
+		pointLayer('extras', language, locale),
+		pointLayer('basemap', language, locale),
 		waterNameLayer(language),
 		placeLayer(language)
 	];
+	const layers = (dark ? carto.map(darkLayer) : carto).map(withHaloOpacity);
 	return {
 		version: 8,
+		state: { elevationFeet: { default: regionalUnits(locale).road !== 'metric' } },
 		name: 'OpenHikes',
 		sources: {
 			basemap: {
@@ -84,5 +96,16 @@ export function openHikesStyle({ tileServer, archives, language }: StyleOptions)
 		},
 		// Without extras, what is drawn from them is left out, and the basemap is drawn alone.
 		layers: extras === null ? layers.filter((layer) => layer.source !== 'extras') : layers
+	};
+}
+
+// VectorTileLabelStyle.swift gives the halo 90% opacity in either palette.
+function withHaloOpacity(layer: StyleLayer): StyleLayer {
+	const halo = layer.paint?.['text-halo-color'];
+	if (typeof halo !== 'string') return layer;
+	const rgb = [1, 3, 5].map((i) => Number.parseInt(halo.slice(i, i + 2), 16));
+	return {
+		...layer,
+		paint: { ...layer.paint, 'text-halo-color': 'rgba(' + rgb.join(',') + ',0.9)' }
 	};
 }

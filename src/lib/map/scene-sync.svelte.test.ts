@@ -32,6 +32,9 @@ class RecordingSurface implements MapSurface {
 			this.calls.push('restore');
 		};
 	}
+	moveTo(): void {
+		this.calls.push('moveTo');
+	}
 	zoomBy(): void {
 		this.calls.push('zoomBy');
 	}
@@ -129,6 +132,40 @@ function synced(insets: () => Insets = () => NO_INSETS): {
 }
 
 describe('syncScene', () => {
+	it('moves to a requested photo only once, even as the screen updates', () => {
+		const { scene, surface, stop } = synced();
+		const focus = { ...FRAME, east: 0.1 };
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus, markers: [MARKER] })));
+		expect(surface.framed).toEqual([FRAME, focus]);
+		flushSync(() => scene.show(contentWith({ frame: FRAME, focus: { ...focus } })));
+		expect(surface.framed).toEqual([FRAME, focus, focus]);
+		stop();
+	});
+	it('updates pins without redrawing the same lines and draws them once on a new surface', () => {
+		const { scene, surface, stop } = synced();
+		const base = contentWith({ lines: [LINE] });
+		flushSync(() => scene.show(base));
+		flushSync(() => scene.show({ ...base, markers: [MARKER] }));
+		expect(surface.calls.filter((call) => call === 'setLines')).toHaveLength(1);
+		expect(surface.markers).toEqual([MARKER]);
+		stop();
+		const next = new RecordingSurface();
+		const detach = syncScene(scene, next, () => NO_INSETS);
+		flushSync();
+		expect(next.lines).toBe(base.lines);
+		detach();
+	});
+	it('frames a new view even when its bounds equal the previous search', () => {
+		const { scene, surface, stop } = synced();
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view: {} })));
+		flushSync(() => scene.show(contentWith({ preview: FRAME })));
+		const view = {};
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		expect(surface.framed).toEqual([FRAME, FRAME, FRAME]);
+		stop();
+	});
 	it('saves a named camera and restores it without reframing', () => {
 		const { scene, surface, stop } = synced();
 		const view = {};
@@ -284,6 +321,37 @@ describe('syncScene', () => {
 		expect(scene.area).toBe(area);
 		stop();
 		expect(surface.report).toBeUndefined();
+	});
+	it.each([false, true])(
+		'keeps a chart stretch through recoloring and clears it on a new subject (preview %s)',
+		(preview) => {
+			const { scene, surface } = synced();
+			const content = contentWith(preview ? { preview: FRAME } : { frame: FRAME });
+			const bounds = { ...FRAME, east: 0.2 };
+			flushSync(() => scene.show(content, LINE));
+			flushSync(() => scene.selectStretch({ bounds, startMeters: 40, endMeters: 100 }));
+			flushSync(() => scene.show({ ...content }, LINE));
+			expect(scene.stretch?.bounds).toEqual(bounds);
+			flushSync(() => scene.selectStretch());
+			expect(surface.framed).toEqual([FRAME, bounds, FRAME]);
+			flushSync(() => scene.selectStretch({ bounds, startMeters: 40, endMeters: 100 }));
+			flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+			expect(scene.stretch).toBeUndefined();
+		}
+	);
+	it('opens an address once and prefers the saved camera on return', () => {
+		const { scene, surface } = synced();
+		const view = {};
+		const position = { center: { latitude: 49, longitude: 8 }, zoom: 12 };
+		const list = contentWith({ view, position, frame: null });
+		flushSync(() => scene.show(list));
+		flushSync(() => scene.show({ ...list }));
+		flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+		flushSync(() => scene.show(list));
+		expect(surface.calls.filter((call) => ['moveTo', 'restore'].includes(call))).toEqual([
+			'moveTo',
+			'restore'
+		]);
 	});
 	it('moves the highlight without redrawing anything else', () => {
 		const { scene, surface } = synced();

@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import ElevationChart from './ElevationChart.svelte';
 	import { figureTiles } from './hike-figures.ts';
 	import type { TrailMeasurement } from './hike-trail.ts';
+	import type { HikeTiming } from './hike-timing.ts';
+	import HikeSegments from './HikeSegments.svelte';
 	import HikeStatistics from './HikeStatistics.svelte';
 	import HikeTrailSection from './HikeTrailSection.svelte';
 	import RouteColoringPicker from './RouteColoringPicker.svelte';
@@ -11,7 +14,11 @@
 	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
 
+	const units = useUnits();
+
 	interface Props {
+		timing?: HikeTiming;
+		photoMeters?: number | undefined;
 		hike: Pick<SharedHike, 'route' | 'figures'> & { readonly tint: string | null };
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -24,16 +31,29 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, coloring, shades, trail, readingHeights = false, onColor, onScrub }: Props = $props();
+	let {
+		timing,
+		photoMeters,
+		hike,
+		coloring,
+		shades,
+		trail,
+		readingHeights = false,
+		onColor,
+		onScrub
+	}: Props = $props();
 
 	const profile = $derived(routeProfile(hike.route));
 	const outcome = $derived(coloringOutcome(coloring, shades, trail));
 </script>
 
-<HikeStatistics tiles={figureTiles(hike)} />
+<HikeStatistics tiles={figureTiles(hike, units.format, timing)} />
 
 {#if profile !== null}
 	<ElevationChart
+		route={hike.route}
+		{trail}
+		{photoMeters}
 		{profile}
 		{shades}
 		color={hike.tint ?? 'var(--route-color)'}
@@ -49,5 +69,9 @@
 	{...readingHeights && coloring === 'elevation' ? { caption: 'Reading elevations…' } : {}}
 	onChoose={onColor}
 />
+
+{#if timing && timing.segments.length > 0}
+	<HikeSegments segments={timing.segments} />
+{/if}
 
 <HikeTrailSection trail={trail.status === 'measured' ? trail.analysis : null} />

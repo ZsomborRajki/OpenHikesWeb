@@ -8,6 +8,18 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { checkDrawing } from './map-drawing.ts';
+import { hasMapColors } from './map-colors.ts';
+import { serveTileServer } from '../support/tiles.ts';
+import { snapshot } from '#lib/hikes/weather.fixtures.ts';
+
+// Only the map is live. The static preview has no weather Worker.
+test.beforeEach(async ({ page }) => {
+	await page.route('**/api/photos', (r) => r.fulfill({ json: { photos: [] } }));
+	await page.route('**/api/places/*', (r) => r.fulfill({ json: { article: null, photo: null } }));
+	await page.route('**/api/search/square', (route) => route.fulfill({ json: [] }));
+	await page.route('**/api/weather', (route) => route.fulfill({ json: snapshot() }));
+});
 
 const WALK_ID = 'thumseeWalkFixture0001';
 const WALK = readFileSync(
@@ -123,13 +135,21 @@ test('moves to the archives the manifest names when the first it was given are a
 			route.fulfill({ status: 410, headers: CROSS_ORIGIN, body: 'No such archive' })
 		);
 
-	// The welcome map frames nothing new once it stands, so only its first tiles can tell it.
-	await page.goto('/');
+	// Keep the map too wide for a trail search, which reads its own manifest.
+	await page.goto('/#map=47.000,10.000,5.00');
+	await expect(page.getByText(/Zoom in to search/)).toBeVisible();
 
 	await expect
 		.poll(() => requested.some((url) => /\/planet-\d{8}\/\d+\/\d+\/\d+\.mvt$/.test(url)))
 		.toBe(true);
-	expect(manifests).toBe(2);
+	// The hiking route worker reads its own square manifest. Only the
+	// page reads the basemap manifest, once initially and once on retirement.
+	expect(
+		await page.evaluate(
+			(server) => performance.getEntriesByName(server + '/manifest.json').length,
+			TILE_SERVER
+		)
+	).toBe(2);
 });
 
 test('keeps the hike in view when the window narrows from a desktop’s to a phone’s', async ({
@@ -231,7 +251,7 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	const handle = page.getByRole('button', { name: 'End handle on the map' });
 	await expect(handle).toBeVisible();
 	const end = page.getByRole('slider', { name: 'End of route' });
-	await expect(end).toHaveAttribute('aria-valuetext', '5.3 km');
+	await expect(end).toHaveAttribute('aria-valuetext', '5.3 kilometres');
 	const box = await handle.boundingBox();
 	if (box === null) throw new Error('The end handle is not on the map.');
 	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -241,7 +261,7 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	await page.mouse.move(x - 40, y + 60, { steps: 5 });
 	await page.mouse.up();
 
-	await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 km');
+	await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 kilometres');
 	// An arrow key steps the handle along the line, and the handle keeps the keyboard.
 	const dragged = (await end.getAttribute('aria-valuenow')) ?? '';
 	await handle.focus();
@@ -265,7 +285,7 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	await page.mouse.move(behind.x, behind.y, { steps: 5 });
 	await expect.poll(async () => (await centerOf(startHandle)).x).toBeGreaterThan(atStart.x + 5);
 	await page.mouse.up();
-	await expect(start).toHaveAttribute('aria-valuetext', '0 m');
+	await expect(start).toHaveAttribute('aria-valuetext', '0 metres');
 	await expect.poll(() => centerOf(startHandle)).toEqual(atStart);
 
 	const orangeBefore = await orangePixels(page);
@@ -293,13 +313,22 @@ test('zooms around a fix on the visible map and returns to the hike', async ({ p
 	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
 	const start = page.getByRole('img', { name: 'Start and finish' });
 	await expect(start).toBeInViewport();
-	const dot = page.getByRole('img', { name: 'My Location, accurate to 35 m' });
+	const dot = page.getByRole('img', { name: 'My Location, accurate to 35 metres' });
 	const scale = page.getByRole('img', { name: /^Map scale,/ });
 	await page.getByRole('button', { name: 'My Location' }).click();
 	await expect(dot).toBeInViewport();
 	await expect(start).not.toBeInViewport();
 	const before = await centerOf(dot);
 	const label = await scale.innerText();
+	await page.getByText(/^Units ·/).press('Enter');
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
+	await roads.selectOption('us');
+	await expect(scale).toHaveText(/(mi|ft)\s*$/);
+	await expect(
+		page.getByRole('img', { name: /My Location, accurate to .* feet/ })
+	).toBeInViewport();
+	await roads.selectOption('auto');
+	await expect(scale).toHaveText(label);
 	await page.getByRole('button', { name: 'Zoom in' }).press('Enter');
 	await expect(scale).not.toHaveText(label);
 	const after = await centerOf(dot);
@@ -397,4 +426,143 @@ test('shows nearby waymarked trails and searches only after the camera settles a
 	await expect(row).toBeVisible({ timeout: 20000 });
 	await row.click();
 	await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
+});
+
+// A rendered local line in the uncovered part of the window. Use it
+// as the click target too, so a response alone cannot pass this test.
+async function localRoute(page: Page) {
+	const shot = await page.screenshot({ scale: 'css' });
+	return page.evaluate(async (data) => {
+		const image = new Image();
+		image.src = 'data:image/png;base64,' + data;
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = image.width;
+		canvas.height = image.height;
+		const context = canvas.getContext('2d');
+		if (!context) return null;
+		context.drawImage(image, 0, 0);
+		const pixels = context.getImageData(0, 0, image.width, image.height).data;
+		for (let y = 100; y < image.height - 100; y++) {
+			for (let x = 510; x < image.width - 100; x++) {
+				const i = (y * image.width + x) * 4;
+				if (pixels[i] === 0 && pixels[i + 1] === 102 && pixels[i + 2] === 102) return { x, y };
+			}
+		}
+		return null;
+	}, shot.toString('base64'));
+}
+
+test('reads rendered hiking routes and switches them off and on with the keyboard', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await serveWalk(page);
+	// Keep the selected route card open even for a day hike.
+	await page
+		.context()
+		.route(TILE_SERVER + '/trails-*/**', (route) =>
+			route.fulfill({ status: 204, headers: CROSS_ORIGIN })
+		);
+	await page.goto('/' + WALK_ID);
+	await expect(page.getByRole('img', { name: 'Start and finish' })).toBeVisible();
+	// The docked chart covers the nearest local route at the walk’s opening scale.
+	await page.getByRole('button', { name: 'Zoom out' }).click();
+	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
+	const point = await localRoute(page);
+	if (!point) throw new Error('No local hiking route on the map.');
+	await page.mouse.click(point.x, point.y);
+	const card = page.getByRole('dialog');
+	await expect(card).toContainText(/hiking route|Choose a route/);
+	await page.keyboard.press('Escape');
+	await expect(page.locator('canvas.maplibregl-canvas')).toBeFocused();
+	const modes = page.getByRole('button', { name: 'Map Modes' });
+	const toggle = page.getByRole('switch', { name: 'Hiking Routes' });
+	await modes.press('Enter');
+	await expect(card).toContainText('Waymarked Trails');
+	await expect(toggle).toBeChecked();
+	await toggle.press('Space');
+	await expect(toggle).not.toBeChecked();
+	await page.keyboard.press('Escape');
+	await expect(modes).toBeFocused();
+	await expect.poll(() => localRoute(page)).toBeNull();
+	await modes.press('Enter');
+	await toggle.press('Space');
+	await page.keyboard.press('Escape');
+	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
+});
+
+test('Draw captures a line on MapLibre without taking over wheel zoom', async ({ page }) => {
+	await checkDrawing(page);
+});
+
+test('repaints the same camera, forest, water and shaded hike in both appearances', async ({
+	page
+}) => {
+	test.slow();
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+	await serveWalk(page);
+	await page.goto('/' + WALK_ID);
+	const start = page.getByRole('img', { name: 'Start and finish' });
+	await expect(start).toHaveCSS('background-color', 'rgb(68, 238, 110)');
+	const night = [0x1b3423, 0x215275, 0x30d158];
+	const day = [0xadd19e, 0xaad3df, 0x34c759];
+	await expect.poll(() => hasMapColors(page, night), { timeout: 30000 }).toBe(true);
+	await page.getByRole('button', { name: 'Zoom out' }).click();
+	const camera = await centerOf(start);
+	const modes = page.getByRole('button', { name: 'Map Modes' });
+	await modes.press('Enter');
+	await page.getByRole('radio', { name: 'Automatic' }).press('ArrowRight');
+	await page.keyboard.press('Escape');
+	await expect(start).toHaveCSS('background-color', 'rgb(27, 127, 59)');
+	await expect.poll(() => hasMapColors(page, day), { timeout: 30000 }).toBe(true);
+	expect(await centerOf(start)).toEqual(camera);
+	await modes.press('Enter');
+	await page.getByRole('radio', { name: 'Light' }).press('ArrowLeft');
+	await page.keyboard.press('Escape');
+	await expect.poll(() => hasMapColors(page, night), { timeout: 30000 }).toBe(true);
+	expect(await centerOf(start)).toEqual(camera);
+	expect(errors).toEqual([]);
+});
+
+test('the panned list keeps its exposed center across a wide trail preview', async ({
+	page,
+	context
+}) => {
+	await serveTileServer(context);
+	await page.setViewportSize({ width: 1680, height: 960 });
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 49.3, longitude: 8.31, accuracy: 35 });
+	await page.goto('/trails');
+	const row = page.getByRole('listitem').first().getByRole('button');
+	await expect(row).toBeVisible();
+	await page.getByRole('button', { name: 'My Location' }).click();
+	const dot = page.getByRole('img', { name: /My Location/ });
+	await expect(dot).toBeInViewport();
+	const initial = await centerOf(dot);
+	await page.locator('canvas.maplibregl-canvas').press('Shift+ArrowLeft');
+	await expect.poll(async () => (await centerOf(dot)).x).toBeGreaterThan(initial.x);
+	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeEnabled();
+	const before = await centerOf(dot);
+	await row.press('Enter');
+	await expect(page.getByRole('complementary', { name: 'Trail results' })).toBeVisible();
+	await expect(page.getByRole('slider', { name: 'Position along the trail' })).toBeVisible();
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(row).toBeFocused();
+	await expect.poll(() => centerOf(dot)).toEqual(before);
+	await row.press('Enter');
+	await expect(page.getByRole('complementary', { name: 'Trail results' })).toBeVisible();
+	await page.setViewportSize({ width: 1280, height: 960 });
+	await expect(page.getByRole('complementary', { name: 'Trail results' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(row).toBeFocused();
+	await expect.poll(() => centerOf(dot)).toEqual({ ...before, x: before.x - 200 });
 });
