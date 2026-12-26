@@ -3,7 +3,13 @@
 // line is a complete, dashed drawing in the link from the moment of lift.
 // A deliberate edit of that drawing takes ownership of it. History keeps
 // the unanswered questions too, so Undo can resume a canceled match.
-import { isRepresentable, longitudeNear, type Coordinate } from '#lib/general/geodesy.ts';
+import {
+	isRepresentable,
+	LATITUDE_LIMIT,
+	longitudeNear,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
+import { COORDINATE_FACTOR } from '#lib/hikes/polyline.ts';
 import { asStroke, type TrailStroke } from '#lib/routing/trail-stroke.ts';
 import { fits, MAX_INTERIOR } from './drawing-link.ts';
 import { loose, type Trace } from './trail-stroke-tracer.ts';
@@ -12,6 +18,15 @@ import type { TrailLeg } from './trail-leg.ts';
 import { rebuilt, settingReturnsToStart, type TrailDraft, type TrailStop } from './trail-draft.ts';
 
 export type TraceStroke = (stroke: TrailStroke, signal: AbortSignal) => Promise<Trace>;
+
+// Rounding the last fraction of a degree to six decimals in the link
+// or seven in a GPX file must not carry a point past the iOS map edge.
+const lastLatitude = Math.floor(LATITUDE_LIMIT * COORDINATE_FACTOR) / COORDINATE_FACTOR;
+
+function drawable(point: Coordinate) {
+	return isRepresentable(point) && Math.abs(point.latitude) <= lastLatitude;
+}
+
 interface Held {
 	readonly stroke: TrailStroke;
 	readonly points: readonly TrailStop[];
@@ -113,8 +128,10 @@ export class TrailDraftTracing {
 	}
 
 	fits(draft: TrailDraft) {
-		if (fits(draft)) return true;
-		this.#problem = 'limit';
+		if (!fits(draft)) this.#problem = 'limit';
+		else if (draft.legs.some((leg) => leg.drawing && !leg.coordinates.every(drawable)))
+			this.#problem = 'outside';
+		else return true;
 		return false;
 	}
 
@@ -125,7 +142,7 @@ export class TrailDraftTracing {
 			latitude,
 			longitude: longitudeNear(longitude, 0)
 		}));
-		if (!coordinates.every(isRepresentable)) {
+		if (!coordinates.every(drawable)) {
 			this.#problem = 'outside';
 			return null;
 		}
@@ -135,7 +152,7 @@ export class TrailDraftTracing {
 			return null;
 		}
 		const { draft: drawn, line } = hold(draft, stroke, this.#id);
-		if (!fits(drawn)) return null;
+		if (!this.fits(drawn)) return null;
 		this.#problem = null;
 		// TrailStroke.maximumReachMeters
 		const ask = draft.followsPaths && stroke.reach <= 400 && !!this.#trace;
@@ -180,9 +197,8 @@ export class TrailDraftTracing {
 		this.#found.set(line.stroke, trace);
 		this.#request = null;
 		const drawing = replace(this.#pending, line, trace, this.#id);
-		if (!fits(drawing.draft)) {
+		if (!this.fits(drawing.draft)) {
 			this.#pending = null;
-			this.#problem = 'limit';
 			return;
 		}
 		this.#pending = drawing.pending;

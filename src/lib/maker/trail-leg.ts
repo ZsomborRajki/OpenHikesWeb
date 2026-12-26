@@ -281,18 +281,23 @@ export function splitDrawing(leg: TrailLeg, legs: readonly TrailLeg[], index: nu
 export function joinedDrawing(
 	before: readonly TrailLeg[],
 	after: readonly TrailLeg[],
-	index: number
+	index: number,
+	loop: boolean
 ) {
-	const left = before[index - 1],
+	// Removing the first stop rotates the loop. Its two sides become
+	// the way back to the new start, one slot earlier than before.
+	const rotates = index === 0 && loop;
+	const slot = rotates ? after.length - 1 : index - 1;
+	const left = before.at(index - 1),
 		right = before[index],
-		leg = after[index - 1];
+		leg = after[slot];
 	if (!left?.drawing || !right?.drawing || !leg) return after;
 	const result = [...after];
 	if (left.splitFrom && left.splitFrom === right.splitFrom && left.splitFrom.key === leg.key)
-		result[index - 1] = left.splitFrom;
+		result[slot] = left.splitFrom;
 	else {
 		const kind = left.drawing === right.drawing ? left.drawing : 'unchecked';
-		result[index - 1] = drawnLeg(leg, kind, flattened([left, right]));
+		result[slot] = drawnLeg(leg, kind, flattened([left, right]));
 	}
 	return result;
 }

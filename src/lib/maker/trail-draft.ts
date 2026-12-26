@@ -288,7 +288,7 @@ export function removingStop(draft: TrailDraft, index: number): TrailDraft {
 	const leftIndex = index === 0 ? 1 : 0;
 	const wasDestination = kept.length === 1 && roleOf(draft, leftIndex).kind === 'end';
 	const next = rebuilt({ ...draft, stops: kept, startIsOpen: wasDestination });
-	return { ...next, legs: joinedDrawing(draft.legs, next.legs, index) };
+	return { ...next, legs: joinedDrawing(draft.legs, next.legs, index, next.returnsToStart) };
 }
 
 /** The stop at `index` moved one place up the list or down it: Move Up and Move Down. */

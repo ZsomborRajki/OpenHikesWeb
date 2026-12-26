@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LATITUDE_LIMIT } from '#lib/general/geodesy.ts';
 import { ridge } from '#lib/routing/trail-stroke.fixtures.ts';
 import { TrailMaker } from './trail-maker.svelte.ts';
 import { ManualSchedule, ScriptedHeights, ScriptedRouter } from './trail-maker.fixtures.ts';
@@ -162,6 +163,21 @@ describe('holding a line until its paths arrive', () => {
 		maker.setReturnsToStart(true);
 		expect(maker.draft.legs.at(-1)?.drawing).toBeUndefined();
 	});
+	it('keeps both drawn sides when removing the first stop rotates a loop', () => {
+		const { maker } = subject();
+		maker.setFollowsPaths(false);
+		const left = ridge(47.722, -250);
+		const right = ridge(47.722, 250);
+		maker.draw([a, left, c, right, a], 40);
+		expect(maker.draft.stops).toHaveLength(4);
+		expect(maker.draft.returnsToStart).toBe(true);
+		maker.removeStop(0);
+		expect(maker.draft.returnsToStart).toBe(true);
+		expect(maker.routeCoordinates).toEqual([left, c, right, a, left]);
+		const link = maker.fragment;
+		expect(maker.openLink(link)).toEqual({ ok: true });
+		expect(maker.draft.legs.at(-1)?.coordinates).toHaveLength(3);
+	});
 	it('keeps endpoint identities when a provisional bend disappears', async () => {
 		const { maker, settle } = subject();
 		maker.draw([a, ridge(47.722, 90), c], 40);
@@ -204,6 +220,23 @@ describe('holding a line until its paths arrive', () => {
 		const old = draftFragment({ ...EMPTY_DRAFT, stops: [pole] });
 		expect(maker.openLink(old)).toEqual({ ok: true });
 		expect(maker.fragment).toBe(old);
+	});
+	it.each([1, -1])('keeps both link and GPX rounding inside the map at sign %i', async (sign) => {
+		const { maker, settle } = subject();
+		const edge = ridge(sign * LATITUDE_LIMIT);
+		const near = ridge(sign * 85.05);
+		const safe = ridge(sign * 85.051128);
+		maker.draw([near, edge], 20);
+		expect(maker.tracing.problem).toBe('outside');
+		expect(maker.fragment).toBe('');
+		maker.draw([near, safe], 20);
+		const original = maker.fragment;
+		expect(original).not.toBe('');
+		await settle(0, [near, edge, safe]);
+		expect(maker.fragment).toBe(original);
+		expect(maker.tracing.problem).toBe('outside');
+		expect(maker.openLink(original)).toEqual({ ok: true });
+		expect(maker.routeCoordinates.at(-1)?.latitude).toBe(safe.latitude);
 	});
 	it('keeps a line when tracing is off or too wide and ignores slips', () => {
 		const { maker, asks } = subject();
