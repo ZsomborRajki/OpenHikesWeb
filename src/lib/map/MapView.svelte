@@ -120,6 +120,17 @@
 		z-index: 1;
 	}
 
+	.surface :global(button[aria-haspopup='dialog']:not(:has(img))) {
+		background: var(--map-route-color);
+		color: var(--map-on-route-color);
+		font: var(--text-subheadline-strong);
+	}
+
+	.surface :global(button[aria-haspopup='dialog'][aria-current='true']) {
+		z-index: 2;
+		outline: var(--map-dot-edge) solid var(--map-emphasis);
+	}
+
 	.failure {
 		position: absolute;
 		top: var(--space-4);

@@ -8,10 +8,13 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { serveTileServer } from '../support/tiles.ts';
 import { snapshot } from '#lib/hikes/weather.fixtures.ts';
 
 // Only the map is live. The static preview has no weather Worker.
 test.beforeEach(async ({ page }) => {
+	await page.route('**/api/photos', (r) => r.fulfill({ json: { photos: [] } }));
+	await page.route('**/api/places/*', (r) => r.fulfill({ json: { article: null, photo: null } }));
 	await page.route('**/api/search/square', (route) => route.fulfill({ json: [] }));
 	await page.route('**/api/weather', (route) => route.fulfill({ json: snapshot() }));
 });
@@ -488,7 +491,7 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 // Scan only exposed map, clear of the chart and its key.
 async function hasMapColors(page: Page, colors: number[]): Promise<boolean> {
 	const shot = await page.screenshot({
-		clip: { x: 510, y: 70, width: 670, height: 640 },
+		clip: { x: 510, y: 70, width: 670, height: 440 },
 		scale: 'css'
 	});
 	return page.evaluate(
@@ -548,4 +551,39 @@ test('repaints the same camera, forest, water and shaded hike in both appearance
 	await expect.poll(() => hasMapColors(page, night), { timeout: 30000 }).toBe(true);
 	expect(await centerOf(start)).toEqual(camera);
 	expect(errors).toEqual([]);
+});
+
+test('the panned list keeps its exposed center across a wide trail preview', async ({
+	page,
+	context
+}) => {
+	await serveTileServer(context);
+	await page.setViewportSize({ width: 1680, height: 960 });
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await context.grantPermissions(['geolocation']);
+	await context.setGeolocation({ latitude: 49.3, longitude: 8.31, accuracy: 35 });
+	await page.goto('/trails');
+	const row = page.getByRole('listitem').first().getByRole('button');
+	await expect(row).toBeVisible();
+	await page.getByRole('button', { name: 'My Location' }).click();
+	const dot = page.getByRole('img', { name: /My Location/ });
+	await expect(dot).toBeInViewport();
+	const initial = await centerOf(dot);
+	await page.locator('canvas.maplibregl-canvas').press('Shift+ArrowLeft');
+	await expect.poll(async () => (await centerOf(dot)).x).toBeGreaterThan(initial.x);
+	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeEnabled();
+	const before = await centerOf(dot);
+	await row.press('Enter');
+	await expect(page.getByRole('complementary', { name: 'Trail results' })).toBeVisible();
+	await expect(page.getByRole('slider', { name: 'Position along the trail' })).toBeVisible();
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(row).toBeFocused();
+	await expect.poll(() => centerOf(dot)).toEqual(before);
+	await row.press('Enter');
+	await expect(page.getByRole('complementary', { name: 'Trail results' })).toBeVisible();
+	await page.setViewportSize({ width: 1280, height: 960 });
+	await expect(page.getByRole('complementary', { name: 'Trail results' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(row).toBeFocused();
+	await expect.poll(() => centerOf(dot)).toEqual({ ...before, x: before.x - 200 });
 });

@@ -285,7 +285,10 @@ rollback, then remove it. Only CI deploys the binding change.
 The page is one window-sized map with a glass panel over it. `AppShell` draws
 both and is the only code that measures the window. `panelLayout` decides the
 shape: a panel beside the map where there is room, a sheet with detents over
-it on a phone. Every route is a screen inside the panel, so the map outlives
+it on a phone. The shell keeps the preferred width in page memory, clamped
+for the current window. It reserves room for a previous trail list and
+the measured height of the elevation chart when they fit beside the
+panel. The chart keeps its focus as it moves. Every route is a screen inside the panel, so the map outlives
 navigation.
 
 ### Folders are product domains
@@ -352,6 +355,7 @@ that picks its adapter.
 
 | Port               | Declared in                   | Adapters                                                     |
 | ------------------ | ----------------------------- | ------------------------------------------------------------ |
+| `Media`            | `places/photos/media.ts`      | `HttpMedia`                                                  |
 | `Locate`           | `map/map-controls.ts`         | `browserLocation`                                            |
 | `MapSurface`       | `map/map-surface.ts`          | `MapLibreMapSurface` (the OpenHikes map), `SketchMapSurface` |
 | `SharedHikeSource` | `hikes/shared-hike-source.ts` | `HttpSharedHikeSource`, `InMemorySharedHikeSource`           |
@@ -494,7 +498,7 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   squares of the regions a line's points fall in, and merges them at the
   nodes they share (`trail-graph-loader.ts`).
 - A line is measured against the trails alone, in one walk that gives its
-  surfaces, its SAC grades and the stretches of each grade
+  surfaces, its SAC grades and the stretches of each surface and grade
   (`trail-breakdown.ts`).
 - A graph with a region missing measures nothing (`hikes/hike-trail.ts`).
 - The page measures the trail under the hike on show once each time it opens

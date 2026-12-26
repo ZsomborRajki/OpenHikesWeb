@@ -16,6 +16,8 @@
 	import Waymark from './Waymark.svelte';
 
 	interface Props {
+		photos: Snippet;
+		photoMeters: number | undefined;
 		places: Snippet;
 		readWeather: ReadWeather;
 		returning: boolean;
@@ -31,6 +33,8 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 	let {
+		photos,
+		photoMeters,
 		places,
 		readWeather,
 		returning,
@@ -82,6 +86,7 @@
 	{:else if state.status === 'shown' && detail.line}
 		{@const facts = state.trail.facts}
 		<HikeMeasurements
+			{photoMeters}
 			hike={detail.line}
 			{coloring}
 			{shades}
@@ -99,6 +104,7 @@
 					Surface and difficulty couldn’t be read.
 				</p>{/if}
 		</div>
+		{@render photos()}
 		<section aria-labelledby="on-the-trail">
 			<h2 id="on-the-trail">On the Trail</h2>
 			<dl>

@@ -74,12 +74,53 @@ export function steepnessRuns(route: readonly RoutePoint[]): ShadedRun[] {
 	const measures = measured(route);
 	const heights = smoothedFrom(measures, route);
 	const builder = new StretchBuilder(heights);
+	walkGrades(route, measures, heights, (start, end, length, tail) => {
+		if (tail) builder.closeTail(start, end, length);
+		else builder.add(start, end, length);
+	});
+	return absorbingShort(builder.stretches).map(({ shade, start, end }) => ({
+		shade,
+		coordinates: route.slice(start, end + 1),
+		startMeters: at(measures.along, start),
+		endMeters: at(measures.along, end)
+	}));
+}
+
+/** The signed rise per meter, before the color scale joins short stretches. */
+export function gradeReader(route: readonly RoutePoint[]) {
+	const measures = measured(route);
+	const heights = smoothedFrom(measures, route);
+	const ends: number[] = [];
+	const grades: { start: number; grade: number }[] = [];
+	walkGrades(route, measures, heights, (start, end, length) => {
+		if (length <= 0) return;
+		ends.push(at(measures.along, end));
+		grades.push({
+			start: at(measures.along, start),
+			grade: (at(heights, end) - at(heights, start)) / length
+		});
+	});
+	return (meters: number) => {
+		// At a pause sampleAt reads the point where walking stopped.
+		const i = firstIndexPast(ends, meters);
+		const index = at(ends, i - 1) === meters ? i - 1 : i;
+		const window = grades[index];
+		return window && window.start <= meters ? window.grade : null;
+	};
+}
+
+function walkGrades(
+	route: readonly RoutePoint[],
+	measures: Measures,
+	heights: readonly number[],
+	visit: (start: number, end: number, length: number, tail: boolean) => void
+) {
 	for (const { start, end } of routePieceRanges(route)) {
 		let windowStart: number | null = null;
 		let windowLength = 0;
 		for (let index = start; index < end; index++) {
 			if (Number.isNaN(at(heights, index))) {
-				if (windowStart !== null) builder.closeTail(windowStart, index - 1, windowLength);
+				if (windowStart !== null) visit(windowStart, index - 1, windowLength, true);
 				windowStart = null;
 				continue;
 			}
@@ -90,18 +131,12 @@ export function steepnessRuns(route: readonly RoutePoint[]): ShadedRun[] {
 			}
 			windowLength += at(measures.legs, index);
 			if (windowLength < WINDOW_METERS) continue;
-			builder.add(windowStart, index, windowLength);
+			visit(windowStart, index, windowLength, false);
 			windowStart = index;
 			windowLength = 0;
 		}
-		if (windowStart !== null) builder.closeTail(windowStart, end - 1, windowLength);
+		if (windowStart !== null) visit(windowStart, end - 1, windowLength, true);
 	}
-	return absorbingShort(builder.stretches).map(({ shade, start, end }) => ({
-		shade,
-		coordinates: route.slice(start, end + 1),
-		startMeters: at(measures.along, start),
-		endMeters: at(measures.along, end)
-	}));
 }
 
 /**

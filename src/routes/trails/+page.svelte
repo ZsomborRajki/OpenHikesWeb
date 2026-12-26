@@ -4,6 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { useApp } from '#lib/app/app-context.ts';
+	import { useCompanion } from '#lib/shell/companion.svelte.ts';
+	import TrailRows from '#lib/trails/TrailRows.svelte';
 	import TrailScreen from '#lib/trails/TrailScreen.svelte';
 	import { placeMap, trailMap } from '#lib/trails/trail-map.ts';
 	import { withinRadius } from '#lib/trails/trail-search.ts';
@@ -14,6 +16,8 @@
 	import type { Place } from '#lib/trails/name-search.ts';
 	import Find from '../Find.svelte';
 
+	import { areaPhotos } from '#lib/places/photos/selection.ts';
+	import PhotoStrip from '#lib/places/photos/PhotoStrip.svelte';
 	let place = $state.raw<Place>();
 	async function navigate(fragment: string, id?: number): Promise<void> {
 		restore = undefined;
@@ -30,11 +34,22 @@
 			state: id ? { trailId: id } : {}
 		});
 	}
-	const { scene, createTrailBrowser } = useApp();
+	const { scene, createTrailBrowser, createGallery, photoSearch, media } = useApp();
+	const gallery = createGallery();
+	function searchPhotos() {
+		if (!media.saveData()) photoSearch.request(browser.fragment);
+	}
 	const browser = createTrailBrowser();
 	let hash = $derived((page.shallow?.url ?? page.url).hash);
 	const shared = $derived(readSearch(hash));
 	const detail = $derived(Boolean(hash) && !shared);
+	const requested = $derived(!place && shared && photoSearch.requested(hash));
+	$effect(() => {
+		if (!requested || media.saveData()) return;
+		const link = untrack(() => shared);
+		if (link) untrack(() => void gallery.search(areaPhotos(link.area)));
+		return () => gallery.clear();
+	});
 	const address = $derived(readTrailAddress(hash));
 	// Keep a place the reader has already zoomed to. From the broad
 	// opening map, begin with the walks around Haßloch.
@@ -79,17 +94,26 @@
 	let restore = $state<number>();
 	function open(id: number): void {
 		const trail = browser.trails.find((t) => t.relationId === id);
-		if (!trail || detail) return;
+		if (!trail || id === address?.relationId) return;
 		restore = id;
 		highlight = undefined;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- append the relation's fragment to the resolved list
 		void goto(resolve('/trails') + trailFragment(trail), {
 			shallow: true,
 			// A reload can return to the search in the preceding history entry.
-			persistState: Boolean(shared),
+			replace: detail,
+			persistState: Boolean(shared) || (detail && !!lastList),
 			state: { trailId: id }
 		});
 	}
+	const companion = useCompanion();
+	const comparing = $derived(!!address && browser.trails.length > 0);
+	const listed = $derived(browser.trails.find((t) => t.relationId === address?.relationId));
+	$effect(() => {
+		if (!comparing || page.state.editingTrail) return;
+		companion(results);
+		return () => companion();
+	});
 	function back(): void {
 		if (address && page.state.trailId === address.relationId) history.back();
 		else void goto(resolve('/trails'), { shallow: true, replace: true });
@@ -107,13 +131,16 @@
 			current = false;
 		};
 	});
+	const content = $derived(trailMap(browser.trails, highlight, frame, open));
 	$effect(() => {
 		if (!detail) {
-			const content = trailMap(browser.trails, highlight, frame, open);
-			scene.show(place ? placeMap(place) : { ...content, view: frame ?? bareView });
+			scene.show(
+				place ? placeMap(place) : gallery.withPins({ ...content, view: frame ?? bareView })
+			);
 		}
 	});
 	onDestroy(() => {
+		gallery.clear();
 		browser.stop();
 	});
 </script>
@@ -125,17 +152,17 @@
 	}}
 />
 
+{#snippet results()}
+	{#if address}<TrailRows {browser} {open} current={address.relationId} />{/if}
+{/snippet}
+
 {#if detail}
 	{#key hash}
-		<TrailPage
-			{address}
-			listed={browser.trails.find((t) => t.relationId === address?.relationId)}
-			{frame}
-			{back}
-		/>
+		<TrailPage {comparing} {address} {listed} {frame} {back} />
 	{/key}
 {:else}
 	<TrailScreen
+		{searchPhotos}
 		{browser}
 		{write}
 		{restore}
@@ -147,6 +174,7 @@
 		}}
 		previewing={!!place}
 	>
+		{#snippet photos()}<PhotoStrip {gallery} heading="Photos in This Area" />{/snippet}
 		{#snippet find()}<Find bind:place {navigate} />{/snippet}
 	</TrailScreen>
 {/if}

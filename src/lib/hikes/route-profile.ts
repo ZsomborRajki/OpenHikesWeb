@@ -153,3 +153,24 @@ function firstIndexAtOrPast(samples: readonly ProfileSample[], distanceMeters: n
 function mix(from: number, to: number, fraction: number): number {
 	return from + (to - from) * fraction;
 }
+
+/** Keep the original distance axis, all bends and the two interpolated ends. */
+export function profileStretch(profile: RouteProfile, from: number, to: number): RouteProfile {
+	const startMeters = Math.min(from, to);
+	const endMeters = Math.max(from, to);
+	// A pause has two points at one distance. When starting there keep
+	// both or the next scrub will cut across the gap between them.
+	const samples = profile.samples.slice(
+		firstIndexAtOrPast(profile.samples, startMeters),
+		firstIndexAtOrPast(profile.samples, endMeters)
+	);
+	if (samples[0]?.distanceMeters !== startMeters) samples.unshift(sampleAt(profile, startMeters));
+	samples.push(sampleAt(profile, endMeters));
+	let minimumMeters = Infinity;
+	let maximumMeters = -Infinity;
+	for (const sample of samples) {
+		minimumMeters = Math.min(minimumMeters, sample.elevationMeters);
+		maximumMeters = Math.max(maximumMeters, sample.elevationMeters);
+	}
+	return { samples, startMeters, endMeters, minimumMeters, maximumMeters };
+}

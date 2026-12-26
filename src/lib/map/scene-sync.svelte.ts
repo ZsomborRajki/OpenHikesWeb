@@ -16,6 +16,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 	let framed: Bounds | null = null;
 	const views = new WeakMap<object, () => void>();
 	let showing: object | undefined;
+	let focused: MapContent['focus'];
 	function showFrame(frame: Bounds | null, view: object | undefined) {
 		if (showing && showing !== view) views.set(showing, surface.saveView());
 		const saved = view && view !== showing ? views.get(view) : undefined;
@@ -28,6 +29,23 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 	let restore: (() => void) | undefined;
 	let previewed: Bounds | null = null;
 
+	function positionCamera(content: MapContent) {
+		const stretch = scene.stretch?.bounds;
+		const preview = content.preview ? (stretch ?? content.preview) : null;
+		if (preview) {
+			restore ??= surface.saveView();
+			if (!isSameBounds(preview, previewed)) surface.frame(preview);
+		} else {
+			restore?.();
+			restore = undefined;
+			showFrame(stretch ?? content.frame, content.view);
+		}
+		previewed = preview ?? null;
+		const focus = content.focus;
+		if (focus && focus !== focused) surface.frame(focus);
+		focused = focus;
+	}
+
 	return $effect.root(() => {
 		// Declared first, so the first frame is taken inside the insets.
 		$effect(() => {
@@ -35,23 +53,14 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 		});
 
 		$effect(() => {
-			const { lines, markers, frame, interaction } = scene.content;
+			const { lines, markers, interaction } = scene.content;
 			surface.setInteraction(interaction);
 			if (lines !== drawn) {
 				surface.setLines(lines);
 				drawn = lines;
 			}
 			surface.setMarkers(markers, scene.content.dragOrigin);
-			const preview = scene.content.preview;
-			if (preview) {
-				restore ??= surface.saveView();
-				if (!isSameBounds(preview, previewed)) surface.frame(preview);
-			} else {
-				restore?.();
-				restore = undefined;
-				showFrame(frame, scene.content.view);
-			}
-			previewed = preview ?? null;
+			positionCamera(scene.content);
 		});
 
 		$effect(() => {

@@ -313,6 +313,25 @@ describe('the documents both apps link', () => {
 		}
 	});
 
+	it('links the Android Drive terms and support to the matching privacy controls in every language', () => {
+		for (const language of LANGUAGES) {
+			const privacy = read(language, 'privacy');
+			const android = section(privacy.html, 'android');
+			expect(ids(android), privacy.address).toContain('android-drive');
+			expect(android, privacy.address).toContain('www.googleapis.com');
+			expect(android, privacy.address).toContain('https://policies.google.com/privacy');
+			expect(android, privacy.address).toContain('https://myaccount.google.com/connections');
+			for (const name of ['terms', 'support']) {
+				const page = read(language, name);
+				const part = section(page.html, 'android');
+				expect(siteLinks(part), page.address).toContain(privacy.address + '#android-drive');
+				if (name === 'terms') {
+					expect(part, page.address).toContain('https://www.google.com/drive/terms-of-service/');
+				}
+			}
+		}
+	});
+
 	it('dates a policy once, and each translation as its original', () => {
 		const misdated = PAGES.filter((page) => {
 			const found = dates(page.html);
