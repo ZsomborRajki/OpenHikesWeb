@@ -354,9 +354,18 @@ Screens describe the map; they never touch it.
   `trail-search.ts` splits a search at the date line and sets the app’s
   limits. `TrailBrowser` cancels a superseded request or one left behind.
 - The trails archive files a waymarked day hike under the middle of its box,
-  so the page reads past the edges, sorts the routes that touch the visible
-  map and joins only the lines it needs. A failed square leaves a partial
+  so the page reads past the edges. It joins the lines that touch the
+  search area once per search, keeping their lengths, facts and packed
+  coordinates. Decoding and joining yield between relations so input can
+  interrupt a large search. Only the displayed page expands its lines
+  back into coordinates. Filters
+  and sorting run on that set before the page limit, without reading any
+  more squares. A failed square leaves a partial
   answer, or no answer if every square failed.
+- The `#search=` fragment remembers the last requested rectangle, center,
+  filters and order. The search rounds the rectangle outward and its
+  center to thousandths of a degree. A link searches that same area on
+  another screen even when the map fits more around it.
 - A row and its line open the same detail. The fragment of
   `/trails#<relation>@<latitude>,<longitude>` carries the relation and its
   box center. A reload checks that cell first. On a miss it checks the cell
