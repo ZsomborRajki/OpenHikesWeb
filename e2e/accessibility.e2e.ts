@@ -75,6 +75,14 @@ test.describe('accessibility', () => {
 		await expect(page.getByRole('heading', { name: 'Invalid Trail Link' })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
 	});
+	test('waymarked trail filters and invalid lengths', async ({ page }) => {
+		await page.goto('/trails');
+		await page.getByText('Filter and Sort').click();
+		await page.getByLabel('Minimum (km)').fill('-4');
+		await page.getByRole('button', { name: 'Apply' }).click();
+		await expect(page.getByRole('alert')).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('waymarked trails, detail, moved map and zoom limit', async ({ page }) => {
 		await page.goto('/trails');
 		const row = page.getByRole('listitem').first().getByRole('button');

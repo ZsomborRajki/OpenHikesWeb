@@ -6,11 +6,11 @@ import { envelope, packedFile, step, strings } from '#lib/tiles/packed-bytes.fix
 import { CELLS, goldenCellFile } from './trail-cell.fixtures.ts';
 import { trailCells } from './trail-cell-grid.ts';
 import { trailSearch } from './trail-search.ts';
-import { readTrails } from './trail-cell-library.ts';
+import { ALL_TRAILS, trailPage } from './trail-filters.ts';
+import { readTrails, type Answer } from './trail-cell-library.ts';
 
 const search = {
 	center: { latitude: 49.35, longitude: 8.27 },
-	limit: 3,
 	boxes: [{ south: 49, west: 8.25, north: 49.5, east: 8.5 }]
 };
 const golden = Object.fromEntries(
@@ -44,10 +44,16 @@ function alongEquator(file: Uint8Array, longitude = 0) {
 		trailCells(boxes).map((tile) => [squareKey('trails', tile), file])
 	);
 	return readTrails(
-		{ center: { latitude: 0, longitude }, limit: 10, boxes },
+		{ center: { latitude: 0, longitude }, boxes },
 		new InMemorySquareSource(copies),
 		inflateRaw
 	);
+}
+
+function page(answer: Answer, limit = 1) {
+	return answer.status === 'unavailable'
+		? answer
+		: { ...answer, ...trailPage(answer.trails, search.center, ALL_TRAILS, limit) };
 }
 
 describe('day hikes from the squares', () => {
@@ -78,7 +84,7 @@ describe('day hikes from the squares', () => {
 	});
 	it('offers the nearest three by box center with their lines and facts', async () => {
 		const answer = await readTrails(search, new InMemorySquareSource(golden), inflateRaw);
-		expect(answer).toMatchObject({
+		expect(page(answer, 3)).toMatchObject({
 			status: 'whole',
 			trails: [
 				{ relationId: 3223968 },
@@ -110,7 +116,7 @@ describe('day hikes from the squares', () => {
 			'trails/11/753/556': 'unavailable',
 			'trails/11/754/557': Uint8Array.of(0)
 		});
-		expect(await readTrails({ ...search, limit: 1 }, source, inflateRaw)).toMatchObject({
+		expect(page(await readTrails(search, source, inflateRaw))).toMatchObject({
 			status: 'partial',
 			trails: [{ relationId: 3223968 }]
 		});
@@ -131,16 +137,13 @@ describe('day hikes from the squares', () => {
 		});
 		const deadline = new AbortController();
 		const reader = new AbortController();
-		const answer = readTrails(
-			{ ...search, limit: 1 },
-			source,
-			inflateRaw,
-			reader.signal,
-			deadline.signal
-		);
+		const answer = readTrails(search, source, inflateRaw, reader.signal, deadline.signal);
 		await held.promise;
 		deadline.abort();
-		expect(await answer).toMatchObject({ status: 'partial', trails: [{ relationId: 3223968 }] });
+		expect(page(await answer)).toMatchObject({
+			status: 'partial',
+			trails: [{ relationId: 3223968 }]
+		});
 		expect(reader.signal.aborted).toBe(false);
 	});
 	it('marks a page partial even when only the oversized cell failed', async () => {
@@ -154,7 +157,7 @@ describe('day hikes from the squares', () => {
 				payload: [1]
 			})
 		});
-		expect(await readTrails({ ...search, limit: 1 }, source, inflateRaw)).toMatchObject({
+		expect(page(await readTrails(search, source, inflateRaw))).toMatchObject({
 			status: 'partial',
 			trails: [{ relationId: 3223968 }]
 		});

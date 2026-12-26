@@ -200,3 +200,102 @@ test('a map that loads after the detail returns to nearby trails', async ({ page
 	await expect(page.getByRole('button', { name: /Mühlenweg/ }).first()).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Search This Area' })).toHaveCount(0);
 });
+
+test('keyboard filters validate, narrow and reset the last search without new requests', async ({
+	page
+}) => {
+	await page.goto('/trails');
+	const rows = page.getByRole('listitem');
+	await expect(rows.first()).toBeVisible();
+	const original = await rows.allTextContents();
+	const asks = dayHikeRequests(page);
+	const toggle = page.getByText('Filter and Sort', { exact: true });
+	await toggle.press('Enter');
+	const lower = page.getByLabel('Minimum (km)');
+	const upper = page.getByLabel('Maximum (km)');
+	await lower.fill('bad');
+	await lower.press('Enter');
+	await expect(page.getByRole('alert')).toContainText('nonnegative');
+	await lower.fill('8,5');
+	await upper.fill('2');
+	await upper.press('Enter');
+	await expect(page.getByRole('alert')).toContainText('Minimum');
+	await upper.fill('15');
+	await page.getByLabel('Loops only').press('Space');
+	await page.getByLabel('Network').selectOption('iwn');
+	await page.getByLabel('Waymark color').selectOption('purple');
+	await page.getByLabel('Sort by').selectOption('length');
+	await page.getByRole('button', { name: 'Apply' }).press('Enter');
+	await expect(page).toHaveURL(
+		/#search=.*&min=8.5&max=15&loops=1&network=iwn&color=purple&sort=length$/
+	);
+	await expect(
+		page.getByText(/No trails match.*lower the minimum.*turn off.*networks.*colors/)
+	).toBeVisible();
+	await expect(rows).toHaveCount(0);
+	await expect(hikeLine(page)).toHaveCount(0);
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Reset' }).press('Enter');
+	await expect(rows).toHaveText(original);
+	expect(asks()).toBe(0);
+});
+
+test('a shared search keeps the requested area and sort through another pan, detail and reload', async ({
+	page
+}) => {
+	await page.goto('/trails');
+	const rows = page.getByRole('listitem');
+	await expect(rows.first()).toBeVisible();
+	await mapSurface(page).press('ArrowRight');
+	const search = page.getByRole('button', { name: 'Search This Area' });
+	await search.press('Enter');
+	await expect(rows.first()).toBeVisible();
+	await expect(page).toHaveURL(/#search=/);
+	const area = page.url();
+	const asks = dayHikeRequests(page);
+	await mapSurface(page).press('ArrowLeft');
+	await expect(search).toBeVisible();
+	await page.getByText('Filter and Sort').press('Enter');
+	await page.getByLabel('Network').selectOption('lwn');
+	await page.getByLabel('Sort by').selectOption('name');
+	await page.getByRole('button', { name: 'Apply' }).press('Enter');
+	const link = area + '&network=lwn&sort=name';
+	await expect(page).toHaveURL(link);
+	await expect(rows.first()).toBeVisible();
+	const names = await rows.allTextContents();
+	await rows.first().getByRole('button').press('Enter');
+	const back = page.getByRole('button', { name: 'Trails', exact: true });
+	await back.press('Enter');
+	await expect(page).toHaveURL(link);
+	await expect(rows.first().getByRole('button')).toBeFocused();
+	await expect(search).toBeVisible();
+	expect(asks()).toBe(0);
+	await page.reload();
+	await expect(rows).toHaveText(names);
+	await rows.first().getByRole('button').press('Enter');
+	await expect(back).toBeVisible();
+	await page.reload();
+	await back.press('Enter');
+	await expect(page).toHaveURL(link);
+	await expect(rows).toHaveText(names);
+});
+
+test('pasting another search in the same tab replaces the filters, and Back restores them', async ({
+	page
+}) => {
+	await page.goto('/trails');
+	await page.getByText('Filter and Sort').press('Enter');
+	await page.getByLabel('Sort by').selectOption('name');
+	await page.getByRole('button', { name: 'Apply' }).press('Enter');
+	await expect(page).toHaveURL(/&sort=name$/);
+	await expect(page.getByRole('listitem').first()).toBeVisible();
+	const requests = dayHikeRequests(page);
+	await page.evaluate(() => {
+		location.hash = location.hash.replace('&sort=name', '&min=99999');
+	});
+	await expect(page.getByText(/No trails match/)).toBeVisible();
+	await page.goBack();
+	await expect(page.getByRole('listitem').first()).toBeVisible();
+	await expect(page.getByText('by name', { exact: true })).toBeVisible();
+	expect(requests()).toBe(0);
+});
