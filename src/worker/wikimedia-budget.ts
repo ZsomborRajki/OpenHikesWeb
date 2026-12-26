@@ -5,11 +5,13 @@ export interface WikimediaBudget {
 }
 
 export class Retry extends Error {
-	constructor(
-		readonly seconds: number,
-		readonly status = 503
-	) {
+	readonly seconds: number;
+	readonly status: number;
+
+	constructor(seconds: number, status = 503) {
 		super('Wikimedia unavailable');
+		this.seconds = seconds;
+		this.status = status;
 	}
 }
 
