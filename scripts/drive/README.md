@@ -6,6 +6,33 @@ Google documents [application data](https://developers.google.com/workspace/driv
 per app. That alone cannot establish visibility across these two OAuth clients.
 `npx vitest run scripts/drive` checks the wire protocol with synthetic replies only.
 
+## Offline format check
+
+`fixtures/*.json.gz` are ten synthetic files from Android's in-progress
+`feat/google-drive-library-sync` on 2026-12-26. [Golden.kt](Golden.kt)
+defines the inputs and expected merges using Android's own `DriveHike`.
+Its `DriveHikeCodec` encoded and validated the fixtures. The version
+vectors and part fingerprints are recomputed by [vectors.ts](vectors.ts)
+in the offline suite, including concurrent edits, walk collisions and
+tombstones. The experiment covers these fixed examples only. It assumes
+ordinary completed walks, default follow settings, no places, and the
+specific numeric forms in this sample. It cannot validate arbitrary files.
+
+To repeat the reverse check, use a trusted Android checkout with matching
+`:core:common:jar`, `:core:model:jar` and `:core:testing:jar` already built.
+From this repository root, with Java 17+, Node 24+, Python 3 and the Gradle
+dependency cache versions in [compare.py](compare.py), run
+
+```sh
+python3 scripts/drive/compare.py ../OpenHikesAndroid
+```
+
+This compiles the harness in a temporary directory, pipes ten gzip records
+from TypeScript to Kotlin, then checks that Android decodes both sets to
+its own results. The Android checkout is read only. A passing run proves
+agreement on these examples only. It provides no evidence of Drive access,
+key recovery or agreement on the [proposal](../../AGENTS.md#library-proposal-for-android-and-web).
+
 ## Prepare a disposable test
 
 1. In a **test** Google Cloud project P, enable Drive API, configure consent
@@ -71,6 +98,7 @@ privately until cleanup. No screenshots of account or authorization screens.
 
 Report UTC date, builds, project and account **aliases**, registration checks,
 writer readbacks, both cross-reads (list, ID and bytes matched or failed),
-controls and cleanup on both issues. Include the failed stage and HTTP status where shown. Omit IDs and personal data. Only an
+controls and cleanup on both issues. Include the failed stage and HTTP status where
+shown. Omit IDs and personal data. Only an
 entire successful run counts as evidence. A failed or inconclusive check
 keeps the library blocked. Repeat with a fresh nonce after resolving errors.
