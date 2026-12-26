@@ -37,6 +37,13 @@ const ELEVATION = link(
 	'© Copernicus DEM'
 );
 
+// Reserve the right height for the current style before its tiles load.
+// MapLibre deduplicates these against the corresponding source credits.
+export function mapCredits(mode: MapStyle) {
+	if (mode === 'carto') return [OSM];
+	return MAP_STYLES[mode].relief ? [MAP_ATTRIBUTION, ELEVATION] : [MAP_ATTRIBUTION];
+}
+
 function link(href: string, text: string): string {
 	return `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
 }

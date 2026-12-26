@@ -60,6 +60,9 @@
 		{/each}
 	</div>
 	<div class="switches">
+		{#if layer && MAP_STYLES[scene.style].relief}
+			<Switch label="3D Terrain" on={scene.raised} onChange={(on) => scene.raise(on)} />
+		{/if}
 		{#if scene.style !== 'carto'}
 			<Switch
 				label="Match device appearance"
@@ -86,8 +89,10 @@
 				rel="noopener noreferrer"
 			>
 				Waymarked Trails
-			</a>. Outside drawing and editing, select a line to see its name. Hold Shift and press an
-			arrow key to pan a little, then Enter to select under the ring.
+			</a>. Outside drawing and editing, select a line to see its name. {#if scene.raised}Right-drag,
+				use two fingers or hold Shift and use the arrow keys to tilt and rotate.{/if} Hold {scene.raised
+				? 'Alt or Option'
+				: 'Shift'} and press an arrow key to pan a little, then Enter to select under the ring.
 		</p>
 	{/if}
 	<ActionButton variant="prominent" onclick={() => (shown = false)}>Done</ActionButton>

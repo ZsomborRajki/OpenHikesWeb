@@ -128,6 +128,7 @@ export type MarkerStep = 1 | -1;
  * over `NO_INTERACTION`.
  */
 export interface MapInteraction {
+	readonly onDraw?: (points: readonly Coordinate[], reach: number) => void;
 	/**
 	 * A click on bare map, or Enter on the map, which presses the middle of
 	 * what is uncovered as a click there would.
@@ -149,6 +150,9 @@ export interface MapInteraction {
 	/** An arrow key on a draggable handle: a step along its line, and a long one with Shift. */
 	readonly onMarkerStep: ((markerId: string, by: MarkerStep, isLong: boolean) => void) | null;
 }
+
+// Keep one extra sample to report an overflow instead of truncating the line.
+export const MAX_DRAW_POINTS = 4098;
 
 export const NO_INTERACTION: MapInteraction = {
 	onMapPress: null,
@@ -176,8 +180,19 @@ export interface MapCamera {
 
 /** The uncovered rectangle, with longitudes continuous across the date line. */
 export interface MapArea {
+	/** 512-pixel Mercator zoom, when reported by a map. */
+	readonly zoom?: number;
 	readonly center: Coordinate;
 	readonly bounds: Bounds;
+}
+
+/** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
+export const MAXIMUM_ZOOM = 18;
+export const MAP_FOCUS_ID = 'map-keyboard';
+
+export interface MapPosition {
+	readonly center: Coordinate;
+	readonly zoom: number;
 }
 
 export type RoutePress = (routes: MarkedRoute[], at: Coordinate) => void;
@@ -192,13 +207,15 @@ export interface MapSurface {
 	setElevationFeet?(feet: boolean): void;
 	readonly routes?: RouteLayer;
 	/** Repaint the base map in place. A sketch has no tiles to change. */
-	setStyle?(style: MapStyle): void;
+	setStyle?(style: MapStyle, raised: boolean): void;
 	/** Report the uncovered map now and when settled, and undefined as movement begins. */
 	observeArea(report: (area: MapArea | undefined) => void): () => void;
 	/** Zoom about the middle of the visible map. */
 	zoomBy(step: 1 | -1): void;
 	/** Return to this view after the reader closes a preview. */
 	saveView(): () => void;
+	/** Center the exposed map on the place in an address. */
+	moveTo(position: MapPosition): void;
 	/** Report the camera now and on every change until the caller stops listening. */
 	observeCamera(report: (camera: MapCamera) => void): () => void;
 	/**

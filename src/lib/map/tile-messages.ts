@@ -7,11 +7,14 @@ export interface TileRequest {
 	tile?: SquareTile;
 	dark?: boolean;
 	feet?: boolean;
+	ground?: boolean;
 }
 
 export interface TileResult {
 	partial: boolean;
 	archive?: string | undefined;
+	revision?: number;
+	retired?: boolean;
 	data?: ArrayBuffer | ImageBitmap;
 }
 

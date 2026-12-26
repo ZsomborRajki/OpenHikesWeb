@@ -10,15 +10,20 @@ export function styleOf(
 	archives: TileArchives,
 	language: string,
 	mode: MapStyle,
-	reliefProtocol: string
+	reliefProtocol: string,
+	feet = false
 ): StyleSpecification {
-	return openHikesStyle({
+	const style = openHikesStyle({
 		tileServer: TILE_SERVER,
 		archives,
 		mode,
 		reliefProtocol,
 		language
 	}) as unknown as StyleSpecification;
+	const relief = style.sources.relief;
+	if (feet && relief?.type === 'raster' && relief.tiles)
+		relief.tiles = relief.tiles.map((url) => url + '?feet');
+	return style;
 }
 
 type PaintMap = Pick<
@@ -26,16 +31,21 @@ type PaintMap = Pick<
 	'getSource' | 'removeLayer' | 'removeSource' | 'addSource' | 'addLayer' | 'setPaintProperty'
 >;
 
-export function repaint(map: PaintMap, style: StyleSpecification): void {
+export function replaceRelief(map: PaintMap, style: StyleSpecification): void {
 	if (map.getSource('relief')) {
 		map.removeLayer('relief');
 		map.removeSource('relief');
 	}
-	for (const [i, layer] of style.layers.entries()) {
-		if (layer.id === 'relief' && style.sources.relief) {
-			map.addSource('relief', style.sources.relief);
-			map.addLayer(layer, style.layers[i + 1]?.id);
-		}
+	const i = style.layers.findIndex((layer) => layer.id === 'relief');
+	const layer = style.layers[i];
+	if (layer && style.sources.relief) {
+		map.addSource('relief', style.sources.relief);
+		map.addLayer(layer, style.layers[i + 1]?.id);
+	}
+}
+export function repaint(map: PaintMap, style: StyleSpecification): void {
+	replaceRelief(map, style);
+	for (const layer of style.layers) {
 		for (const [name, value] of Object.entries<unknown>(layer.paint ?? {})) {
 			if (name.endsWith('-color'))
 				map.setPaintProperty(

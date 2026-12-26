@@ -27,8 +27,8 @@ class RecordingSurface implements MapSurface {
 	interaction: MapInteraction | null = null;
 	readonly framed: Bounds[] = [];
 
-	setStyle(style: MapStyle) {
-		this.calls.push('style-' + style);
+	setStyle(style: MapStyle, raised: boolean) {
+		this.calls.push('style-' + style + (raised ? '-3D' : ''));
 	}
 
 	saveView(): () => void {
@@ -36,6 +36,9 @@ class RecordingSurface implements MapSurface {
 		return () => {
 			this.calls.push('restore');
 		};
+	}
+	moveTo(): void {
+		this.calls.push('moveTo');
 	}
 	zoomBy(): void {
 		this.calls.push('zoomBy');
@@ -167,6 +170,24 @@ describe('syncScene', () => {
 		expect(surface.highlight).toEqual(MARKER.coordinate);
 		expect(surface.markers).toEqual([MARKER]);
 		expect(surface.lines).toEqual([LINE]);
+		stop();
+	});
+	it('keeps 3D through a device change but leaves it behind on plain maps and Carto', () => {
+		const { scene, surface, stop } = synced();
+		flushSync(() => scene.raise(true));
+		expect(scene.raised).toBe(false);
+		flushSync(() => scene.chooseStyle('terrain'));
+		flushSync(() => scene.raise(true));
+		flushSync(() => scene.setDeviceDark(true));
+		flushSync(() => scene.chooseStyle('carto'));
+		flushSync(() => scene.chooseStyle('terrain'));
+		expect(surface.calls).toEqual([
+			'style-terrain',
+			'style-terrain-3D',
+			'style-terrainDark-3D',
+			'style-carto',
+			'style-terrain'
+		]);
 		stop();
 	});
 	it('can hold a paired appearance, follow the device again or stay on Carto', () => {
@@ -387,6 +408,20 @@ describe('syncScene', () => {
 			expect(scene.stretch).toBeUndefined();
 		}
 	);
+	it('opens an address once and prefers the saved camera on return', () => {
+		const { scene, surface } = synced();
+		const view = {};
+		const position = { center: { latitude: 49, longitude: 8 }, zoom: 12 };
+		const list = contentWith({ view, position, frame: null });
+		flushSync(() => scene.show(list));
+		flushSync(() => scene.show({ ...list }));
+		flushSync(() => scene.show(EMPTY_MAP_CONTENT));
+		flushSync(() => scene.show(list));
+		expect(surface.calls.filter((call) => ['moveTo', 'restore'].includes(call))).toEqual([
+			'moveTo',
+			'restore'
+		]);
+	});
 	it('moves the highlight without redrawing anything else', () => {
 		const { scene, surface } = synced();
 		const position = { latitude: 47.7, longitude: 12.8 };

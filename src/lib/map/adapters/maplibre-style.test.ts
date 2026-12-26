@@ -23,6 +23,15 @@ describe('switching between OpenHikes maps', () => {
 		expect(map.addSource).not.toHaveBeenCalled();
 		expect(map.addLayer).not.toHaveBeenCalled();
 	});
+	it('uses distinct tile addresses for contours in feet', () => {
+		const map = recordingMap();
+		const imperial = styleOf(DEFAULT_ARCHIVES, 'en', 'terrain', 'local', true);
+		repaint(map, imperial);
+		expect(map.addSource).toHaveBeenCalledWith(
+			'relief',
+			expect.objectContaining({ tiles: ['local://light/{z}/{x}/{y}?feet'] })
+		);
+	});
 	it('inserts the slope image behind water and replaces only its local source', () => {
 		const map = recordingMap();
 		const terrain = styleOf(DEFAULT_ARCHIVES, 'en', 'terrain', 'local');
