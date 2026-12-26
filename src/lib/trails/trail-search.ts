@@ -2,6 +2,7 @@
 // decides how many results fit, but the query sees the exact rectangle.
 import { longitudeNear, type Bounds } from '#lib/general/geodesy.ts';
 import type { MapArea } from '#lib/map/map-surface.ts';
+import { trailCells } from './trail-cell-grid.ts';
 import type { Search } from './trail-cell-library.ts';
 
 // RouteGeometry.metersPerDegreeLatitude and the app’s two page sizes and ceilings.
@@ -9,16 +10,27 @@ const METERS_PER_DEGREE = 111_320;
 const MAXIMUM_RADIUS = 100_000;
 const WIDE_AFTER = 40_000;
 
-export function trailSearch({ center, bounds }: MapArea): Search | null {
+function radiusOf({ center, bounds }: MapArea): number {
 	const { north, south, east, west } = bounds;
 	const height = north - south;
 	const width = east - west;
-	const radius =
-		(METERS_PER_DEGREE * Math.max(height, width * Math.cos((center.latitude * Math.PI) / 180))) / 2;
+	return (
+		(METERS_PER_DEGREE * Math.max(height, width * Math.cos((center.latitude * Math.PI) / 180))) / 2
+	);
+}
+export function withinRadius(area: MapArea): boolean {
+	return radiusOf(area) <= MAXIMUM_RADIUS;
+}
+
+export function trailSearch(area: MapArea): Search | null {
+	const {
+		center,
+		bounds: { north, south, east, west }
+	} = area;
 	if (!(
-		radius <= MAXIMUM_RADIUS &&
-		height > 0 &&
-		width > 0 &&
+		withinRadius(area) &&
+		north > south &&
+		east > west &&
 		Math.abs(center.latitude) < 89 &&
 		Number.isFinite(center.longitude)
 	))
@@ -31,10 +43,13 @@ export function trailSearch({ center, bounds }: MapArea): Search | null {
 		west: west + offset,
 		east: east + offset
 	};
+	const boxes = split(box);
+	// Near a pole even a small radius can span more cells than the archive allows.
+	if (trailCells(boxes).length === 0) return null;
 	return {
 		center: { latitude: center.latitude, longitude },
-		limit: radius > WIDE_AFTER ? 50 : 25,
-		boxes: split(box)
+		limit: radiusOf(area) > WIDE_AFTER ? 50 : 25,
+		boxes
 	};
 }
 

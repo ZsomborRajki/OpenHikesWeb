@@ -362,6 +362,15 @@ test('shows nearby waymarked trails and searches only after the camera settles a
 	const search = page.getByRole('button', { name: 'Search This Area' });
 	await expect(search).toBeVisible();
 	expect(searches).toHaveLength(asked);
+	// A wheel zoom begins before MapLibre has committed the new bounds.
+	await page.mouse.move(900, 300);
+	await page.mouse.wheel(0, 400);
+	await expect(search).toHaveAttribute('aria-disabled', 'true');
+	await search.evaluate((button: HTMLButtonElement) => {
+		button.click();
+	});
+	await expect(search).toBeEnabled();
+	expect(searches).toHaveLength(asked);
 	await search.click();
 	await expect(row).toBeVisible({ timeout: 20000 });
 	await row.click();

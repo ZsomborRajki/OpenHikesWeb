@@ -59,10 +59,15 @@ test('a pointer highlights its row and opens a line by mouse or touch', async ({
 	const size = page.viewportSize();
 	if (!size) throw new Error('Missing window');
 	const x = size.width * 0.68;
+	const search = page.getByRole('button', { name: 'Search This Area' });
+	await mapSurface(page).press('ArrowRight');
+	await expect(search).toBeEnabled();
 	await page.mouse.move(x, 135);
 	await page.mouse.down();
 	await page.mouse.move(x - 100, 135, { steps: 5 });
+	await expect(search).toBeDisabled();
 	await page.mouse.up();
+	await expect(search).toBeEnabled();
 	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeVisible();
 });
 

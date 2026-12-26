@@ -140,6 +140,7 @@ class SketchMapSurface implements MapSurface {
 			const { x, y, viewport } = this.#pan;
 			const by = { x: x - event.clientX, y: y - event.clientY };
 			if (!this.#panned && Math.hypot(by.x, by.y) < DRAG_THRESHOLD_PIXELS) return;
+			if (!this.#panned) this.#area?.(undefined);
 			this.#panned = true;
 			this.#move(viewport, by);
 		});
@@ -153,8 +154,8 @@ class SketchMapSurface implements MapSurface {
 	#pan: { id: number; x: number; y: number; viewport: Viewport } | null = null;
 	#panned = false;
 	#moved: Viewport | null = null;
-	#area: ((area: MapArea) => void) | null = null;
-	observeArea(report: (area: MapArea) => void): () => void {
+	#area: ((area: MapArea | undefined) => void) | null = null;
+	observeArea(report: (area: MapArea | undefined) => void): () => void {
 		this.#area = report;
 		this.#settle();
 		return () => {

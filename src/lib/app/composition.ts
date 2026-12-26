@@ -81,12 +81,7 @@ export function composeApp(configuration: AppConfiguration): App {
 	return {
 		createTrailBrowser: () =>
 			new TrailBrowser((search, signal) =>
-				readTrails(
-					search,
-					squares,
-					inflateRaw,
-					AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)])
-				)
+				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
 			),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),

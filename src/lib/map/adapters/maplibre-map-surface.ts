@@ -221,7 +221,7 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	#settled: (() => void) | null = null;
-	observeArea(report: (area: MapArea) => void): () => void {
+	observeArea(report: (area: MapArea | undefined) => void): () => void {
 		const map = this.#map;
 		const update = () => {
 			if (map.isMoving()) return;
@@ -237,10 +237,25 @@ class MapLibreMapSurface implements MapSurface {
 			});
 		};
 		this.#settled = update;
+		const moving = () => {
+			report(undefined);
+		};
+		const start = map.on('movestart', moving);
+		// The wheel handler can wait for another tick before starting a zoom.
+		const wheel = map.on('wheel', ({ originalEvent: { deltaY } }) => {
+			if (
+				deltaY < 0
+					? map.getZoom() < map.getMaxZoom()
+					: deltaY > 0 && map.getZoom() > map.getMinZoom()
+			)
+				moving();
+		});
 		const subscription = map.on('moveend', update);
 		update();
 		return () => {
 			this.#settled = null;
+			start.unsubscribe();
+			wheel.unsubscribe();
 			subscription.unsubscribe();
 		};
 	}

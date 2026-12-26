@@ -28,7 +28,12 @@ describe('browsing trails', () => {
 		expect(browser.moved).toBe(false);
 		browser.settle(closer);
 		expect(browser.moved).toBe(true);
+		browser.settle(undefined);
+		expect(browser.moving).toBe(true);
+		await browser.search();
 		expect(reads).toHaveLength(1);
+		browser.settle(closer);
+		expect(browser.moving).toBe(false);
 		await browser.search();
 		expect(reads[0]?.aborted).toBe(true);
 		first.resolve({ status: 'unavailable' });
@@ -36,6 +41,20 @@ describe('browsing trails', () => {
 		expect(browser.status).toBe('partial');
 		expect(browser.trails).toEqual([]);
 		expect(browser.moved).toBe(false);
+	});
+	it('refuses a polar view with too many cells before asking for any', async () => {
+		const reads: AbortSignal[] = [];
+		const browser = new TrailBrowser((_, signal) => {
+			reads.push(signal);
+			return Promise.resolve({ status: 'whole', trails: [] });
+		});
+		browser.settle({
+			center: { latitude: 82.5, longitude: -62.35 },
+			bounds: { south: 81.625, north: 83.375, west: -69.054, east: -55.646 }
+		});
+		expect(browser.tooWide).toBe(true);
+		await browser.search();
+		expect(reads).toHaveLength(0);
 	});
 	it('reports failure and stops a retry when leaving', async () => {
 		const failed = Promise.reject<Answer>(new Error());

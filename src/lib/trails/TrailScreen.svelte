@@ -65,13 +65,20 @@
 		<ScreenHeader title="Trails" back={{ href: home, label: 'Shared Hikes' }} />
 		<div class="search">
 			{#if browser.tooWide}
-				<p role="status">Zoom in to search for trails within a 100 km radius.</p>
+				<p role="status">Zoom in to search a smaller area.</p>
 			{:else if browser.moved}
-				<ActionButton variant="prominent" icon={Search} onclick={() => void search()}>
+				<ActionButton
+					variant="prominent"
+					icon={Search}
+					unavailable={browser.moving}
+					onclick={() => void search()}
+				>
 					Search This Area
 				</ActionButton>
 			{:else if browser.status === 'partial' || browser.status === 'unavailable'}
-				<ActionButton onclick={() => void search()}>Try Again</ActionButton>
+				<ActionButton unavailable={browser.moving} onclick={() => void search()}>
+					Try Again
+				</ActionButton>
 			{/if}
 		</div>
 		<div role="status" tabindex="-1" bind:this={status}>

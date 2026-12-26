@@ -175,8 +175,8 @@ export interface MapArea {
 }
 
 export interface MapSurface {
-	/** Report the uncovered map now and when the camera or panel settles. */
-	observeArea(report: (area: MapArea) => void): () => void;
+	/** Report the uncovered map now and when settled, and undefined as movement begins. */
+	observeArea(report: (area: MapArea | undefined) => void): () => void;
 	/** Zoom about the middle of the visible map. */
 	zoomBy(step: 1 | -1): void;
 	/** Return to this view after the reader closes a preview. */

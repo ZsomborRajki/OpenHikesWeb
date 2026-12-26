@@ -7,6 +7,7 @@ type Read = (search: Search, signal: AbortSignal) => Promise<Answer>;
 export class TrailBrowser {
 	readonly #read: Read;
 	#area = $state.raw<MapArea>();
+	#moving = $state(false);
 	#asked = $state.raw<MapArea>();
 	#answer = $state.raw<Answer>();
 	#request?: AbortController;
@@ -29,6 +30,10 @@ export class TrailBrowser {
 		return this.#area !== undefined && trailSearch(this.#area) === null;
 	}
 
+	get moving() {
+		return this.#moving;
+	}
+
 	get moved() {
 		return (
 			this.#area !== undefined && this.#asked !== undefined && !sameArea(this.#area, this.#asked)
@@ -37,14 +42,16 @@ export class TrailBrowser {
 
 	// Only the first usable view asks on its own. Later pans can
 	// supersede a slow search only when the hiker asks again.
-	settle(area: MapArea): void {
+	settle(area: MapArea | undefined): void {
+		this.#moving = area === undefined;
+		if (!area) return;
 		this.#area = area;
 		if (!this.#asked) void this.search();
 	}
 
 	async search(): Promise<void> {
 		const area = this.#area;
-		if (!area) return;
+		if (!area || this.#moving) return;
 		const search = trailSearch(area);
 		if (!search) return;
 		this.stop();

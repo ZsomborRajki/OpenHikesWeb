@@ -18,7 +18,7 @@ export class MapScene {
 	get area(): MapArea | undefined {
 		return this.#area;
 	}
-	settled(area: MapArea): void {
+	settled(area: MapArea | undefined): void {
 		this.#area = area;
 	}
 

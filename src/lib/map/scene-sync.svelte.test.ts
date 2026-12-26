@@ -36,8 +36,8 @@ class RecordingSurface implements MapSurface {
 		this.calls.push('zoomBy');
 	}
 
-	report?: (area: MapArea) => void;
-	observeArea(report: (area: MapArea) => void): () => void {
+	report?: (area: MapArea | undefined) => void;
+	observeArea(report: (area: MapArea | undefined) => void): () => void {
 		this.report = report;
 		return () => {
 			delete this.report;
