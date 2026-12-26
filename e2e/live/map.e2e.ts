@@ -245,7 +245,7 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	const handle = page.getByRole('button', { name: 'End handle on the map' });
 	await expect(handle).toBeVisible();
 	const end = page.getByRole('slider', { name: 'End of route' });
-	await expect(end).toHaveAttribute('aria-valuetext', '5.3 km');
+	await expect(end).toHaveAttribute('aria-valuetext', '5.3 kilometres');
 	const box = await handle.boundingBox();
 	if (box === null) throw new Error('The end handle is not on the map.');
 	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -255,7 +255,7 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	await page.mouse.move(x - 40, y + 60, { steps: 5 });
 	await page.mouse.up();
 
-	await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 km');
+	await expect(end).not.toHaveAttribute('aria-valuetext', '5.3 kilometres');
 	// An arrow key steps the handle along the line, and the handle keeps the keyboard.
 	const dragged = (await end.getAttribute('aria-valuenow')) ?? '';
 	await handle.focus();
@@ -279,7 +279,7 @@ test('edits a shared hike on the OpenHikes map: a handle dragged along it, a str
 	await page.mouse.move(behind.x, behind.y, { steps: 5 });
 	await expect.poll(async () => (await centerOf(startHandle)).x).toBeGreaterThan(atStart.x + 5);
 	await page.mouse.up();
-	await expect(start).toHaveAttribute('aria-valuetext', '0 m');
+	await expect(start).toHaveAttribute('aria-valuetext', '0 metres');
 	await expect.poll(() => centerOf(startHandle)).toEqual(atStart);
 
 	const orangeBefore = await orangePixels(page);
@@ -307,13 +307,22 @@ test('zooms around a fix on the visible map and returns to the hike', async ({ p
 	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
 	const start = page.getByRole('img', { name: 'Start and finish' });
 	await expect(start).toBeInViewport();
-	const dot = page.getByRole('img', { name: 'My Location, accurate to 35 m' });
+	const dot = page.getByRole('img', { name: 'My Location, accurate to 35 metres' });
 	const scale = page.getByRole('img', { name: /^Map scale,/ });
 	await page.getByRole('button', { name: 'My Location' }).click();
 	await expect(dot).toBeInViewport();
 	await expect(start).not.toBeInViewport();
 	const before = await centerOf(dot);
 	const label = await scale.innerText();
+	await page.getByText(/^Units ·/).press('Enter');
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	await roads.selectOption('us');
+	await expect(scale).toHaveText(/(mi|ft)\s*$/);
+	await expect(
+		page.getByRole('img', { name: /My Location, accurate to .* feet/ })
+	).toBeInViewport();
+	await roads.selectOption('auto');
+	await expect(scale).toHaveText(label);
 	await page.getByRole('button', { name: 'Zoom in' }).press('Enter');
 	await expect(scale).not.toHaveText(label);
 	const after = await centerOf(dot);

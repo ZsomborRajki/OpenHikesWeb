@@ -2,8 +2,9 @@
 	import { IOS_WAYPOINTS } from '#lib/hikes/gpx/gpx-reader.ts';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+	const units = useUnits();
 	let { browser, included }: { browser: PlaceBrowser; included: number } = $props();
 	const last = $derived(browser.first + browser.rows.length - 1);
 </script>
@@ -16,7 +17,7 @@
 		{:else if browser.status === 'unavailable'}We couldn’t read nearby places. You can still
 			download the trail.
 		{:else if browser.status === 'partial'}Some places couldn’t be read.
-		{:else if browser.status === 'ready' && !browser.count}No other places within {formatDistance(
+		{:else if browser.status === 'ready' && !browser.count}No other places within {units.format.distance(
 				browser.reach
 			)} of the trail.{/if}
 	</div>
@@ -26,7 +27,7 @@
 	{#if browser.count && included < IOS_WAYPOINTS}
 		<details>
 			<summary>Nearby waypoints ({browser.added.length} selected)</summary>
-			<p>Choose places within {formatDistance(browser.reach)} of the line.</p>
+			<p>Choose places within {units.format.distance(browser.reach)} of the line.</p>
 			{#each browser.rows as row (row.place.id)}
 				<label>
 					<input
@@ -35,7 +36,7 @@
 						disabled={browser.full && !browser.has(row.place)}
 						onchange={() => browser.toggle(row.place)}
 					/>
-					<span>{row.place.name} · {formatDistance(row.meters)} along</span>
+					<span>{row.place.name} · {units.format.distance(row.meters)} along</span>
 				</label>
 			{/each}
 			{#if browser.first > 1 || last < browser.count}

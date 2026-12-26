@@ -28,7 +28,7 @@ test('a keyboard search fills the selected end first and returns to a village wi
 		})
 	);
 	await page.goto('/make');
-	const field = page.getByRole('combobox');
+	const field = page.getByRole('dialog').getByRole('combobox');
 	for (const [button, query] of [
 		['Choose Destination', 'Rich'],
 		['Choose Start', 'Krim'],
@@ -38,7 +38,7 @@ test('a keyboard search fills the selected end first and returns to a village wi
 		await target.press('Enter');
 		await expect(field).toBeFocused();
 		await field.fill(query);
-		await expect(page.getByRole('option')).toBeVisible();
+		await expect(page.getByRole('listbox').getByRole('option')).toBeVisible();
 		await field.press('ArrowDown');
 		await field.press('Enter');
 		await expect(field).toHaveCount(0);
@@ -137,11 +137,11 @@ test('coordinates stay local and a cancelled search returns to its row', async (
 	await page.goto('/make');
 	const choose = page.getByRole('button', { name: 'Choose Start' });
 	await choose.click();
-	const field = page.getByRole('combobox');
+	const field = page.getByRole('dialog').getByRole('combobox');
 	await field.fill('47.63, unknown');
 	await expect(page.getByText(/Enter latitude and longitude, like/)).toBeVisible();
 	await field.fill('47° 30′ 00″ N, 12° 15′ 00″ E');
-	await expect(page.getByRole('option')).toBeVisible();
+	await expect(page.getByRole('listbox').getByRole('option')).toBeVisible();
 	await field.press('Escape');
 	await field.press('Escape');
 	await expect(choose).toBeFocused();
@@ -150,7 +150,7 @@ test('coordinates stay local and a cancelled search returns to its row', async (
 	await expect(page.getByText(/Too many searches/)).toBeVisible();
 	expect(requests).toHaveLength(1);
 	await field.fill('47.5, 12.25');
-	await page.getByRole('option').click();
+	await page.getByRole('listbox').getByRole('option').click();
 	await expect(page.getByRole('button', { name: 'Choose Destination' })).toBeFocused();
 	expect(readDraftFragment(new URL(page.url()).hash)).toMatchObject({
 		link: { stops: [{ latitude: 47.5, longitude: 12.25 }] }

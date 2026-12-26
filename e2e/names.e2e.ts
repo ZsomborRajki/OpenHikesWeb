@@ -31,9 +31,11 @@ test('a keyboard search opens a town, then a nearby trail, and Back returns to t
 	expect(Number.isInteger(body.near.longitude * 10)).toBe(true);
 	await expect(page.getByRole('group', { name: 'Places', exact: true })).toBeVisible();
 	await field.press('ArrowDown');
-	await expect(page.getByRole('option', { selected: true })).toContainText('Mühlenweg');
+	await expect(page.getByRole('listbox').getByRole('option', { selected: true })).toContainText(
+		'Mühlenweg'
+	);
 	await field.press('ArrowDown');
-	const active = page.getByRole('option', { selected: true });
+	const active = page.getByRole('listbox').getByRole('option', { selected: true });
 	await expect(active).toContainText('Haßloch');
 	await expect(field).toHaveAttribute(
 		'aria-activedescendant',
@@ -63,7 +65,10 @@ test('coordinates stay local, place a pin and start a draft at that point', asyn
 	await field.fill('91, 13');
 	await expect(page.getByText('Those coordinates are outside the map.')).toBeVisible();
 	await field.fill('47.63, 12.95');
-	await page.getByRole('option', { name: /Show on map/ }).click();
+	await page
+		.getByRole('listbox')
+		.getByRole('option', { name: /Show on map/ })
+		.click();
 	await expect(pin(page, '47.63, 12.95')).toBeVisible();
 	await page.getByRole('link', { name: 'Start a Trail Here' }).click();
 	await expect(stop(page, 'Stop 1, Start')).toBeVisible();
@@ -112,15 +117,18 @@ test('changing the question cancels the last request and Escape dismisses the re
 	await expect(root).toHaveAttribute('data-failure', 'asked');
 	await field.fill('New');
 	await expect(root).toHaveAttribute('data-failure', 'cancelled');
-	await expect(page.getByRole('option')).toHaveCount(2);
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(2);
 	await page.evaluate(() => window.dispatchEvent(new Event('release')));
 	await expect(root).toHaveAttribute('data-failure', 'finished');
 	await expect(root).toHaveAttribute('data-success', 'finished');
-	await expect(page.getByRole('option')).toHaveCount(2);
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(2);
 	await field.press('Escape');
 	await expect(field).toHaveAttribute('aria-expanded', 'false');
 	await field.fill('Mühle');
-	await page.getByRole('option', { name: /Mühlenweg/ }).click();
+	await page
+		.getByRole('listbox')
+		.getByRole('option', { name: /Mühlenweg/ })
+		.click();
 	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
 	await page.getByRole('button', { name: 'Trails', exact: true }).click();
 	await expect(field).toHaveValue('');
@@ -134,7 +142,7 @@ test('no matches, a network failure and a busy service give different advice', a
 		return r.fulfill({ json: { places: [], trails: [] } });
 	});
 	await page.goto('/');
-	const field = page.getByRole('combobox');
+	const field = page.getByRole('combobox', { name: 'Search trails and places' });
 	await field.fill('Busy');
 	await expect(page.getByText(/Too many searches/)).toBeVisible();
 	await field.fill('Offline');
@@ -153,7 +161,7 @@ test('searching the same place after panning refocuses the list and recenters th
 	async function find() {
 		const next = page.waitForRequest('**/api/search');
 		await field.fill('Hass');
-		await expect(page.getByRole('option')).toBeVisible();
+		await expect(page.getByRole('listbox').getByRole('option')).toBeVisible();
 		const body = (await next).postDataJSON() as { near: { longitude: number } };
 		return body.near.longitude;
 	}
@@ -183,7 +191,10 @@ test('a trail found by name keeps the filtered list through a detail reload', as
 	const original = await rows.allTextContents();
 	const link = page.url();
 	await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Mühle');
-	await page.getByRole('option', { name: /Mühlenweg/ }).click();
+	await page
+		.getByRole('listbox')
+		.getByRole('option', { name: /Mühlenweg/ })
+		.click();
 	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
 	await page.reload();
 	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
@@ -198,8 +209,8 @@ test('a long selected name fits the panel and leaves the actions reachable', asy
 		r.fulfill({ json: { places: [{ ...town, kind: 'peak', name }], trails: [] } })
 	);
 	await page.goto('/');
-	await page.getByRole('combobox').fill('Taumata');
-	await page.getByRole('option').click();
+	await page.getByRole('combobox', { name: 'Search trails and places' }).fill('Taumata');
+	await page.getByRole('listbox').getByRole('option').click();
 	await expect(page.getByRole('button', { name: 'Search This Area' })).toBeFocused();
 	const label = page.getByRole('main').getByText(name, { exact: true });
 	expect(
@@ -214,13 +225,15 @@ test('a long selected name fits the panel and leaves the actions reachable', asy
 test('a compact trail number is sent only after choosing to search it', async ({ page }) => {
 	await page.route('**/api/search', (r) => r.fulfill({ json: names }));
 	await page.goto('/');
-	const field = page.getByRole('combobox');
+	const field = page.getByRole('combobox', { name: 'Search trails and places' });
 	await field.fill('47.63 N, 12.95 E');
 	await expect(page.getByText(/Enter latitude and longitude/)).toBeVisible();
 	await field.fill('E4');
-	await expect(page.getByRole('option', { name: /Search as a trail number/ })).toBeVisible();
+	await expect(
+		page.getByRole('listbox').getByRole('option', { name: /Search as a trail number/ })
+	).toBeVisible();
 	const sent = page.waitForRequest('**/api/search');
 	await page.keyboard.press('Enter');
 	expect((await sent).postDataJSON()).toMatchObject({ q: 'E4' });
-	await expect(page.getByRole('option', { name: /Mühlenweg/ })).toBeVisible();
+	await expect(page.getByRole('listbox').getByRole('option', { name: /Mühlenweg/ })).toBeVisible();
 });

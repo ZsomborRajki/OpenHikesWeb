@@ -4,10 +4,13 @@
 	import Dialog from '#lib/design/Dialog.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
-	import { formatElevation } from '#lib/general/formatting.ts';
-	import { phone, website } from './place-facts.ts';
+
+	import { phone, website, placeElevation } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
+
 	let {
 		browser,
 		place,
@@ -43,8 +46,8 @@
 		['description', 'Description']
 	] as const;
 	function display(key: string, value: string) {
-		if (key === 'ele' && Number.isFinite(Number(value))) return formatElevation(Number(value));
-		return value;
+		const elevation = key === 'ele' ? placeElevation(value) : null;
+		return elevation === null ? value : units.format.elevation(elevation);
 	}
 </script>
 

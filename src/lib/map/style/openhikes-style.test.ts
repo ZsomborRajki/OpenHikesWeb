@@ -1,4 +1,4 @@
-import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { createExpression, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it } from 'vitest';
 import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
 import { openHikesStyle } from './openhikes-style.ts';
@@ -32,6 +32,29 @@ describe('the OpenHikes style', () => {
 		expect(errorsIn(STYLE)).toEqual([]);
 	});
 
+	it.each(['peak', 'alpine_hut'])(
+		'formats %s labels in the selected unit on either archive',
+		(kind) => {
+			const style = openHikesStyle({
+				language: 'en-US',
+				tileServer: 'https://tiles.openhikes.app',
+				archives: ARCHIVES
+			});
+			expect(style.state.elevationFeet.default).toBe(true);
+			expect(STYLE.state.elevationFeet.default).toBe(false);
+			for (const layer of style.layers.filter((l) => l.id.startsWith('points-'))) {
+				const expression = createExpression(layer.layout?.['text-field'], 'text-field');
+				if (expression.result === 'error') throw new Error('Invalid point label');
+				const read = (elevationFeet: boolean): unknown =>
+					expression.value.evaluate(
+						{ zoom: 17, globalState: { elevationFeet } },
+						{ type: 1, properties: { kind, name: 'Peak', elevation: 721 } }
+					);
+				expect(read(true)).toBe('Peak\n2,365 ft');
+				expect(read(false)).toBe('Peak\n721 m');
+			}
+		}
+	);
 	it('names every layer once', () => {
 		const ids = STYLE.layers.map((candidate) => candidate.id);
 

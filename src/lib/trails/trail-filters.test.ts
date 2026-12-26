@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { trailFacts } from './curated-trail-facts.ts';
-import { ALL_TRAILS, readFilters, trailPage } from './trail-filters.ts';
+import { ALL_TRAILS, lengthDraft, shownLength, readFilters, trailPage } from './trail-filters.ts';
 
 const center = { latitude: 0, longitude: 0 };
 function trail(id: number, lengthMeters: number, network = 'lwn', loop = true) {
@@ -25,6 +25,25 @@ function trail(id: number, lengthMeters: number, network = 'lwn', loop = true) {
 }
 
 describe('choosing day hikes', () => {
+	it('takes miles only from the form and keeps unchanged bounds precise', () => {
+		const min = lengthDraft(1.001);
+		const max = { text: '3,5', miles: true };
+		expect(shownLength(min, true)).toBe('0.622');
+		expect(shownLength(max, false)).toBe('5.633');
+		expect(readFilters(new URLSearchParams(), { min, max })).toEqual({
+			...ALL_TRAILS,
+			minimum: 1.001,
+			maximum: 5.633
+		});
+		expect(shownLength(lengthDraft(999999.999), true)).toBe('621371.191');
+		expect(
+			readFilters(new URLSearchParams(), { min, max: { text: '621371.191', miles: true } })
+		).toMatchObject({ maximum: 999999.998 });
+		expect(
+			readFilters(new URLSearchParams(), { min, max: { text: '621371.192', miles: true } })
+		).toBe('length');
+		expect(shownLength({ text: 'bad', miles: true }, false)).toBe('bad');
+	});
 	it('filters before ranking and paging and reports all matches', () => {
 		const first = Array.from({ length: 25 }, (_, i) => trail(i + 1, 5000));
 		const rest = Array.from({ length: 30 }, (_, i) => trail(26 + i, 8000));

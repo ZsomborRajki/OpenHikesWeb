@@ -234,14 +234,13 @@ function mapSurfaceFactory(
 		);
 	};
 	if (mapEngine === 'sketch') return sketch;
-	const primaryLanguage = language.split('-')[0]?.toLowerCase() ?? 'en';
 	return async (container) => {
 		try {
 			const { createMapLibreSurface } = await import('#lib/map/adapters/maplibre-map-surface.ts');
 			return await createMapLibreSurface(
 				container,
 				OPENING_BOUNDS,
-				primaryLanguage,
+				language,
 				() => new Worker(new URL('./route-worker.ts', import.meta.url), { type: 'module' })
 			);
 		} catch {

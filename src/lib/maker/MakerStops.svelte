@@ -34,7 +34,7 @@
 	import { tick } from 'svelte';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import IconButton from '#lib/design/IconButton.svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+
 	import { stopDetail, stopHeading } from './stop-line.ts';
 	import {
 		hasRetryableLegs,
@@ -50,6 +50,8 @@
 	} from './trail-draft.ts';
 	import { noticeOf, type TrailLeg } from './trail-leg.ts';
 	import type { TrailMaker } from './trail-maker.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		maker: TrailMaker;
@@ -146,7 +148,7 @@
 	}
 
 	function takeWayLabel(way: { readonly distanceMeters: number }): string {
-		return `Take the ${formatDistance(way.distanceMeters)} Way`;
+		return `Take the ${units.format.roadDistance(way.distanceMeters)} Way`;
 	}
 </script>
 
@@ -212,11 +214,16 @@
 				{@const title = roleTitle(role)}
 				{@const leg = legInto(draft, slot.index)}
 				{#if stop}
-					{@const detail = stopDetail(stop, role, maker.distancesAlongLine[slot.index] ?? 0)}
+					{@const detail = stopDetail(
+						stop,
+						role,
+						maker.distancesAlongLine[slot.index] ?? 0,
+						units.format
+					)}
 					<li class="row" data-stop-id={stop.id}>
 						<span class="dot" aria-hidden="true">{slot.index + 1}</span>
 						<span class="words">
-							<span class="heading">{stopHeading(stop, role)}</span>
+							<span class="heading">{stopHeading(stop, role, units.format)}</span>
 							{#if detail !== null}<span class="detail">{detail}</span>{/if}
 							{@render legNotice(leg)}
 							{@render ways(leg, slot.index - 1, `to ${title}`)}
@@ -286,7 +293,9 @@
 					<span class="dot glyph" aria-hidden="true"><Repeat size={14} /></span>
 					<span class="words">
 						<span class="heading">Back to Start</span>
-						<span class="detail">The whole loop, {formatDistance(lineMeters(draft))}</span>
+						<span class="detail">
+							The whole loop, {units.format.roadDistance(lineMeters(draft))}
+						</span>
 						{@render legNotice(wayBack)}
 						{@render ways(wayBack, draft.legs.length - 1, 'Back to Start')}
 					</span>

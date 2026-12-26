@@ -7,6 +7,7 @@
 // the adapter loads each icon when the map first asks for it.
 //
 
+import { regionalUnits } from '#lib/general/units.ts';
 import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
 import { groundLayers } from './ground-layers.ts';
 import { labelLayers, placeLayer, waterNameLayer } from './label-layers.ts';
@@ -19,7 +20,7 @@ export interface StyleOptions {
 	/** The tile server, with no slash at the end: "https://tiles.openhikes.app". */
 	readonly tileServer: string;
 	readonly archives: TileArchives;
-	/** The reader's language, "de", for the names the map has in it. */
+	/** The full locale formats heights. Its primary language selects map names. */
 	readonly language: string;
 }
 
@@ -41,12 +42,14 @@ function link(href: string, text: string): string {
 
 export interface Style {
 	readonly version: 8;
+	readonly state: { readonly elevationFeet: { readonly default: boolean } };
 	readonly name: string;
 	readonly sources: Readonly<Record<string, unknown>>;
 	readonly layers: readonly StyleLayer[];
 }
 
-export function openHikesStyle({ tileServer, archives, language }: StyleOptions): Style {
+export function openHikesStyle({ tileServer, archives, language: locale }: StyleOptions): Style {
+	const language = new Intl.Locale(locale).language;
 	const tiles = (archive: string) => [`${tileServer}/${archive}/{z}/{x}/{y}.mvt`];
 	const { basemap, extras } = archives;
 	const layers = [
@@ -54,13 +57,14 @@ export function openHikesStyle({ tileServer, archives, language }: StyleOptions)
 		...roadLayers(),
 		...lineLayers(),
 		...labelLayers(language),
-		pointLayer('extras', language),
-		pointLayer('basemap', language),
+		pointLayer('extras', language, locale),
+		pointLayer('basemap', language, locale),
 		waterNameLayer(language),
 		placeLayer(language)
 	];
 	return {
 		version: 8,
+		state: { elevationFeet: { default: regionalUnits(locale).road !== 'metric' } },
 		name: 'OpenHikes',
 		sources: {
 			basemap: {

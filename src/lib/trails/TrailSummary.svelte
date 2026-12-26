@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { formatDistance } from '#lib/general/formatting.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { CuratedTrail } from './trail-cell-library.ts';
 	import Waymark from './Waymark.svelte';
 	import { sketch } from './trail-map.ts';
+
+	const units = useUnits();
 
 	let { trail }: { trail: CuratedTrail } = $props();
 	const mark = $derived(trail.facts.waymark);
@@ -14,7 +16,7 @@
 <span class="text">
 	<strong>{trail.name}</strong>
 	<span class="facts">
-		{formatDistance(trail.lengthMeters)}
+		{units.format.roadDistance(trail.lengthMeters)}
 		{#if mark}
 			· <Waymark {mark} />{/if}
 	</span>

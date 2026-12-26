@@ -613,8 +613,11 @@ edit hears of it as it is taken and once more where it is let go.
 - **Copy is a simple explanation**, in English, written in the component that
   shows it. An empty state says what is missing and what to do next. Use the
   typographic ’ and “ ” in copy.
-- **Figures are formatted per locale** through `general/formatting.ts`, in
-  metric units. The figures a hike shows are the app's own, as the document
+- **Figures are formatted per locale** through `general/formatting.ts`.
+  Road distances, elevation and wind follow the browser region’s road units.
+  Temperature follows its weather units independently. The Units controls
+  in the panel override either until reload. Links, files, measurements and
+  requests keep their original units. The figures a hike shows are the app's own, as the document
   carried them; what a document leaves out, and a line the editor changed,
   the web measures by the app's rules (see _The iOS app_).
 - **Styles are scoped to their component and name tokens**, never values.

@@ -49,13 +49,20 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('distance and temperature settings', async ({ page }) => {
+		await openHike(page);
+		await page.getByText(/^Units ·/).press('Enter');
+		await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
+		expect(await violations(page)).toEqual([]);
+	});
+
 	test('a stop search with coordinates selected', async ({ page }) => {
 		await page.goto('/make');
 		await page.getByRole('button', { name: 'Choose Destination' }).press('Enter');
-		const field = page.getByRole('combobox');
+		const field = page.getByRole('dialog').getByRole('combobox');
 		await field.fill('47.63, 12.95');
 		await field.press('ArrowDown');
-		await expect(page.getByRole('option', { selected: true })).toBeVisible();
+		await expect(page.getByRole('listbox').getByRole('option', { selected: true })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
 	});
 
@@ -72,10 +79,10 @@ test.describe('accessibility', () => {
 
 	test('a search with a selected option and the resulting place actions', async ({ page }) => {
 		await page.goto('/');
-		const field = page.getByRole('combobox');
+		const field = page.getByRole('combobox', { name: 'Search trails and places' });
 		await field.fill('47.63, 12.95');
 		await field.press('ArrowDown');
-		await expect(page.getByRole('option', { selected: true })).toBeVisible();
+		await expect(page.getByRole('listbox').getByRole('option', { selected: true })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
 		await field.press('Enter');
 		await expect(page.getByRole('button', { name: 'Search This Area' })).toBeFocused();
@@ -187,7 +194,9 @@ test.describe('accessibility', () => {
 		await context.setGeolocation({ latitude: 47, longitude: 10, accuracy: 50 });
 		if (browserName === 'webkit') await page.reload();
 		await locate.click();
-		await expect(page.getByRole('img', { name: 'My Location, accurate to 50 m' })).toBeInViewport();
+		await expect(
+			page.getByRole('img', { name: 'My Location, accurate to 50 metres' })
+		).toBeInViewport();
 		expect(await violations(page)).toEqual([]);
 	});
 
