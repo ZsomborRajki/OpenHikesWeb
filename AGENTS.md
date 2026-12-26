@@ -383,12 +383,13 @@ Screens describe the map; they never touch it.
 - `MapSurface` is imperative on purpose, as the iOS app keeps MapKit behind
   `MapView.Coordinator`. Nothing reactive sits between a pointer event and the
   dot it moves.
-- **The map is the iOS app's OpenHikes map in light and dark**, drawn by
-  MapLibre GL JS from the owner's tile server, tiles.openhikes.app, and from
-  nothing else:
+- **Map Modes** offers the two pairs of OpenHikes maps and OSM Carto.
+  `MapScene` owns the choice for this page. The pairs can follow device
+  appearance. Changing the map preserves the view, markers and overlays.
+  MapLibre GL JS draws all four OpenHikes styles from tiles.openhikes.app.
   - `map/style/` ports the app's rules, OpenStreetMap Carto's look, into a
     style built in code. Each table cites the Swift file it is copied from,
-    and `openhikes-style.test.ts` checks both palettes against MapLibre's
+    and `openhikes-style.test.ts` checks all five maps against MapLibre's
     style specification. `dark-palette.ts` replaces Carto colors by role,
     with the app’s Oklab rule for unnamed colors. Carto icons take the
     same palette, using their original alpha masks.
@@ -400,6 +401,15 @@ Screens describe the map; they never touch it.
     app by `scripts/carto-points.ts` into `static/map/icons/`.
   - The archives are the ones the server's manifest names, by the app's own
     rule (`tiles/tile-manifest.ts`).
+  - The terrain worker reads elevation squares on demand from Carto zoom 11.
+    `elevation/relief/` samples and smooths across tile boundaries.
+    `map/relief/` traces contours in the chosen units. They and the slope
+    shading form one transparent raster below water, roads and labels.
+    In 3D the same worker returns the same grids as Terrarium DEM tiles.
+    Only those two styles can raise the map. Leaving them detaches the
+    terrain source and resets the camera to north up.
+  - The two local tile workers share the request and cancellation rules
+    in `app/tile-worker.ts` and `map/adapters/maplibre-local-tiles.ts`.
 - **The map controls live with the map.** Both surfaces zoom about the
   uncovered middle and report the camera for the scale and the accuracy
   circle. Fit to Trail frames the current line and pins. My Location on the map asks
@@ -410,22 +420,22 @@ Screens describe the map; they never touch it.
   the four degree grids on demand. MapLibre schedules those tiles. Each
   camera settle retries the incomplete ones. Turning the layer off drops
   the worker and its indexes. Strokes follow HikingRoutesStyle.swift and
-  Android’s light palette, including teal for local routes. A press goes
+  Android’s palettes, with pale edges for dark ink on dark maps. A press goes
   to a screen’s own lines and drawing first. Shift and an arrow pan in small
-  steps so Enter can reach a marked line too.
+  steps so Enter can reach a marked line too. In 3D, Shift tilts and
+  rotates instead, and Alt or Option provides the short step.
 - **The sketch map stands in where the real one cannot be.** It is what the
   browser suites build (`MAP_ENGINE=sketch`, see `src/env.ts`), and what a
   browser without WebGL2 gets. It draws a hike to scale on a blank sheet,
   which is why a pin there is an element with a role and a name. The real
   map's pins are too.
-- The hike's own color is data, carried in the document; the colors of pins,
+- The hike's own color is data carried in the document. The colors of pins,
   the dot, a line with no color of its own and the route scale are design
-  tokens, read by both adapters. Map Modes starts in Automatic on each
-  page load, following the browser until Light or Dark is chosen. The map
-  and route scale follow that choice while the panel follows the browser.
-  As in the app, a route has a black edge on light ground and a white one
-  on dark ground. Changing appearance updates paint, icons and line colors
-  in place, keeping the camera, markers, units and hiking route worker.
+  tokens read by both adapters. They follow the chosen map independently
+  of the panel’s appearance. As in the app, a route has a black edge on
+  light ground and a white one on dark ground. Changing appearance updates
+  paint, icons and line colors in place, keeping the camera, markers, units
+  and hiking route worker.
 - **A line can be shaded.** A `MapLine` can carry `stretches`, each in a
   step of the route scale (`route-shade.ts`, the app's `RouteShade`) rather
   than a color. The real map fades where two stretches meet, as the app does
@@ -744,8 +754,12 @@ edit hears of it as it is taken and once more where it is let go.
 The community has no live route, binding, scheduled job or deployment here.
 Production reads, uploads and data copies each need explicit approval. Even
 a dry run against production is a read. Use synthetic data and separate
-in-memory databases as in `src/community/migrations.test.ts`. A launch changes
-the documents in every language first, including the removal deadline.
+in-memory databases as in `src/community/migrations.fixtures.ts`. Proposed
+translations of the mirror disclosure stay in
+`src/community/mirror/disclosures.json` while it is off. Before enabling
+copies, adapt those paragraphs to the approved behavior and move them into
+the website privacy sections in every language. Update all policy dates and
+move the reference checks with them.
 
 ### The gate
 
@@ -840,7 +854,7 @@ the edge within **15 minutes**.
   to its submission. Never enumerate submissions, notices or HikeLink.
   Queries can lag. Before deciding a record is gone, including after a
   complete scan, look up its exact public ID. Only an explicit CloudKit
-  unknown-item for that publication confirms removal. Then delete it and
+  REST `NOT_FOUND` on that item confirms removal. Then delete it and
   dependent sets immediately, including web sets whose parent expired earlier.
 - Renew `verified_until` to ten minutes from pass **start** only after direct
   reads confirm both record change tags (`publication_revision` and
@@ -878,7 +892,8 @@ the edge within **15 minutes**.
   swap and old generation's `removals` entry commit together.
   Delete only the queued generation, including variants. Retry until gone,
   then acknowledge by its never-reused queue ID. Sweep failed staging
-  prefixes after writers finish. Alert on delays and test the deadline
+  prefixes after writers finish. If a create loses its reply, retain the
+  reservation until a minute after the five-minute pass deadline. Alert on delays and test the deadline
   under load and upstream failure before enabling copies.
 - Cache only immutable bytes under generation keys. Check current D1
   visibility and generation for every hit and again before serving a fill.
@@ -889,6 +904,93 @@ the edge within **15 minutes**.
   before return, take down and drain, then resume. Assert no resurrection,
   residual files or readable stale bytes. Also simulate an omitted page
   result, an unchanged listing with changed pins and a missing asset.
+
+#### Mirror rehearsal and release checks
+
+`src/community/mirror/schedule.ts` exports `dryRun` and `scheduled`.
+Exercise them with `npx vitest run src/community`. The dry run verifies
+assets too, but never stages a file or writes a row. Its results list
+public IDs by action for each type. Any failed item or incomplete scan
+blocks acceptance. Keep reports private and log only aggregate counts.
+
+- Check every known public ID for removal before opening submissions.
+  Use exact REST batches of at most 200, starting with parents of
+  orphaned web sets. Check all response names before applying any
+  deletion. Retry uncertain outcomes on the next pass. Rotate unfinished
+  batches across passes. Drain confirmed removals before asset work.
+- Reserve the first tenth of the remaining pass for hike deletion checks
+  and the next tenth for contributions. Refresh the earliest leases first
+  in each type, then try restoring orphan parents in the hike phase.
+  On renewal verify unchanged originals against fresh size and checksum
+  proof from the asset host. Re-read pin data in order. Missing proof
+  fails closed. Each discovery query can advance 20 pages per pass.
+  Persist its private continuation marker and position in a partial page.
+  A resumed scan counts as incomplete. The read-only rehearsal always
+  starts from the beginning.
+- A late invocation shortens every phase proportionally. Lease expiry,
+  the write cutoff and cleanup stay anchored to the scheduled tick.
+  In an approved development run measure delays, the full backlog of
+  exact checks after an outage, database mutations, file deletion and
+  global purge together. Prove the deadline at peak load, bound individual
+  operations well below the shortest phase and verify the host supplies
+  trustworthy proof. Partition the work before launch if capacity falls
+  short. Unverified leases can expire. An unavailable source can delay
+  confirmation of orphan removal.
+- Trim creator IDs using the iOS whitespace rules before deriving blocking
+  IDs. Use CloudKit creation time when older records lack a publication
+  timestamp. Keep missing hike and photo days null in D1 and in the
+  listing and photo APIs. Only share v1 requires the placeholder
+  `0001-01-01`. A community client must use the listing's nullable
+  `hikeDate` and omit the date when null. Never format the placeholder.
+  Only when the count is absent take it from the approved submission.
+- `route_key` names `route.json`, UTF-8 share v1. Use the UTC day of
+  CloudKit timestamps and the full measured distance. Community does
+  not supply recording provenance or a tint. Use false and a fixed
+  green. The optional outline is JSON, up to 128 objects with
+  `latitude` and `longitude`.
+- `photos` is JSON in asset order. Each entry has `coordinate` (the same
+  pair or null), `original`, `small` and `large`. Each image has a full
+  `key` and the stored JPEG's SHA-256 `digest` in lowercase hex. Slots
+  are `<index>-<size>.jpg` for 1600, 320 and 1280 respectively. Fit within
+  that square without enlargement. Re-encode even the largest size
+  without metadata. Accept the app's single JPEG up to 1600 pixels per
+  side. Cap inputs and outputs at 16 MiB per photo and the optional
+  pin asset at 64 KiB. Legacy absent pins give null coordinates. Discard
+  capture times and place IDs.
+- The publication fingerprint covers both revisions and stable asset
+  descriptors, excluding URLs. Use SHA-256 for it and a separately keyed
+  derivation for blocking IDs. All writers must honor reservations.
+- For each reservation, `generation()` and `ownerNonce()` each draw 16
+  independent cryptographically random bytes encoded as lowercase hex.
+  Keep the nonce private, out of URLs, manifests and logs. Record it in
+  `mirror_stage` before dispatch. Publication or abandonment transfers it
+  to `mirror_owners` in the same transaction, until removal is acknowledged.
+  `Files.create` writes bytes and immutable owner metadata together only if
+  the key is absent. A definitive collision quarantines the generation.
+- Even if the writer dies before reporting a collision, `Files.eraseOwned`
+  must atomically match that nonce and delete each object, including late
+  writes. Absence succeeds. Missing or different metadata returns false
+  and quarantines the generation for investigation. Transport errors reject
+  for retry. Reserve bulk `erase` for confirmed publications outside this
+  protocol. Before enabling copies, prove conditional deletion or exclusive
+  serialization across all writers. A separate read and unguarded delete
+  leaves a race.
+- Before enabling anything, verify the CloudKit query indexes, exact
+  lookup errors, asset host allowlist, streaming caps and checksum
+  verification against synthetic development records with explicit
+  approval. Require finite request deadlines and a bound below one
+  minute on in-flight object writes. Confirm primary D1 reads, R2
+  preconditions, image decoding limits and global purge. Exercise
+  `sweep` independently each minute, alert on skipped passes, errors
+  or a growing removal queue, and test the worst-case route and backlog
+  against memory, subrequest and time limits. The in-memory tests
+  establish no Worker capacity guarantee.
+- In the approved development environment, compare both types by distinct
+  public name and ordered file counts, repeat, then delete a listing and
+  verify the deadline across D1, private files and warmed edge locations
+  under load and interrupted access. After separate production approval,
+  reconcile the first real pass against CloudKit before opening reads.
+  No schedule, credentials, real data or deployment are part of rehearsal.
 
 ### Moderated web uploads
 
@@ -977,8 +1079,8 @@ links, in a distinct namespace. Never store the bearer key on the server.
   Stop Sharing deletes the record. The Worker keeps a hike at the edge for
   five minutes (`hike-reader.ts`), so a stopped link is gone within that.
 - **The page never talks to Apple.** The Worker looks a record up with the
-  container's API token, a Worker secret, and the recipient's browser asks
-  only openhikes.app and tiles.openhikes.app.
+  container's API token, a Worker secret. The recipient’s browser requests
+  the hike from openhikes.app.
 - **A hike leaves as GPX** for whoever wants it, in the shape the app's own
   export writes, without times: the document has no time of day. An edit of
   a GPX file leaves with the times the file had, as the app's export keeps
@@ -986,9 +1088,12 @@ links, in a distinct namespace. Never store the bearer key on the server.
 
 ## Settled decisions
 
-- **MapLibre GL JS draws the map, from the owner's tile server alone.** The
-  map is the iOS app's own, and the browser fetches no third party's tiles,
-  fonts or icons.
+- **Only an explicit choice of OSM Carto may load third-party map tiles.**
+  Use the [official Standard tiles](https://operations.osmfoundation.org/policies/tiles/)
+  from tile.openstreetmap.org, the browser cache and an origin-only
+  referrer for those requests. Keep attribution visible. Never prefetch,
+  preview or fall back to those tiles. Intercept them even in the live
+  suite. The OpenHikes styles use local fonts and icons.
 - **OpenStreetMap's trails and the heights come from the same server
   alone**, from the routing and elevation archives the app reads, by the
   app's rules. The app falls back on Overpass or Apple Maps; the page has no
@@ -1020,6 +1125,86 @@ links, in a distinct namespace. Never store the bearer key on the server.
   in page memory only. Reloading or closing the page discards this history
   and any GPX file being edited. The page never uploads the file or changes
   the shared hike. An edit leaves as a GPX file.
+
+## Library proposal for Android and web
+
+**Blocked on [the two-client Drive test](scripts/drive/README.md) and agreement
+with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104).**
+Keep the probe in scripts alone. Never ship it, add a Google origin to the
+page or change the current storage promise for the experiment. A real pass
+would establish visibility only. The following is proposed behavior for
+review before implementation. Require Android fixes and passing
+[release regressions](scripts/drive/README.md#release-blockers) for
+place loss, link withdrawal and explicit restore before enabling sync.
+
+- A local library (IndexedDB on web) works offline without signing in.
+  Clearing site data or browser eviction loses that local copy. Sharing by
+  link also needs no sign-in. Optional Google backup starts off. Enabling
+  it would contact Google directly for portable hikes, walks and places.
+  Photos, drafts, journals and offline archives stay local. No OpenHikes
+  library server. iCloud remains separate. Cross-device Stop Sharing needs
+  backup of private withdrawal keys. Android's format 1 has no such
+  field. Keep keys out of public documents and agree on a private format
+  before promising recovery.
+- Deleting a hike must stop its links, whether the deletion started here
+  or arrived through sync. Keep the keys for pending withdrawals until
+  the server confirms the links have stopped. Never report success while
+  a key is missing or a retry is pending. Restoring a hike never reopens a
+  stopped link. Before sync ships, agree with Android on key recovery and
+  how to retry withdrawals across devices after a deletion.
+- Follow Android's `DriveHike` and `DriveHikeCodec`. Each finished
+  hike revision is an immutable gzip JSON file named
+  `openhikes-hike-v1-<id>` in appDataFolder. Group by hike ID within one
+  account. Keep per-account checkpoints. A writer increments its own
+  counter only for an actual change. Changed parts get the sum of the
+  resulting counters as their order and the SHA-256 digest of their
+  Android archive representation. Unchanged parts keep their stamps.
+- Discard a version only when another clock covers all its counters and
+  advances at least one. Merge the remaining clocks by maximum per writer.
+  For concurrent live edits, choose trail, custom name, style and
+  `autoFollowEnabled` separately by greatest order, breaking ties by
+  greatest digest. Auto-follow defaults to on. A rename and a style
+  change both survive. In the synthetic tie “Hill” wins over “Day one”.
+  Preview conflicts and keep a recoverable local copy before replacement.
+- Track each displayed place in `version.places` by its value digest
+  (the archive of an otherwise empty hike with the place’s ID and that
+  one place). Keep the previous mark for an unchanged digest, including
+  hidden alternatives. A new value gets the writer and its new tick.
+  In a merge consider all writes from the remaining live revisions,
+  including hidden alternatives. Drop a write only if a live revision’s
+  clock covers that tick but lacks that exact digest, writer and tick.
+  A concurrent deletion of the whole hike contributes only its clock.
+- Combine surviving writes of the same value. Per place ID show the
+  greatest digest. Record its first writer in lexical order and tick,
+  the remaining writers and ticks in `others`, and the other values
+  with their writes in descending digest order in `alternatives`.
+  In the live place examples this preserves an unseen edit when a device
+  removes the displayed value based on its earlier copy. Compacting a
+  whole-hike tombstone with a live revision can instead lose a place,
+  even with the same final clock as a direct merge. Editing or
+  removing the place after seeing the merge replaces or removes all
+  observed alternatives. Use the winning PLACES stamp only to order
+  the surviving IDs, appending missing IDs in lexical order.
+- Union walks by ID, sorted by start time then ID. Keep the winning
+  trail's own updated recording with its line. Any other differing walks
+  with the same ID block that hike. Recompute merged digests with the
+  maximum live order per part. Publish the result and checkpoint it before
+  retiring only observed superseded files. Never infer history from time
+  of day, file order or an absent row.
+- Only an explicit deletion of a previously synced hike creates a tombstone
+  (`hike: null`, no parts or place marks). It suppresses ancestors.
+  Concurrent deletions coalesce. A concurrent live edit survives and
+  includes the deletion in its merged clock. A later deletion covering
+  that merge wins. Replaying a stale backup cannot undo it. Explicit
+  restore is a fresh edit based on the tombstone. Preview imports
+  without checkpoints as new items.
+- Signing out pauses sync and leaves both copies intact. Deleting hidden
+  app data in Drive can remove the backup. Local copies stay on the device.
+  An empty, missing or unreadable folder, invalid record, partial listing or revoked grant
+  never means deletion. Preserve local hikes. Android can
+  republish a local copy after remote loss. For web, pause and confirm
+  the account and a merge or reseed before writing after disconnection.
+  This safeguard still needs agreement with Android.
 
 ## Documentation
 

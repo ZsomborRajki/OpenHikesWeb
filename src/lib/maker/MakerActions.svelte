@@ -6,6 +6,7 @@
 	Trail"), its field showing the name the file gets if it is left blank.
 	-->
 <script lang="ts">
+	import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
 	import { fill } from '#lib/general/catalog.ts';
 	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { untrack } from 'svelte';
@@ -92,7 +93,7 @@
 		event.preventDefault();
 		if (blocked) return;
 		naming = false;
-		onDownload(title.trim() ? title : placeholder, browser?.waypoints([]) ?? []);
+		onDownload(trimmedAsTheAppTrims(title) || placeholder, browser?.waypoints([]) ?? []);
 	}
 </script>
 

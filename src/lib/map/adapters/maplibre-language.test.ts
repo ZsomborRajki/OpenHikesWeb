@@ -7,8 +7,10 @@ import { DEFAULT_ARCHIVES } from '#lib/tiles/tile-manifest.ts';
 import { MapCredits, updateLabels, dotElement, crosshairElement } from './maplibre-language.ts';
 
 describe('the language of the vector map', () => {
-	it('updates symbol labels without replacing the map', () => {
+	it('updates symbol labels without replacing the map and skips raster Carto', () => {
 		const setLayoutProperty = vi.fn();
+		updateLabels({ setLayoutProperty }, DEFAULT_ARCHIVES, 'de-AT', 'carto');
+		expect(setLayoutProperty).not.toHaveBeenCalled();
 		updateLabels({ setLayoutProperty }, DEFAULT_ARCHIVES, 'de-AT');
 		expect(setLayoutProperty).toHaveBeenCalledWith(
 			'points-basemap',
@@ -74,8 +76,16 @@ describe('the language of the vector map', () => {
 		expect(node.querySelector('summary')?.getAttribute('aria-label')).toBe('Quellen');
 		expect(node.open).toBe(true);
 		expect(node.querySelectorAll('a')).toHaveLength(2);
+		credits.setMode('terrainDark');
+		expect(node.querySelectorAll('a')).toHaveLength(3);
+		expect(node.textContent).toContain('Copernicus DEM');
 		credits.close();
 		expect(node.open).toBe(false);
+		credits.setMode('carto');
+		expect(node.open).toBe(true);
+		expect(node.querySelectorAll('a')).toHaveLength(1);
+		credits.close();
+		expect(node.open).toBe(true);
 		credits.onRemove();
 		expect(node.isConnected).toBe(false);
 	});

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="referrer" content="no-referrer" />
+		<title>Private library test</title>
+		<style>
+			pre {
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+			}
+		</style>
+		<script type="module" src="./browser.js"></script>
+	</head>
+	<body>
+		<main>
+			<h1>Private library test</h1>
+			<p>
+				Use only a disposable Apple Account with synthetic development hikes. Never use a Worker
+				token. This loads Apple’s CloudKit JS. Check the account in Apple’s window before reading.
+			</p>
+			<label>Development API token <input type="password" id="token" autocomplete="off" /></label>
+			<button id="connect" type="button">Load Apple sign-in</button>
+			<div id="apple-sign-in-button"></div>
+			<div id="apple-sign-out-button"></div>
+			<button id="read" type="button" disabled>Read disposable library once</button>
+			<pre role="status"></pre>
+		</main>
+	</body>
+</html>

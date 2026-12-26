@@ -132,6 +132,7 @@
 	/* The map controls and the blue location dot with its accuracy circle. */
 	--map-rule: 1px;
 	--map-dot-edge: 3px;
+	--map-sample-width: 56px;
 	--map-location: #0067d8;
 	--map-accuracy: rgb(0 103 216 / 15%);
 
@@ -228,20 +229,30 @@
 	}
 }
 
-/* Keep the key and elevation chart in the same colors as the map.
-   Only the map itself takes the pin, stroke and sheet colors. */
+/* The key, elevation chart and numbered photo badges match the map,
+   even when the rest of the panel follows a different appearance. */
+[data-dark-scale='false'] {
+	--map-route-color: #1b7f3b;
+	--map-on-route-color: #fff;
+}
+
 [data-dark-scale='true'] {
+	--map-route-color: #44ee6e;
+	--map-on-route-color: #04210d;
 	--route-shade-easiest: #30d158;
 	--route-shade-easy: #ffd600;
 	--route-shade-moderate: #ff9230;
 	--route-shade-hard: #ff4245;
 }
 
+[data-dark-map] {
+	--route-color: var(--map-route-color);
+	--on-route-color: var(--map-on-route-color);
+}
+
 /* MapCoordinator+LineOutlines.swift draws the border in black on a
    light map and white on a dark one, even for the hiker’s own color. */
 [data-dark-map='false'] {
-	--route-color: #1b7f3b;
-	--on-route-color: #fff;
 	--route-alternative-color: rgb(27 127 59 / 40%);
 	--map-emphasis: #c93400;
 	--route-casing-color: #000;
@@ -252,8 +263,6 @@
 }
 
 [data-dark-map='true'] {
-	--route-color: #44ee6e;
-	--on-route-color: #04210d;
 	--route-alternative-color: rgb(68 238 110 / 40%);
 	--map-emphasis: #ffb340;
 	--route-casing-color: #fff;

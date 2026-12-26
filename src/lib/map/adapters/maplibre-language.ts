@@ -1,29 +1,20 @@
-import type { Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { Catalog } from '#lib/general/catalog.ts';
-import { TILE_SERVER, type TileArchives } from '#lib/tiles/tile-manifest.ts';
-import { openHikesStyle, OSM_COPYRIGHT, LAND_LICENSE } from '../style/openhikes-style.ts';
-
-export function styleOf(
-	archives: TileArchives,
-	language: string,
-	dark: boolean
-): StyleSpecification {
-	return openHikesStyle({
-		tileServer: TILE_SERVER,
-		dark,
-		archives,
-		language
-	}) as unknown as StyleSpecification;
-}
+import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
+import { MAP_STYLES, type MapStyle } from '../map-style.ts';
+import { ELEVATION_LINK, LAND_LICENSE, OSM_COPYRIGHT } from '../style/openhikes-style.ts';
+import { styleOf } from './maplibre-style.ts';
 
 // Update the name expressions in place. A fresh style would discard
 // the active drawing, route layers and markers.
 export function updateLabels(
 	map: Pick<MapLibreMap, 'setLayoutProperty'>,
 	archives: TileArchives,
-	locale: string
+	locale: string,
+	mode: MapStyle = 'openhikes'
 ) {
-	for (const layer of styleOf(archives, locale, false).layers) {
+	if (mode === 'carto') return;
+	for (const layer of styleOf(archives, locale, mode, 'localrelief', false).layers) {
 		if (layer.type !== 'symbol') continue;
 		const field = layer.layout?.['text-field'];
 		if (field !== undefined) map.setLayoutProperty(layer.id, 'text-field', field);
@@ -50,11 +41,19 @@ export function dotElement(): HTMLElement {
 export class MapCredits {
 	readonly #container = document.createElement('details');
 	readonly #button = document.createElement('summary');
+	readonly #inner = document.createElement('div');
 	readonly #osm = document.createElement('a');
+	readonly #license = document.createElement('a');
+	readonly #elevation = document.createElement('a');
 	readonly #land = document.createTextNode('');
 	readonly #icons = document.createTextNode('');
+	#mode: MapStyle;
 	#observer?: ResizeObserver;
 	#measure?: () => void;
+
+	constructor(mode: MapStyle = 'openhikes') {
+		this.#mode = mode;
+	}
 
 	// Translations need their height before the opening frame. Observe later
 	// changes too, including a font settling or the reader folding the credit.
@@ -76,21 +75,44 @@ export class MapCredits {
 			'maplibregl-ctrl maplibregl-ctrl-attrib maplibregl-compact maplibregl-compact-show';
 		container.open = true;
 		this.#button.className = 'maplibregl-ctrl-attrib-button';
-		const inner = document.createElement('div');
-		inner.className = 'maplibregl-ctrl-attrib-inner';
+		this.#inner.className = 'maplibregl-ctrl-attrib-inner';
 		this.#osm.href = OSM_COPYRIGHT;
-		const license = document.createElement('a');
-		license.href = LAND_LICENSE;
-		license.textContent = '© ESA WorldCover (CC BY 4.0)';
-		for (const link of [this.#osm, license]) {
+		this.#license.href = LAND_LICENSE;
+		this.#license.textContent = '© ESA WorldCover (CC BY 4.0)';
+		this.#elevation.href = ELEVATION_LINK;
+		this.#elevation.textContent = '© Copernicus DEM';
+		for (const link of [this.#osm, this.#license, this.#elevation]) {
 			link.target = '_blank';
 			link.rel = 'noopener';
 		}
-		inner.append(this.#osm, ' · ', this.#land, ' ', license, ' · ', this.#icons);
-		container.append(this.#button, inner);
+		this.#render();
+		container.append(this.#button, this.#inner);
 		container.ontoggle = () =>
 			container.classList.toggle('maplibregl-compact-show', container.open);
 		return container;
+	}
+	setMode(mode: MapStyle) {
+		this.#mode = mode;
+		if (mode === 'carto') this.#container.open = true;
+		this.#render();
+		this.#measure?.();
+	}
+	#render() {
+		if (this.#mode === 'carto') {
+			this.#inner.replaceChildren(this.#osm);
+			return;
+		}
+		const nodes: (Node | string)[] = [
+			this.#osm,
+			' · ',
+			this.#land,
+			' ',
+			this.#license,
+			' · ',
+			this.#icons
+		];
+		if (MAP_STYLES[this.#mode].relief) nodes.push(' · ', this.#elevation);
+		this.#inner.replaceChildren(...nodes);
 	}
 	translate(t: Catalog) {
 		this.#button.title = t.toggleAttribution;
@@ -101,7 +123,8 @@ export class MapCredits {
 		this.#measure?.();
 	}
 	close() {
-		this.#container.open = false;
+		// OSM Standard tile usage policy requires persistent visible attribution.
+		if (this.#mode !== 'carto') this.#container.open = false;
 	}
 	onRemove() {
 		this.#observer?.disconnect();

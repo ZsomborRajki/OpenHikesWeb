@@ -1,3 +1,20 @@
+/* Even on the narrowest side-by-side layout, the panel leaves the
+   copyright links visible. A phone can wrap them on the next line. */
+.maplibregl-map .maplibregl-ctrl-top-right {
+	max-width: calc(100% - var(--map-left) - var(--space-3));
+}
+
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+	background: var(--material);
+	color: var(--label);
+	border-bottom-left-radius: var(--space-2);
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib a {
+	color: inherit;
+	text-decoration: underline;
+}
+
 .maplibre-pin,
 .maplibre-dot {
 	border: 3px solid var(--pin-edge);
@@ -91,4 +108,11 @@
 
 .maplibregl-map:has(.maplibregl-canvas:focus-visible) > .maplibre-crosshair-active {
 	display: block;
+}
+
+/* A ridge hides a marker from the keyboard and pointer alike. MapLibre
+   keeps measuring its position and removes this class when it reappears. */
+.maplibregl-marker.maplibregl-marker-covered {
+	visibility: hidden;
+	pointer-events: none;
 }

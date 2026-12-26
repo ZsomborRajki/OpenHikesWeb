@@ -2,8 +2,8 @@
 	The map on the page. It starts a map surface once, keeps it showing what
 	the scene describes, and takes it down with the page.
 
-	Nothing here reads the scene. `syncScene` does, in effects of its own, so
-	a change to the map never runs this component again.
+	Read the initial style here. After the map starts, `syncScene` keeps
+	the surface up to date in effects of its own.
 -->
 <script lang="ts">
 	import { useLanguage } from '#lib/general/language.svelte.ts';
@@ -35,9 +35,6 @@
 	let ready = $state.raw<MapSurface>();
 	const units = useUnits();
 	$effect(() => {
-		ready?.setDark?.(dark);
-	});
-	$effect(() => {
 		ready?.setLanguage?.(language.locale, t);
 	});
 	const feet = $derived(units.format.road !== 'metric');
@@ -55,7 +52,7 @@
 		let unmounted = false;
 		let tearDown: (() => void) | null = null;
 
-		createSurface(container).then(
+		createSurface(container, scene.style).then(
 			(surface) => {
 				if (unmounted) {
 					surface.destroy();
@@ -135,8 +132,8 @@
 	}
 
 	.surface :global(button[aria-haspopup='dialog']:not(:has(img))) {
-		background: var(--map-route-color);
-		color: var(--map-on-route-color);
+		background: var(--route-color);
+		color: var(--on-route-color);
 		font: var(--text-subheadline-strong);
 	}
 

@@ -72,7 +72,7 @@
 	);
 	const footnote = $derived(
 		breakdown.surveyedFraction >= WHOLLY_DESCRIBED
-			? `${source}.`
+			? source
 			: fill(partial, { percent: formatPercent(breakdown.surveyedFraction, units.locale) })
 	);
 </script>

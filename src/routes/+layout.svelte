@@ -14,6 +14,7 @@
 	import { readList } from '#lib/trails/list-link.ts';
 	import { provideReturn } from './trails/list-return.ts';
 	import { trailFragment, type TrailAddress } from '#lib/trails/trail-address.ts';
+	import MapModes from '#lib/shell/MapModes.svelte';
 	import HikingRoutes from '#lib/trails/HikingRoutes.svelte';
 	import { page } from '$app/state';
 	import { provideApp } from '#lib/app/app-context.ts';
@@ -66,9 +67,10 @@
 	>
 		{@render children()}
 	</AppShell>
-	{#if app.scene.routeSheet}
+	{#if app.scene.routeSheet && 'layer' in app.scene.routeSheet}
+		<MapModes scene={app.scene} layer={app.scene.routeSheet.layer} />
+	{:else if app.scene.routeSheet}
 		<HikingRoutes
-			scene={app.scene}
 			sheet={app.scene.routeSheet}
 			inspect={app.inspectRoute}
 			{open}
