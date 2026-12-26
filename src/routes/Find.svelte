@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { useReturn } from './trails/list-return.ts';
+	import { useEntry } from './trails/list-return.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { tick, onMount } from 'svelte';
@@ -38,9 +38,9 @@
 			places: row.placeNames
 		}))
 	);
-	const memory = useReturn();
+	const visitKey = useEntry();
 	function saved(address: string, query: string) {
-		memory.query = query;
+		visitKey.query = query;
 		void goto(resolve('/hikes/[address]', { address }), {
 			state: { fromTrails: true },
 			persistState: true
@@ -50,7 +50,7 @@
 	let field: ReturnType<typeof NameField>;
 
 	onMount(() => {
-		if (search) field.focus(memory.query);
+		if (search) field.focus(visitKey.query);
 		else if (focus) field.focus();
 	});
 	async function go(fragment: string, relation?: number) {

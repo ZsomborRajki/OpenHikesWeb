@@ -27,17 +27,18 @@ interface LibraryVisit {
 	restoreMap: Restore;
 }
 interface Entry {
+	query?: string;
 	trails?: Visit;
 	personal?: LibraryVisit;
 	maker?: 'make-trail' | 'start-here';
 }
 interface Memory {
+	next: number;
 	visit?: Visit;
 	browser?: TrailBrowser;
 	entries: Map<number, Entry>;
 	library: LibraryList;
 	personal?: LibraryVisit;
-	query?: string;
 }
 const [useReturn, provide] = createContext<Memory>();
 export { useReturn };
@@ -45,9 +46,8 @@ export { useReturn };
 // Identical URLs can carry different previews and scroll positions. Keep
 // only a sequence number in history and share one heavy result in memory.
 export function provideReturn(library: LibraryList) {
-	const memory: Memory = { library, entries: new Map() };
+	const memory: Memory = { library, entries: new Map(), next: page.state.listEntry ?? 0 };
 	provide(memory);
-	let next = page.state.listEntry ?? 0;
 	beforeNavigate((nav) => {
 		const to = nav.to;
 		if (nav.type !== 'link' || !to || nav.willUnload) return;
@@ -59,7 +59,7 @@ export function provideReturn(library: LibraryList) {
 			if (memory.visit) inherited.trails = memory.visit;
 		} else return;
 		nav.cancel();
-		const listEntry = ++next;
+		const listEntry = ++memory.next;
 		memory.entries.set(listEntry, inherited);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- use the list link's resolved path and checked fragment
 		void goto(to.url, { state: { listEntry } });

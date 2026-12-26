@@ -102,6 +102,20 @@ test('switching lists preserves a place and makes both planners visible on a sma
 	await expect(pin(page, '47.63, 12.95')).toBeVisible();
 });
 
+test('deleting from a directly opened list leaves just one list entry behind', async ({ page }) => {
+	await savedHikes(page, [walk()]);
+	await page.goto('/support/');
+	await page.goto('/hikes');
+	await page.getByRole('link', { name: /Thumsee/ }).press('Enter');
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	const undo = page.getByRole('button', { name: 'Undo Delete' });
+	await expect(undo).toBeFocused();
+	await undo.press('Enter');
+	await expect(page.getByRole('link', { name: /Thumsee/ })).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL('/support/');
+});
+
 test('a saved map line returns keyboard focus to the map', async ({ page }) => {
 	await savedHikes(page, [walk()]);
 	await expect(page.getByRole('listitem')).toHaveCount(1);

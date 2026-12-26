@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { listBack } from '../../trails/list-return.ts';
+	import { listBack, useReturn } from '../../trails/list-return.ts';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -27,6 +28,7 @@
 		untrack(() => address)
 	);
 	const back = listBack(true);
+	const memory = useReturn();
 	const hike = $derived(model.hike);
 	const shades = $derived(hike ? shadedRuns(hike.route, routeColoring.chosen, hike.analysis) : []);
 	// Even with the same place count a different line invalidates the search and its GPX choices.
@@ -60,7 +62,10 @@
 		if (editing) editor.close();
 	});
 	function deleted() {
-		if (active) void goto(resolve('/hikes'), { replace: true });
+		if (!active) return;
+		// Reuse the list the hike came from. After a reload keep Undo in this page.
+		if (page.state.fromLibrary && memory.personal) history.back();
+		else void goto(resolve('/hikes'), { replace: true, state: { listEntry: ++memory.next } });
 	}
 	async function save() {
 		if (!hike || !editor.figures) return;
