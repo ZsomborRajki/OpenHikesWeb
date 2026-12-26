@@ -3,7 +3,7 @@ import { sweepWaiting } from '../intake/cleanup.ts';
 import { Problem, type Storage } from '../intake/parts.ts';
 import { rows } from '../mirror/catalog.ts';
 import { check } from '../mirror/checks.ts';
-import { drainQueue, type Services } from '../mirror/files.ts';
+import { drainQueue, sweep, type Services } from '../mirror/files.ts';
 
 export interface Review extends Omit<Services, 'source'> {
 	waiting: Storage;
@@ -44,10 +44,31 @@ async function reconcile(env: Review) {
 }
 
 export class CleanupPending extends Error {}
-export async function recover(env: Review) {
-	const results = await Promise.allSettled([drainQueue(env), reconcile(env)]);
-	const waiting = await sweepWaiting(env.waiting.db, env.waiting.files).catch(() => 1);
-	if (waiting || results.some((r) => r.status === 'rejected' || r.value)) {
+
+async function cleanWaiting(env: Review) {
+	const failed = await reconcile(env).then(
+		() => false,
+		() => true
+	);
+	const pending = await sweepWaiting(env.waiting.db, env.waiting.files);
+	return failed || pending > 0;
+}
+
+// A stalled purge must not delay removal of the private upload. Keep
+// outstanding receipts until storage confirms deletion, even on timeout.
+export async function recover(
+	env: Review,
+	scheduled = false,
+	deadline = AbortSignal.timeout(30000)
+) {
+	const tasks = Promise.allSettled([scheduled ? sweep(env) : drainQueue(env), cleanWaiting(env)]);
+	const timeout = Promise.withResolvers<null>();
+	const stop = () => timeout.resolve(null);
+	if (deadline.aborted) stop();
+	else deadline.addEventListener('abort', stop, { once: true });
+	const results = await Promise.race([tasks, timeout.promise]);
+	deadline.removeEventListener('abort', stop);
+	if (!results || results.some((r) => r.status === 'rejected' || r.value)) {
 		env.alert();
 		throw new CleanupPending();
 	}

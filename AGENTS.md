@@ -1051,8 +1051,10 @@ detail and a cached photo through publication and takedown. Run `npx vitest run 
   too. Each removal closes the web children and queues file deletion.
   A confirmed mirror deletion records any affected web sets for review
   to reconcile. The mirror has no access to WAITING.
-- Run `review/decisions.ts`’s `recover` every minute alongside both
-  sweeps and after each decision. Copy pending events into WAITING
+- Run `review/decisions.ts`’s `recover(env, true)` every minute and
+  `recover(env)` after each decision. The public cleanup and the private
+  cleanup run independently, with a pending alert after 30 seconds.
+  Bound every storage call at the adapter too. Copy pending events into WAITING
   before clearing their pending flag. Inserting a decision erases the
   submission and queues cleanup. A delayed or failed copy can leave
   sender status behind the reader until recovery. Monitor pending

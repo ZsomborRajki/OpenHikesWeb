@@ -2,7 +2,6 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { demo, submit } from '../src/community/review/review.fixtures.ts';
 import { recover } from '../src/community/review/decisions.ts';
-import { sweep } from '../src/community/mirror/files.ts';
 
 const origin = 'http://127.0.0.1:4374';
 const session = await demo(origin);
@@ -12,12 +11,8 @@ session.stage.clock.time++;
 await submit(session.stage, 'osm:r/42');
 setInterval(() => {
 	session.stage.clock.time = Math.floor(Date.now() / 1000);
-	void sweep(session.env)
-		.catch(() => 1)
-		.then(async (failures) => {
-			if (failures) session.env.alert();
-			await recover(session.env).catch(() => session.env.alert());
-		});
+	// Recovery reports its own failures without exposing a submission.
+	void recover(session.env, true).catch(() => undefined);
 }, 60000).unref();
 
 async function answer(req: IncomingMessage) {

@@ -2,7 +2,7 @@ import { scheduled } from '../mirror/schedule.ts';
 import { afterEach, describe, it, expect } from 'vitest';
 import { sweep } from '../mirror/files.ts';
 import { reader } from '../reader/reader.fixtures.ts';
-import { recover, withdraw } from './decisions.ts';
+import { CleanupPending, recover, withdraw } from './decisions.ts';
 import { demo, submit } from './review.fixtures.ts';
 import { plot } from './plot.ts';
 import { digest } from '../intake/keys.ts';
@@ -390,6 +390,37 @@ describe('Private review', () => {
 		expect(api.db.prepare('SELECT * FROM removals').all()).toEqual([]);
 	});
 
+	it('erases private uploads during a stalled public purge and warns at the deadline', async () => {
+		const { stage, env, add, post, api } = await setup();
+		const s = await add();
+		const erase = stage.env.files.erasePrefix.bind(stage.env.files);
+		stage.env.files.erasePrefix = () => Promise.reject(new Error());
+		await s.publish();
+		const id = String(api.db.prepare('SELECT id FROM hikes').get()?.id);
+		env.files.purge = () => Promise.reject(new Error());
+		await post('/remove/' + id, 'confirm=remove');
+		expect(stage.objects.size).toBe(3);
+		const blocked = Promise.withResolvers<undefined>();
+		env.files.purge = () => blocked.promise;
+		const erased = Promise.withResolvers<undefined>();
+		stage.env.files.erasePrefix = async (prefix) => {
+			await erase(prefix);
+			erased.resolve(undefined);
+		};
+		const time = new AbortController();
+		const pending = recover(env, true, time.signal);
+		try {
+			await erased.promise;
+			expect(stage.objects.size).toBe(0);
+			expect(api.db.prepare('SELECT * FROM removals').all()).toHaveLength(1);
+			time.abort();
+			await expect(pending).rejects.toBeInstanceOf(CleanupPending);
+		} finally {
+			blocked.resolve(undefined);
+		}
+		await recover(env);
+		expect(api.db.prepare('SELECT * FROM removals').all()).toEqual([]);
+	});
 	it('reserves room for a maximum title and refuses an oversized legacy correction before claim', async () => {
 		const { stage, env, post, api } = await setup();
 		const bytes = Buffer.from(

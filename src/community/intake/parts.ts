@@ -54,7 +54,15 @@ export interface Draft extends Manifest {
 	id: string;
 	created_at: number;
 }
-async function sanitize(env: Storage, draft: Draft, slot: number, raw: Uint8Array) {
+// Leave room for a title correction, including JSON escaping.
+const titleReserve = 512 * 6;
+async function sanitize(
+	env: Storage,
+	draft: Draft,
+	slot: number,
+	raw: Uint8Array,
+	reserve = titleReserve
+) {
 	try {
 		if (slot === -1) {
 			check(draft.title !== null);
@@ -67,8 +75,7 @@ async function sanitize(env: Storage, draft: Draft, slot: number, raw: Uint8Arra
 					notes: draft.notes
 				},
 				env.now(),
-				// A corrected title can use 512 UTF-8 bytes, each escaped as six JSON bytes.
-				512 * 6
+				reserve
 			).data;
 		}
 		const image = await env.images.jpeg(raw, 1600);
@@ -93,8 +100,6 @@ export async function writePart(env: Storage, draft: Draft, slot: number, raw: U
 	const key = name(draft.id, slot);
 	const rawDigest = await digest(raw);
 	if (slots(draft).get(slot) !== rawDigest) throw new Problem(409);
-	const bytes = await sanitize(env, draft, slot, raw);
-	const storedDigest = await digest(bytes);
 	// A retry after object loss must reproduce the original sanitized bytes.
 	const [prior] = await rows<Receipt>(
 		env.db,
@@ -102,7 +107,16 @@ export async function writePart(env: Storage, draft: Draft, slot: number, raw: U
 		draft.id,
 		slot
 	);
-	if (prior) check(prior.raw_digest === rawDigest && prior.stored_digest === storedDigest);
+	if (prior) check(prior.raw_digest === rawDigest);
+	// Before the title reserve, a route could occupy the entire share limit.
+	// Only its existing receipt can authorize restoring that earlier projection.
+	const previous = prior && slot === -1 ? await sanitize(env, draft, slot, raw, 0) : null;
+	const bytes =
+		previous && (await digest(previous)) === prior?.stored_digest
+			? previous
+			: await sanitize(env, draft, slot, raw);
+	const storedDigest = await digest(bytes);
+	if (prior) check(prior.stored_digest === storedDigest);
 	const live = await rows(env.db, 'SELECT 1 WHERE ' + open, draft.id);
 	if (!live.length || env.now() >= draft.created_at + 86400) throw new Problem(410);
 	await env.files.create(key, { bytes, rawDigest, storedDigest });

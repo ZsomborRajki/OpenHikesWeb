@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
+import { publicRoute } from '../mirror/route.ts';
 import { jpeg } from '../offline.fixtures.ts';
 import { sweepWaiting } from './cleanup.ts';
 import { rehearsal } from './intake.fixtures.ts';
@@ -162,6 +163,33 @@ describe('Moderated intake', () => {
 		expect((await part(0, photo)).status).toBe(200);
 		expect(all('receipts')).toEqual(receipts);
 		expect(await (await finish()).json()).toEqual({ state: 'waiting' });
+	});
+	it('restores a lost route fitted before the title reserve only with its original receipt', async () => {
+		const { db, reserve, part, call, objects, id, clock } = await setup();
+		const raw = bytes({
+			route: Array.from({ length: 104700 }, (_, i) => ({
+				latitude: 11 + i / 5000,
+				longitude: 10 + i / 5000,
+				elevation: 5
+			}))
+		});
+		const data = publicRoute(
+			raw,
+			{ title: 'Hill', sharedBy: 'Eva', date: '2024-02-29', notes: 'Easy' },
+			clock.time
+		).data;
+		expect(data.byteLength).toBeGreaterThan(512 * 1024 - 3072);
+		const routeDigest = await digest(raw);
+		expect((await reserve({ routeDigest, photos: [] })).status).toBe(200);
+		const storedDigest = await digest(data);
+		db.prepare(
+			'INSERT INTO receipts(submission_id,slot,raw_digest,stored_digest) VALUES(?, -1, ?, ?)'
+		).run(id, routeDigest, storedDigest);
+		expect(await (await call()).json()).toEqual({ state: 'notShared', missing: [-1] });
+		expect((await part(-1, line)).status).toBe(409);
+		expect((await part(-1, raw)).status).toBe(200);
+		expect(objects.get(id + '/-1')?.storedDigest).toBe(storedDigest);
+		expect(await (await call()).json()).toEqual({ state: 'notShared', missing: [] });
 	});
 	it('never accepts a missing or mismatched create proof as a receipt', async () => {
 		const { env, photo, reserve, part, objects, call, id, all } = await setup();
