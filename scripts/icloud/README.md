@@ -13,6 +13,19 @@ Run `npx vitest run scripts/icloud`. The doubles simulate a 301-hike library,
 paginated across two zones, and denied or partial access. They never sign in or
 load Apple's SDK. No account, registration or device is needed for this step.
 
+The 166-byte sample in `reader.test.ts` came from a fresh local SwiftData
+store on macOS 27.3 with Swift 6.4.4. To reproduce it, use the
+`v1.8.1-1` OpenHikes `RouteCoordinate` and its three enums from
+`HikeSupportingTypes.swift` in a minimal `@Model` named `Hike` with
+`@Attribute(.externalStorage) var route: [RouteCoordinate] = []`. The stored
+fields and enum cases match all `v1.8.0` tags and `v2.0.0-1`. Set
+`cloudKitDatabase: .none`, save the two points shown in the sample
+(timestamp in seconds since Apple’s reference date) and read `ZROUTE` from
+`ZHIKE` in that disposable SQLite file. The UTF-8 JSON matched the decoded
+`JSONEncoder` array. Key order can vary. Both delivery paths are simulated.
+Apple sign-in, iOS storage, CloudKit mirroring, asset access and ADP remain
+unverified.
+
 ## Manual test only
 
 1. Obtain permission from the app's developer team and a **dedicated**

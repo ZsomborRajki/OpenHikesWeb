@@ -38,6 +38,24 @@ function asset(downloadURL = 'https://assets.icloud.com/${f}?secret') {
 }
 
 describe('Development private library', () => {
+	it('decodes the local SwiftData sample with omitted and populated optionals inline and as an asset', async () => {
+		const { run, performQuery, request } = setup();
+		// Preserve the original ZROUTE bytes. See the offline check in README.md.
+		const sample =
+			'[{"longitude":0,"latitude":0},{"motion":"nonPedestrian","timestamp":12345.5,"longitude":2,"provenance":"inferred","elevation":3.25,"boundary":"paused","latitude":-1}]';
+		const bytes = new TextEncoder().encode(sample);
+		expect(bytes.byteLength).toBe(166);
+		performQuery.mockResolvedValue(
+			page([hike(1, { CD_route: { value: btoa(sample) } }), hike(2, asset())])
+		);
+		request.mockResolvedValue(new Response(bytes));
+		expect(await run()).toMatchObject({
+			zonesRead: 1,
+			hikes: 2,
+			inline: { decoded: 1 },
+			asset: { decoded: 1 }
+		});
+	});
 	it('queries each zone and follows the exact response until all 301 synthetic hikes have loaded', async () => {
 		const { signal, run, zoneID, performQuery, fetchAllRecordZones, request } = setup();
 		const other = { zoneName: 'other' };
