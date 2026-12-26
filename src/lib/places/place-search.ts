@@ -1,8 +1,9 @@
 // TrailPlaceCorridorSearch.swift. With degree squares there is no need
-// to pack the route into Overpass circles. Index each walked step under
-// the twentieths of a degree within reach of it and read their parent
-// squares once. Both grids wrap at the date line.
+// to pack the route into Overpass circles. Read the one-degree squares
+// touched by walked steps. A tree of boxes over consecutive stretches
+// lets us skip a whole stretch once a nearer step is known.
 import {
+	EARTH_RADIUS_METERS,
 	distanceMeters,
 	interpolate,
 	longitudeNear,
@@ -20,27 +21,27 @@ export const REACHES = [50, 500, 1000] as const;
 const REACH = REACHES[2];
 const AREA_RADIUS = 10_000;
 const PAD = REACH / 110_000;
-const SCALE = 20;
+
 // Bound the transfer and work even on an implausibly long or tangled line.
 const MAX_SQUARES = 16;
-const MAX_ENTRIES = 1_000_000;
-const MAX_CHECKS = 5_000_000;
+const LEAF_SIZE = 16;
 const radians = Math.PI / 180;
 export interface Measure {
 	meters: number;
 	off: number | null;
 }
+export type Pause = () => Promise<void> | undefined;
 export interface Search {
 	readonly tiles: readonly SquareTile[];
-	readonly measure: (place: Place) => Measure | null;
+	readonly measure: (place: Place) => Measure | null | Promise<Measure | null>;
 }
 
-function cells(box: Bounds, scale: number, add: (x: number, y: number) => boolean): boolean {
-	const columns = 360 * scale;
-	const first = Math.floor((180 + box.west) * scale);
-	const last = Math.floor((180 + box.east) * scale);
+function cells(box: Bounds, add: (x: number, y: number) => boolean): boolean {
+	const columns = 360;
+	const first = Math.floor(180 + box.west);
+	const last = Math.floor(180 + box.east);
 	if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last)) return false;
-	const row = (lat: number) => Math.min(180 * scale - 1, Math.floor((90 + lat) * scale));
+	const row = (lat: number) => Math.min(180 - 1, Math.floor(90 + lat));
 	for (let y = row(Math.max(-90, box.south)); y <= row(box.north); y++) {
 		for (let x = first; x <= last; x++)
 			if (!add(((x % columns) + columns) % columns, y)) return false;
@@ -59,7 +60,7 @@ export function areaSearch({ bounds, center }: MapArea): Search | null {
 	if (!(north > south && width > 0 && Math.max(north - south, width) * 111_320 <= 2 * AREA_RADIUS))
 		return null;
 	const tiles = new Map<number, SquareTile>();
-	if (!cells(bounds, 1, (x, y) => addSquare(tiles, x, y))) return null;
+	if (!cells(bounds, (x, y) => addSquare(tiles, x, y))) return null;
 	return {
 		tiles: [...tiles.values()],
 		measure: (place) => {
@@ -94,31 +95,132 @@ function padded(step: Step): Bounds {
 	};
 }
 
-function nearest(place: Place, steps: readonly Step[]): Measure | null {
+interface Branch extends Bounds {
+	first: number;
+	end: number;
+	children?: readonly [Branch, Branch];
+}
+
+// Each leaf covers at most sixteen steps. Joining two equally deep
+// trees as soon as possible keeps construction linear and interruptible.
+function leaf(steps: Step[], first: number): Branch {
+	let south = 90,
+		north = -90,
+		west = Infinity,
+		east = -Infinity;
+	for (const { from, to, dx } of steps.slice(first)) {
+		south = Math.min(south, from.latitude, to.latitude);
+		north = Math.max(north, from.latitude, to.latitude);
+		west = Math.min(west, from.longitude, from.longitude + dx);
+		east = Math.max(east, from.longitude, from.longitude + dx);
+	}
+	return { first, end: steps.length, south, north, west, east };
+}
+function join(a: Branch, b: Branch): Branch {
+	return {
+		first: a.first,
+		end: b.end,
+		south: Math.min(a.south, b.south),
+		north: Math.max(a.north, b.north),
+		west: Math.min(a.west, b.west),
+		east: Math.max(a.east, b.east),
+		children: [a, b]
+	};
+}
+function append(trees: Branch[], branch: Branch) {
+	let next = branch;
+	for (
+		let last = trees.at(-1);
+		last && last.end - last.first === next.end - next.first;
+		last = trees.at(-1)
+	) {
+		next = join(last, next);
+		trees.pop();
+	}
+	trees.push(next);
+}
+
+// Lower bound on the haversine distance to any point inside this box.
+// Minimize each term separately, using the poleward edge for cosine.
+function bound(box: Bounds, place: Place): number {
+	const { north, south, east, west } = box;
+	const x = longitudeNear(place.longitude, (west + east) / 2);
+	const dx = Math.max(0, west - x, x - east);
+	const dy = Math.max(0, south - place.latitude, place.latitude - north);
+	const cosine = Math.cos(Math.max(Math.abs(south), Math.abs(north)) * radians);
+	return (
+		2 *
+		EARTH_RADIUS_METERS *
+		Math.sqrt(
+			Math.sin((dy * radians) / 2) ** 2 +
+				Math.cos(place.latitude * radians) * cosine * Math.sin((dx * radians) / 2) ** 2
+		)
+	);
+}
+function visit(
+	place: Place,
+	steps: Step[],
+	branch: Branch,
+	best: { off: number; meters: number | null }
+) {
 	const scale = Math.cos(place.latitude * radians);
-	let best: number = REACH;
-	let meters = null;
-	for (const { from, to, dx, dy, length, along } of steps) {
+	for (const { from, to, dx, dy, length, along } of steps.slice(branch.first, branch.end)) {
 		const x = longitudeNear(place.longitude, from.longitude) - from.longitude;
 		const y = place.latitude - from.latitude;
 		const square = (dx * scale) ** 2 + dy ** 2;
 		const ratio = square === 0 ? 0 : (x * dx * scale ** 2 + y * dy) / square;
 		const fraction = Math.min(1, Math.max(0, ratio));
 		const distance = distanceMeters(place, interpolate(from, to, fraction));
-		if (distance < best || (meters === null && distance === best)) {
-			best = distance;
-			meters = along + fraction * length;
+		const meters = along + fraction * length;
+		if (
+			distance < best.off ||
+			(distance === best.off && (best.meters === null || meters < best.meters))
+		) {
+			best.off = distance;
+			best.meters = meters;
 		}
 	}
-	return meters === null ? null : { meters, off: best };
 }
 
-export function corridor(route: readonly RoutePoint[]): Search | null {
+async function nearest(
+	place: Place,
+	steps: Step[],
+	root: Branch,
+	pause?: Pause
+): Promise<Measure | null> {
+	const best: { off: number; meters: number | null } = { off: REACH, meters: null };
+	const stack = [root];
+	let checks = 0;
+	while (stack.length) {
+		if (checks++ % 128 === 0) {
+			const turn = pause?.();
+			if (turn) await turn;
+		}
+		const branch = stack.pop();
+		if (!branch || bound(branch, place) > best.off + 1e-6) continue;
+		if (branch.children) {
+			const [a, b] = branch.children;
+			if (bound(a, place) < bound(b, place)) stack.push(b, a);
+			else stack.push(a, b);
+		} else visit(place, steps, branch, best);
+	}
+	return best.meters === null ? null : { meters: best.meters, off: best.off };
+}
+
+export async function corridor(
+	route: readonly RoutePoint[],
+	pause?: Pause
+): Promise<Search | null> {
 	const tiles = new Map<number, SquareTile>();
-	const index = new Map<number, Step[]>();
+	const steps: Step[] = [];
+	const trees: Branch[] = [];
 	let along = 0;
-	let remaining = MAX_ENTRIES;
+	let count = 0;
 	for (const [from, to] of adjacentPairs(route)) {
+		if (count++ % 128 === 0) {
+			const turn = pause?.();
+			if (turn) await turn;
+		}
 		if (to.startsSegment) continue;
 		const length = distanceMeters(from, to);
 		const step = {
@@ -130,30 +232,15 @@ export function corridor(route: readonly RoutePoint[]): Search | null {
 			dy: to.latitude - from.latitude
 		};
 		along += length;
-		const box = padded(step);
-		if (!cells(box, 1, (x, y) => addSquare(tiles, x, y))) return null;
-		if (
-			!cells(box, SCALE, (x, y) => {
-				const key = y * 360 * SCALE + x;
-				const bucket = index.get(key) ?? [];
-				bucket.push(step);
-				index.set(key, bucket);
-				remaining--;
-				return remaining >= 0;
-			})
-		)
-			return null;
+		if (!cells(padded(step), (x, y) => addSquare(tiles, x, y))) return null;
+		steps.push(step);
+		if (steps.length % LEAF_SIZE === 0) append(trees, leaf(steps, steps.length - LEAF_SIZE));
 	}
-	let checks = MAX_CHECKS;
+	const remaining = steps.length % LEAF_SIZE;
+	if (remaining) trees.push(leaf(steps, steps.length - remaining));
+	const root = trees.length ? trees.reduce(join) : null;
 	return {
 		tiles: [...tiles.values()],
-		measure: (place) => {
-			const x = Math.floor((place.longitude + 180) * SCALE) % (360 * SCALE);
-			const y = Math.min(180 * SCALE - 1, Math.floor((place.latitude + 90) * SCALE));
-			const steps = index.get(y * 360 * SCALE + x) ?? [];
-			checks -= steps.length;
-			if (checks < 0) throw new RangeError('Too many overlapping steps');
-			return nearest(place, steps);
-		}
+		measure: (place) => (root ? nearest(place, steps, root, pause) : null)
 	};
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
@@ -6,10 +7,17 @@
 	import { phone, website } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
-	let { browser, place }: { browser: PlaceBrowser; place: Place } = $props();
+	let { browser, place, findId }: { browser: PlaceBrowser; place: Place; findId: string } =
+		$props();
 	let open = $state(true);
 	$effect(() => {
-		if (!open) browser.open(null);
+		if (!open) {
+			browser.open(null);
+			// Removing a waypoint can remove the very button that opened the dialog.
+			void tick().then(() => {
+				if (document.activeElement === document.body) document.getElementById(findId)?.focus();
+			});
+		}
 	});
 	const url = $derived(website(place.tags));
 	const number = $derived(phone(place.tags));

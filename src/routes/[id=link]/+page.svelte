@@ -41,12 +41,10 @@
 		if (shown !== null) void trail.measure(shown.route);
 	});
 
+	const base = $derived(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(shown, shades));
 	// The hike is the subject: its line recolored keeps the place a scrub marks on it.
 	$effect(() => {
-		scene.show(
-			shown === null ? EMPTY_MAP_CONTENT : browser.withPins(hikeMapContent(shown, shades)),
-			shown
-		);
+		scene.show(shown === null ? EMPTY_MAP_CONTENT : browser.withPins(base), shown);
 	});
 </script>
 

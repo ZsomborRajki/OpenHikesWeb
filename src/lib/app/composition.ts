@@ -85,16 +85,10 @@ export function composeApp(configuration: AppConfiguration): App {
 	});
 	return {
 		createPlaces: (existing) =>
-			new PlaceBrowser(
-				(search, signal) =>
-					readPlaces(
-						search,
-						squares,
-						inflateRaw,
-						AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)])
-					),
-				existing
-			),
+			new PlaceBrowser((search, signal) => {
+				const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
+				return readPlaces(search, squares, inflateRaw, deadline, trailTurns(deadline));
+			}, existing),
 		createTrailDetail: () =>
 			new TrailDetail(
 				(address, signal) =>

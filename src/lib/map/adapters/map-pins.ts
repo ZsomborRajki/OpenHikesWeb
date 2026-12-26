@@ -20,7 +20,7 @@
 
 import type { ScreenPoint } from '../line-hit.ts';
 import { nudgeFor, stepFor } from '../map-keys.ts';
-import type { MapMarker, MarkerStep } from '../map-surface.ts';
+import type { Insets, MapMarker, MarkerStep } from '../map-surface.ts';
 import { markerChanges } from '../marker-diff.ts';
 
 /** How a map makes, moves and takes away one pin. */
@@ -134,6 +134,29 @@ export class MapPins<Pin> {
 		if (shown !== undefined && id !== this.held) this.#hooks.update(shown.pin, shown.marker, false);
 	}
 
+	/**
+	 * Only places wholly inside the uncovered map join the tab order.
+	 * The list offers all results, including those outside the view.
+	 */
+	limitFocus(
+		container: HTMLElement,
+		covered: Insets,
+		project: (marker: MapMarker) => ScreenPoint
+	): void {
+		const { left, right, top, bottom } = covered;
+		const width = container.clientWidth - right;
+		const height = container.clientHeight - bottom;
+		const radius = 16; // Half the compact tap target.
+		for (const { marker, pin } of this.#shown.values()) {
+			if (!marker.action) continue;
+			const { x, y } = project(marker);
+			const visible =
+				x >= left + radius && x <= width - radius && y >= top + radius && y <= height - radius;
+			const element = this.#hooks.elementOf(pin);
+			const tabIndex = visible ? 0 : -1;
+			if (element.tabIndex !== tabIndex) element.tabIndex = tabIndex;
+		}
+	}
 	/** Takes every pin away. */
 	clear(): void {
 		this.show([]);

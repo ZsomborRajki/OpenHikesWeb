@@ -36,6 +36,7 @@
 				)
 			: []
 	);
+	const hike = $derived(line ? hikeMapContent(line, shades) : EMPTY_MAP_CONTENT);
 	const editing = $derived(
 		page.state.editingTrail === true && line !== null && detail.elevation !== 'loading'
 	);
@@ -71,7 +72,7 @@
 			scene.show({ ...EMPTY_MAP_CONTENT, frame });
 			return;
 		}
-		const hike = hikeMapContent(line, shades);
+
 		const content = editing ? editorMap(editor, hike.frame) : browser.withPins(hike);
 		// A direct address has no previous list camera to preserve.
 		scene.show(

@@ -82,6 +82,12 @@
 		inset: 0;
 	}
 
+	/* A tab stop must never scroll the map independently of its camera. */
+	.surface:global(.maplibregl-map),
+	.surface :global(.sketch-map) {
+		overflow: clip;
+	}
+
 	.surface :global(button[aria-haspopup='dialog']) {
 		display: grid;
 		place-items: center;

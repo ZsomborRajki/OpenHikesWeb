@@ -33,6 +33,21 @@ test('the list and the map open one card and only added places join the download
 	expect(text).toContain('<name>Knogel</name>');
 	expect(text).toContain('<sym>Summit</sym>');
 });
+test('removing the last added waypoint returns focus to the search', async ({ page }) => {
+	await openHike(page, WALK);
+	const find = page.getByRole('button', { name: 'Places Around Trail' });
+	await find.press('Enter');
+	const region = page.getByRole('region', { name: 'Find Places' });
+	await region.getByRole('button', { name: /Knogel/ }).press('Enter');
+	const card = page.getByRole('dialog', { name: 'Knogel' });
+	await card.getByRole('button', { name: 'Add to GPX' }).press('Enter');
+	await card.press('Escape');
+	await region.getByText('Added to GPX (1)').click();
+	await region.getByRole('button', { name: 'Knogel', exact: true }).press('Enter');
+	await card.getByRole('button', { name: 'Remove from GPX' }).press('Enter');
+	await card.getByRole('button', { name: 'Close' }).press('Enter');
+	await expect(find).toBeFocused();
+});
 test('a waymarked day hike exports a place picked from its own corridor', async ({ page }) => {
 	await page.goto('/trails');
 	await page

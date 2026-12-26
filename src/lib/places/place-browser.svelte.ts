@@ -1,3 +1,4 @@
+import type { RoutePoint } from '#lib/hikes/route.ts';
 import { boundedTitle } from '#lib/general/bounded-text.ts';
 import { longitudeNear } from '#lib/general/geodesy.ts';
 import type { SharedPlace } from '#lib/hikes/share-document.ts';
@@ -8,7 +9,7 @@ import { KINDS, type Place } from './place-square.ts';
 import type { Found, Row } from './place-library.ts';
 import { REACHES, type Search } from './place-search.ts';
 
-type Read = (search: Search, signal: AbortSignal) => Promise<Found>;
+type Read = (search: Search | readonly RoutePoint[], signal: AbortSignal) => Promise<Found>;
 type Status = 'idle' | 'loading' | 'tooWide' | 'ready' | 'partial' | 'unavailable';
 // A page of results keeps the list, the tab order and the DOM markers bounded.
 const PAGE_SIZE = 25;
@@ -98,7 +99,7 @@ export class PlaceBrowser {
 	stop(): void {
 		this.#request?.abort();
 	}
-	async search(search: Search | null, around: boolean): Promise<void> {
+	async search(search: Search | readonly RoutePoint[] | null, around: boolean): Promise<void> {
 		this.stop();
 		this.#around = around;
 		this.#rows = [];

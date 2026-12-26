@@ -140,7 +140,11 @@ function readBox(reader: PackedReader, cursor: Coordinate, scale: number) {
 		longitude: Math.trunc((east + west) / 2) / scale
 	};
 }
-export async function decodePlaces(file: Uint8Array, inflate: Inflate): Promise<Place[]> {
+export async function decodePlaces(
+	file: Uint8Array,
+	inflate: Inflate,
+	pause?: () => Promise<void> | undefined
+): Promise<Place[]> {
 	const reader = new PackedReader(await unpackedBody(file, 'OHPS', 2, inflate, MAXIMUM_BYTES));
 	const scale = readScale(reader);
 	const strings = reader.readStrings(MAXIMUM_STRINGS);
@@ -148,6 +152,10 @@ export async function decodePlaces(file: Uint8Array, inflate: Inflate): Promise<
 	const places: Place[] = [];
 	let id = 0;
 	for (let remaining = reader.readCount(MAXIMUM_PLACES); remaining > 0; remaining--) {
+		if (remaining % 128 === 0) {
+			const turn = pause?.();
+			if (turn) await turn;
+		}
 		const element = reader.readCount(2);
 		id = stepped(id, reader.readStep());
 		if (id <= 0) throw new PackedFileError('corrupt');

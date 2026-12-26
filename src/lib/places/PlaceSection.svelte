@@ -7,7 +7,7 @@
 	import type { RoutePoint } from '#lib/hikes/route.ts';
 	import type { MapArea } from '#lib/map/map-surface.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
-	import { areaSearch, corridor, REACHES } from './place-search.ts';
+	import { areaSearch, REACHES } from './place-search.ts';
 	import { KINDS } from './place-square.ts';
 	import PlaceCard from './PlaceCard.svelte';
 	interface Props {
@@ -16,6 +16,7 @@
 		area: MapArea | undefined;
 	}
 	let { browser, route, area }: Props = $props();
+	const findId = $props.id();
 	const options = REACHES.map((meters) => ({
 		label: formatDistance(meters),
 		value: String(meters)
@@ -33,7 +34,7 @@
 <section aria-label="Find Places">
 	<h2>Find Places</h2>
 	<ActionRow>
-		<ActionButton onclick={() => void browser.search(corridor(route), true)}>
+		<ActionButton id={findId} onclick={() => void browser.search(route, true)}>
 			Places Around Trail
 		</ActionButton>
 		<ActionButton
@@ -150,7 +151,7 @@
 		</details>
 	{/if}
 	{#if browser.card}
-		<PlaceCard {browser} place={browser.card} />
+		<PlaceCard {browser} place={browser.card} {findId} />
 	{/if}
 </section>
 
