@@ -1,16 +1,11 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { afterEach } from 'vitest';
+import { databaseFor } from './offline.fixtures.ts';
 
 const connections: DatabaseSync[] = [];
-
 export function migrate(database: 'published' | 'waiting') {
-	const db = new DatabaseSync(':memory:');
+	const db = databaseFor(database);
 	connections.push(db);
-	const folder = new URL(`./${database}/`, import.meta.url);
-	for (const migration of readdirSync(folder).sort()) {
-		db.exec(readFileSync(new URL(migration, folder), 'utf8'));
-	}
 	return db;
 }
 

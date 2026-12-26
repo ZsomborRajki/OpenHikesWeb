@@ -929,6 +929,56 @@ links, in a distinct namespace. Never store the bearer key on the server.
    ID against replay. Decline and withdrawal also erase waiting content.
    A live takedown uses the same removal path as the mirror.
 
+#### Upload rehearsal
+
+Run `node scripts/upload-rehearsal.ts` at `http://127.0.0.1:4372/` in a
+disposable browser profile with synthetic JPEGs only. Stop with Ctrl-C.
+The script serves an allowlist of local assets, a sample library and the
+intake handler. It has no provider credentials, email delivery, publication
+binding or production route. Its SQLite database and files disappear on
+exit. Only random credentials persist in the test origin's local storage.
+Use `npx vitest run src/community/intake` and
+`npx playwright test e2e/upload.e2e.ts` for the offline cases.
+
+- The staged form offers a sample hike and a photo contribution. Only
+  the chosen line, places and selected details go into the preview.
+  Leaving notes off excludes place notes too. Browser canvas re-encodes
+  selected JPEGs. Server decoding and metadata removal remain mandatory.
+  After a reload, choose the same details, files and positions to resume.
+  A changed encoding or selection requires withdrawal and a fresh upload.
+  The device keeps one active bearer per selection. Losing the keys
+  loses control. Replacing the author credential evades a local block,
+  so it cannot replace network limits or human review.
+- Both credentials are independent 32-byte random values in lowercase
+  hex. Send the upload bearer in Authorization. Send `Upload-Author`
+  and a fresh `Upload-Challenge` only with the manifest. The server
+  derives the stable public blocking ID with a dedicated HMAC-SHA256 key.
+  The local stand-in generates it per process, consumes each rehearsal
+  challenge once and permits 120 requests per network per minute.
+- Intake validates Content-Length and actual bytes. The 64 KiB JSON
+  manifest in `intake/manifest.ts` commits to SHA-256 digests of the
+  chosen input parts. Waiting keys are `<upload ID>/<decimal slot>`.
+  Slot −1 takes CommunityRoutePayload JSON and stores the mirror's fitted
+  share v1. A photo slot holds only the decoded, re-encoded JPEG. Review
+  calls `verified` with the receipt's stored digest. An object without
+  a receipt is recoverable only when its immutable metadata agrees with
+  both the manifest and the stored bytes.
+- `Intake.withdraw` is the only private review call. Its promise must
+  reject on uncertainty. The stand-in can close a pending or unseen ID
+  and refuses a live withdrawal. Review must record publication and all
+  removals, including cascades, in WAITING for status. A terminal ID
+  remains closed. Run `sweepWaiting` every minute. A deletion queues a
+  prefix drain in the same transaction. Drain immediately and again
+  after the last possible write, retrying failures until empty.
+- Before any approved integration, bind challenge verification to
+  the expected Turnstile host and action, use an edge-trusted network
+  identity, protect the stable blocking secret and test the private
+  review call. Require primary reads, bounded clocks, object creates
+  completing within a minute including ambiguous failures, and atomic
+  create-only metadata. Measure the largest route and all 36 images
+  against memory, SQL, time and subrequest budgets. Alert on missed
+  cleanup and failed drains. The rehearsal establishes no live capacity.
+
 ## Sharing from Android
 
 - **The document is the same one**, "openhikes.share" version 1, and the

@@ -1,31 +1,13 @@
 import { createHash } from 'node:crypto';
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import sharp from 'sharp';
+import { adapter, images, jpeg } from '../offline.fixtures.ts';
+export { jpeg } from '../offline.fixtures.ts';
 import { migrate } from '../migrations.fixtures.ts';
 import { check, fields, list, string } from './checks.ts';
-import type { Catalog } from './catalog.ts';
-import type { Files, Images, Services } from './files.ts';
+import type { Files, Services } from './files.ts';
 import type { Source } from './publications.ts';
 
 export const start = 1800000000;
 const location = { latitude: 45, longitude: 10 };
-
-function adapter(db: DatabaseSync): Catalog {
-	return {
-		prepare(sql) {
-			let values: SQLInputValue[] = [];
-			return {
-				bind(...args) {
-					values = args;
-					return this;
-				},
-				all() {
-					return Promise.resolve({ results: db.prepare(sql).all(...values) });
-				}
-			};
-		}
-	};
-}
 
 function digest(data: Uint8Array) {
 	return createHash('sha256').update(data).digest('hex');
@@ -33,26 +15,6 @@ function digest(data: Uint8Array) {
 
 export function bytes(value: unknown) {
 	return new TextEncoder().encode(JSON.stringify(value));
-}
-
-const images: Images = {
-	async jpeg(input, width) {
-		const image = sharp(input, { limitInputPixels: 1600 * 1600, failOn: 'warning' });
-		const meta = await image.metadata();
-		check(meta.width <= 1600 && meta.height <= 1600 && meta.format === 'jpeg');
-		return image
-			.rotate()
-			.resize(width, width, { fit: 'inside', withoutEnlargement: true })
-			.jpeg()
-			.toBuffer();
-	}
-};
-
-export function jpeg(width = 1600) {
-	return sharp({ create: { width, height: 32, channels: 3, background: 'orange' } })
-		.withExif({ IFD0: { Copyright: 'discard' } })
-		.jpeg()
-		.toBuffer();
 }
 
 export async function setup() {
