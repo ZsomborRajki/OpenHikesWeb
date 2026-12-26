@@ -11,15 +11,20 @@
 	interface Props {
 		title: string;
 		subtitle?: string;
+		focusBack?: boolean;
 		/** Where the screen came from. Left out on the first screen. */
 		back?:
 			| { readonly href: string; readonly label: string }
 			| { readonly onclick: () => void; readonly label: string };
 	}
 
-	let { title, subtitle, back }: Props = $props();
+	let { title, subtitle, back, focusBack }: Props = $props();
 	let button = $state<HTMLButtonElement>();
-	$effect(() => button?.focus());
+	let link = $state<HTMLAnchorElement>();
+	$effect(() => {
+		if (focusBack !== false) button?.focus();
+		if (focusBack) link?.focus();
+	});
 </script>
 
 <svelte:head>
@@ -33,7 +38,7 @@
 			<span>{back.label}</span>
 		</button>
 	{:else if back}
-		<a class="back" href={back.href}>
+		<a class="back" href={back.href} bind:this={link}>
 			<ChevronLeft size={20} aria-hidden="true" />
 			<span>{back.label}</span>
 		</a>

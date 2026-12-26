@@ -21,7 +21,7 @@ import { assemble } from './curated-trail-decoding.ts';
 import { trailFacts } from './curated-trail-facts.ts';
 import { readTrailCell, type TrailRelation } from './trail-cell-file.ts';
 import type { TrailAddress } from './trail-address.ts';
-import { MAXIMUM_SPAN_METERS, trailCells, nearbyCells } from './trail-cell-grid.ts';
+import { MAXIMUM_SPAN_METERS, trailCells, nearbyCells, centerCell } from './trail-cell-grid.ts';
 
 export interface Search {
 	readonly boxes: readonly Bounds[];
@@ -68,9 +68,34 @@ export async function readTrails(
 	signal?: AbortSignal,
 	deadline?: AbortSignal
 ): Promise<Answer> {
+	// A hit in the hinted cell stands on its own. Absence needs all
+	// nine cells in one batch so a change of archive cannot hide a move.
+	const transport = transportSignal(signal, deadline);
+	if ('relationId' in search) {
+		const outcome = await squares.square('trails', centerCell(search.coordinate), transport);
+		if (signal?.aborted === true) return { status: 'unavailable' };
+		if (outcome.status === 'found') {
+			const cell = await readTrailCell(outcome.file, inflate);
+			if (cell.ok) {
+				const matches = cell.relations.flatMap((relation) => candidate(relation, search) ?? []);
+				const trails = nearest(matches, 1);
+				if (trails.length > 0) return { status: 'whole', trails };
+			}
+		}
+	}
+	return readBatch(search, squares, inflate, signal, transport);
+}
+
+async function readBatch(
+	search: Search | TrailAddress,
+	squares: SquareSource,
+	inflate: Inflate,
+	signal?: AbortSignal,
+	transport?: AbortSignal
+): Promise<Answer> {
 	const { tiles, limit } = requestFor(search);
 	if (tiles.length === 0) return { status: 'unavailable' };
-	const outcomes = await squares.squares('trails', tiles, transportSignal(signal, deadline));
+	const outcomes = await squares.squares('trails', tiles, transport);
 	let read = 0;
 	const candidates: Candidate[] = [];
 	for (const outcome of outcomes) {

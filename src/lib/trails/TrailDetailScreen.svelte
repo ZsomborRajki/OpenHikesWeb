@@ -13,6 +13,7 @@
 	import Waymark from './Waymark.svelte';
 
 	interface Props {
+		returning: boolean;
 		detail: TrailDetail;
 		valid: boolean;
 		coloring: RouteColoring;
@@ -24,9 +25,25 @@
 		onColor: (coloring: RouteColoring) => void;
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
-	let { detail, valid, coloring, shades, back, retry, edit, onDownload, onColor, onScrub }: Props =
-		$props();
+	let {
+		returning,
+		detail,
+		valid,
+		coloring,
+		shades,
+		back,
+		retry,
+		edit,
+		onDownload,
+		onColor,
+		onScrub
+	}: Props = $props();
 	const state = $derived(detail.state);
+	const pending = $derived(detail.elevation === 'loading');
+	const editId = $props.id();
+	$effect(() => {
+		if (returning) document.getElementById(editId)?.focus();
+	});
 	const titles = {
 		loading: 'Opening Trail…',
 		gone: 'Trail Not Found',
@@ -42,7 +59,7 @@
 </script>
 
 <Screen>
-	<ScreenHeader {title} back={{ label: 'Trails', onclick: back }} />
+	<ScreenHeader focusBack={!returning} {title} back={{ label: 'Trails', onclick: back }} />
 	{#if !valid}
 		<p role="alert">This address doesn’t identify a trail. Check the link or browse the map.</p>
 	{:else if state.status === 'gone'}
@@ -97,8 +114,12 @@
 			</a>
 		</section>
 		<ActionRow>
-			<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
-			<ActionButton icon={PenLine} onclick={edit}>Edit Route</ActionButton>
+			<ActionButton icon={Download} unavailable={pending} onclick={onDownload}>
+				Download GPX
+			</ActionButton>
+			<ActionButton icon={PenLine} id={editId} unavailable={pending} onclick={edit}>
+				Edit Route
+			</ActionButton>
 		</ActionRow>
 	{/if}
 </Screen>

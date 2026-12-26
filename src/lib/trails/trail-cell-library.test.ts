@@ -51,6 +51,20 @@ function alongEquator(file: Uint8Array, longitude = 0) {
 }
 
 describe('day hikes from the squares', () => {
+	it('opens a hit in the hinted cell without asking about its neighbors', async () => {
+		const source = new InMemorySquareSource(golden);
+		const batch = vi.spyOn(source, 'squares');
+		const address = { relationId: 29768, coordinate: search.center };
+		expect(await readTrails(address, source, inflateRaw)).toMatchObject({
+			status: 'whole',
+			trails: [{ name: 'Mühlenweg' }]
+		});
+		expect(batch).not.toHaveBeenCalled();
+		expect(await readTrails(address, source, inflateRaw, AbortSignal.abort())).toEqual({
+			status: 'unavailable'
+		});
+		expect(batch).not.toHaveBeenCalled();
+	});
 	it('finds a particular relation across a cell edge even if other trails are nearer', async () => {
 		const source = new InMemorySquareSource({ ...golden, 'trails/11/751/557': 'unavailable' });
 		const address = { relationId: 29768, coordinate: { latitude: 49.35, longitude: 8.2499 } };

@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect } from './support/app.ts';
 import { alternatives, hikeLine, mapSurface, pressFirstTrail } from './support/map.ts';
-import { answerDayHikes, dayHikeRequests, DAY_HIKES } from './support/tiles.ts';
+import { elevationResponse, answerDayHikes, dayHikeRequests, DAY_HIKES } from './support/tiles.ts';
 
 test('a keyboard search uses the new map only on request, and opens and returns to a row', async ({
 	page
@@ -119,14 +120,16 @@ test('only an opened trail reads heights and paths, downloads and opens in Edit 
 		await expect(page.getByText(name, { exact: true })).toBeVisible();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Download GPX' }).click();
-	expect((await download).suggestedFilename()).toBe('Mühlenweg.gpx');
+	expect((await download).suggestedFilename().normalize('NFC')).toBe('Mühlenweg.gpx');
 	await page.getByRole('button', { name: 'Edit Route' }).press('Enter');
 	const end = page.getByRole('slider', { name: 'End of route' });
 	await end.press('PageDown');
 	await expect(page.getByRole('button', { name: 'Start Over' })).toBeEnabled();
 	await page.getByRole('button', { name: 'Mühlenweg', exact: true }).click();
 	await expect(chart).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Edit Route' })).toBeFocused();
 	await page.getByRole('button', { name: 'Trails', exact: true }).click();
+	await expect(page.getByRole('link', { name: 'Shared Hikes' })).toBeFocused();
 	await expect(row).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Search This Area' })).toHaveCount(0);
 });
@@ -144,4 +147,56 @@ test('a trail link can retry, distinguish a missing relation and return to the m
 	await expect(page.getByRole('heading', { name: 'Trail Not Found' })).toBeVisible();
 	await page.getByRole('button', { name: 'Trails', exact: true }).click();
 	await expect(page.getByRole('listitem').first()).toBeVisible();
+});
+
+for (const fail of [false, true]) {
+	test(
+		'download and editor wait for elevations to ' + (fail ? 'fail' : 'arrive'),
+		async ({ page }) => {
+			const release = await elevationResponse(page, fail);
+			await page.goto('/trails#29768@49.35,8.27');
+			const edit = page.getByRole('button', { name: 'Edit Route' });
+			const save = page.getByRole('button', { name: 'Download GPX' });
+			await expect(edit).toBeDisabled();
+			await expect(save).toBeDisabled();
+			await save.press('Enter');
+			await edit.press('Enter');
+			await expect(edit).toBeFocused();
+			release();
+			await expect(edit).toBeEnabled();
+			await expect(save).toBeEnabled();
+			if (fail) await expect(page.getByText(/Elevations are unavailable/)).toBeVisible();
+			const original = page.waitForEvent('download');
+			await save.press('Enter');
+			expect((await readFile(await (await original).path(), 'utf8')).includes('<ele>')).toBe(!fail);
+			await edit.press('Enter');
+			await page.getByRole('slider', { name: 'End of route' }).press('PageDown');
+			await save.click();
+			const trimmed = page.waitForEvent('download');
+			await page.getByRole('dialog').getByRole('button', { name: 'Download' }).click();
+			expect((await readFile(await (await trimmed).path(), 'utf8')).includes('<ele>')).toBe(!fail);
+		}
+	);
+}
+
+test('a map that loads after the detail returns to nearby trails', async ({ page }) => {
+	const release = Promise.withResolvers<undefined>();
+	const held = Promise.withResolvers<undefined>();
+	await page.route('**/_app/immutable/chunks/*.js', async (route) => {
+		const response = await route.fetch();
+		if ((await response.text()).includes('Sketch: the hike to scale')) {
+			held.resolve(undefined);
+			await release.promise;
+		}
+		return route.fulfill({ response });
+	});
+	await page.goto('/trails#29768@49.35,8.27', { waitUntil: 'commit' });
+	await held.promise;
+	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
+	release.resolve(undefined);
+	await expect(hikeLine(page)).toHaveCount(1);
+	await page.getByRole('button', { name: 'Trails', exact: true }).click();
+	await expect(page.getByRole('link', { name: 'Shared Hikes' })).toBeFocused();
+	await expect(page.getByRole('button', { name: /Mühlenweg/ }).first()).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Search This Area' })).toHaveCount(0);
 });

@@ -62,11 +62,18 @@ function isOrdered({ south, west, north, east }: Bounds): boolean {
 	);
 }
 
+export function centerCell({ latitude, longitude }: Coordinate): SquareTile {
+	return {
+		zoom: 11,
+		x: Math.floor((longitude + 180) * CELLS_PER_DEGREE) % COLUMNS,
+		y: row(latitude)
+	};
+}
+
 // A small edit or rounding the link's hint can put a middle over a
 // cell edge. Check the eight neighbors too, wrapping only longitude.
-export function nearbyCells({ latitude, longitude }: Coordinate): SquareTile[] {
-	const center = row(latitude);
-	const column = Math.floor((longitude + 180) * CELLS_PER_DEGREE);
+export function nearbyCells(coordinate: Coordinate): SquareTile[] {
+	const { x: column, y: center } = centerCell(coordinate);
 	const tiles: SquareTile[] = [];
 	for (let y = Math.max(0, center - 1); y <= Math.min(ROWS - 1, center + 1); y++) {
 		for (let x = column - 1; x <= column + 1; x++)

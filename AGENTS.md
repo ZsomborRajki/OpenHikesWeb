@@ -339,7 +339,8 @@ Screens describe the map; they never touch it.
   answer, or no answer if every square failed.
 - A row and its line open the same detail. The fragment of
   `/trails#<relation>@<latitude>,<longitude>` carries the relation and its
-  box center. A reload checks that cell and its neighbors for the id. Only
+  box center. A reload checks that cell first. On a miss it checks the cell
+  and its neighbors together in a single build of the archive. Only
   a complete search can say a trail is gone. Heights and the trail graph
   are read only for the open trail. Shallow navigation keeps the previous
   results and camera in memory through the detail and Edit Route. An edit

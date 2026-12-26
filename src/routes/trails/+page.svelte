@@ -16,6 +16,7 @@
 	const address = $derived(readTrailAddress(hash));
 	// Keep a place the reader has already zoomed to. From the broad
 	// opening map, begin with the walks around Haßloch.
+	const fromLink = untrack(() => Boolean(hash));
 	const frame = untrack(() => {
 		if (address) return nearbyFrame(address);
 		return scene.area && withinRadius(scene.area)
@@ -70,6 +71,7 @@
 	<TrailScreen
 		{browser}
 		{restore}
+		{fromLink}
 		{open}
 		home={resolve('/')}
 		point={(id) => {

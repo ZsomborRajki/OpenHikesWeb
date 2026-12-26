@@ -10,12 +10,13 @@
 
 	interface Props {
 		browser: TrailBrowser;
+		fromLink: boolean;
 		restore: number | undefined;
 		open: (id: number) => void;
 		point: (id: number | undefined) => void;
 		home: string;
 	}
-	let { browser, restore, open, point, home }: Props = $props();
+	let { fromLink, browser, restore, open, point, home }: Props = $props();
 	let status = $state<HTMLDivElement>();
 	let hovered = $state<number>();
 	let focused = $state<number>();
@@ -35,7 +36,11 @@
 </script>
 
 <Screen>
-	<ScreenHeader title="Trails" back={{ href: home, label: 'Shared Hikes' }} />
+	<ScreenHeader
+		focusBack={fromLink && restore === undefined}
+		title="Trails"
+		back={{ href: home, label: 'Shared Hikes' }}
+	/>
 	<div class="search">
 		{#if browser.tooWide}
 			<p role="status">Zoom in to search a smaller area.</p>

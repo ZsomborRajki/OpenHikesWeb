@@ -33,7 +33,11 @@
 				)
 			: []
 	);
-	const editing = $derived(page.state.editingTrail === true && line !== null);
+	const editing = $derived(
+		page.state.editingTrail === true && line !== null && detail.elevation !== 'loading'
+	);
+
+	let returning = $state(false);
 
 	function open(): void {
 		if (address) void detail.open(address, listed);
@@ -52,6 +56,7 @@
 	// An editor takes a snapshot. Later heights must never undo a cut.
 	$effect(() => {
 		if (!editing) return;
+		returning = true;
 		untrack(() => {
 			if (line) editor.openTrail(line);
 		});
@@ -65,7 +70,11 @@
 		}
 		const hike = hikeMapContent(line, shades);
 		const content = editing ? editorMap(editor, hike.frame) : hike;
-		scene.show({ ...content, frame, preview: hike.frame }, editing ? editor : line);
+		// A direct address has no previous list camera to preserve.
+		scene.show(
+			listed ? { ...content, frame, preview: hike.frame } : content,
+			editing ? editor : line
+		);
 	});
 </script>
 
@@ -79,6 +88,7 @@
 	<TrailDetailScreen
 		{detail}
 		valid={address !== null}
+		{returning}
 		{back}
 		retry={open}
 		{edit}

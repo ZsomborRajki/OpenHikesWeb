@@ -34,9 +34,11 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 				restore?.();
 				restore = undefined;
 				if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
+				// A preview can reach a newly mounted surface before its
+				// underlying map. Remember only a frame actually applied.
+				framed = frame;
 			}
 			previewed = preview ?? null;
-			framed = frame;
 		});
 
 		$effect(() => {
