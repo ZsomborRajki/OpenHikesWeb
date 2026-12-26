@@ -8,7 +8,7 @@
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 
-	import { phone, website, placeElevation } from './place-facts.ts';
+	import { phone, website, placeElevation, placeFact } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
 	import type { Media } from './photos/media.ts';
@@ -59,7 +59,7 @@
 	] as const);
 	function display(key: string, value: string) {
 		const elevation = key === 'ele' ? placeElevation(value) : null;
-		return elevation === null ? value : units.format.elevation(elevation);
+		return elevation === null ? placeFact(t, key, value) : units.format.elevation(elevation);
 	}
 </script>
 
