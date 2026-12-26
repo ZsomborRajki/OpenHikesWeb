@@ -19,6 +19,8 @@ export interface MapContent {
 	 * a hike whose line changes color stays where the reader moved the map.
 	 */
 	readonly frame: Bounds | null;
+	/** Keep this camera when a fragment temporarily replaces the list. */
+	readonly view?: object;
 	/** Temporarily frame one subject, restoring the reader's view on return. */
 	readonly preview?: Bounds | null;
 	/** What a press, a press on a line and a marker moved are reported to, while this is shown. */

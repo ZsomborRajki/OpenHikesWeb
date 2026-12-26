@@ -30,7 +30,11 @@ the hike without installing anything:
 [Browse Trails](https://openhikes.app/trails) shows waymarked day hikes from
 OpenStreetMap, nearest the middle of the visible map first. Move the map
 with a drag or the arrow keys, then choose **Search This Area**. Zoom in
-if the map spans more than 200 km. Point at a row or tab to it to highlight
+if the map spans more than 200 km. Use **Filter and Sort** to set a length
+range, look for loops, choose a network or waymark color, or sort by length
+or name. After **Apply** or **Search This Area**, send the page address to
+share the search. It includes the approximate area you searched, even if
+you move the map again. Point at a row or tab to it to highlight
 its line. Open a row or press a line to see the trail, its waymark and
 who maintains it. The address opens the same trail again. See the climb,
 walking time and trail surface, color the line by steepness or difficulty,

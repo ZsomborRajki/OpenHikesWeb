@@ -129,6 +129,20 @@ function synced(insets: () => Insets = () => NO_INSETS): {
 }
 
 describe('syncScene', () => {
+	it('saves a named camera and restores it without reframing', () => {
+		const { scene, surface, stop } = synced();
+		const view = {};
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		flushSync(() => scene.show(contentWith({ frame: { ...FRAME, north: 2 } })));
+		flushSync(() => scene.show(contentWith({ frame: FRAME, view })));
+		expect(surface.calls.filter((call) => ['save', 'restore', 'frame'].includes(call))).toEqual([
+			'frame',
+			'save',
+			'frame',
+			'restore'
+		]);
+		stop();
+	});
 	it('tells a new surface where the insets are before anything is framed', () => {
 		const scene = new MapScene();
 		scene.show(contentWith({ frame: FRAME }));

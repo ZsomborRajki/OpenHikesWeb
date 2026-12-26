@@ -15,6 +15,7 @@ const trail = {
 	name: 'Walk',
 	coordinate: { latitude: 0, longitude: 0.01 },
 	box: { south: 0, west: 0, north: 0, east: 0.02 },
+	lengthMeters: 2224,
 	route,
 	facts: trailFacts(new Map(), route)
 };
