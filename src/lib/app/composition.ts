@@ -27,6 +27,8 @@ import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
+import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
+import { readTrails } from '#lib/trails/trail-cell-library.ts';
 import { TILE_SERVER } from '#lib/tiles/tile-manifest.ts';
 
 /**
@@ -47,6 +49,7 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly createTrailBrowser: () => TrailBrowser;
 	readonly viewer: HikeViewer;
 	/** What OpenStreetMap says of the hike on show: its surfaces and its difficulty. */
 	readonly trail: HikeTrailAnalysis;
@@ -76,6 +79,10 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		createTrailBrowser: () =>
+			new TrailBrowser((search, signal) =>
+				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
+			),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
 		trail: trailAnalysis(squares),
 		routeColoring: new RouteColoringChoice(),

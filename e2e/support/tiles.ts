@@ -21,13 +21,17 @@ const TILE_SERVER = 'https://tiles.openhikes.app';
  */
 const ROUTING_ARCHIVE = 'routing-20261201-11';
 const ELEVATION_ARCHIVE = 'elevation-20261126-20';
+const WALKS_ARCHIVE = 'trails-20261225-20';
+export const DAY_HIKES = `${TILE_SERVER}/${WALKS_ARCHIVE}/**/*.bin`;
 const GOLDEN_FOLDERS: Readonly<Record<string, string>> = {
 	[ROUTING_ARCHIVE]: 'routing',
+	[WALKS_ARCHIVE]: 'trails',
 	[ELEVATION_ARCHIVE]: 'elevation'
 };
 const MANIFEST = {
 	version: 1,
 	revision: 1,
+	trails: [{ name: WALKS_ARCHIVE, generation: 1, zoom: 11 }],
 	routing: [{ name: ROUTING_ARCHIVE, generation: 1, zoom: 12 }],
 	elevation: [{ name: ELEVATION_ARCHIVE, generation: 1, zoom: 12 }]
 };
@@ -43,6 +47,7 @@ function goldenSquare(pathname: string): Buffer | null {
 	const [archive, ...tile] = SQUARE_PATH.exec(pathname)?.slice(1) ?? [];
 	const folder = archive === undefined ? undefined : GOLDEN_FOLDERS[archive];
 	if (folder === undefined) return null;
+	if (folder === 'trails') tile.shift();
 	const file = path.join(
 		import.meta.dirname,
 		`../../src/lib/${folder}/fixtures/${tile.join('-')}.bin`
@@ -87,6 +92,30 @@ export async function holdTrailSquares(page: Page): Promise<() => void> {
 	await page.route(TRAIL_SQUARES, async (route) => {
 		await released.promise;
 		await route.fallback();
+	});
+	return () => {
+		released.resolve(undefined);
+	};
+}
+
+export function dayHikeRequests(page: Page): () => number {
+	let asks = 0;
+	page.on('request', (request) => {
+		if (request.url().startsWith(`${TILE_SERVER}/${WALKS_ARCHIVE}/`)) asks++;
+	});
+	return () => asks;
+}
+
+export async function answerDayHikes(
+	page: Page,
+	answer: 'wait' | 'fail' | 'partial' | 'empty'
+): Promise<() => void> {
+	const released = Promise.withResolvers<undefined>();
+	await page.route(DAY_HIKES, async (route) => {
+		if (answer === 'wait') await released.promise;
+		if (answer === 'wait' || (answer === 'partial' && route.request().url().endsWith('/557.bin')))
+			return route.fallback();
+		return route.fulfill({ status: answer === 'empty' ? NO_CONTENT : 500, headers: CROSS_ORIGIN });
 	});
 	return () => {
 		released.resolve(undefined);

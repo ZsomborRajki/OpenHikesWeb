@@ -20,7 +20,7 @@ import {
 } from './support/app.ts';
 import { chooseFile, driveThenWalk } from './support/files.ts';
 import { mapSurface, marker, pressLine } from './support/map.ts';
-import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
+import { answerDayHikes, failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 
 /** Three stops along the golden walk, as the maker's address holds them. */
 const WALK_STOPS = '1..opsg7CojpxY4-Jn1e3-JnlS';
@@ -43,6 +43,37 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	for (const [answer, copy] of [
+		['wait', 'Looking for waymarked trails'],
+		['empty', 'No waymarked trails'],
+		['partial', 'Some trails may be missing'],
+		['fail', 'We couldn’t search for trails']
+	] as const) {
+		test('waymarked trails: ' + answer, async ({ page }) => {
+			const release = await answerDayHikes(page, answer);
+			await page.goto('/trails');
+			await expect(page.getByText(copy)).toBeVisible();
+			expect(await violations(page)).toEqual([]);
+			release();
+		});
+	}
+	test('waymarked trails, preview, moved map and zoom limit', async ({ page }) => {
+		await page.goto('/trails');
+		const row = page.getByRole('listitem').first().getByRole('button');
+		await expect(row).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		await row.click();
+		await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		await page.goBack();
+		const zoom = page.getByRole('button', { name: 'Zoom out' });
+		await zoom.click();
+		await expect(page.getByRole('button', { name: 'Search This Area' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		for (let i = 0; i < 4; i++) await zoom.click();
+		await expect(page.getByText(/Zoom in to search/)).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('the front page', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.getByRole('heading', { name: 'Shared Hikes' })).toBeVisible();

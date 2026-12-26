@@ -50,6 +50,7 @@ import {
 	type LinePoint,
 	type MapInteraction,
 	type MapCamera,
+	type MapArea,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -106,6 +107,8 @@ export async function createMapLibreSurface(
 		container.replaceChildren();
 		throw error;
 	}
+	// The visible rectangle has north at the top, even with Shift and an arrow.
+	map.keyboard.disableRotation();
 	map.touchZoomRotate.disableRotation();
 	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
 	map.addControl(new AttributionControl({ compact: true }), 'top-right');
@@ -197,11 +200,64 @@ class MapLibreMapSurface implements MapSurface {
 		});
 	}
 
+	saveView(): () => void {
+		const map = this.#map;
+		const center = map.getCenter();
+		const zoom = map.getZoom();
+		const frame = this.#framed;
+		const moved = this.#readerMoved;
+		return () => {
+			this.#framed = frame;
+			this.#readerMoved = moved;
+			map.jumpTo({ center, zoom });
+		};
+	}
+
 	zoomBy(step: 1 | -1): void {
 		this.#readerMoved = true;
 		const { x, y } = this.#uncoveredMiddle();
 		const map = this.#map;
 		map.zoomTo(map.getZoom() + step, { around: map.unproject([x, y]), animate: false });
+	}
+
+	#settled: (() => void) | null = null;
+	observeArea(report: (area: MapArea | undefined) => void): () => void {
+		const map = this.#map;
+		const update = () => {
+			if (map.isMoving()) return;
+			const { clientWidth, clientHeight } = map.getContainer();
+			const { left, top, right, bottom } = this.#coveredInsets();
+			const { x, y } = this.#uncoveredMiddle();
+			const nw = map.unproject([left, top]);
+			const se = map.unproject([clientWidth - right, clientHeight - bottom]);
+			const middle = map.unproject([x, y]);
+			report({
+				center: { latitude: middle.lat, longitude: middle.lng },
+				bounds: { north: nw.lat, west: nw.lng, south: se.lat, east: se.lng }
+			});
+		};
+		this.#settled = update;
+		const moving = () => {
+			report(undefined);
+		};
+		const start = map.on('movestart', moving);
+		// The wheel handler can wait for another tick before starting a zoom.
+		const wheel = map.on('wheel', ({ originalEvent: { deltaY } }) => {
+			if (
+				deltaY < 0
+					? map.getZoom() < map.getMaxZoom()
+					: deltaY > 0 && map.getZoom() > map.getMinZoom()
+			)
+				moving();
+		});
+		const subscription = map.on('moveend', update);
+		update();
+		return () => {
+			this.#settled = null;
+			start.unsubscribe();
+			wheel.unsubscribe();
+			subscription.unsubscribe();
+		};
 	}
 
 	observeCamera(report: (camera: MapCamera) => void): () => void {
@@ -234,7 +290,10 @@ class MapLibreMapSurface implements MapSurface {
 
 	setInteraction(interaction: MapInteraction): void {
 		this.#interaction = interaction;
-		this.#crosshair.classList.toggle('maplibre-crosshair-active', interaction.onMapPress !== null);
+		this.#crosshair.classList.toggle(
+			'maplibre-crosshair-active',
+			interaction.onMapPress !== null || interaction.onLinePress !== null
+		);
 	}
 
 	#drawLines(): void {
@@ -261,6 +320,7 @@ class MapLibreMapSurface implements MapSurface {
 		if (this.#framed === null || this.#readerMoved) {
 			// The exposed center can change latitude without moving the camera.
 			this.#reportCamera?.();
+			this.#settled?.();
 			return;
 		}
 		// The window may have changed size with the layout, before MapLibre has looked.
@@ -298,7 +358,11 @@ class MapLibreMapSurface implements MapSurface {
 
 	/** Enter or Space on the map: a press in the middle of what is uncovered. */
 	#pressByKey(event: KeyboardEvent): void {
-		if (this.#interaction.onMapPress === null || !pressesMap(event.key)) return;
+		if (
+			(this.#interaction.onMapPress === null && this.#interaction.onLinePress === null) ||
+			!pressesMap(event.key)
+		)
+			return;
 		event.preventDefault();
 		const middle = this.#uncoveredMiddle();
 		this.#pressAt(middle, coordinateOf(this.#map.unproject([middle.x, middle.y])));
@@ -334,7 +398,10 @@ class MapLibreMapSurface implements MapSurface {
 
 	#lineAt(point: ScreenPoint): LinePoint | null {
 		if (this.#interaction.onLinePress === null) return null;
-		return linePointAt(this.#lines, point, (coordinate) => this.#map.project(lngLat(coordinate)));
+		const center = this.#map.getCenter().lng;
+		return linePointAt(this.#lines, point, ({ longitude, latitude }) =>
+			this.#map.project([longitudeNear(longitude, center), latitude])
+		);
 	}
 
 	/**

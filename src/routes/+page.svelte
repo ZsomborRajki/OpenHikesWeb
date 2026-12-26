@@ -13,4 +13,8 @@
 	});
 </script>
 
-<WelcomeScreen makeHref={resolve('/make')} editHref={resolve('/edit')} />
+<WelcomeScreen
+	trailsHref={resolve('/trails')}
+	makeHref={resolve('/make')}
+	editHref={resolve('/edit')}
+/>

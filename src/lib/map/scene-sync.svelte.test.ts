@@ -9,6 +9,7 @@ import {
 	NO_INTERACTION,
 	type Insets,
 	type MapInteraction,
+	type MapArea,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -25,10 +26,23 @@ class RecordingSurface implements MapSurface {
 	interaction: MapInteraction | null = null;
 	readonly framed: Bounds[] = [];
 
+	saveView(): () => void {
+		this.calls.push('save');
+		return () => {
+			this.calls.push('restore');
+		};
+	}
 	zoomBy(): void {
 		this.calls.push('zoomBy');
 	}
 
+	report?: (area: MapArea | undefined) => void;
+	observeArea(report: (area: MapArea | undefined) => void): () => void {
+		this.report = report;
+		return () => {
+			delete this.report;
+		};
+	}
 	observeCamera(): () => void {
 		this.calls.push('observeCamera');
 		return () => undefined;
@@ -225,6 +239,26 @@ describe('syncScene', () => {
 		expect(surface.framed).toHaveLength(2);
 	});
 
+	it('frames a preview once and returns to the previous camera on closing it', () => {
+		const { scene, surface } = synced();
+		for (const preview of [FRAME, { ...FRAME }, null]) {
+			scene.show(contentWith({ preview }));
+			flushSync();
+		}
+		expect(surface.framed).toEqual([FRAME]);
+		expect(surface.calls.filter((call) => call === 'save' || call === 'restore')).toEqual([
+			'save',
+			'restore'
+		]);
+	});
+	it('hears the uncovered area until the scene is disconnected', () => {
+		const { scene, surface, stop } = synced();
+		const area = { center: { latitude: 0, longitude: 10 }, bounds: FRAME };
+		surface.report?.(area);
+		expect(scene.area).toBe(area);
+		stop();
+		expect(surface.report).toBeUndefined();
+	});
 	it('moves the highlight without redrawing anything else', () => {
 		const { scene, surface } = synced();
 		const position = { latitude: 47.7, longitude: 12.8 };
