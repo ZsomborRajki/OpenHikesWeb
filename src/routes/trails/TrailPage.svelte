@@ -136,7 +136,7 @@
 		{detail}
 		valid={address !== null}
 		{returning}
-		{back}
+		back={{ label: page.state.fromLibrary ? 'My Hikes' : 'Trails', onclick: back }}
 		retry={open}
 		{edit}
 		coloring={routeColoring.chosen}

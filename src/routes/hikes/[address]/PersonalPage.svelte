@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
+	import { listBack } from '../../trails/list-return.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -25,7 +26,7 @@
 		library,
 		untrack(() => address)
 	);
-	const back = { href: resolve('/hikes'), label: 'My Hikes' };
+	const back = listBack(true);
 	const hike = $derived(model.hike);
 	const shades = $derived(hike ? shadedRuns(hike.route, routeColoring.chosen, hike.analysis) : []);
 	// Even with the same place count a different line invalidates the search and its GPX choices.

@@ -21,6 +21,7 @@
 
 	import type { MapInteraction } from '#lib/map/map-surface.ts';
 	import { goto } from '$app/navigation';
+	import { listBack } from '../trails/list-return.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onDestroy, untrack } from 'svelte';
@@ -80,7 +81,13 @@
 		written = fragment;
 		void goto(fragment === '' ? resolve('/make') : resolve(`/make#${fragment}`), {
 			shallow: true,
-			replace: true
+			replace: true,
+			persistState: page.state.fromLibrary === true || page.state.fromTrails === true,
+			state: page.state.fromLibrary
+				? { fromLibrary: true }
+				: page.state.fromTrails
+					? { fromTrails: true }
+					: {}
 		});
 	});
 
@@ -98,6 +105,7 @@
 	onDestroy(() => {
 		maker.close();
 	});
+	const back = listBack();
 </script>
 
 <svelte:window onhashchange={openAddress} />
@@ -117,7 +125,7 @@
 		coloring={routeColoring.chosen}
 		{shades}
 		{linkProblem}
-		homeHref={resolve('/')}
+		{back}
 		onColor={(coloring) => routeColoring.choose(coloring)}
 		onSave={(file) => files.save(file)}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
