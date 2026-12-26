@@ -16,15 +16,24 @@ import {
 	type Unpack
 } from './zip.ts';
 
-export type TransferInput = Blob | null | readonly Version[];
+const partSchema = z.strictObject({
+	set: z.uuidv4(),
+	number: z.int().check(z.positive()),
+	first: z.int().check(z.positive()),
+	total: z.int().check(z.positive())
+});
+type Part = z.infer<typeof partSchema>;
+type Selection = null | readonly Version[] | { previous: Part; remaining: readonly Version[] };
+export type TransferInput = Blob | Selection;
 export type BackupResult =
-	| { status: 'download'; contents: Blob; count: number; remaining?: Version[] }
+	| { status: 'download'; contents: Blob; count: number; remaining?: Version[]; part?: Part }
 	| {
 			status: 'restored';
 			added: number;
 			kept: string[];
 			moved: { title: string; previous: string; address: string }[];
 			android: boolean;
+			part?: Part;
 	  }
 	| { status: 'failed'; problem: Problem | 'damaged' | 'large' };
 
@@ -43,6 +52,12 @@ const manifest = z.strictObject({
 	format: z.literal(format),
 	version: z.literal(1),
 	hikeCount: z.int()
+});
+const multipart = z.strictObject({
+	format: z.literal(format),
+	version: z.literal(2),
+	hikeCount: z.int(),
+	part: partSchema
 });
 const androidManifest = z.strictObject({
 	format: z.literal('openhikes-library'),
@@ -63,14 +78,12 @@ function selection(rows: readonly Version[], chosen: readonly Version[] | null) 
 	return chosen;
 }
 
-async function snapshot(
+async function writeHikes(
 	library: HikeLibrary,
-	chosen: readonly Version[] | null,
+	selected: readonly Version[],
+	addresses: ReadonlyMap<string, string>,
 	limit: number
-): Promise<BackupResult> {
-	const rows = value(await library.list());
-	const selected = selection(rows, chosen);
-	const addresses = new Map(rows.map((row) => [row.id, row.address]));
+) {
 	const zip = new ZipWriter();
 	let count = 0;
 	for (const { id, revision } of selected) {
@@ -88,7 +101,30 @@ async function snapshot(
 		fits(zip.add(base + '.json', record) <= maxEntry);
 		fits(zip.add(base + '.gpx', gpx) <= maxEntry);
 	}
-	zip.add('library.json', JSON.stringify({ format, version: 1, hikeCount: count }), true);
+	return { zip, count };
+}
+
+async function snapshot(
+	library: HikeLibrary,
+	chosen: Selection,
+	newId: () => string,
+	limit: number
+): Promise<BackupResult> {
+	const rows = value(await library.list());
+	const previous = chosen && 'previous' in chosen ? chosen.previous : null;
+	const selected = selection(rows, chosen && 'remaining' in chosen ? chosen.remaining : chosen);
+	const addresses = new Map(rows.map((row) => [row.id, row.address]));
+	const { zip, count } = await writeHikes(library, selected, addresses, limit);
+	const part = previous
+		? { ...previous, number: previous.number + 1, first: previous.total - selected.length + 1 }
+		: count < selected.length
+			? { set: newId(), number: 1, first: 1, total: selected.length }
+			: undefined;
+	zip.add(
+		'library.json',
+		JSON.stringify({ format, version: part ? 2 : 1, hikeCount: count, part }),
+		true
+	);
 	fits(zip.bytes <= maxBytes);
 	const remaining = selected.slice(count).map(({ id, revision }) => ({ id, revision }));
 	// A late addition or edit also invalidates the snapshot.
@@ -102,6 +138,7 @@ async function snapshot(
 		status: 'download',
 		contents: zip.finish(),
 		count,
+		...(part ? { part } : {}),
 		...(remaining.length ? { remaining } : {})
 	};
 }
@@ -124,19 +161,28 @@ async function readBackup(file: Blob, unpack: Unpack, newId: () => string) {
 	const zip = await entries(file, unpack);
 	requireValid(zip.paths[0] === 'library.json');
 	const header = z
-		.union([manifest, androidManifest])
+		.union([manifest, multipart, androidManifest])
 		.parse(smallJson(await zip.read('library.json')));
 	const { hikeCount } = header;
 	requireValid(hikeCount >= 0);
 	fits(hikeCount <= maxHikes);
 	const android = header.format !== format;
+	const part = header.version === 2 ? header.part : undefined;
+	if (part) checkPart(part, hikeCount);
 	const rows = android
 		? (await androidHikes(zip, hikeCount)).map((hike) => ({ address: newId(), hike }))
 		: await webRows(zip, hikeCount);
 	requireValid(new Set(rows.map((row) => row.address)).size === rows.length);
 	requireValid(new Set(rows.map((row) => row.hike.id)).size === rows.length);
 	requireValid(rows.every(({ hike }) => validHike(hike)));
-	return { rows, android };
+	return { rows, android, part };
+}
+
+function checkPart({ number, first, total }: Part, count: number) {
+	requireValid(count > 0 && count < total && first + count - 1 <= total);
+	requireValid(
+		number <= first && (number === 1) === (first === 1) && first - 1 <= (number - 1) * maxHikes
+	);
 }
 
 async function restore(
@@ -173,7 +219,14 @@ async function restore(
 		}
 	}
 	if (backup.rows.length) value(await library.restore(add, keep));
-	return { status: 'restored', added: add.length, kept, moved, android: backup.android };
+	return {
+		status: 'restored',
+		added: add.length,
+		kept,
+		moved,
+		android: backup.android,
+		...(backup.part ? { part: backup.part } : {})
+	};
 }
 
 function freshAddress(newId: () => string, reserved: Set<string>) {
@@ -196,7 +249,7 @@ export async function transfer(
 	try {
 		return file instanceof Blob
 			? await restore(library, () => readBackup(file, unpack, newId), newId)
-			: await snapshot(library, file, limit);
+			: await snapshot(library, file, newId, limit);
 	} catch (error) {
 		if (error instanceof StorageError) return { status: 'failed', problem: error.problem };
 		if (error instanceof Error && error.message === 'large')

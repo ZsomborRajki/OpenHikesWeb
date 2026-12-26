@@ -118,4 +118,40 @@ describe('GPX import', () => {
 		});
 		expect(value(await library.list())[0]?.source).toMatchObject({ track: 1 });
 	});
+	it('limits source containers and reports skipped routes with the same keys as earlier editor saves', async () => {
+		const { services, controller, library } = setup();
+		const parse = (text: string) =>
+			readGpx(text, streamXmlParser, { now: clock.getTime(), offsetMinutesAt: () => 0 });
+		const run = (text: string) =>
+			importFile(
+				new File(['<gpx>' + text + '</gpx>'], 'test.gpx'),
+				{ ...services, parse },
+				controller.signal
+			);
+		const one = '<rtept lat="47" lon="11"/>';
+		const valid = '<rte>' + one + '<rtept lat="47.01" lon="11"/></rte>';
+		const mixed = '<rte>' + one + '</rte>' + valid;
+		expect(await run('<trk/>'.repeat(50) + valid.replaceAll('rte', 'trk'))).toEqual({
+			added: 0,
+			refused: [{ name: 'test.gpx', problem: 'tooLarge' }]
+		});
+		expect(await run(mixed)).toEqual({
+			added: 1,
+			refused: [{ name: 'test.gpx · track 1', problem: 'tooShort' }]
+		});
+		expect(value(await library.list())[0]?.source).toMatchObject({ track: 1 });
+		expect(await run(valid)).toMatchObject({ added: 0, refused: [{ problem: 'conflict' }] });
+		const previous = setup();
+		const legacy = async (text: string) =>
+			importFile(
+				new File(['<gpx>' + text + '</gpx>'], 'old.gpx'),
+				{ ...previous.services, parse },
+				controller.signal
+			);
+		expect((await legacy(valid.replaceAll('rte', 'trk'))).added).toBe(1);
+		expect(await legacy(mixed.replaceAll('rte', 'trk'))).toMatchObject({
+			added: 0,
+			refused: [{ problem: 'tooShort' }, { problem: 'conflict' }]
+		});
+	});
 });

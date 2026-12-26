@@ -68,6 +68,9 @@ test('recognizes a renamed editor save, lists refusals and imports both tracks o
 	const address = await saved.getAttribute('href');
 	await start(page);
 	const { mimeType, text } = file;
+	// The old editor keyed this drawable line as track zero, even
+	// when another, undrawable track preceded it.
+	const mixed = text.replace('<trk>', '<trk><trkpt lat="47" lon="11"/></trk><trk>');
 	const track = text.slice(text.indexOf('<trk>'), text.indexOf('</gpx>'));
 	const tracks = ['East', 'West'].map((name) =>
 		track.replace('<trk>', '<trk><name>' + name + '</name>')
@@ -75,13 +78,14 @@ test('recognizes a renamed editor save, lists refusals and imports both tracks o
 	await (
 		await choose(page, 'Import GPX Files')
 	).setFiles([
-		{ name: 'other.GPX', mimeType, buffer: Buffer.from(text) },
+		{ name: 'other.GPX', mimeType, buffer: Buffer.from(mixed) },
 		{ name: 'broken.gpx', mimeType, buffer: Buffer.from('<gpx>') },
 		{ name: 'two.gpx', mimeType, buffer: Buffer.from('<gpx>' + tracks.join('') + '</gpx>') }
 	]);
-	await expect(page.getByText('Import complete. 2 added. 2 skipped')).toBeVisible();
+	await expect(page.getByText('Import complete. 2 added. 3 skipped')).toBeVisible();
 	await page.getByText('Skipped files and tracks').press('Enter');
-	await expect(page.getByText(/other.GPX.*Already saved/)).toBeVisible();
+	await expect(page.getByText(/other.GPX · track 1.*Only one point/)).toBeVisible();
+	await expect(page.getByText(/other.GPX · track 2.*Already saved/)).toBeVisible();
 	await expect(page.getByText(/broken.gpx.*couldn’t be read/)).toBeVisible();
 	await expect(page.getByRole('link', { name: /drive-then-walk/ })).toHaveAttribute(
 		'href',
@@ -200,4 +204,31 @@ test('Back Up Selection restores only the selected hike after deletion', async (
 	await expect(page.getByText('Restore complete. 1 added. 0 already saved.')).toBeVisible();
 	await expect(page.getByRole('checkbox', { name: /Meadow/ })).toBeVisible();
 	await expect(page.getByRole('checkbox')).toHaveCount(1);
+});
+
+test('a failed second part keeps the incomplete notice and keyboard focus for retry', async ({
+	page
+}) => {
+	await savedHikes(page, [walk()]);
+	let call = 0;
+	await page.route(/backup-worker.*\.js$/, (route) => {
+		const number = ++call;
+		return route.fulfill({
+			contentType: 'text/javascript',
+			body: `self.onmessage = () => {
+const call = ${String(number)};
+const part={set:'one',number:call===1?1:2,first:call===1?1:2,total:2};
+self.postMessage(call===2 ? {status:'failed',problem:'unavailable'} : {status:'download',contents:new Blob(['zip']),count:1,part,remaining:call===1?[{id:'one',revision:'two'}]:undefined});
+}`
+		});
+	});
+	await page.getByRole('button', { name: 'Back Up My Hikes' }).press('Enter');
+	const next = page.getByRole('button', { name: 'Download Next ZIP' });
+	await next.press('Enter');
+	await expect(page.getByText(/Couldn’t download the next ZIP/)).toBeVisible();
+	await expect(page.getByText(/Backup incomplete/)).toBeVisible();
+	await expect(next).toBeFocused();
+	await next.press('Enter');
+	await expect(page.getByText(/Set one, part 2/)).toBeFocused();
+	await expect(page.getByText(/Backup incomplete/)).toHaveCount(0);
 });

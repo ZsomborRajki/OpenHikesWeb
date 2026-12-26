@@ -287,18 +287,41 @@ describe('Library backup', () => {
 			moved: [{ previous: first.address, address: id }]
 		});
 	});
+	it('rejects inconsistent part metadata and accepts older single archives', async () => {
+		const store = new InMemoryHikeLibrary();
+		for (const part of [
+			{ number: 1, first: 2, total: 2 },
+			{ number: 3, first: 2, total: 4 },
+			{ number: 2, first: 3, total: 2 }
+		]) {
+			const header = json('library.json', {
+				format: 'openhikes-web',
+				version: 2,
+				hikeCount: 1,
+				part: { set: crypto.randomUUID(), ...part }
+			});
+			expect(await run(store, archive([header, ...pair]).contents)).toEqual(damaged);
+		}
+		expect(await run(store, archive([manifest(), ...pair]).contents)).toMatchObject({ added: 1 });
+	});
 	it('splits only between hikes and restores each ZIP independently', async () => {
 		const store = new InMemoryHikeLibrary();
 		const target = new InMemoryHikeLibrary();
 		const rows = [];
 		for (const id of ['one', 'two', 'three']) rows.push(value(await store.save(walk(id), null)));
 		let input: Parameters<typeof transfer>[1] = null;
+		const set = crypto.randomUUID();
 		for (const remaining of [2, 1, 0]) {
-			const part = await transfer(store, input, inflateRaw, () => crypto.randomUUID(), 100);
+			const part = await transfer(store, input, inflateRaw, () => set, 100);
 			if (part.status !== 'download') throw new Error('part missing');
 			expect(part.remaining?.length ?? 0).toBe(remaining);
-			expect(await run(target, part.contents)).toMatchObject({ added: 1 });
-			input = part.remaining ?? null;
+			const expected = { set, number: 3 - remaining, first: 3 - remaining, total: 3 };
+			expect(part.part).toEqual(expected);
+			expect(await run(target, new File([part.contents], 'renamed.zip'))).toMatchObject({
+				added: 1,
+				part: expected
+			});
+			input = part.remaining ? { previous: expected, remaining: part.remaining } : null;
 		}
 		for (const row of rows)
 			expect(value(await target.open(row.address)).hike).toEqual(walk(row.id));

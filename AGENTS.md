@@ -1031,12 +1031,14 @@ creates contend in the existing revision check. The address stays random.
 
 The bulk import worker reads one GPX file at a time through the same
 document reader and copy keys as the editor. It commits one track at a
-time. Count skipped tracks in source indexes. Until parsing finishes and the
-window permits writes, Stop terminates the worker immediately. After that it
+time. Count all source tracks and routes against the 50-track limit, even
+empty ones. Include skipped tracks in attribution and reports but retain
+the index among drawable lines in the editor’s established duplicate key.
+Until parsing finishes and the window permits writes, Stop terminates the worker immediately. After that it
 stops between tracks and keeps completed saves. The page lists refusals and refreshes
 the map once at the end. Neither the file nor the results leave the browser.
 
-The backup worker writes `openhikes-web` version 1 ZIPs. `library.json`
+The backup worker writes single `openhikes-web` ZIPs at version 1. `library.json`
 gives the hike count. Numbered GPX files accompany complete JSON records
 with their browser addresses. A revision change during export aborts the
 download. Check the directory, limits, checksums and every record before
@@ -1045,8 +1047,12 @@ Preserve existing hikes and assign fresh revisions on restore. If a browser
 address is occupied by a different ID, verify the owner’s revision too and
 report the new address. Read ZIP members individually. Limit each web ZIP to
 384 MiB and 10,000 hikes. Continue with another independent ZIP using the
-remaining IDs and revisions. Never split one hike across parts. Keep the
-version 1 GPX representation stable for validation. Never include these
+remaining IDs and revisions. Keep those on a failed continuation for retry.
+Numbered ZIPs use version 2. Each manifest includes the same random set UUID
+and total count, plus a one-based part number and first hike index. Restore
+each independently and report its range even after a rename. Never split one
+hike across parts. Keep the version 1 GPX representation stable for
+validation. Never include these
 private JSON records in Download GPX. Android imports follow
 `LibraryArchiveFormat.kt`. The two-hike `backup/android-v1.zip` fixture
 and the alpha, mixed and partial-photo cases were written by Android’s

@@ -12,6 +12,8 @@ export interface Candidate {
 	/** Distinguish variants made by editing from the original behind the same link. */
 	readonly changed: boolean;
 	readonly fragment?: string;
+	/** Keep the editor’s established key even when refused tracks precede this one. */
+	readonly drawableIndex?: number;
 	readonly trackName?: string | null;
 }
 
@@ -116,7 +118,7 @@ export async function copyKey(candidate: Candidate, digest: Digest, signal: Abor
 	}
 	const identity =
 		source.kind === 'file'
-			? [source.track, startsAt, candidate.trackName, notes, places]
+			? [candidate.drawableIndex ?? source.track, startsAt, candidate.trackName, notes, places]
 			: (original ?? [
 					candidate.fragment,
 					places.map(({ latitude, longitude, name, kind }) => [

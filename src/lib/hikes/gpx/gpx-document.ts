@@ -112,6 +112,7 @@ export function parsedDocument(root: XmlElement, maximumPoints: number): Documen
 			if (reader.pointCount > maximumPoints) return { ok: false, problem: 'tooLarge' };
 		} else {
 			reader.start(element);
+			if (reader.tooManyTracks) return { ok: false, problem: 'tooLarge' };
 			path.push(element);
 		}
 	}
@@ -129,6 +130,11 @@ export class DocumentReader {
 		waypoints: []
 	};
 	pointCount = 0;
+	// GPXImport+Limits.swift caps lines at 50. Count source containers
+	// before allocating a report for every empty or invalid one.
+	get tooManyTracks() {
+		return this.document.trackWords.size + this.document.routeWords.size > 50;
+	}
 	#track = -1;
 	#route = -1;
 	#hasOpenTrackSegment = false;
@@ -147,6 +153,7 @@ export class DocumentReader {
 				break;
 			case 'rte':
 				this.#route += 1;
+				this.document.routeWords.set(this.#route, {});
 				this.#openRouteSegment();
 				break;
 			case 'trkpt':

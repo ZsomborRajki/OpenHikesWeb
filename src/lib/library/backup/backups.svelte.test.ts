@@ -35,22 +35,38 @@ describe('Backup feedback', () => {
 	});
 	it('requests each numbered part only when the hiker chooses it', async () => {
 		const remaining = [{ id: 'next', revision: 'current' }];
-		const part = { status: 'download', contents: new Blob(), count: 1 };
+		const previous = { set: crypto.randomUUID(), number: 1, first: 1, total: 2 };
+		const part = { status: 'download', contents: new Blob(), count: 1, part: previous };
 		const run = vi
 			.fn()
 			.mockResolvedValueOnce({ ...part, remaining })
-			.mockResolvedValueOnce(part);
+			.mockResolvedValueOnce({ status: 'failed', problem: 'unavailable' })
+			.mockRejectedValueOnce(new Error('worker'))
+			.mockResolvedValueOnce({ ...part, part: { ...previous, number: 2, first: 2 } });
 		const save = vi.fn();
 		const model = new Backups(run, { save });
 		await model.start(null);
 		expect(save).toHaveBeenCalledOnce();
 		expect(model.result).toMatchObject({ remaining });
 		await model.next();
-		expect(run).toHaveBeenLastCalledWith(remaining);
+		expect(model.result).toMatchObject({ failure: 'unavailable', remaining, part: previous });
+		await model.next();
+		expect(model.result).toMatchObject({ failure: 'unavailable', remaining, part: previous });
+		await model.next();
+		expect(run).toHaveBeenLastCalledWith({ previous, remaining });
 		expect(save).toHaveBeenLastCalledWith(
-			expect.objectContaining({ name: 'OpenHikes Backup 2.zip' })
+			expect.objectContaining({ name: 'OpenHikes Backup ' + previous.set + ' Part 2.zip' })
 		);
 		await model.next();
 		expect(save).toHaveBeenCalledTimes(2);
+		run
+			.mockResolvedValueOnce({ ...part, remaining })
+			.mockResolvedValueOnce({ status: 'failed', problem: 'conflict' });
+		await model.start(null);
+		await model.next();
+		expect(model.result).toMatchObject({ failure: 'conflict', remaining, part: previous });
+		run.mockClear();
+		await model.next();
+		expect(run).not.toHaveBeenCalled();
 	});
 });

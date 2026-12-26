@@ -34,6 +34,7 @@ export const streamXmlParser: StreamParser = (text, limit) => {
 		root ??= node;
 		stack.push(node);
 		if (node.included) reader.start(node);
+		if (reader.tooManyTracks) throw large;
 	});
 	function append(text: string) {
 		const current = stack.at(-1);

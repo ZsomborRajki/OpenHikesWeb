@@ -83,7 +83,7 @@ export async function importFile(
 		const track = line.trackIndex ?? index;
 		const label = name + ' · track ' + String(track + 1);
 		try {
-			const candidate = trackCopy(line, track, name);
+			const candidate = { ...trackCopy(line, track, name), drawableIndex: index };
 			const id = await copyKey(candidate, services.digest, signal);
 			if (signal.aborted) break;
 			const saved = await services.library.save(

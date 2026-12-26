@@ -1,14 +1,13 @@
-import type { Version } from '../hike-library.ts';
 import type { FileSaver } from '#lib/general/file-saver.ts';
 import type { BackupResult, TransferInput } from './backup.ts';
 
+type Requested = Omit<Extract<BackupResult, { status: 'download' }>, 'contents' | 'status'> & {
+	status: 'requested';
+	failure?: Extract<BackupResult, { status: 'failed' }>['problem'];
+};
 export class Backups {
 	#busy = $state(false);
-	#result = $state.raw<
-		| Exclude<BackupResult, { status: 'download' }>
-		| { status: 'requested'; count: number; remaining?: Version[]; part?: number }
-		| null
-	>(null);
+	#result = $state.raw<Exclude<BackupResult, { status: 'download' }> | Requested | null>(null);
 	constructor(
 		private readonly run: (file: TransferInput) => Promise<BackupResult>,
 		private readonly files: FileSaver
@@ -21,32 +20,44 @@ export class Backups {
 	}
 	async next() {
 		const result = this.result;
-		if (result?.status === 'requested' && result.remaining)
-			await this.start(result.remaining, (result.part ?? 1) + 1);
+		if (
+			result?.status === 'requested' &&
+			result.remaining &&
+			result.part &&
+			result.failure !== 'conflict'
+		)
+			await this.#attempt({ previous: result.part, remaining: result.remaining }, result);
 	}
-	async start(file: TransferInput, part = 1) {
+	async start(file: TransferInput) {
+		await this.#attempt(file);
+	}
+	async #attempt(file: TransferInput, last?: Requested) {
 		if (this.busy) return;
 		this.#busy = true;
-		this.#result = null;
+		if (!last) this.#result = null;
 		try {
 			const result = await this.run(file);
 			if (result.status === 'download') {
 				this.files.save({
 					contents: result.contents,
 					mimeType: 'application/zip',
-					name:
-						part === 1 && !result.remaining
-							? 'OpenHikes Backup.zip'
-							: 'OpenHikes Backup ' + String(part) + '.zip'
+					name: !result.part
+						? 'OpenHikes Backup.zip'
+						: 'OpenHikes Backup ' + result.part.set + ' Part ' + String(result.part.number) + '.zip'
 				});
 				this.#result = {
 					status: 'requested',
 					count: result.count,
-					...(result.remaining ? { remaining: result.remaining, part } : {})
+					...(result.part ? { part: result.part } : {}),
+					...(result.remaining ? { remaining: result.remaining } : {})
 				};
-			} else this.#result = result;
+			} else if (last && result.status === 'failed')
+				this.#result = { ...last, failure: result.problem };
+			else this.#result = result;
 		} catch {
-			this.#result = { status: 'failed', problem: 'unavailable' };
+			this.#result = last
+				? { ...last, failure: 'unavailable' }
+				: { status: 'failed', problem: 'unavailable' };
 		} finally {
 			this.#busy = false;
 		}

@@ -16,6 +16,7 @@
 	let picker: HTMLInputElement;
 	let folder: HTMLInputElement;
 	let restore: HTMLInputElement;
+	let backupReport = $state<HTMLParagraphElement>();
 	let report = $state<HTMLParagraphElement>();
 	const unavailable = $derived(blocked || importer.busy || backups.busy);
 	const result = $derived(backups.result);
@@ -35,6 +36,12 @@
 		invalid: 'Check the name and route.'
 	};
 	$effect.pre(() => {
+		if (
+			result?.status === 'requested' &&
+			!result.remaining &&
+			document.activeElement?.id === 'next-zip'
+		)
+			void tick().then(() => backupReport?.focus());
 		if (importer.refused && document.activeElement?.id === 'stop-import')
 			void tick().then(() => report?.focus());
 	});
@@ -145,7 +152,8 @@
 </p>
 {#if backups.busy}
 	<p role="status">Working on your backup…</p>
-{:else if result?.status === 'failed'}
+{/if}
+{#if result?.status === 'failed'}
 	{#if result.problem === 'damaged'}
 		<p role="alert">
 			This backup is damaged or unsupported. Choose an intact OpenHikes backup ZIP. No hikes were
@@ -161,21 +169,49 @@
 		<LibraryProblem problem={result.problem} />
 	{/if}
 {:else if result?.status === 'requested'}
-	<p role="status">
+	<p role="status" tabindex="-1" bind:this={backupReport}>
+		{#if result.part}Set {result.part.set}, part {result.part.number} of this backup. Hikes {result
+				.part.first}–{result.part.first + result.count - 1} of {result.part.total}.{/if}
 		Backup download requested for {result.count}
 		{result.count === 1 ? 'hike' : 'hikes'}. Check your downloads before clearing site data.
 	</p>
 	{#if result.remaining}
 		<p role="status">
-			Backup incomplete. {result.remaining.length} hikes still need a backup. Download each numbered ZIP
+			Backup incomplete. {result.remaining.length === 1
+				? 'One hike still needs'
+				: String(result.remaining.length) + ' hikes still need'} a backup. Download each numbered ZIP
 			and restore them separately.
 		</p>
-		<ActionButton {unavailable} onclick={() => void backups.next()}>Download Next ZIP</ActionButton>
+		{#if result.failure === 'conflict'}
+			<p role="alert">
+				A hike changed. Start a new backup from the beginning. Keep the new set separate from these
+				files.
+			</p>
+		{:else if result.failure}
+			<p role="alert">
+				Couldn’t download the next ZIP. Check storage and permissions, then try Download Next ZIP
+				again.
+			</p>
+		{/if}
+		<ActionButton
+			id="next-zip"
+			unavailable={unavailable || result.failure === 'conflict'}
+			onclick={() => void backups.next()}
+		>
+			Download Next ZIP
+		</ActionButton>
 	{/if}
 {:else if result?.status === 'restored'}
 	<p role="status">
-		{result.android ? 'Android import' : 'Restore'} complete. {result.added} added. {result.kept
-			.length} already saved. Local versions kept.
+		{#if result.part}
+			Restored part {result.part.number} of set {result.part.set}. This file covers hikes {result
+				.part.first}–{result.part.first + result.added + result.kept.length - 1} of {result.part
+				.total}. Check that you’ve restored every range from 1 to {result.part.total} with this same set
+			ID.
+		{:else}
+			{result.android ? 'Android import' : 'Restore'} complete.
+		{/if}
+		{result.added} added. {result.kept.length} already saved. Local versions kept.
 	</p>
 	{#if result.moved.length}
 		<p role="status">

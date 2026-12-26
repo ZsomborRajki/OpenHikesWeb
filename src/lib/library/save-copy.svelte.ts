@@ -100,6 +100,7 @@ export function edited(editor: RouteEditor, base: Candidate | null = null): Cand
 
 		return {
 			changed: hasChanges,
+			drawableIndex: source.lineIndex,
 			trackName: line.trackName ?? null,
 			hike: {
 				...untimed,

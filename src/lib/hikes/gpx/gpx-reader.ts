@@ -73,7 +73,7 @@ export type GpxRead =
 /** What one file may cost (GPXImport+Limits.swift:52-65). */
 export const MAXIMUM_GPX_BYTES = 32 * 1024 * 1024;
 const MAXIMUM_POINTS = 500_000;
-const MAXIMUM_TRACKS = 50;
+
 /** As many places as a share document holds. */
 const MAXIMUM_PLACES = 500;
 // GPXImport.swift on iOS 1.8 reads only the first 200 waypoints.
@@ -134,28 +134,28 @@ function linesOf(document: ParsedDocument, clock: GpxClock): GpxRead {
 	if (containers.length === 0) return { ok: false, problem: 'noTrack' };
 	const lines = containers.filter((container) => pointCount(container) >= 2);
 	if (lines.length === 0) return { ok: false, problem: 'tooShort' };
-	if (lines.length > MAXIMUM_TRACKS) return { ok: false, problem: 'tooLarge' };
+
 	// A file whose waypoints are its line has just read them as the line, not as places.
 	const places =
 		hasTrackPoints || hasRoutePoints
 			? document.waypoints.flatMap((point) => placeOf(point, clock) ?? [])
 			: [];
 	const built = withPlaces(lines, words, document, places);
-	if (!hasTrackPoints) return { ok: true, lines: built };
-	return indexedTracks(document, containers, lines, built);
+	if (!hasTrackPoints && !hasRoutePoints) return { ok: true, lines: built };
+	return indexedTracks(words, containers, lines, built);
 }
 
-// The editor selects by position among surviving lines. File identity
+// The editor selects by position among surviving lines. Source attribution
 // and bulk refusal labels instead count every original track.
 function indexedTracks(
-	document: ParsedDocument,
+	words: ReadonlyMap<number, ContainerWords>,
 	containers: Container[],
 	lines: Container[],
 	built: GpxLine[]
 ): GpxRead {
 	const counts = new Map(containers.map((line) => [line.container, pointCount(line)]));
 	const skipped: { track: number; problem: 'tooShort' | 'noTrack' }[] = [];
-	for (const track of document.trackWords.keys()) {
+	for (const track of words.keys()) {
 		const count = counts.get(track) ?? 0;
 		if (count < 2) skipped.push({ track, problem: count ? 'tooShort' : 'noTrack' });
 	}

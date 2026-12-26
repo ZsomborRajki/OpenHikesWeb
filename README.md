@@ -135,7 +135,11 @@ onto the page. Each track becomes a hike. Stop keeps completed imports.
 For a copy outside the browser, **Back Up My Hikes** downloads an
 unencrypted ZIP. Keep it private and check that the download finished.
 For a large library, choose **Download Next ZIP** until all numbered files
-are saved. Restore each separately. You can also use **Back Up Selection**
+are saved. Restore each separately. Even if renamed, each part shows its set
+ID and the range of hikes it covers. Check that the ranges for the same set
+cover every hike from 1 through the total. If a download fails, retry it
+before leaving the page. If a remaining hike changed, start a new backup.
+You can also use **Back Up Selection**
 for smaller groups. **Restore** adds missing hikes and keeps the local version of each hike
 already saved. It also reads routes and places from Android v1 ZIPs.
 Android colors become opaque. Keep the Android original for photos, raw
