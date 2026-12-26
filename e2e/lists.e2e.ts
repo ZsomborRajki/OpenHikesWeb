@@ -82,6 +82,28 @@ test('returning from a personal search result restores the field without repeati
 	await expect(field).toHaveValue('');
 });
 
+test('a shared search keeps focus and filters on a second visit to a local result', async ({
+	page
+}) => {
+	await savedHikes(page, [walk()]);
+	await expect(page.getByRole('link', { name: /Thumsee/ })).toBeVisible();
+	const link = '/#search=49.3,8.25,49.4,8.29,49.35,8.27';
+	await page.goto(link);
+	const row = page.getByRole('listitem').first();
+	await expect(row).toBeVisible();
+	const field = page.getByRole('combobox', { name: /Search My Hikes/ });
+	await field.fill('Thum');
+	await page.getByRole('option', { name: /Thumsee/ }).click();
+	for (const visit of [1, 2]) {
+		if (visit === 2) await page.goForward();
+		await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+		await expect(page).toHaveURL(link);
+		await expect(field).toBeFocused();
+		await expect(field).toHaveValue('Thum');
+		await expect(row).toBeVisible();
+	}
+});
+
 test('switching lists preserves a place and makes both planners visible on a small phone', async ({
 	page
 }) => {

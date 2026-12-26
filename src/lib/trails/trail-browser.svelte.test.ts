@@ -80,6 +80,39 @@ describe('browsing trails', () => {
 		await browser.retry();
 		expect(reads).toEqual([reads[0], reads[0]]);
 	});
+	it('carries a completed search into a new screen and searches the panned area on demand', async () => {
+		const reads: unknown[] = [];
+		const answer = Promise.resolve<Answer>({ status: 'partial', trails: [] });
+		const make = () =>
+			new TrailBrowser((query) => {
+				reads.push(query);
+				return answer;
+			});
+		const first = make();
+		first.restore(near, { ...ALL_TRAILS, loops: true });
+		await answer;
+		first.settle(closer);
+		first.stop();
+		const back = make();
+		back.resume(first);
+		expect(back.fragment).toBe(first.fragment);
+		expect(back.status).toBe('partial');
+		expect(back.moved).toBe(true);
+		expect(reads).toHaveLength(1);
+		await back.search();
+		expect(reads).toHaveLength(2);
+		expect(reads[1]).not.toEqual(reads[0]);
+		expect(back.moved).toBe(false);
+		back.stop();
+		const pending = make();
+		pending.settle(near);
+		pending.stop();
+		const again = make();
+		again.resume(pending);
+		await answer;
+		expect(reads).toHaveLength(4);
+		expect(again.status).toBe('partial');
+	});
 	it('recovers an unfinished opening search and drops the displaced answer', () => {
 		const reads: AbortSignal[] = [];
 		const browser = new TrailBrowser((_, signal) => {
