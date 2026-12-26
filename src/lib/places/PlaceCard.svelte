@@ -3,10 +3,13 @@
 	import Dialog from '#lib/design/Dialog.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
-	import { formatElevation } from '#lib/general/formatting.ts';
+
 	import { phone, website } from './place-facts.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import type { Place } from './place-square.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
+
 	let { browser, place, findId }: { browser: PlaceBrowser; place: Place; findId: string } =
 		$props();
 	let open = $state(true);
@@ -33,7 +36,8 @@
 		['description', 'Description']
 	] as const;
 	function display(key: string, value: string) {
-		if (key === 'ele' && Number.isFinite(Number(value))) return formatElevation(Number(value));
+		if (key === 'ele' && Number.isFinite(Number(value)))
+			return units.format.elevation(Number(value));
 		return value;
 	}
 </script>

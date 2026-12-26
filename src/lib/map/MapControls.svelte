@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+
 	import {
 		locationBounds,
 		mapScale,
@@ -10,6 +10,8 @@
 	} from './map-controls.ts';
 	import type { MapScene } from './map-scene.svelte.ts';
 	import type { Insets, MapCamera, MapSurface } from './map-surface.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		scene: MapScene;
@@ -33,11 +35,11 @@
 	let fix = $state.raw<PositionFix>();
 	let locationButton = $state<HTMLButtonElement>();
 	const point = $derived(camera && fix ? camera.project(fix) : undefined);
-	const accuracy = $derived(fix && formatDistance(fix.accuracy));
-	const scale = $derived(camera && mapScale(camera.metersPerPixel));
+	const accuracy = $derived(fix && units.format.distance(fix.accuracy));
+	const scale = $derived(camera && mapScale(camera.metersPerPixel, units.format.road));
 	// Only format a label when the rounded distance changes, even during a pan.
 	const meters = $derived(scale?.meters);
-	const scaleLabel = $derived(meters === undefined ? '' : formatDistance(meters));
+	const scaleLabel = $derived(meters === undefined ? '' : units.format.distance(meters));
 	const hasTrail = $derived(scene.content.markers.length > 0 || scene.content.lines.length > 0);
 	let mounted = false;
 	onMount(() => {

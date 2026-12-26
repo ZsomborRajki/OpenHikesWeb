@@ -44,6 +44,12 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('distance and temperature settings', async ({ page }) => {
+		await openHike(page);
+		await page.getByText(/^Units ·/).press('Enter');
+		await page.getByRole('combobox', { name: 'Distance, elevation and wind' }).selectOption('us');
+		expect(await violations(page)).toEqual([]);
+	});
 	test('a place list, its pins and an unnamed spring card', async ({ page }) => {
 		await openHike(page, WALK);
 		await page.getByRole('button', { name: 'Places Around Trail' }).click();

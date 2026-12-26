@@ -6,12 +6,7 @@
 // distance is measured here, from the line itself.
 //
 
-import {
-	formatDay,
-	formatDistance,
-	formatDuration,
-	formatElevation
-} from '#lib/general/formatting.ts';
+import { formatDay, type Measurements, formatDuration } from '#lib/general/formatting.ts';
 import { routeLengthMeters } from './route-statistics.ts';
 import type { SharedHike } from './share-document.ts';
 
@@ -24,16 +19,16 @@ export interface StatisticTile {
 /** The figures a hike has, in reading order: a shared hike's, or an edited line's. */
 export function figureTiles(
 	hike: Pick<SharedHike, 'figures' | 'route'>,
-	locale?: string
+	format: Measurements
 ): StatisticTile[] {
 	const { figures } = hike;
 	const distance = figures.distanceMeters ?? routeLengthMeters(hike.route);
 	const tile = (caption: string, value: number | null, format: (value: number) => string) =>
 		value === null ? [] : [{ caption, value: format(value) }];
-	const meters = (value: number) => formatElevation(value, locale);
-	const time = (value: number) => formatDuration(value, locale);
+	const meters = (value: number) => format.elevation(value);
+	const time = (value: number) => formatDuration(value, format.locale);
 	return [
-		{ caption: 'Distance', value: formatDistance(distance, locale) },
+		{ caption: 'Distance', value: format.distance(distance) },
 		...tile('Ascent', figures.ascentMeters, meters),
 		...tile('Descent', figures.descentMeters, meters),
 		...tile('Highest Point', figures.highestMeters, meters),

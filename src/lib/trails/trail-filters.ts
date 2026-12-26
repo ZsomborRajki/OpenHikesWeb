@@ -1,4 +1,5 @@
 import { distanceMeters, type Coordinate } from '#lib/general/geodesy.ts';
+import { METERS_PER_MILE } from '#lib/general/units.ts';
 import { COLORS } from './curated-trail-facts.ts';
 import type { CuratedTrail } from './trail-cell-library.ts';
 
@@ -25,18 +26,34 @@ export const ALL_TRAILS: TrailFilters = {
 
 // Accept a decimal comma on keyboards that use it, but never a partial
 // number. A mistyped bound should not silently remove the constraint.
-function kilometers(text: string | null) {
+function lengthInput(text: string | null) {
 	if (!text) return null;
 	return /^(?:\d{1,6}(?:[.,]\d{1,3})?|[.,]\d{1,3})$/.test(text)
 		? Number(text.replace(',', '.'))
 		: NaN;
 }
 
+// Only the form accepts miles. The shared link keeps kilometers to three
+// decimal places. Preserve untouched bounds exactly through a round trip.
+export function filterLength(kilometers: number | null, miles: boolean) {
+	if (kilometers === null || !miles) return kilometers;
+	return Math.round((kilometers * 1_000_000) / METERS_PER_MILE) / 1000;
+}
+
+function kilometers(text: string | null, previous: number | null | undefined) {
+	const input = lengthInput(text);
+	if (input === null || previous === undefined) return input;
+	if (input === filterLength(previous, true)) return previous;
+	const meters = Math.round(input * METERS_PER_MILE);
+	return meters < 1_000_000_000 ? meters / 1000 : NaN;
+}
+
 export function readFilters(
-	params: URLSearchParams
+	params: URLSearchParams,
+	previousInMiles?: TrailFilters
 ): TrailFilters | 'length' | 'range' | 'invalid' {
-	const minimum = kilometers(params.get('min'));
-	const maximum = kilometers(params.get('max'));
+	const minimum = kilometers(params.get('min'), previousInMiles?.minimum);
+	const maximum = kilometers(params.get('max'), previousInMiles?.maximum);
 	if (Number.isNaN(minimum) || Number.isNaN(maximum)) return 'length';
 	if (minimum !== null && maximum !== null && minimum > maximum) return 'range';
 	return choices(params, minimum, maximum);

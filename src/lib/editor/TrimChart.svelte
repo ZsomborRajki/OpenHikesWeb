@@ -22,7 +22,7 @@
 <script lang="ts">
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import { formatDistance, formatDuration } from '#lib/general/formatting.ts';
+	import { formatDuration } from '#lib/general/formatting.ts';
 	import type { RouteProfile } from '#lib/hikes/route-profile.ts';
 	import { movingCut, type EditSession } from './edit-session.ts';
 	import { cutFigures, type DistanceBasis } from './edited-figures.ts';
@@ -36,6 +36,8 @@
 		keyedMeters,
 		silhouette
 	} from './trim-chart-geometry.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		session: EditSession;
@@ -192,7 +194,7 @@
 				aria-valuemin={0}
 				aria-valuemax={Math.round(total)}
 				aria-valuenow={Math.round(metersOf(handle))}
-				aria-valuetext={formatDistance(metersOf(handle))}
+				aria-valuetext={units.format.distance(metersOf(handle))}
 				onpointerdown={(event) => {
 					take(handle, event);
 				}}
@@ -217,7 +219,7 @@
 	<dl class="strip">
 		<div>
 			<dt>{strip.isStretch ? 'Stretch' : 'Distance'}</dt>
-			<dd>{formatDistance(strip.isStretch ? strip.keptMeters : strip.distanceMeters)}</dd>
+			<dd>{units.format.distance(strip.isStretch ? strip.keptMeters : strip.distanceMeters)}</dd>
 		</div>
 		{#if strip.durationSeconds !== null}
 			<div>
@@ -228,7 +230,7 @@
 		{#if !strip.isStretch}
 			<div>
 				<dt>Removed</dt>
-				<dd>{formatDistance(strip.removedMeters)}</dd>
+				<dd>{units.format.distance(strip.removedMeters)}</dd>
 			</div>
 		{/if}
 	</dl>

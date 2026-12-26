@@ -3,13 +3,16 @@
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import SegmentedControl from '#lib/design/SegmentedControl.svelte';
 	import GroupedList from '#lib/design/GroupedList.svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+
 	import type { RoutePoint } from '#lib/hikes/route.ts';
 	import type { MapArea } from '#lib/map/map-surface.ts';
 	import type { PlaceBrowser } from './place-browser.svelte.ts';
 	import { areaSearch, REACHES } from './place-search.ts';
 	import { KINDS } from './place-square.ts';
 	import PlaceCard from './PlaceCard.svelte';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
+
 	interface Props {
 		browser: PlaceBrowser;
 		route: readonly RoutePoint[];
@@ -17,10 +20,12 @@
 	}
 	let { browser, route, area }: Props = $props();
 	const findId = $props.id();
-	const options = REACHES.map((meters) => ({
-		label: formatDistance(meters),
-		value: String(meters)
-	}));
+	const options = $derived(
+		REACHES.map((meters) => ({
+			label: units.format.distance(meters),
+			value: String(meters)
+		}))
+	);
 	function toggle(kind: string) {
 		const kinds = browser.kinds;
 		browser.choose(
@@ -103,12 +108,12 @@
 							<span>
 								{place.name}{browser.has(place) ? ' · In GPX' : ''}
 								<small>
-									{place.name === place.kind.label ? '' : place.kind.label + ' · '}{formatDistance(
-										row.meters
-									)}
+									{place.name === place.kind.label
+										? ''
+										: place.kind.label + ' · '}{units.format.distance(row.meters)}
 									{row.off === null ? 'from center' : 'along'}{row.off === null
 										? ''
-										: ' · ' + formatDistance(row.off) + ' off trail'}
+										: ' · ' + units.format.distance(row.off) + ' off trail'}
 								</small>
 							</span>
 						</button>

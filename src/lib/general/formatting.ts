@@ -2,9 +2,14 @@
 // Figures as the reader's locale writes them. Every screen formats through
 // here, so a distance reads the same in a list, a statistic and a chart.
 //
-// `locale` is a parameter only so a test can pin it; screens leave it out and
-// get the browser's.
-//
+
+import {
+	METERS_PER_MILE,
+	METERS_PER_FOOT,
+	METERS_PER_YARD,
+	type Road,
+	type Temperature
+} from './units.ts';
 
 const METERS_PER_KILOMETER = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -80,7 +85,18 @@ export function formatDateTime(date: Date, locale?: string, timeZone?: string): 
 
 function formatUnit(
 	value: number,
-	unit: 'meter' | 'kilometer' | 'minute' | 'hour' | 'celsius' | 'kilometer-per-hour',
+	unit:
+		| 'foot'
+		| 'yard'
+		| 'mile'
+		| 'mile-per-hour'
+		| 'fahrenheit'
+		| 'meter'
+		| 'kilometer'
+		| 'minute'
+		| 'hour'
+		| 'celsius'
+		| 'kilometer-per-hour',
 	fractionDigits: number,
 	locale: string | undefined
 ): string {
@@ -107,4 +123,65 @@ export function formatWeekday(day: string, locale?: string) {
 		month: 'short',
 		timeZone: 'UTC'
 	}).format(Date.parse(day));
+}
+
+/** One screen's presentation only. The Worker always writes its metric preview. */
+export class Measurements {
+	readonly locale: string;
+	readonly road: Road;
+	readonly degrees: Temperature;
+
+	constructor(locale: string, road: Road, degrees: Temperature) {
+		this.locale = locale;
+		this.road = road;
+		this.degrees = degrees;
+	}
+
+	distance(meters: number): string {
+		if (this.road === 'metric') return formatDistance(meters, this.locale);
+		const miles = meters / METERS_PER_MILE;
+		// Foundation's .road uses two significant digits from half a mile,
+		// and rounds short distances like a road sign.
+		if (miles >= 0.5)
+			return formatUnit(miles, 'mile', miles < 1 ? 2 : miles < 10 ? 1 : 0, this.locale);
+		const yards = this.road === 'uk';
+		const value = meters / (yards ? METERS_PER_YARD : METERS_PER_FOOT);
+		const step = value < 10 ? 1 : value < 100 ? 10 : 50;
+		return formatUnit(Math.round(value / step) * step, yards ? 'yard' : 'foot', 0, this.locale);
+	}
+
+	filterBound(kilometers: number): string {
+		return this.road === 'metric'
+			? formatUnit(kilometers, 'kilometer', 3, this.locale)
+			: formatUnit((kilometers * 1000) / METERS_PER_MILE, 'mile', 3, this.locale);
+	}
+
+	axisDistance(meters: number, miles: boolean): string {
+		if (this.road === 'metric')
+			return formatUnit(
+				meters >= 1000 ? meters / 1000 : meters,
+				meters >= 1000 ? 'kilometer' : 'meter',
+				2,
+				this.locale
+			);
+		if (miles) return formatUnit(meters / METERS_PER_MILE, 'mile', 2, this.locale);
+		return this.road === 'uk'
+			? formatUnit(meters / METERS_PER_YARD, 'yard', 0, this.locale)
+			: formatUnit(meters / METERS_PER_FOOT, 'foot', 0, this.locale);
+	}
+
+	elevation(meters: number): string {
+		if (this.road === 'metric') return formatElevation(meters, this.locale);
+		return formatUnit(meters / METERS_PER_FOOT, 'foot', 0, this.locale);
+	}
+
+	temperature(celsius: number): string {
+		if (this.degrees === 'celsius') return formatTemperature(celsius, this.locale);
+		return formatUnit(celsius * 1.8 + 32, 'fahrenheit', 0, this.locale);
+	}
+
+	wind(kph: number): string {
+		if (this.road === 'metric') return formatWind(kph, this.locale);
+		return formatUnit((kph * 1000) / METERS_PER_MILE, 'mile-per-hour', 0, this.locale);
+	}
 }

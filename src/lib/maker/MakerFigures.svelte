@@ -8,8 +8,10 @@
 	land in, and a screen reader is told so too.
 -->
 <script lang="ts">
-	import { formatDistance, formatDuration, formatElevation } from '#lib/general/formatting.ts';
+	import { formatDuration } from '#lib/general/formatting.ts';
 	import type { TrailFigures } from './trail-maker.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	const units = useUnits();
 
 	interface Props {
 		figures: TrailFigures;
@@ -24,16 +26,16 @@
 	<dl>
 		<div>
 			<dt class="hidden">Distance</dt>
-			<dd>{formatDistance(figures.distanceMeters)}</dd>
+			<dd>{units.format.distance(figures.distanceMeters)}</dd>
 		</div>
 		{#if figures.climb !== null}
 			<div>
 				<dt><span aria-hidden="true">↑</span><span class="hidden">Ascent</span></dt>
-				<dd>{formatElevation(figures.climb.ascentMeters)}</dd>
+				<dd>{units.format.elevation(figures.climb.ascentMeters)}</dd>
 			</div>
 			<div>
 				<dt><span aria-hidden="true">↓</span><span class="hidden">Descent</span></dt>
-				<dd>{formatElevation(figures.climb.descentMeters)}</dd>
+				<dd>{units.format.elevation(figures.climb.descentMeters)}</dd>
 			</div>
 		{/if}
 	</dl>

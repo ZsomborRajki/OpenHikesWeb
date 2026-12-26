@@ -18,8 +18,11 @@
 	to show.
 -->
 <script lang="ts" generics="Category extends string">
-	import { formatDistance, formatList, formatPercent } from '#lib/general/formatting.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	import { formatList, formatPercent } from '#lib/general/formatting.ts';
 	import type { TrailBreakdown } from '#lib/routing/trail-breakdown.ts';
+
+	const units = useUnits();
 
 	/** How a category is shown: its name, a note on what it means, and its color as CSS. */
 	interface Presentation {
@@ -51,7 +54,7 @@
 	/** A legend row, as one name: “Gravel, Gravel and compacted hardcore, 17%, 898 m”. */
 	function rowName(share: TrailBreakdown<Category>['shares'][number]): string {
 		const { name, summary }: Presentation = categories[share.category];
-		return `${name}, ${summary}, ${formatPercent(share.fraction)}, ${formatDistance(share.meters)}`;
+		return `${name}, ${summary}, ${formatPercent(share.fraction)}, ${units.format.distance(share.meters)}`;
 	}
 
 	const description = $derived(
@@ -87,7 +90,7 @@
 				<span class="name" aria-hidden="true">{categories[share.category].name}</span>
 				<span class="summary" aria-hidden="true">{categories[share.category].summary}</span>
 				<span class="percent" aria-hidden="true">{formatPercent(share.fraction)}</span>
-				<span class="length" aria-hidden="true">{formatDistance(share.meters)}</span>
+				<span class="length" aria-hidden="true">{units.format.distance(share.meters)}</span>
 			</li>
 		{/each}
 	</ul>

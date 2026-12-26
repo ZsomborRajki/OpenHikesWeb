@@ -24,8 +24,8 @@ test.describe('a shared hike', () => {
 			'202 m',
 			'721 m',
 			'519 m',
-			'2 hr 10 min',
-			'2 hr'
+			'2 hrs 10 mins',
+			'2 hrs'
 		]);
 	});
 
@@ -59,7 +59,7 @@ test.describe('a shared hike', () => {
 
 		await expect(page.getByText('A trail · September 6, 2026')).toBeVisible();
 		await expect(page.getByRole('term').last()).toHaveText('Walking Time');
-		await expect(page.getByRole('definition').last()).toHaveText('About 2 hr 23 min');
+		await expect(page.getByRole('definition').last()).toHaveText('About 2 hrs 23 mins');
 		await expect(page.getByText(/^Shared by/)).toHaveCount(0);
 		await expect(pin(page, 'Start')).toBeVisible();
 		await expect(pin(page, 'Finish')).toBeVisible();

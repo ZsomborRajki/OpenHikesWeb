@@ -14,14 +14,14 @@
 // says more than its height, and carries the height underneath.
 //
 
-import { formatDistance, formatElevation } from '#lib/general/formatting.ts';
+import type { Measurements } from '#lib/general/formatting.ts';
 import { roleTitle, type StopRole, type TrailStop } from './trail-draft.ts';
 
 /** The stop's name, a height for a stop along the way nothing has named, or its role. */
-export function stopHeading(stop: TrailStop, role: StopRole, locale?: string): string {
+export function stopHeading(stop: TrailStop, role: StopRole, format: Measurements): string {
 	if (stop.name !== '') return stop.name;
 	const height = headingHeight(stop, role);
-	if (height !== null) return `Point at ${formatElevation(height, locale)}`;
+	if (height !== null) return `Point at ${format.elevation(height)}`;
 	return roleTitle(role);
 }
 
@@ -35,15 +35,15 @@ export function stopDetail(
 	stop: TrailStop,
 	role: StopRole,
 	alongMeters: number,
-	locale?: string
+	format: Measurements
 ): string | null {
 	const title = roleTitle(role);
-	const saysRole = role.kind !== 'stop' && stopHeading(stop, role, locale) !== title;
+	const saysRole = role.kind !== 'stop' && stopHeading(stop, role, format) !== title;
 	const height = headingHeight(stop, role) === null ? stop.heightMeters : null;
 	const parts = [
 		saysRole ? title : null,
-		height === null ? null : formatElevation(height, locale),
-		alongMeters > 0 ? formatDistance(alongMeters, locale) : null
+		height === null ? null : format.elevation(height),
+		alongMeters > 0 ? format.distance(alongMeters) : null
 	].filter((part) => part !== null);
 	return parts.length === 0 ? null : parts.join(' · ');
 }

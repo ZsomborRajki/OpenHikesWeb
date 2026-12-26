@@ -306,6 +306,13 @@ test('zooms around a fix on the visible map and returns to the hike', async ({ p
 	await expect(start).not.toBeInViewport();
 	const before = await centerOf(dot);
 	const label = await scale.innerText();
+	await page.getByText(/^Units ·/).press('Enter');
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	await roads.selectOption('us');
+	await expect(scale).toHaveText(/(mi|ft)\s*$/);
+	await expect(page.getByRole('img', { name: /My Location, accurate to .* ft/ })).toBeInViewport();
+	await roads.selectOption('auto');
+	await expect(scale).toHaveText(label);
 	await page.getByRole('button', { name: 'Zoom in' }).press('Enter');
 	await expect(scale).not.toHaveText(label);
 	const after = await centerOf(dot);

@@ -10,6 +10,7 @@
 	import { provideApp } from '#lib/app/app-context.ts';
 	import { composeApp } from '#lib/app/composition.ts';
 	import favicon from '#lib/assets/favicon.svg';
+	import { provideUnits, UnitSettings } from '#lib/general/unit-settings.svelte.ts';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -17,6 +18,7 @@
 
 	const app = composeApp({ mapEngine: MAP_ENGINE, language: navigator.language });
 	provideApp(app);
+	provideUnits(new UnitSettings(navigator.language));
 </script>
 
 <svelte:head>

@@ -1,22 +1,36 @@
 <script lang="ts">
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import { formatList } from '#lib/general/formatting.ts';
 	import { COLORS } from './curated-trail-facts.ts';
-	import { ALL_TRAILS, NETWORKS, readFilters, type TrailFilters } from './trail-filters.ts';
+	import {
+		ALL_TRAILS,
+		NETWORKS,
+		filterLength,
+		readFilters,
+		type TrailFilters
+	} from './trail-filters.ts';
+
+	const units = useUnits();
 
 	let { filters, choose }: { filters: TrailFilters; choose: (filters: TrailFilters) => void } =
 		$props();
 	const names = { lwn: 'Local', rwn: 'Regional', nwn: 'National', iwn: 'International' };
-	let problem = $state<string>();
+	let problem = $state<'range' | 'length' | 'invalid'>();
 	let expanded = $state(false);
 	let summary = $state<HTMLElement>();
+	const miles = $derived(units.format.road !== 'metric');
+	const symbol = $derived(miles ? 'mi' : 'km');
+	function lengthLabel(value: number) {
+		return units.format.filterBound(value);
+	}
 	const active = $derived(descriptions(filters));
 
 	function descriptions({ minimum, maximum, loops, network, color, sort }: TrailFilters) {
 		const parts = [];
-		if (minimum !== null) parts.push('at least ' + minimum.toLocaleString() + ' km');
-		if (maximum !== null) parts.push('up to ' + maximum.toLocaleString() + ' km');
+		if (minimum !== null) parts.push('at least ' + lengthLabel(minimum));
+		if (maximum !== null) parts.push('up to ' + lengthLabel(maximum));
 		if (loops) parts.push('loops only');
 		if (network) parts.push(names[network].toLowerCase() + ' network');
 		if (color) parts.push(color + ' waymarks');
@@ -35,13 +49,9 @@
 		const params = new SvelteURLSearchParams();
 		for (const [name, value] of new FormData(form))
 			if (typeof value === 'string') params.set(name, value.trim());
-		const next = readFilters(params);
+		const next = readFilters(params, miles ? filters : undefined);
 		if (typeof next !== 'string') apply(next);
-		else
-			problem =
-				next === 'range'
-					? 'Minimum length must be at most the maximum.'
-					: 'Enter a nonnegative length with up to six digits and three decimal places, or leave it blank.';
+		else problem = next;
 	}
 </script>
 
@@ -62,13 +72,31 @@
 					submit(e.currentTarget);
 				}}
 			>
-				<label>
-					Minimum (km)<input name="min" inputmode="decimal" value={filters.minimum ?? ''} />
-				</label>
-				<label>
-					Maximum (km)<input name="max" inputmode="decimal" value={filters.maximum ?? ''} />
-				</label>
-				{#if problem}<p role="alert">{problem}</p>{/if}
+				{#key miles}
+					<label>
+						Minimum ({symbol})<input
+							name="min"
+							inputmode="decimal"
+							value={filterLength(filters.minimum, miles) ?? ''}
+						/>
+					</label>
+					<label>
+						Maximum ({symbol})<input
+							name="max"
+							inputmode="decimal"
+							value={filterLength(filters.maximum, miles) ?? ''}
+						/>
+					</label>
+				{/key}
+				{#if problem}
+					<p role="alert">
+						{#if problem === 'range'}Minimum length must be at most the maximum.
+						{:else}Enter a nonnegative length with up to six digits and three decimal places, or
+							leave it blank.
+							{#if miles}The limit is {lengthLabel(999999.999)}.{/if}
+						{/if}
+					</p>
+				{/if}
 				<label class="loop">
 					<input type="checkbox" name="loops" value="1" checked={filters.loops} /> Loops only
 				</label>

@@ -25,6 +25,19 @@ function trail(id: number, lengthMeters: number, network = 'lwn', loop = true) {
 }
 
 describe('choosing day hikes', () => {
+	it('takes miles only from the form and keeps unchanged bounds precise', () => {
+		const previous = { ...ALL_TRAILS, minimum: 1.001 };
+		expect(readFilters(new URLSearchParams('min=0.622&max=3,5'), previous)).toEqual({
+			...previous,
+			maximum: 5.633
+		});
+		expect(readFilters(new URLSearchParams('min=0.622&max=3.5'))).toEqual({
+			...ALL_TRAILS,
+			minimum: 0.622,
+			maximum: 3.5
+		});
+		expect(readFilters(new URLSearchParams('min=999999'), previous)).toBe('length');
+	});
 	it('filters before ranking and paging and reports all matches', () => {
 		const first = Array.from({ length: 25 }, (_, i) => trail(i + 1, 5000));
 		const rest = Array.from({ length: 30 }, (_, i) => trail(26 + i, 8000));
