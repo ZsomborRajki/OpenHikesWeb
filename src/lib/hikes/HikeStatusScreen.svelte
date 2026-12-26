@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import FileX from '@lucide/svelte/icons/file-x';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import MapPinOff from '@lucide/svelte/icons/map-pin-off';
@@ -15,42 +16,44 @@
 	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
 	import type { LoadProblem } from './shared-hike-source.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	interface Props {
 		children?: Snippet;
+		homeHref: string;
 		status: 'loading' | LoadProblem;
 		/** Asks for the hike again, after it could not be had. */
 		onRetry: () => void;
 	}
 
-	let { status, onRetry, children }: Props = $props();
+	let { homeHref, status, onRetry, children }: Props = $props();
 </script>
 
 <Screen>
 	{#if status === 'loading'}
-		<ScreenHeader title="Opening Hike" />
+		<ScreenHeader back={{ href: homeHref, label: t.trails }} title={t.openingHike} />
 		<div role="status">
-			<EmptyState icon={LoaderCircle} title="Getting the Hike">
-				It will appear here in a moment.
+			<EmptyState icon={LoaderCircle} title={t.gettingHike}>
+				{t.hikeSoon}
 			</EmptyState>
 		</div>
 	{:else if status === 'notFound'}
-		<ScreenHeader title="Hike Not Found" />
-		<EmptyState icon={MapPinOff} title="This Link Doesn’t Open a Hike">
-			The person who shared it may have stopped sharing it, or the link may be cut short. Ask them
-			to share it again.
+		<ScreenHeader back={{ href: homeHref, label: t.trails }} title={t.hikeNotFound} />
+		<EmptyState icon={MapPinOff} title={t.badHikeLink}>
+			{t.badHikeLinkHint}
 		</EmptyState>
 		{@render children?.()}
 	{:else if status === 'unreadable'}
-		<ScreenHeader title="Hike Can’t Be Shown" />
-		<EmptyState icon={FileX} title="This Hike Can’t Be Read Here">
-			It was shared in a form this page doesn’t know. Ask the person who shared it to share it again
-			from the latest OpenHikes.
+		<ScreenHeader back={{ href: homeHref, label: t.trails }} title={t.hikeUnavailable} />
+		<EmptyState icon={FileX} title={t.hikeUnreadable}>
+			{t.hikeUnreadableHint}
 		</EmptyState>
 	{:else}
-		<ScreenHeader title="Hike Not Loaded" />
-		<EmptyState icon={WifiOff} title="The Hike Couldn’t Be Loaded">
-			Check the connection, then try again.
+		<ScreenHeader back={{ href: homeHref, label: t.trails }} title={t.hikeNotLoaded} />
+		<EmptyState icon={WifiOff} title={t.hikeLoadFailed}>
+			{t.checkConnection}
 		</EmptyState>
-		<ActionButton icon={RefreshCw} onclick={onRetry}>Try Again</ActionButton>
+		<ActionButton icon={RefreshCw} onclick={onRetry}>{t.tryAgain}</ActionButton>
 	{/if}
 </Screen>

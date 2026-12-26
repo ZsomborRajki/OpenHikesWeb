@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 import {
 	boundsOf,
 	continuousLongitudes,
@@ -27,6 +28,7 @@ const LOOP_METERS = 50;
  * A shared hike is to be looked at: nothing on it can be pressed or moved.
  */
 export function hikeMapContent(
+	t: Catalog,
 	hike: Pick<SharedHike, 'route' | 'places'> & { readonly tint: string | null },
 	stretches: readonly ShadedStretch[]
 ): MapContent {
@@ -44,7 +46,7 @@ export function hikeMapContent(
 				pressable: false
 			}
 		],
-		markers: [...endMarkers(route), ...placeMarkers(places)],
+		markers: [...endMarkers(t, route), ...placeMarkers(places)],
 		frame: boundsOf([...route, ...places]),
 		interaction: NO_INTERACTION
 	};
@@ -58,7 +60,7 @@ function besideRoute(places: readonly SharedPlace[], route: readonly Coordinate[
 	return places.map((place) => ({ ...place, longitude: longitudeNear(place.longitude, middle) }));
 }
 
-function endMarkers(route: readonly RoutePoint[]): MapMarker[] {
+function endMarkers(t: Catalog, route: readonly RoutePoint[]): MapMarker[] {
 	const start = route.at(0);
 	const finish = route.at(-1);
 	// A shared hike has two points at least: the document's reader holds it to that.
@@ -73,8 +75,8 @@ function endMarkers(route: readonly RoutePoint[]): MapMarker[] {
 		draggable: false
 	});
 	if (distanceMeters(start, finish) < LOOP_METERS)
-		return [marker('start', 'Start and finish', start)];
-	return [marker('start', 'Start', start), marker('finish', 'Finish', finish)];
+		return [marker('start', t.startAndFinish, start)];
+	return [marker('start', t.start, start), marker('finish', t.finish, finish)];
 }
 
 function placeMarkers(places: readonly SharedPlace[]): MapMarker[] {

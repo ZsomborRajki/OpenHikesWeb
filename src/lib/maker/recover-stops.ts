@@ -59,6 +59,7 @@ export async function recoverStops(
 				latitude: place.latitude,
 				longitude: place.longitude,
 				name: place.name,
+				...(place.fallback ? { fallback: place.fallback } : {}),
 				symbol: place.kind.symbol
 			});
 	} catch {

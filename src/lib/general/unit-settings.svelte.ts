@@ -6,12 +6,21 @@ import { regionalUnits, type Road, type Temperature } from './units.ts';
 // the browser again, and a shared address never carries a preference.
 export class UnitSettings {
 	readonly defaults;
-	readonly locale: string;
+	readonly #locale: () => string;
+	readonly #calendar: string;
+	get locale() {
+		return this.#locale();
+	}
+	// A translation changes month names, never which walks belong to the same month.
+	get calendarLocale() {
+		return new Intl.Locale(this.locale, { calendar: this.#calendar }).toString();
+	}
 	#distance = $state<Road | 'auto'>('auto');
 	#temperature = $state<Temperature | 'auto'>('auto');
 
-	constructor(language: string) {
-		this.locale = language;
+	constructor(language: string, locale = () => language) {
+		this.#locale = locale;
+		this.#calendar = new Intl.DateTimeFormat(language).resolvedOptions().calendar;
 		this.defaults = regionalUnits(language);
 	}
 

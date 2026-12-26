@@ -71,12 +71,12 @@ export class ZipWriter {
 	}
 }
 
-export function gpxArchive(hikes: readonly LibraryHike[]) {
+export function gpxArchive(hikes: readonly LibraryHike[], archiveName = 'My Hikes') {
 	const archive = new ZipWriter();
 	for (const [i, hike] of hikes.entries()) {
 		const file = gpxFile(hike);
 		const stem = Array.from(file.name.slice(0, -4)).slice(0, 58).join('');
 		archive.add(String(i + 1) + ' ' + stem + '.gpx', file.contents);
 	}
-	return { name: 'My Hikes.zip', mimeType: 'application/zip', contents: archive.finish() };
+	return { name: archiveName + '.zip', mimeType: 'application/zip', contents: archive.finish() };
 }

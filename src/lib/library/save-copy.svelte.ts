@@ -1,9 +1,10 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 import type { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
 import type { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
 import type { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import type { SharedPlace } from '#lib/hikes/share-document.ts';
 import type { LibraryHike, Problem, Result, Summary } from './hike-library.ts';
-import { type Candidate, copyKey, personalCopy } from './new-hike.ts';
+import { type Candidate, fileLabels, copyKey, personalCopy } from './new-hike.ts';
 
 const untimed = {
 	kind: 'trail',
@@ -39,7 +40,7 @@ export function waymarked(detail: TrailDetail, places: readonly SharedPlace[]): 
 	};
 }
 
-export function drawing(maker: TrailMaker): Candidate | null {
+export function drawing(maker: TrailMaker, template?: string, locale?: string): Candidate | null {
 	if (
 		maker.tracing.pending ||
 		maker.awaitsHeights ||
@@ -66,7 +67,7 @@ export function drawing(maker: TrailMaker): Candidate | null {
 		fragment: maker.fragment,
 		hike: {
 			...untimed,
-			title: maker.defaultTitle(),
+			title: maker.defaultTitle(template, locale),
 			source: { kind: 'maker' },
 			route: maker.measuredRoute,
 			places: maker.waypoints,
@@ -90,18 +91,24 @@ function keepsRecording(editor: RouteEditor, base: Candidate) {
 function readyToSave(editor: RouteEditor) {
 	return editor.canMakeSteps && !editor.session?.isSelectingStretch;
 }
-export function edited(editor: RouteEditor, base: Candidate | null = null): Candidate | null {
+export function edited(
+	editor: RouteEditor,
+	base: Candidate | null = null,
+	t?: Catalog
+): Candidate | null {
 	const { line, source, figures, editedRoute: route, hasChanges } = editor;
 	if (!line || !source || !figures || !readyToSave(editor)) return null;
 	const timed = route.some((point) => point.seconds !== undefined);
 	const kind = timed ? 'walk' : 'trail';
 	if (source.kind === 'file') {
-		const { title, places, notes, startsAt } = line;
+		const { notes, startsAt } = line;
+		const { title, places, trackPlaces } = fileLabels(line, t);
 
 		return {
 			changed: hasChanges,
 			drawableIndex: source.lineIndex,
 			trackName: line.trackName ?? null,
+			trackPlaces,
 			hike: {
 				...untimed,
 				title,

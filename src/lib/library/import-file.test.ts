@@ -87,7 +87,7 @@ describe('GPX import', () => {
 		});
 		expect(await run(new File([], 'a.gpx'))).toEqual({
 			added: 0,
-			refused: [{ name: 'a.gpx · track 1', problem: 'unavailable' }]
+			refused: [{ name: 'a.gpx', track: 0, problem: 'unavailable' }]
 		});
 		expect(await run(new File([], 'a.gpx'))).toEqual({ added: 0, refused: [] });
 	});
@@ -111,9 +111,9 @@ describe('GPX import', () => {
 		expect(result).toEqual({
 			added: 1,
 			refused: [
-				{ name: 'mixed.gpx · track 1', problem: 'tooShort' },
-				{ name: 'mixed.gpx · track 3', problem: 'noTrack' },
-				{ name: 'mixed.gpx · track 4', problem: 'noTrack' }
+				{ name: 'mixed.gpx', track: 0, problem: 'tooShort' },
+				{ name: 'mixed.gpx', track: 2, problem: 'noTrack' },
+				{ name: 'mixed.gpx', track: 3, problem: 'noTrack' }
 			]
 		});
 		expect(value(await library.list())[0]?.source).toMatchObject({ track: 1 });
@@ -137,7 +137,7 @@ describe('GPX import', () => {
 		});
 		expect(await run(mixed)).toEqual({
 			added: 1,
-			refused: [{ name: 'test.gpx · track 1', problem: 'tooShort' }]
+			refused: [{ name: 'test.gpx', track: 0, problem: 'tooShort' }]
 		});
 		expect(value(await library.list())[0]?.source).toMatchObject({ track: 1 });
 		expect(await run(valid)).toMatchObject({ added: 0, refused: [{ problem: 'conflict' }] });
