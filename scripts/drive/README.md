@@ -8,25 +8,33 @@ per app. That alone cannot establish visibility across these two OAuth clients.
 
 ## Offline format check
 
-`fixtures/*.json.gz` are ten synthetic files from Android's in-progress
-`feat/google-drive-library-sync` on 2026-12-26. The working tree was based on
-[`204580e`](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/204580e59075224b9a3bbc6ebe2b478e1afab132).
-The two uncommitted sources in `core/common` had these SHA-256 digests.
+The 37 synthetic files in `fixtures/` match Android’s
+[`feat/google-drive-library-sync` at 236b7fa](https://github.com/ZsomborRajki/OpenHikesAndroid/commit/236b7fa47cbf1fd1b4ad5922b28dd80feb233432).
+The original ten still decode unchanged. The other 27 were generated with
+that commit’s JVM build. The relevant sources in `core/common` have these
+SHA-256 digests.
 
-| Source              | SHA-256                                                            |
-| ------------------- | ------------------------------------------------------------------ |
-| `DriveHike.kt`      | `81b7cc9690d794e73e58cfd983ac8cf291b092992f956eb804c03709dcf86c56` |
-| `DriveHikeCodec.kt` | `c90a3c7943d3489c8bf9ccd3a26c26ddb8646eb81473bd6e845acd50b1fee769` |
+| Source                    | SHA-256                                                            |
+| ------------------------- | ------------------------------------------------------------------ |
+| `DriveHike.kt`            | `2238143614f23cd65274dd7ad3387d801ea8e0128a8c4578a08da53610734352` |
+| `DriveHikeCodec.kt`       | `e711e53d642fa24e8d226f62cb53bcaa80f3600a1220a3a8eb9e2e58bb57d00e` |
+| `LibraryArchiveCodec.kt`  | `73db642cd4c086944a11a2fd43a457dd8f68457c461e45fd99adabe21a301ece` |
+| `LibraryArchiveFormat.kt` | `69a17b5d29c31ca6bef2a83b66136c03affee9ea416699ec95d5ca8bceb7de25` |
 
-[Golden.kt](Golden.kt) defines the inputs and expected merges using Android's own `DriveHike`.
-Its `DriveHikeCodec` encoded and validated the fixtures. The version
-vectors and part fingerprints are recomputed by [vectors.ts](vectors.ts)
-in the offline suite, including concurrent edits, walk collisions and
-tombstones. The experiment covers these fixed examples only. It assumes
-ordinary completed walks, default follow settings, no places, and the
-specific numeric forms in this sample. It does not check the pairing of a
-winning route with a recording, reconciliation between accounts or files
-outside this sample.
+[Golden.kt](Golden.kt) generates the examples with Android’s `DriveHike`
+and `DriveHikeCodec`. [The TypeScript replay](vectors.fixtures.ts) takes
+the synthetic input hikes from those files and recomputes the versions,
+fingerprints and merges with [vectors.ts](vectors.ts). It checks concurrent
+edits, walk collisions, tombstones, auto-follow changes, a trimmed recording
+with a new walk and place ordering. Both implementations try merges in
+both orders and replay uploads. For example, “Fountain” hides “Cold spring”.
+Deleting “Fountain” from a copy that never saw “Cold spring” reveals that
+edit even after the two changes have been combined into one file. Deleting
+the place from that combined file removes both.
+
+The replay handles only the fields and numeric forms in these examples.
+It assumes trusted fixtures of one hike. It cannot validate arbitrary
+archives, test account reconciliation or exercise the Android sync client.
 
 To repeat the reverse check, use a trusted Android checkout with matching
 `:core:common:jar`, `:core:model:jar` and `:core:testing:jar` already built.
@@ -37,11 +45,16 @@ dependency cache versions in [compare.py](compare.py), run
 python3 scripts/drive/compare.py ../OpenHikesAndroid
 ```
 
-This compiles the harness in a temporary directory, pipes ten gzip records
+This compiles the harness in a temporary directory, pipes the gzip records
 from TypeScript to Kotlin, then checks that Android decodes both sets to
-its own results. The Android checkout is read only. A passing run proves
+its own results. Append `--write-missing` to recreate missing fixtures
+with Kotlin before comparing. The Android checkout is read only. A passing run proves
 agreement on these examples only. It provides no evidence of Drive access,
 key recovery or agreement on the [proposal](../../AGENTS.md#library-proposal-for-android-and-web).
+Format 1 has no withdrawal keys. Before shipping, both clients need to
+agree how deleting a hike stops its links across devices and how to resume
+after a lost backup. The live test below still needs disposable clients
+and accounts.
 
 ## Prepare a disposable test
 
