@@ -1,7 +1,7 @@
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import { boundedTitle } from '#lib/general/bounded-text.ts';
 import type { SharedPlace } from '#lib/hikes/share-document.ts';
-import type { Place } from '#lib/places/place-square.ts';
+import type { Place } from '#lib/trails/name-search.ts';
 import type { TrailDraft, TrailStop } from './trail-draft.ts';
 
 export interface StopChoice extends Coordinate {
@@ -13,10 +13,20 @@ export function namedStop(stop: TrailStop, at: StopChoice): TrailStop {
 	return name ? { ...stop, name, symbol: at.symbol ?? 'place' } : stop;
 }
 
+export function searchedStop(place: Place): StopChoice {
+	const { name, longitude, latitude, kind } = place;
+	const symbol =
+		kind === 'hut' ? 'shelter' : kind === 'peak' || kind === 'pass' ? 'summit' : 'place';
+	return { latitude, longitude, name, symbol };
+}
+export interface Recovered {
+	readonly places: readonly StopChoice[];
+	readonly partial: boolean;
+}
 export type ReadStopPlaces = (
 	points: readonly Coordinate[],
 	signal: AbortSignal
-) => Promise<readonly Place[]>;
+) => Promise<Recovered>;
 
 // A recovered place belongs to the original stop at its original position.
 // Keeping this separate from edits lets Undo recover a late answer too.

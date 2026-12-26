@@ -1,4 +1,5 @@
 import { isRepresentable, longitudeNear, type Coordinate } from '#lib/general/geodesy.ts';
+import { MAX_SQUARE_NAMES, validSquare } from '#lib/general/name-square.ts';
 import type { Names, ReadNames } from '../name-search.ts';
 
 function near(center: Coordinate | undefined) {
@@ -11,11 +12,23 @@ function near(center: Coordinate | undefined) {
 	};
 }
 
+function validPlace(row: Omit<Names['places'][number], 'id'>) {
+	return (
+		typeof row.kind === 'string' &&
+		/^(city|town|village|hamlet|peak|pass|hut|lake|valley|range|park)$/.test(row.kind) &&
+		validPoint(row)
+	);
+}
 function usable(row: Names['places'][number]) {
 	return (
 		typeof row.id === 'string' &&
 		/^[nwr][1-9]\d*$/.test(row.id) &&
 		Number.isSafeInteger(Number(row.id.slice(1))) &&
+		validPoint(row)
+	);
+}
+function validPoint(row: Omit<Names['places'][number], 'id'>) {
+	return (
 		typeof row.name === 'string' &&
 		row.name.trim().length > 0 &&
 		Number.isFinite(row.latitude) &&
@@ -24,8 +37,8 @@ function usable(row: Names['places'][number]) {
 	);
 }
 
-function bounded(rows: unknown): boolean {
-	return Array.isArray(rows) && rows.length <= 5;
+function bounded(rows: unknown, maximum = 5): boolean {
+	return Array.isArray(rows) && rows.length <= maximum;
 }
 
 function valid({ trails, places }: Names) {
@@ -40,12 +53,7 @@ function valid({ trails, places }: Names) {
 				Number.isSafeInteger(row.relationId) &&
 				row.id === 'r' + String(row.relationId)
 		) &&
-		places.every(
-			(row) =>
-				usable(row) &&
-				typeof row.kind === 'string' &&
-				/^(city|town|village|hamlet|peak|pass|hut|lake|valley|range|park)$/.test(row.kind)
-		)
+		places.every((row) => usable(row) && validPlace(row))
 	);
 }
 
@@ -76,5 +84,26 @@ export function httpNames(
 		} catch {
 			return 'unavailable';
 		}
+	};
+}
+
+export function httpNameSquare(send: (url: string, options: RequestInit) => Promise<Response>) {
+	return async (square: string, signal: AbortSignal) => {
+		if (!validSquare(square)) throw new Error('Invalid square');
+		const response = await send('/api/search/square', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ square }),
+			signal,
+			cache: 'no-store',
+			credentials: 'omit',
+			referrerPolicy: 'no-referrer',
+			redirect: 'error'
+		});
+		if (!response.ok) throw new Error('Names unavailable');
+		const rows = (await response.json()) as readonly Omit<Names['places'][number], 'id'>[];
+		if (!bounded(rows, MAX_SQUARE_NAMES) || !rows.every((row) => validPlace(row)))
+			throw new Error('Invalid names');
+		return rows;
 	};
 }

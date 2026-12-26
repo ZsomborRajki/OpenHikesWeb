@@ -60,8 +60,36 @@ test('a keyboard search fills the selected end first and returns to a village wi
 	expect(text.match(/<wpt /gu)).toHaveLength(2);
 	expect(text).toContain('<name>Krimml</name>');
 	expect(text).toContain('<name>Richterhütte</name>');
+	const asked: string[] = [];
+	const held = Promise.withResolvers<undefined>();
+	await page.route('**/api/search/square', async (route) => {
+		asked.push(route.request().postData() ?? '');
+		await held.promise;
+		await route.fulfill({
+			json: [
+				{
+					name: village.name,
+					kind: village.kind,
+					latitude: village.latitude,
+					longitude: village.longitude
+				}
+			]
+		});
+	});
 	await page.reload();
-	await expect(rows.nth(1)).toContainText('Richterhütte');
+	await page.getByRole('button', { name: 'Download GPX' }).click();
+	const submit = page.getByRole('dialog').getByRole('button', { name: 'Download' });
+	await expect(submit).toBeDisabled();
+	await expect(page.getByText('Looking up stop names…')).toBeVisible();
+	held.resolve(undefined);
+	await expect(submit).toBeEnabled();
+	const next = page.waitForEvent('download');
+	await submit.click();
+	const after = await readFile(await (await next).path(), 'utf8');
+	expect(after).toContain('<name>Richterhütte</name>');
+	expect(after).toContain('<name>Krimml</name>');
+	expect(asked).toEqual(['{"square":"q548x768"}']);
+	await expect(rows).toHaveText([/Krimml/, /Richterhütte/, /Krimml/]);
 });
 
 test('a hut card previews the leg under the pin and only its confirmation adds a stop', async ({
@@ -157,6 +185,7 @@ test('My Location asks once on demand and a late answer after cancel cannot add 
 	const choose = page.getByRole('button', { name: 'Choose Destination' });
 	await choose.press('Enter');
 	const here = page.getByRole('dialog').getByRole('button', { name: 'My Location' });
+	await expect(here).toHaveAccessibleDescription(/trail link and GPX file/);
 	await here.click();
 	await expect(page.getByText(/Allow location access/)).toBeVisible();
 	await here.click();
@@ -173,4 +202,38 @@ test('My Location asks once on demand and a late answer after cancel cannot add 
 	await expect(choose).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Choose Start' })).toBeVisible();
 	await expect(page.locator('html')).not.toHaveAttribute('data-calls', /./);
+});
+
+test('an unavailable name square requires an explicit download choice', async ({ page }) => {
+	await page.route('**/api/search/square', (route) => route.fulfill({ status: 503 }));
+	await page.goto('/make#' + crossing);
+	await page.getByRole('button', { name: 'Download GPX' }).click();
+	const submit = page.getByRole('dialog').getByRole('button', { name: 'Download' });
+	await expect(submit).toBeDisabled();
+	await page.getByRole('checkbox', { name: /waypoints are missing/ }).check();
+	await expect(submit).toBeEnabled();
+});
+
+test('more than 200 named stops require acknowledgment and are all kept', async ({ page }) => {
+	const rows = Array.from({ length: 201 }, (_, i) => ({
+		latitude: 47.2,
+		longitude: 12.1 + i / 10000,
+		name: 'Village ' + String(i),
+		kind: 'village'
+	}));
+	await page.route('**/api/search/square', (route) => route.fulfill({ json: rows }));
+	await page.goto(
+		'/make#' +
+			draftFragment({ stops: rows, returnsToStart: false, startIsOpen: false, followsPaths: false })
+	);
+	await page.getByRole('button', { name: 'Download GPX' }).click();
+	const dialog = page.getByRole('dialog');
+	const submit = dialog.getByRole('button', { name: 'Download' });
+	const warning = dialog.getByRole('checkbox', { name: /Download all 201 waypoints/ });
+	await expect(warning).toBeVisible();
+	await expect(submit).toBeDisabled();
+	await warning.check();
+	const next = page.waitForEvent('download');
+	await submit.click();
+	expect((await readFile(await (await next).path(), 'utf8')).match(/<wpt /gu)).toHaveLength(201);
 });

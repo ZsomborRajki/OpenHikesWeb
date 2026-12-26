@@ -166,6 +166,14 @@ letter and digits), `kind`, local `name`, `latitude` and `longitude`. A trail
 also carries its numeric `relationId`, and its coordinate is the box center
 used by the trail library. Nothing is cached or sent to a search provider.
 
+When reopening a drawing, first match stops against the places archive.
+For remaining stops, POST only one quarter-degree area token per request
+to `/api/search/square` as `{"square":"q548x768"}`. Use the same private
+JSON checks and search budget. Match the public names locally. Bound both
+archive and name lookups to 16 squares each and signal incomplete recovery.
+Keep existing waypoints, but only offer additions within the iOS GPX
+import limit. If a drawing exceeds it, warn before exporting all stops.
+
 Rebuild alongside the tile archives from **the same planet and trail cells**.
 Use osmium-tool and Python with osmium 4.3.2. Work outside the checkout for
 data and SQL. Both filters retain geometry references, even on multipolygons.

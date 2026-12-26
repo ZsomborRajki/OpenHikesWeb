@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { IOS_WAYPOINTS } from '#lib/hikes/gpx/gpx-reader.ts';
 	import { tick } from 'svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
@@ -70,7 +71,8 @@
 		{/if}
 	</dl>
 	{#if stop}<p>{stop.message}</p>{:else if !added && browser.full}<p>
-			This GPX has reached the waypoint limit.
+			OpenHikes on iOS reads only the first {IOS_WAYPOINTS} waypoints. This file already has that many
+			or more.
 		</p>{/if}
 	<ActionRow>
 		{#if stop}

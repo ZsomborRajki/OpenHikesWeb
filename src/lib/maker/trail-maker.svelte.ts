@@ -54,7 +54,7 @@ import {
 	type Climb,
 	type LineHeights
 } from '#lib/elevation/line-elevation.ts';
-import { MAXIMUM_PLACES } from '#lib/hikes/gpx/gpx-reader.ts';
+import { IOS_WAYPOINTS } from '#lib/hikes/gpx/gpx-reader.ts';
 import type { SharedPlace } from '#lib/hikes/share-document.ts';
 import { samePosition } from '#lib/places/place-search.ts';
 import {
@@ -158,6 +158,15 @@ export class TrailMaker {
 	/** Whether the wait before the climb is asked is running. */
 	#isWaiting = $state(false);
 
+	#recovery = $state<'ready' | 'pending' | 'partial'>('ready');
+	#opened: readonly TrailStop[] = [];
+	get recovery() {
+		return this.#draft.stops.some((stop) =>
+			this.#opened.some((original) => original.id === stop.id && samePosition(original, stop))
+		)
+			? this.#recovery
+			: 'ready';
+	}
 	#lookup: AbortController | undefined;
 	#places = $state.raw<ReadonlyMap<string, StopChoice>>(new SvelteMap());
 	readonly #shown = $derived(withPlaces(this.#draft, this.#places));
@@ -361,6 +370,8 @@ export class TrailMaker {
 			: EMPTY_DRAFT;
 		this.#resolveLegs(false);
 		this.#lineDidChange();
+		this.#opened = this.#draft.stops;
+		this.#recovery = 'ready';
 		if (this.#parts.readStops && this.#draft.stops.length)
 			void this.#recover(this.#draft.stops, this.#parts.readStops);
 		return read.ok ? { ok: true } : { ok: false, problem: read.problem };
@@ -378,8 +389,9 @@ export class TrailMaker {
 	async #recover(stops: readonly TrailStop[], read: ReadStopPlaces) {
 		const request = new AbortController();
 		this.#lookup = request;
+		this.#recovery = 'pending';
 		try {
-			const found = await read(stops, request.signal);
+			const { places: found, partial } = await read(stops, request.signal);
 			if (request.signal.aborted) return;
 			const places = new SvelteMap<string, StopChoice>();
 			for (const stop of stops) {
@@ -388,12 +400,14 @@ export class TrailMaker {
 					places.set(stop.id, {
 						latitude: stop.latitude,
 						longitude: stop.longitude,
-						name: place.name,
-						symbol: place.kind.symbol
+						name: place.name ?? '',
+						symbol: place.symbol ?? 'place'
 					});
 			}
 			this.#places = places;
+			this.#recovery = partial ? 'partial' : 'ready';
 		} catch {
+			if (!request.signal.aborted) this.#recovery = 'partial';
 			// Names are optional. The path under a stop may still name it.
 		}
 	}
@@ -423,7 +437,8 @@ export class TrailMaker {
 	 */
 	download(title?: string, additional: readonly SharedPlace[] = []): DownloadOutcome {
 		const places = [...this.#waypoints, ...additional];
-		if (places.length > MAXIMUM_PLACES) return { ok: false, problem: 'tooManyPlaces' };
+		if (additional.length && places.length > IOS_WAYPOINTS)
+			return { ok: false, problem: 'tooManyPlaces' };
 		if (this.#draft.stops.length < 2) return { ok: false, problem: 'tooFewStops' };
 		const name = boundedTitle(title) ?? this.defaultTitle();
 		return {

@@ -2,7 +2,7 @@ import type { RoutePoint } from '#lib/hikes/route.ts';
 import { boundedTitle } from '#lib/general/bounded-text.ts';
 import { longitudeNear } from '#lib/general/geodesy.ts';
 import type { SharedPlace } from '#lib/hikes/share-document.ts';
-import { MAXIMUM_PLACES } from '#lib/hikes/gpx/gpx-reader.ts';
+import { IOS_WAYPOINTS } from '#lib/hikes/gpx/gpx-reader.ts';
 import type { MapContent } from '#lib/map/map-content.ts';
 import type { MapMarker } from '#lib/map/map-surface.ts';
 import { KINDS, type Place } from './place-square.ts';
@@ -27,7 +27,7 @@ export class PlaceBrowser {
 	#capacity = $state(0);
 	#reserved = $state.raw<readonly SharedPlace[]>([]);
 	reserve(stops: readonly SharedPlace[]) {
-		this.#capacity = MAXIMUM_PLACES - stops.length;
+		this.#capacity = IOS_WAYPOINTS - stops.length;
 		this.#reserved = stops;
 		if (this.#offset >= this.count) this.#offset = 0;
 		this.#added = this.#added.filter((place) => !this.#included(place));
@@ -37,7 +37,7 @@ export class PlaceBrowser {
 	}
 	constructor(read: Read, existing: number) {
 		this.#read = read;
-		this.#capacity = MAXIMUM_PLACES - existing;
+		this.#capacity = IOS_WAYPOINTS - existing;
 	}
 	get status() {
 		return this.#status;

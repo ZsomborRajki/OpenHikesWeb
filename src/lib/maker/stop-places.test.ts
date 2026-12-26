@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { KINDS, type Place } from '#lib/places/place-square.ts';
+import type { Recovered } from './stop-places.ts';
 import { TrailMaker } from './trail-maker.svelte.ts';
 import {
 	ManualSchedule,
@@ -11,19 +11,7 @@ import {
 import { draftFragment } from './draft-link.ts';
 
 const point = spot(0);
-const place: Place = {
-	...point,
-	id: '0/1',
-	name: 'Hut',
-	tags: new Map(),
-	kind: KINDS[5],
-	box: {
-		north: point.latitude,
-		south: point.latitude,
-		east: point.longitude,
-		west: point.longitude
-	}
-};
+const recovered = { places: [{ ...point, name: 'Hut', symbol: 'shelter' }], partial: false };
 const link = draftFragment({
 	stops: [point],
 	startIsOpen: false,
@@ -31,7 +19,7 @@ const link = draftFragment({
 	returnsToStart: false
 });
 function open() {
-	const answer = Promise.withResolvers<readonly Place[]>();
+	const answer = Promise.withResolvers<Recovered>();
 	const router = new ScriptedRouter();
 	router.names.set(nameKey(point), 'Path');
 	const maker = new TrailMaker({
@@ -48,8 +36,10 @@ function open() {
 describe('stop names in a drawing opened from a link', () => {
 	it('keeps a late place name for Undo without attaching it to a moved stop', async () => {
 		const { maker, answer } = open();
+		expect(maker.recovery).toBe('pending');
 		maker.moveStop(0, spot(3));
-		answer.resolve([place]);
+		expect(maker.recovery).toBe('ready');
+		answer.resolve(recovered);
 		await answer.promise;
 		expect(maker.waypoints).toHaveLength(0);
 		maker.undo();
@@ -64,10 +54,11 @@ describe('stop names in a drawing opened from a link', () => {
 		const { maker, answer } = open();
 		answer.reject(new Error('unavailable'));
 		await expect(answer.promise).rejects.toThrow();
+		expect(maker.recovery).toBe('partial');
 		expect(maker.draft.stops[0]?.name).toBe('Path');
 		const second = open();
 		second.maker.close();
-		second.answer.resolve([place]);
+		second.answer.resolve(recovered);
 		await second.answer.promise;
 		expect(second.maker.waypoints).toHaveLength(0);
 	});

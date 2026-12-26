@@ -25,14 +25,14 @@ import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
 import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
-import { stopSearch } from '#lib/places/place-search.ts';
+import { recoverStops } from '#lib/maker/recover-stops.ts';
 import { readPlaces } from '#lib/places/place-library.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
 import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { HttpSquareSource } from '#lib/tiles/adapters/http-square-source.ts';
 import type { SquareSource } from '#lib/tiles/square-source.ts';
-import { httpNames } from '#lib/trails/adapters/http-names.ts';
+import { httpNames, httpNameSquare } from '#lib/trails/adapters/http-names.ts';
 import type { ReadNames } from '#lib/trails/name-search.ts';
 import { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
 import { TrailBrowser } from '#lib/trails/trail-browser.svelte.ts';
@@ -162,16 +162,16 @@ function heightReader(squares: SquareSource): HeightReader {
 function trailMaker(squares: SquareSource, router: TrailLegRouter): TrailMaker {
 	return new TrailMaker({
 		router,
-		readStops: async (points, signal) => {
-			const deadline = AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)]);
-			const result = await readPlaces(
-				stopSearch(points),
-				squares,
-				inflateRaw,
-				deadline,
-				trailTurns(deadline)
-			);
-			return result.rows.map((row) => row.place);
+		readStops: (points, signal) => {
+			const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
+			const pause = trailTurns(deadline);
+			const readSquare = httpNameSquare((url, options) => fetch(url, options));
+			return recoverStops(points, {
+				signal: deadline,
+				pause,
+				read: (search) => readPlaces(search, squares, inflateRaw, deadline, pause),
+				names: (id) => readSquare(id, deadline)
+			});
 		},
 		heights: heightReader(squares),
 		schedule: (task, delay) => {

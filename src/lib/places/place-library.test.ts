@@ -5,7 +5,7 @@ import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { InMemorySquareSource } from '#lib/tiles/adapters/in-memory-square-source.ts';
 import { packedFile, step, strings } from '#lib/tiles/packed-bytes.fixtures.ts';
 import { decodePlaces, KINDS, type Place } from './place-square.ts';
-import { areaSearch, stopSearch, corridor, type Search } from './place-search.ts';
+import { areaSearch, samePosition, stopSearch, corridor, type Search } from './place-search.ts';
 import { phone, website } from './place-facts.ts';
 import { readPlaces } from './place-library.ts';
 
@@ -42,7 +42,12 @@ describe('OpenStreetMap places', () => {
 		);
 		expect(result.rows.map((row) => row.place.name)).toEqual(['Richterhütte']);
 		expect(stopSearch([point(0)]).tiles).toHaveLength(4);
-		expect(() => stopSearch(Array.from({ length: 20 }, (_, i) => point(i)))).toThrow(RangeError);
+		const scattered = stopSearch([0, 3, 6, 9, 12].map((x) => point(x, 40)));
+		expect(scattered.partial).toBe(true);
+		expect(scattered.tiles).toHaveLength(16);
+		expect(scattered.tiles.slice(0, 5).map((tile) => tile.x)).toEqual([180, 183, 186, 189, 192]);
+		expect(stopSearch([point(180)]).measure(place(-180))).not.toBeNull();
+		expect(samePosition(point(180), point(-180))).toBe(true);
 	});
 	it.each([30000, 150000])(
 		'keeps every result on a compact %i-point circuit and yields while searching',

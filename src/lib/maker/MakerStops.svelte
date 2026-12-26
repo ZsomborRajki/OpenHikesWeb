@@ -186,7 +186,7 @@
 					<button
 						type="button"
 						class="row action"
-						aria-label={openFieldTitle(slot)}
+						aria-describedby="{id}-{slot.role}-hint"
 						aria-haspopup="dialog"
 						id="{id}-{slot.role}"
 						onclick={(event) => {
@@ -200,9 +200,11 @@
 						<span class="dot hollow" aria-hidden="true"></span>
 						<span class="words">
 							<span class="heading">{openFieldTitle(slot)}</span>
-							<span class="detail">Search or {press.toLowerCase()} the map.</span>
 						</span><Search aria-hidden="true" size={18} />
 					</button>
+					<span class="hidden" id="{id}-{slot.role}-hint">
+						Search or {press.toLowerCase()} the map.
+					</span>
 				</li>
 			{:else}
 				{@const stop = draft.stops[slot.index]}

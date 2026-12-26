@@ -172,8 +172,8 @@
 	{#if draft.stops.length === 0}
 		<div class="how-to" tabindex="-1" bind:this={howTo}>
 			<p>
-				Choose a stop below to search by name or coordinates. Zoom in to where you’ll walk, then {press.toLowerCase()}
-				the map to add a stop. Each leg follows the paths mapped in OpenStreetMap.
+				Choose a stop below to search by name or coordinates. Zoom in to where you’ll walk, then {`${press.toLowerCase()} the map to add a stop.`}
+				Each leg follows the paths mapped in OpenStreetMap.
 			</p>
 			{#if !touch.current}
 				<p class="keys">

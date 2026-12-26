@@ -1,10 +1,10 @@
 <script lang="ts">
+	import { IOS_WAYPOINTS } from '#lib/hikes/gpx/gpx-reader.ts';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import { formatDistance } from '#lib/general/formatting.ts';
 	import type { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
-	let { browser, included, over }: { browser: PlaceBrowser; included: number; over: boolean } =
-		$props();
+	let { browser, included }: { browser: PlaceBrowser; included: number } = $props();
 	const last = $derived(browser.first + browser.rows.length - 1);
 </script>
 
@@ -20,9 +20,10 @@
 				browser.reach
 			)} of the trail.{/if}
 	</div>
-	{#if over}<p role="alert">Remove a waypoint to stay within the GPX limit.</p>
-	{:else if browser.full}<p>This GPX has reached the waypoint limit.</p>{/if}
-	{#if browser.count}
+	{#if browser.full && included <= IOS_WAYPOINTS}<p>
+			OpenHikes on iOS reads only the first {IOS_WAYPOINTS} waypoints. No more can be added.
+		</p>{/if}
+	{#if browser.count && included < IOS_WAYPOINTS}
 		<details>
 			<summary>Nearby waypoints ({browser.added.length} selected)</summary>
 			<p>Choose places within {formatDistance(browser.reach)} of the line.</p>
