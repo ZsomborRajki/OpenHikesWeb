@@ -466,7 +466,12 @@ Screens describe the map; they never touch it.
 
 - The map reports the uncovered rectangle to `MapScene` once the camera
   settles, separately from the scale and location that follow every move.
-  `/trails` asks about its first usable rectangle and then only on request.
+  `/` and `/trails` share one list that asks about its first usable rectangle
+  and then only on request. On `/` a change of position replaces the current
+  fragment with the last search and a separate `map=` center and zoom.
+  The center uses the same precision as a search. The camera in the
+  address opens once. Back from a planner uses the exact view and last
+  answer kept in page memory.
   `trail-search.ts` splits a search at the date line and sets the app’s
   limits. `TrailBrowser` cancels a superseded request or one left behind.
 - The trails archive files a waymarked day hike under the middle of its box,
@@ -483,7 +488,7 @@ Screens describe the map; they never touch it.
   center to thousandths of a degree. A link searches that same area on
   another screen even when the map fits more around it.
 - A row and its line open the same detail. The fragment of
-  `/trails#<relation>@<latitude>,<longitude>` carries the relation and its
+  `#<relation>@<latitude>,<longitude>` on either path carries the relation and its
   box center. A reload checks that cell first. On a miss it checks the cell
   and its neighbors together in a single build of the archive. Only
   a complete search can say a trail is gone. Heights and the trail graph
@@ -1017,8 +1022,17 @@ links, in a distinct namespace. Never store the bearer key on the server.
 with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104).**
 Keep the probe in scripts alone. Never ship it, add a Google origin to the
 page or change the current storage promise for the experiment. A real pass
-would establish visibility only. Keep this draft off production. The draft opens My Hikes
-at `/hikes`. Version three assigns random browser addresses independent of
+would establish visibility only. Keep this draft off production.
+
+The draft opens My Hikes at `/hikes`. Both lists share `ListHeader`. The
+layout holds the last Trails visit and one `LibraryList` for the page’s
+lifetime. Only the open list watches the library, and Trails opens its own
+search reader only when asked. My Hikes filters summaries entirely in
+memory. Keep private text, selections and launcher IDs out of addresses and
+history state. Only the list of origin travels with a planner or personal
+detail so its Back button can return through browser history.
+
+Version three assigns random browser addresses independent of
 storage keys, includes notes and place names in summaries, and keeps the
 original line in the detail through edits. Delete and Undo each commit the
 whole selection in one transaction. Undo lives only in the open page.

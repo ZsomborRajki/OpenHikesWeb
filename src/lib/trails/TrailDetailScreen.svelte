@@ -26,7 +26,7 @@
 		valid: boolean;
 		coloring: RouteColoring;
 		shades: readonly ShadedRun[];
-		back: () => void;
+		back: { label: string; onclick: () => void };
 		retry: () => void;
 		edit: () => void;
 		onDownload: () => void;
@@ -72,7 +72,7 @@
 </script>
 
 <Screen>
-	<ScreenHeader focusBack={!returning} {title} back={{ label: 'Trails', onclick: back }} />
+	<ScreenHeader focusBack={!returning} {title} {back} />
 	{#if !valid}
 		<p role="alert">This address doesn’t identify a trail. Check the link or browse the map.</p>
 	{:else if state.status === 'gone'}

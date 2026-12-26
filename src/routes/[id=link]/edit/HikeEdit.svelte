@@ -120,9 +120,13 @@
 			/>{/snippet}
 	</EditorScreen>
 {:else if viewer.state.status === 'failed'}
-	<HikeStatusScreen status={viewer.state.problem} onRetry={() => void viewer.open(id)}>
+	<HikeStatusScreen
+		homeHref={resolve('/')}
+		status={viewer.state.problem}
+		onRetry={() => void viewer.open(id)}
+	>
 		<SavedLink linkId={id} />
 	</HikeStatusScreen>
 {:else}
-	<HikeStatusScreen status="loading" onRetry={() => void viewer.open(id)} />
+	<HikeStatusScreen homeHref={resolve('/')} status="loading" onRetry={() => void viewer.open(id)} />
 {/if}

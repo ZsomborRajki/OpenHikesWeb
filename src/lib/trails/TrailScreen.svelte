@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+
+	import { APP_STORE_URL } from '#lib/hikes/app-store.ts';
 	import Search from '@lucide/svelte/icons/search';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import TrailRows from './TrailRows.svelte';
 	import Screen from '#lib/design/Screen.svelte';
-	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
+
 	import type { TrailBrowser } from './trail-browser.svelte.ts';
 	import TrailFilters from './TrailFilters.svelte';
 	import { formatList } from '#lib/general/formatting.ts';
@@ -12,29 +14,16 @@
 	interface Props {
 		photos: import('svelte').Snippet;
 		searchPhotos: () => void;
-		find: import('svelte').Snippet;
+		header: import('svelte').Snippet;
 		previewing: boolean;
 		browser: TrailBrowser;
 		write: () => void;
-		fromLink: boolean;
-		restore: number | undefined;
+		restore: (() => boolean) | undefined;
 		open: (id: number) => void;
 		point: (id: number | undefined) => void;
-		home: string;
 	}
-	let {
-		photos,
-		searchPhotos,
-		find,
-		previewing,
-		fromLink,
-		browser,
-		write,
-		restore,
-		open,
-		point,
-		home
-	}: Props = $props();
+	let { photos, searchPhotos, header, previewing, browser, write, restore, open, point }: Props =
+		$props();
 	let status = $state<HTMLDivElement>();
 	let awaitingRow = $state(false);
 	// The status holds focus while the list loads. Leave a reader who
@@ -47,7 +36,7 @@
 			document.getElementById('trail-' + String(first.relationId))?.focus();
 	});
 	$effect(() => {
-		if (restore !== undefined) document.getElementById('trail-' + String(restore))?.focus();
+		restore?.();
 	});
 
 	function suggestions() {
@@ -75,13 +64,14 @@
 </script>
 
 <Screen>
-	<ScreenHeader
-		focusBack={fromLink && restore === undefined}
-		title="Trails"
-		back={{ href: home, label: 'Shared Hikes' }}
-	/>
-	{@render find()}
+	{@render header()}
 	{#if !previewing}
+		<p class="intro">
+			Explore trails or draw your own. The full address shares the area or drawing after #. My Hikes
+			keeps only the copies you save in this browser. Save or download GPX edits before leaving or
+			reloading.
+			<a href={APP_STORE_URL}>Get OpenHikes</a>
+		</p>
 		<div class="search">
 			{#if browser.tooWide}
 				<p role="status">Zoom in to search a smaller area.</p>
@@ -159,6 +149,11 @@
 </Screen>
 
 <style>
+	.intro {
+		color: var(--secondary-label);
+		font: var(--text-footnote);
+	}
+
 	a {
 		justify-self: start;
 		color: var(--accent);

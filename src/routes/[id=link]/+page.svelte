@@ -54,6 +54,7 @@
 {#if viewer.state.status === 'shown'}
 	{@const hike = viewer.state.hike}
 	<HikeScreen
+		back={{ href: resolve('/'), label: 'Trails' }}
 		{readWeather}
 		{hike}
 		coloring={routeColoring.chosen}
@@ -79,6 +80,7 @@
 	</HikeScreen>
 {:else}
 	<HikeStatusScreen
+		homeHref={resolve('/')}
 		status={viewer.state.status === 'loading' ? 'loading' : viewer.state.problem}
 		onRetry={() => void viewer.open(params.id)}
 	>

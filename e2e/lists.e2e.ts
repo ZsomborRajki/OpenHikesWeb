@@ -1,0 +1,198 @@
+import { walk } from '#lib/library/library.fixtures.ts';
+import { test, expect } from './support/app.ts';
+import { savedHikes } from './support/saved-hikes.ts';
+import { hikeLine, mapSurface, pin, pressLine } from './support/map.ts';
+import { overlappingRoutes } from './support/tiles.ts';
+import { violations } from './support/axe.ts';
+
+test('a filtered list returns to its row, selection, sort and camera without sharing the query', async ({
+	page
+}) => {
+	const requests: string[] = [];
+	page.on('request', (req) => {
+		if (req.url().includes('/api/')) requests.push(req.url());
+	});
+	await savedHikes(page, [
+		{ ...walk(), title: 'Ridge', notes: 'privateword' },
+		{ ...walk('two'), title: 'Lake' }
+	]);
+	const field = page.getByRole('searchbox', { name: 'Filter My Hikes' });
+	await field.fill('privateword');
+	const order = page.getByRole('combobox', { name: 'Sort by' });
+	await order.selectOption('name');
+	await page.getByRole('checkbox').check();
+	const row = page.getByRole('link', { name: /Ridge/ });
+	await mapSurface(page).press('ArrowRight');
+	const line = hikeLine(page).first();
+	const path = await line.getAttribute('d');
+	await row.press('Enter');
+	await page.getByRole('button', { name: 'My Hikes', exact: true }).press('Enter');
+	await expect(row).toBeFocused();
+	await expect(line).toHaveAttribute('d', path ?? '');
+	for (const name of ['Make a Trail', 'Import GPX', 'Trails']) {
+		const launch = page.getByRole('link', { name, exact: true });
+		await launch.press('Enter');
+		if (name === 'Trails')
+			await page.getByRole('link', { name: 'My Hikes', exact: true }).press('Enter');
+		else await page.getByRole('button', { name: 'My Hikes', exact: true }).press('Enter');
+		await expect(launch).toBeFocused();
+		await expect(field).toHaveValue('privateword');
+		await expect(order).toHaveValue('name');
+		await expect(page.getByRole('checkbox')).toBeChecked();
+		await expect(page).toHaveURL('/hikes');
+	}
+	expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('privateword');
+	expect(requests).toEqual([]);
+	await page.reload();
+	await expect(field).toHaveValue('');
+	await expect(order).toHaveValue('newest');
+});
+
+test('returning from a personal search result restores the field without repeating the search', async ({
+	page
+}) => {
+	await page.clock.install();
+	const calls: string[] = [];
+	page.on('request', (req) => {
+		if (req.url().endsWith('/api/search')) calls.push(req.url());
+	});
+	await savedHikes(page, [walk()]);
+	await page.getByRole('link', { name: 'Trails', exact: true }).press('Enter');
+	const field = page.getByRole('combobox', { name: /Search My Hikes/ });
+	await field.fill('Thum');
+	await page.getByRole('option', { name: /Thumsee/ }).click();
+	const count = calls.length;
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(field).toBeFocused();
+	await expect(field).toHaveValue('Thum');
+	await expect(field).toHaveAttribute('aria-expanded', 'false');
+	await page.goForward();
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(field).toBeFocused();
+	await expect(field).toHaveValue('Thum');
+	await expect(field).toHaveAttribute('aria-expanded', 'false');
+	expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('Thum');
+	// Cross the search debounce without issuing another request.
+	await page.clock.fastForward(1000);
+	expect(calls).toHaveLength(count);
+	const row = page.getByRole('listitem').first().getByRole('button');
+	await row.press('Enter');
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(row).toBeFocused();
+	await expect(field).toHaveValue('');
+});
+
+test('switching lists preserves a place and makes both planners visible on a small phone', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 320, height: 480 });
+	await page.goto('/');
+	const field = page.getByRole('combobox', { name: /Search My Hikes/ });
+	await field.fill('47.63, 12.95');
+	await field.press('Enter');
+	await expect(pin(page, '47.63, 12.95')).toBeVisible();
+	const link = page.getByRole('link', { name: 'My Hikes', exact: true });
+	await link.press('Enter');
+	await expect(page.getByRole('heading', { name: 'No Hikes Yet' })).toBeVisible();
+	for (const name of ['Make a Trail', 'Import GPX'])
+		await expect(page.getByRole('link', { name })).toBeInViewport({ ratio: 0.99 });
+	expect(await violations(page)).toEqual([]);
+	await page.goBack();
+	await expect(link).toBeFocused();
+	await expect(pin(page, '47.63, 12.95')).toBeVisible();
+});
+
+test('a saved map line returns keyboard focus to the map', async ({ page }) => {
+	await savedHikes(page, [walk()]);
+	await expect(page.getByRole('listitem')).toHaveCount(1);
+	await pressLine(page, 0.5);
+	await page.getByRole('button', { name: 'My Hikes', exact: true }).press('Enter');
+	await expect(mapSurface(page)).toBeFocused();
+});
+
+test('a waymarked route picked on the My Hikes map returns to that map', async ({ page }) => {
+	await overlappingRoutes(page);
+	await page.goto('/#search=49.3,8.25,49.4,8.29,49.35,8.27&min=99999');
+	await expect(page.getByText(/No trails match/)).toBeVisible();
+	await page.getByRole('link', { name: 'My Hikes', exact: true }).press('Enter');
+	await expect(page.getByRole('heading', { name: 'No Hikes Yet' })).toBeVisible();
+	const map = mapSurface(page);
+	await map.press('Enter');
+	await page
+		.getByRole('dialog')
+		.getByRole('button', { name: /Mühlenweg/ })
+		.press('Enter');
+	await expect(page.getByRole('heading', { name: 'Mühlenweg', level: 1 })).toBeVisible();
+	await page.getByRole('button', { name: 'My Hikes', exact: true }).press('Enter');
+	await expect(page).toHaveURL('/hikes');
+	await expect(map).toBeFocused();
+});
+
+for (const personal of [true, false]) {
+	const name = personal ? 'My Hikes' : 'Trails';
+	test('Forward remembers the ordinary maker launcher from ' + name, async ({ page }) => {
+		await page.goto(personal ? '/hikes' : '/');
+		if (!personal) {
+			const field = page.getByRole('combobox');
+			await field.fill('47.63, 12.95');
+			await field.press('Enter');
+			await expect(pin(page, '47.63, 12.95')).toBeVisible();
+		}
+		const make = page.getByRole('link', { name: 'Make a Trail' });
+		await make.press('Enter');
+		await expect(page.getByRole('heading', { name: 'New Trail' })).toBeVisible();
+		await mapSurface(page).press('Enter');
+		await expect(page).toHaveURL(/make#/);
+		await page.goBack();
+		await expect(make).toBeFocused();
+		await page.goForward();
+		await page.getByRole('button', { name, exact: true }).press('Enter');
+		await expect(make).toBeFocused();
+		await expect(make).toBeInViewport();
+	});
+	test('returning to a clicked row restores the scroll offset of ' + name, async ({ page }) => {
+		if (personal) await savedHikes(page, [walk()], 60);
+		else await page.goto('/');
+		const rows = page.getByRole('listitem');
+		if (personal) await expect(rows).toHaveCount(60);
+		const row = (personal ? rows.nth(29) : rows.last()).getByRole(personal ? 'link' : 'button');
+		await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		const offset = () => page.locator('#screen-panel').evaluate((panel) => panel.scrollTop);
+		const top = await offset();
+		expect(top).toBeGreaterThan(0);
+		await row.click();
+		await page.getByRole('button', { name, exact: true }).click();
+		await expect(row).toBeFocused();
+		await expect(row).toBeInViewport();
+		await expect.poll(offset).toBe(top);
+	});
+}
+test('switching lists remembers the moved place and its underlying search separately', async ({
+	page
+}) => {
+	await page.goto('/');
+	const line = hikeLine(page).first();
+	await expect(line).toBeVisible();
+	await mapSurface(page).press('ArrowRight');
+	await expect(page).toHaveURL(/&map=/);
+	const path = await line.getAttribute('d');
+	const field = page.getByRole('combobox');
+	await field.fill('47.63, 12.95');
+	await field.press('Enter');
+	const marker = pin(page, '47.63, 12.95');
+	const left = () => marker.evaluate((el) => el.getBoundingClientRect().left);
+	const initial = await left();
+	const y = await marker.evaluate((el) => el.getBoundingClientRect().top);
+	await page.mouse.move(initial - 50, y);
+	await page.mouse.down();
+	await page.mouse.move(initial + 50, y, { steps: 5 });
+	await page.mouse.up();
+	await expect.poll(left).not.toBe(initial);
+	const moved = await left();
+	await page.getByRole('link', { name: 'My Hikes', exact: true }).click();
+	await expect(page).toHaveURL('/hikes');
+	await page.goBack();
+	await expect.poll(left).toBe(moved);
+	await page.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(line).toHaveAttribute('d', path ?? '');
+});

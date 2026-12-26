@@ -4,11 +4,13 @@
 	import { sketch } from './library-map.ts';
 	import type { Summary } from './hike-library.ts';
 	let {
+		restoreRow,
 		rows,
 		href,
 		selected,
 		onToggle
 	}: {
+		restoreRow: ((complete: boolean) => boolean) | undefined;
 		rows: readonly Summary[];
 		href: (address: string) => string;
 		selected: ReadonlyMap<string, string>;
@@ -35,6 +37,15 @@
 		if (total > batch) frame = requestAnimationFrame(more);
 		return () => cancelAnimationFrame(frame);
 	});
+	// A returned row may be in a later batch. Stop once focus is
+	// restored or the reader has moved on.
+	let pending = true;
+	$effect(() => {
+		if (!pending || !restoreRow) return;
+		const complete = count >= rows.length;
+		if (document.activeElement === document.body) pending = !restoreRow(complete);
+		else pending = false;
+	});
 </script>
 
 <GroupedList>
@@ -44,7 +55,7 @@
 			{@const d = row.figures.distanceMeters}
 			{@const c = row.figures.ascentMeters}
 			<li>
-				<a href={href(row.address)}>
+				<a id={'saved-' + row.address} href={href(row.address)}>
 					<svg viewBox="0 0 100 100" aria-hidden="true">
 						<path d={path} stroke="var(--secondary-label)" stroke-width="9" />
 						<path d={path} stroke={row.tint} stroke-width="6" />
@@ -78,11 +89,6 @@
 	label {
 		display: flex;
 		align-items: center;
-	}
-
-	li {
-		content-visibility: auto;
-		contain-intrinsic-block-size: auto var(--library-row);
 	}
 
 	a {

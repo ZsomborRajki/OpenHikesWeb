@@ -7,7 +7,8 @@
 	import SaveHike from '../SaveHike.svelte';
 	import { edited } from '#lib/library/save-copy.svelte.ts';
 
-	import { resolve } from '$app/paths';
+	import { listBack } from '../trails/list-return.ts';
+
 	import { onDestroy } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { editorMap, openingFrame } from '#lib/editor/editor-map-content.ts';
@@ -28,9 +29,10 @@
 	onDestroy(() => {
 		editor.close();
 	});
+	const back = listBack();
 </script>
 
-<GpxFileScreen {editor} homeHref={resolve('/')} onSave={(file) => files.save(file)}>
+<GpxFileScreen {editor} {back} onSave={(file) => files.save(file)}>
 	{#snippet saveCopyAction(reading)}<SaveHike
 			label="Save as a New Hike"
 			candidate={reading ? null : edited(editor)}

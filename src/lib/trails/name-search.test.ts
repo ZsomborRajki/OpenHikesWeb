@@ -72,7 +72,8 @@ describe('the search field', () => {
 	it('previews the named pin without replacing the prior camera', () => {
 		const place = { name: 'Lake', latitude: 85.051, longitude: 180 };
 		const result = placeMap(place);
-		expect(result.preview?.north).toBeCloseTo(85.051);
+		expect(result.view).toBe(place);
+		expect(result.frame?.north).toBeCloseTo(85.051);
 		expect(result.markers).toMatchObject([{ coordinate: place, label: 'Lake' }]);
 	});
 });
