@@ -1,0 +1,148 @@
+// Android LibraryArchiveFormat.kt v1. Project a hike onto the fields
+// My Hikes can display. Never follow URLs or open the photo originals.
+import { recordArray } from '../record-array.ts';
+import { recordJson, smallJson } from './json.ts';
+import * as z from 'zod/mini';
+import { editedFigures } from '#lib/editor/edited-figures.ts';
+import { placeKindName } from '#lib/hikes/hike-figures.ts';
+import type { LibraryHike } from '../hike-library.ts';
+import { localDay } from '../new-hike.ts';
+import { requireValid, type Zip } from './zip.ts';
+
+const id = z.string().check(z.regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/));
+const time = z.int().check(z.gte(-62135596800000), z.lte(253402300799999));
+const meters = z.number().check(z.nonnegative());
+const coordinates = {
+	lat: z.number().check(z.gte(-90), z.lte(90)),
+	lon: z.number().check(z.gte(-180), z.lte(180)),
+	ele: z.nullish(z.number())
+};
+const route = recordArray(
+	z.object({
+		...coordinates,
+		time: z.nullish(time),
+		boundary: z.nullish(z.literal('PAUSED')),
+		provenance: z.nullish(z.literal('INFERRED'))
+	})
+).check(z.maxLength(500000));
+const text = z.nullish(z.string());
+const record = z.object({
+	id,
+	title: z.string(),
+	customName: text,
+	dateEpochMillis: time,
+	distanceMeters: meters,
+	durationSeconds: z.nullish(meters),
+	style: z.optional(z.object({ tintHex: z.string() })),
+	trackDescription: text,
+	author: text,
+	route,
+	originalRoute: z.optional(route),
+	rawRoute: z.optional(route),
+	places: z.optional(
+		recordArray(z.object({ ...coordinates, id, name: text, symbol: text, note: text }))
+	),
+	walks: z.optional(
+		recordArray(
+			z.object({
+				id,
+				startedAtEpochMillis: time,
+				endedAtEpochMillis: time,
+				distanceMeters: meters,
+				durationSeconds: meters
+			})
+		)
+	),
+	photos: z.optional(
+		recordArray(
+			z.object({ id, file: z.nullish(z.string().check(z.regex(/^photos\/[0-9]+\.[a-zA-Z0-9]+$/))) })
+		)
+	)
+});
+type AndroidHike = z.infer<typeof record>;
+
+function line(points: AndroidHike['route']): NonNullable<LibraryHike['original']> {
+	requireValid(points.length >= 2);
+	const startsAt = points.find((p) => p.time !== null && p.time !== undefined)?.time ?? null;
+	const route = points.map(({ lat, lon, ele, time, boundary, provenance }) => ({
+		latitude: lat,
+		longitude: lon,
+		...(ele === null || ele === undefined ? {} : { elevation: ele }),
+		...(time === null || time === undefined || startsAt === null
+			? {}
+			: { seconds: (time - startsAt) / 1000 }),
+		...(boundary ? { startsSegment: true } : {}),
+		...(provenance ? { inferred: true } : {})
+	}));
+	const figures = editedFigures(route, { lineLengthMeters: 0, hikeDistanceMeters: 0 });
+	return {
+		route,
+		figures,
+		startsAt,
+		analysis: null,
+		kind: startsAt === null ? 'trail' : 'walk',
+		recorded: false
+	};
+}
+
+function words(value: string | null | undefined) {
+	const trimmed = value?.trim();
+	if (!trimmed) return null;
+	return trimmed;
+}
+
+function project(hike: AndroidHike, index: number): LibraryHike {
+	const current = line(hike.route);
+	const { originalRoute, distanceMeters, durationSeconds } = hike;
+	return {
+		...current,
+		...(originalRoute?.length ? { original: line(originalRoute) } : {}),
+		figures: {
+			...current.figures,
+			distanceMeters,
+			durationSeconds: durationSeconds ?? current.figures.durationSeconds
+		},
+		id: 'android/' + hike.id,
+		source: { kind: 'file', name: 'OpenHikes Android', track: index - 1 },
+		title: words(hike.customName) ?? hike.title,
+		notes: hike.trackDescription ?? null,
+		sharedBy: words(hike.author),
+		date: localDay(new Date(hike.dateEpochMillis)),
+		tint: hike.style?.tintHex ?? '#1B7F3B',
+		places: (hike.places ?? []).map(({ lat, lon, name, symbol, note }) => {
+			const kind = words(symbol)?.toLowerCase() ?? 'place';
+			return {
+				latitude: lat,
+				longitude: lon,
+				kind,
+				name: words(name) ?? placeKindName(kind),
+				note: note ?? null
+			};
+		})
+	};
+}
+
+const completion = z.strictObject({ hikeCount: z.int(), photoCount: z.int() });
+export async function androidHikes(zip: Zip, count: number) {
+	const rows: LibraryHike[] = [];
+	let photos = 0;
+	let next = 1;
+	for (let index = 1; index <= count; index++) {
+		const dir = 'hikes/' + String(index) + '/';
+		const path = dir + 'hike.json';
+		const hike = record.parse(recordJson(await zip.read(path)));
+		for (const { file } of hike.photos ?? []) {
+			if (!file) continue;
+			requireValid(zip.paths[next++] === dir + file);
+			await zip.take(dir + file);
+			photos++;
+		}
+		requireValid(zip.paths[next++] === path);
+		rows.push(project(hike, index));
+	}
+	const end = 'library-complete.json';
+	requireValid(zip.paths[next] === end && zip.paths.length === next + 1);
+	const receipt = completion.parse(smallJson(await zip.read(end)));
+	requireValid(receipt.hikeCount === count && receipt.photoCount === photos);
+	return rows;
+}

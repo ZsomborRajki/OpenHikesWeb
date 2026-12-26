@@ -63,7 +63,7 @@ export type Problem = Extract<Result<never>, { ok: false }>['problem'];
 export interface HikeLibrary {
 	open(address: string): Promise<Result<{ hike: LibraryHike; revision: string }>>;
 	removeMany(rows: readonly Version[]): Promise<Result<readonly Removed[]>>;
-	restore(rows: readonly Removed[]): Promise<Result<void>>;
+	restore(rows: readonly Removed[], keep?: readonly Version[]): Promise<Result<void>>;
 	list(): Promise<Result<readonly Summary[]>>;
 	load(id: string): Promise<Result<{ hike: LibraryHike; revision: string }>>;
 	/** Null creates. An edit or deletion needs the exact revision the hiker opened. */

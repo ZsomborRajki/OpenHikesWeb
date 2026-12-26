@@ -17,8 +17,8 @@
 // A dropped file was chosen by its reader, but whoever wrote it is anyone,
 // so the app's limits hold: 32 MiB, half a million points and 50 tracks.
 //
-// Reading the XML needs the browser (`XmlParser`, handed in). Everything
-// after it is here, and judges the elements it is handed.
+// The editor hands in a DOM parser. Bulk import runs in a worker,
+// where a streaming parser feeds the same document reader.
 //
 
 import { boundedText, boundedTitle } from '#lib/general/bounded-text.ts';
@@ -28,6 +28,7 @@ import type { SharedPlace } from '../share-document.ts';
 import {
 	parsedDocument,
 	type ContainerWords,
+	type DocumentRead,
 	type ParsedDocument,
 	type ParsedPoint,
 	type ParsedSegment,
@@ -78,11 +79,20 @@ const PLACE_NOTE_CHARACTERS = 1024;
 /** What the app writes a photograph's waypoint as (GPXExport.swift:179-182). */
 const PHOTOGRAPH_LABEL = 'photo';
 
+export type StreamParser = (
+	text: string,
+	limit: number
+) => DocumentRead | { ok: false; problem: 'notGpx' | 'unreadable' };
 /** The lines in `text`, a GPX file, parsed by `parseXml`, its times read by `clock`. */
-export function readGpx(text: string, parseXml: XmlParser, clock: GpxClock): GpxRead {
+export function readGpx(
+	text: string,
+	parseXml: XmlParser | StreamParser,
+	clock: GpxClock
+): GpxRead {
 	if (isTooLarge(text)) return { ok: false, problem: 'tooLarge' };
-	const root = parseXml(text);
+	const root = parseXml(text, MAXIMUM_POINTS);
 	if (root === null) return { ok: false, problem: 'unreadable' };
+	if ('ok' in root) return root.ok ? linesOf(root.document, clock) : root;
 	if (root.localName !== 'gpx') return { ok: false, problem: 'notGpx' };
 	const read = parsedDocument(root, MAXIMUM_POINTS);
 	return read.ok ? linesOf(read.document, clock) : read;

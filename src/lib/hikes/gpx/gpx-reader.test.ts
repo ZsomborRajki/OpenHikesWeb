@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { streamXmlParser } from '../adapters/stream-xml-parser.ts';
 import { domXmlParser } from '../adapters/dom-xml-parser.ts';
 import { parseShareDocument, type SharedHike } from '../share-document.ts';
 import { parsedDocument } from './gpx-document.ts';
@@ -44,7 +45,9 @@ function gpx(body: string, namespace = GPX_1_1): string {
 }
 
 function read(text: string, clock = ON_UTC): GpxRead {
-	return readGpx(text, parseXmlWithDom, clock);
+	const outcome = readGpx(text, parseXmlWithDom, clock);
+	expect(readGpx(text, streamXmlParser, clock)).toEqual(outcome);
+	return outcome;
 }
 
 function lines(text: string, clock = ON_UTC): readonly GpxLine[] {
@@ -307,6 +310,23 @@ describe('a GPX file read', () => {
 		['a file past 32 MiB of UTF-8', () => 'é'.repeat(MAXIMUM_GPX_BYTES / 2 + 1), 'tooLarge']
 	])('says %s is no line', (_, file, problem) => {
 		expect(read(file())).toEqual({ ok: false, problem });
+	});
+
+	it('refuses external declarations, malformed namespaces and excessive nesting in the worker', () => {
+		for (const bad of [
+			'<!DOCTYPE gpx SYSTEM "https://example.invalid/ext"><gpx/>',
+			'<gpx><ext:trkpt/></gpx>',
+			'<gpx xmlns:p=""/>'
+		]) {
+			expect(streamXmlParser(bad, 5)).toEqual({ ok: false, problem: 'unreadable' });
+		}
+		const large = { ok: false, problem: 'tooLarge' };
+		expect(streamXmlParser('<gpx>'.repeat(5000), 5)).toEqual(large);
+		expect(streamXmlParser(gpx(track(WALK)), 2)).toEqual(large);
+		expect(streamXmlParser(gpx('<rte/>'.repeat(6)), 5)).toEqual(large);
+		expect(only(gpx('<trk><name>A<![CDATA[<]]>B</name>' + WALK.join('') + '</trk>')).name).toBe(
+			'A<B'
+		);
 	});
 
 	it('gives up on a document past its points', () => {

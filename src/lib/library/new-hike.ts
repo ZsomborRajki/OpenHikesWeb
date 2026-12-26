@@ -26,7 +26,7 @@ export function shared(
 	};
 }
 
-function localDay(instant: Date) {
+export function localDay(instant: Date) {
 	const month = String(instant.getMonth() + 1).padStart(2, '0');
 	const day = String(instant.getDate()).padStart(2, '0');
 	return [String(instant.getFullYear()).padStart(4, '0'), month, day].join('-');

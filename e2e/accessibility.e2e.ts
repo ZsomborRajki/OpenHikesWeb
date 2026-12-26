@@ -62,6 +62,10 @@ test.describe('accessibility', () => {
 		await page.goto('/hikes');
 		await expect(page.getByRole('heading', { name: 'No Hikes Yet' })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
+		await chooseFile(page, { ...driveThenWalk(), text: '<gpx/>' }, 'Import GPX Files');
+		await page.getByText('Skipped files and tracks').press('Enter');
+		await expect(page.getByText(/drive-then-walk.gpx.*No track/)).toBeVisible();
+		expect(await violations(page)).toEqual([]);
 	});
 	test('My Hikes list, selection and saved hike', async ({ page }) => {
 		const hike = walk();

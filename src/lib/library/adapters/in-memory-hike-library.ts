@@ -27,6 +27,7 @@ export class InMemoryHikeLibrary extends LibraryStore {
 			const { id, next } = change;
 			const prior = copy.get(id) ?? null;
 			compare(prior, change);
+			if (next === undefined) continue;
 			if (next) {
 				if (
 					!prior &&

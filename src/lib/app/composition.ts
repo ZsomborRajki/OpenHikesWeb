@@ -7,6 +7,11 @@
 // every other module to that.
 //
 
+import { Backups } from '#lib/library/backup/backups.svelte.ts';
+import { backup, importWorker } from './transfers.ts';
+import { droppedFiles } from '#lib/library/adapters/dropped-files.ts';
+import { ImportGpx } from '#lib/library/import-gpx.svelte.ts';
+
 import { saveLocal } from './save-local.ts';
 import { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
 import { readHeights, type HeightReader } from '#lib/elevation/elevation-loader.ts';
@@ -66,6 +71,8 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly importer: ImportGpx;
+	readonly backups: Backups;
 	readonly library: HikeLibrary;
 	readonly makeCopy: ReturnType<typeof saveLocal>;
 	readonly actions: LibraryActions;
@@ -96,10 +103,15 @@ export interface App {
 function localLibrary() {
 	const library = new IndexedDBHikeLibrary();
 	const files = new BrowserFileSaver();
+	const pause = trailTurns(new AbortController().signal);
+	const makeCopy = saveLocal(library, pause);
+
 	return {
 		files,
 		library,
-		makeCopy: saveLocal(library, trailTurns(new AbortController().signal)),
+		makeCopy,
+		backups: new Backups(backup, files),
+		importer: new ImportGpx({ drop: droppedFiles, open: importWorker }),
 		actions: new LibraryActions(
 			library,
 			files,

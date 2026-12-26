@@ -119,7 +119,7 @@ export function parsedDocument(root: XmlElement, maximumPoints: number): Documen
 }
 
 /** The app's `DocumentParser`, fed the walk's starts and ends. */
-class DocumentReader {
+export class DocumentReader {
 	readonly document: ParsedDocument = {
 		metadata: {},
 		trackWords: new Map(),

@@ -365,6 +365,7 @@ that picks its adapter.
 | `SquareSource`     | `tiles/square-source.ts`      | `HttpSquareSource`, `InMemorySquareSource`                   |
 | `Inflate`          | `tiles/packed-bytes.ts`       | `inflateRaw`, the browser's `DecompressionStream`            |
 | `XmlParser`        | `hikes/gpx/gpx-reader.ts`     | `domXmlParser`, the browser's `DOMParser`                    |
+| `StreamParser`     | `hikes/gpx/gpx-reader.ts`     | `streamXmlParser`, saxes in the import worker                |
 
 - **Add a port when a second implementation exists**, counting a suite's
   stand-in. Not before.
@@ -1016,6 +1017,22 @@ records need no rewrite. Keep the public sharing format unchanged. A direct
 copy uses the immutable link or relation ID. An edited copy, a drawing or a
 file track has a deterministic local key for the snapshot, so simultaneous
 creates contend in the existing revision check. The address stays random.
+
+The bulk import worker reads one GPX file at a time through the same
+document reader and copy keys as the editor. It commits one track at a
+time. Stop keeps completed saves. The page lists refusals and refreshes
+the map once at the end. Neither the file nor the results leave the browser.
+
+The backup worker writes `openhikes-web` version 1 ZIPs. `library.json`
+gives the hike count. Numbered GPX files accompany complete JSON records
+with their browser addresses. A revision change during export aborts the
+download. Check the directory, limits, checksums and every record before
+one create-only restore transaction. Compare skipped revisions there too.
+Preserve existing hikes and assign fresh revisions on restore. Keep the
+version 1 GPX representation stable for validation. Never include these
+private JSON records in Download GPX. Android imports follow
+`LibraryArchiveFormat.kt`. The two-hike `backup/android-v1.zip` fixture
+was written by Android’s `LibraryArchiveWriter` at 236b7fa with synthetic data.
 
 The browser draft stores each hike in a summary and a detail record at
 one revision. The list reads summaries and checks only keys in the detail

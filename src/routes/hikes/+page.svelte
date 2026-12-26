@@ -5,9 +5,11 @@
 	import { libraryMap } from '#lib/library/library-map.ts';
 	import { LibraryList } from '#lib/library/library-list.svelte.ts';
 	import LibraryScreen from '#lib/library/LibraryScreen.svelte';
-	const { library, actions, scene } = useApp();
+	const { library, actions, scene, importer, backups } = useApp();
 	const list = new LibraryList(library);
-	$effect(() => list.watch());
+	$effect(() => {
+		if (!importer.busy && !backups.busy) return list.watch();
+	});
 	$effect(() => {
 		scene.show(
 			libraryMap(list.rows, (address) => void goto(resolve('/hikes/[address]', { address })))
@@ -18,6 +20,8 @@
 <LibraryScreen
 	{list}
 	{actions}
+	{importer}
+	{backups}
 	home={resolve('/')}
 	edit={resolve('/edit')}
 	trails={resolve('/trails')}
