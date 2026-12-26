@@ -3,10 +3,7 @@
 	Save, or start over, the web's Revert to Original (RouteTrimView.swift).
 
 	Download asks for a name first, as the trail maker's does, its field
-	showing the name the file gets if it is left blank: the line's own. Start
-	Over asks before it drops every change, as the app asks before a revert,
-	because nothing brings them back; it never touches the hike that was
-	shared, or the file.
+	showing the name the file gets if it is left blank: the line's own.
 -->
 <script lang="ts">
 	import Download from '@lucide/svelte/icons/download';
@@ -20,16 +17,14 @@
 		canStartOver: boolean;
 		/** The name the file gets when it is given none. */
 		title: string;
-		/** What the edit was opened from, which Start Over gives back. */
-		source: 'link' | 'file' | 'trail';
 		onDownload: (title: string) => void;
 		onStartOver: () => void;
 	}
 
-	let { canStartOver, title, source, onDownload, onStartOver }: Props = $props();
+	let { canStartOver, title, onDownload, onStartOver }: Props = $props();
 
 	let naming = $state(false);
-	let confirming = $state(false);
+
 	let name = $state('');
 
 	function askForName(): void {
@@ -42,11 +37,6 @@
 		naming = false;
 		onDownload(name);
 	}
-
-	function startOver(): void {
-		confirming = false;
-		onStartOver();
-	}
 </script>
 
 <ActionRow>
@@ -55,7 +45,7 @@
 		variant="destructive"
 		icon={RotateCcw}
 		unavailable={!canStartOver}
-		onclick={() => (confirming = true)}
+		onclick={onStartOver}
 	>
 		Start Over
 	</ActionButton>
@@ -73,21 +63,6 @@
 			<ActionButton variant="prominent" submit>Download</ActionButton>
 		</div>
 	</form>
-</Dialog>
-
-<Dialog
-	bind:open={confirming}
-	title="Start Over?"
-	message={source === 'trail'
-		? 'Everything cut off or changed comes back, and the route follows the original waymarked trail.'
-		: source === 'link'
-			? 'Everything cut off or changed comes back, and the route is as it was shared. The shared hike itself is never changed.'
-			: 'Everything cut off or changed comes back, and the route is as it was in the file. The file itself is never changed.'}
->
-	<div class="choices">
-		<ActionButton onclick={() => (confirming = false)}>Keep Editing</ActionButton>
-		<ActionButton variant="destructive" onclick={startOver}>Start Over</ActionButton>
-	</div>
 </Dialog>
 
 <style>

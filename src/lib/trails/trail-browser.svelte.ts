@@ -1,5 +1,7 @@
 import type { MapArea } from '#lib/map/map-surface.ts';
 import type { Answer, Search } from './trail-cell-library.ts';
+import { ALL_TRAILS, trailPage, type TrailFilters } from './trail-filters.ts';
+import { searchArea, searchFragment, withinMap } from './trail-search-link.ts';
 import { sameArea, trailSearch } from './trail-search.ts';
 
 type Read = (search: Search, signal: AbortSignal) => Promise<Answer>;
@@ -9,8 +11,16 @@ export class TrailBrowser {
 	#area = $state.raw<MapArea>();
 	#moving = $state(false);
 	#asked = $state.raw<MapArea>();
+	#rectangle = $state.raw<MapArea>();
 	#answer = $state.raw<Answer>();
+	#filters = $state.raw(ALL_TRAILS);
 	#request?: AbortController;
+	readonly #query = $derived(this.#rectangle && trailSearch(this.#rectangle));
+	readonly #page = $derived(
+		this.#query && this.#answer && this.#answer.status !== 'unavailable'
+			? trailPage(this.#answer.trails, this.#query.center, this.#filters, this.#query.limit)
+			: null
+	);
 
 	constructor(read: Read) {
 		this.#read = read;
@@ -21,13 +31,29 @@ export class TrailBrowser {
 	}
 
 	get trails() {
-		return this.#answer?.status === 'whole' || this.#answer?.status === 'partial'
-			? this.#answer.trails
-			: [];
+		return this.#page?.trails ?? [];
+	}
+	get count() {
+		return this.#page?.count ?? 0;
+	}
+	get hasTrails() {
+		return this.#answer && this.#answer.status !== 'unavailable' && this.#answer.trails.length > 0;
+	}
+
+	get filters() {
+		return this.#filters;
+	}
+	choose(filters: TrailFilters): void {
+		this.#filters = filters;
+	}
+	get fragment() {
+		return this.#rectangle ? searchFragment(this.#rectangle, this.#filters) : '';
 	}
 
 	get tooWide() {
-		return this.#area !== undefined && trailSearch(this.#area) === null;
+		if (!this.#area) return false;
+		const area = searchArea(this.#area);
+		return !withinMap(area) || !trailSearch(area);
 	}
 
 	get moving() {
@@ -49,13 +75,46 @@ export class TrailBrowser {
 		if (!this.#asked) void this.search();
 	}
 
+	// A bare URL carries no rectangle to recover when Back returns to it.
+	// Keep only that one opening answer and cancel unfinished work on departure.
+	remember(): () => void {
+		const asked = this.#asked;
+		const rectangle = this.#rectangle;
+		const answer = this.#answer;
+		return () => {
+			this.stop();
+			this.#asked = asked;
+			this.#rectangle = rectangle;
+			this.#answer = answer;
+			this.choose(ALL_TRAILS);
+			if (rectangle && !answer) void this.retry();
+		};
+	}
+
+	restore(area: MapArea, filters: TrailFilters): void {
+		this.choose(filters);
+		if (this.#rectangle && sameArea(area, this.#rectangle)) {
+			// The same squares support a different center for ordering.
+			this.#rectangle = area;
+			return;
+		}
+		this.#asked = area;
+		this.#rectangle = area;
+		void this.retry();
+	}
+
 	async search(): Promise<void> {
 		const area = this.#area;
-		if (!area || this.#moving) return;
-		const search = trailSearch(area);
+		if (!area || this.#moving || this.tooWide) return;
+		this.#asked = area;
+		this.#rectangle = searchArea(area);
+		await this.retry();
+	}
+
+	async retry(): Promise<void> {
+		const search = this.#query;
 		if (!search) return;
 		this.stop();
-		this.#asked = area;
 		this.#answer = undefined;
 		const request = new AbortController();
 		this.#request = request;

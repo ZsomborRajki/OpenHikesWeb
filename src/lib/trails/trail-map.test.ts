@@ -12,6 +12,7 @@ const trail = {
 	relationId: 42,
 	name: 'Across',
 	coordinate,
+	lengthMeters: 2224,
 	route,
 	box: { south: 0, north: 0, west: -179.99, east: 179.99 },
 	facts: trailFacts(new Map(), route)

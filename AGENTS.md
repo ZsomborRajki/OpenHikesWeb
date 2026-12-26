@@ -407,9 +407,18 @@ Screens describe the map; they never touch it.
   `trail-search.ts` splits a search at the date line and sets the app’s
   limits. `TrailBrowser` cancels a superseded request or one left behind.
 - The trails archive files a waymarked day hike under the middle of its box,
-  so the page reads past the edges, sorts the routes that touch the visible
-  map and joins only the lines it needs. A failed square leaves a partial
+  so the page reads past the edges. It joins the lines that touch the
+  search area once per search, keeping their lengths, facts and packed
+  coordinates. Decoding and joining yield between relations so input can
+  interrupt a large search. Only the displayed page expands its lines
+  back into coordinates. Filters
+  and sorting run on that set before the page limit, without reading any
+  more squares. A failed square leaves a partial
   answer, or no answer if every square failed.
+- The `#search=` fragment remembers the last requested rectangle, center,
+  filters and order. The search rounds the rectangle outward and its
+  center to thousandths of a degree. A link searches that same area on
+  another screen even when the map fits more around it.
 - A row and its line open the same detail. The fragment of
   `/trails#<relation>@<latitude>,<longitude>` carries the relation and its
   box center. A reload checks that cell first. On a miss it checks the cell
@@ -465,6 +474,10 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
   drawing has stood still. It is handed the router, a height reader, a
   scheduler, a clock and a maker of ids, as a domain module is handed
   anything ambient.
+- Undo and Redo keep drafts in memory for the open drawing. The router’s
+  answers stay with the drawing across changes, so going back to a leg that
+  has since been answered uses its route with the choice made at that step.
+  A new edit takes away Redo. A routing or elevation answer leaves it alone.
 - `/make` reads the drawing from the address's fragment (`draft-link.ts`)
   once as it opens, and writes it back after every change, replacing the
   history entry, so a reload or a link sent on draws the trail again and the
@@ -484,8 +497,9 @@ What a line runs on is OpenStreetMap's, read as the iOS app reads it.
 
 - An edit is a value (`edit-session.ts`), as the app keeps it: the line the
   editor opened, the steps made on it in order, and two cuts. The edited line
-  is derived from them, never patched, so Undo leaves the last step out and
-  Start Over leaves out all of them. A step is made on the line the cuts
+  is derived from them, never patched. Each track keeps its own history of
+  steps and cuts, including Start Over. Picking a stretch previews a change
+  until a step is made. A step is made on the line the cuts
   leave, the cuts kept as a step of their own first. `RouteEditor` holds the
   edit and makes one change at a time: Follow Trails, Close Loop and a pull
   ask the trail maker's router, and an answer lands only on the edit it was
@@ -907,14 +921,13 @@ links, in a distinct namespace. Never store the bearer key on the server.
   that need one**, which writes Android’s links and aggregate weather call counts. The domain is
   registered there, and the tile server already runs there.
 - **npm.** It ships with Node, so there is nothing to install first.
-- **The site keeps nothing but the hikes shared by link.** There is no
-  account, no library and no storage in the browser; a hike is the link's, for
-  as long as its sender shares it,
-  and a trail being drawn or a shared hike being edited lives in its page's
-  address, a fragment the server never sees, and nowhere else. A GPX file
-  being edited is read in the page and lives there alone, so it goes when the
-  page does; a file is never sent anywhere. The shared hike is never changed:
-  an edit leaves as a GPX file.
+- **A shared hike stays available until its sender stops sharing it.** There
+  is no account, library or persistent browser storage for edits. The address
+  holds the current stops of a drawing or the current edit of a shared hike
+  in a fragment the server never sees. Undo and Redo keep earlier versions
+  in page memory only. Reloading or closing the page discards this history
+  and any GPX file being edited. The page never uploads the file or changes
+  the shared hike. An edit leaves as a GPX file.
 
 ## Documentation
 

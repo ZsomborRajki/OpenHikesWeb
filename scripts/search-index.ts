@@ -33,7 +33,7 @@ async function* trails(path: string) {
 		if (!cell.ok) throw new Error(file + ': ' + cell.problem);
 		for (const relation of cell.relations) {
 			const name = boundedTitle(relation.tags.get('name'));
-			if (!name || assemble(relation).length < 2) continue;
+			if (!name || assemble(relation) === null) continue;
 			const location = trailLocation(relation);
 			if (!location) continue;
 			yield {

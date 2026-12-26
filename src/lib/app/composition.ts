@@ -87,13 +87,18 @@ export function composeApp(configuration: AppConfiguration): App {
 		createTrailDetail: () =>
 			new TrailDetail(
 				(address, signal) =>
-					readTrails(address, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)),
+					readTrails(address, squares, inflateRaw, signal, {
+						deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS)
+					}),
 				heightReader(squares),
 				trailAnalysis(squares)
 			),
 		createTrailBrowser: () =>
 			new TrailBrowser((search, signal) =>
-				readTrails(search, squares, inflateRaw, signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS))
+				readTrails(search, squares, inflateRaw, signal, {
+					deadline: AbortSignal.timeout(TRAIL_TIMEOUT_MS),
+					pause: trailTurns(signal)
+				})
 			),
 		readWeather: httpWeather((url, options) => fetch(url, options)),
 		viewer: new HikeViewer(new HttpSharedHikeSource((url) => fetch(url))),
@@ -197,5 +202,26 @@ function mapSurfaceFactory({ mapEngine, language }: AppConfiguration): MapSurfac
 		} catch {
 			return sketch(container);
 		}
+	};
+}
+
+// Give input, painting and a replacement search a turn during a dense
+// decode. MessageChannel schedules a new task without timer clamping.
+function trailTurns(signal: AbortSignal) {
+	const budget = 8;
+	let until = 0;
+	return () => {
+		signal.throwIfAborted();
+		if (performance.now() < until) return undefined;
+		return new Promise<void>((resolve) => {
+			const { port1, port2 } = new MessageChannel();
+			port1.onmessage = () => {
+				port1.close();
+				port2.close();
+				until = performance.now() + budget;
+				resolve();
+			};
+			port2.postMessage(null);
+		}).then(() => signal.throwIfAborted());
 	};
 }

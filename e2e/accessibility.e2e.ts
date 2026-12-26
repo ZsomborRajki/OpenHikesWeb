@@ -97,6 +97,14 @@ test.describe('accessibility', () => {
 		await expect(page.getByRole('heading', { name: 'Invalid Trail Link' })).toBeVisible();
 		expect(await violations(page)).toEqual([]);
 	});
+	test('waymarked trail filters and invalid lengths', async ({ page }) => {
+		await page.goto('/trails');
+		await page.getByText('Filter and Sort').click();
+		await page.getByLabel('Minimum (km)').fill('-4');
+		await page.getByRole('button', { name: 'Apply' }).click();
+		await expect(page.getByRole('alert')).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	test('waymarked trails, detail, moved map and zoom limit', async ({ page }) => {
 		await page.goto('/trails');
 		const row = page.getByRole('listitem').first().getByRole('button');
@@ -324,11 +332,11 @@ test.describe('accessibility', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
-	test('Edit Route asking before it starts over', async ({ page }) => {
+	test('Edit Route ready to undo Start Over', async ({ page }) => {
 		await openEditor(page);
 		await page.getByRole('slider', { name: 'Start of route' }).press('PageUp');
 		await page.getByRole('button', { name: 'Start Over' }).click();
-		await expect(page.getByRole('dialog', { name: 'Start Over?' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 
 		expect(await violations(page)).toEqual([]);
 	});

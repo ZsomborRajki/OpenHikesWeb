@@ -12,6 +12,16 @@ import type { Insets, MapSurface } from './map-surface.ts';
  */
 export function syncScene(scene: MapScene, surface: MapSurface, insets: () => Insets): () => void {
 	let framed: Bounds | null = null;
+	const views = new WeakMap<object, () => void>();
+	let showing: object | undefined;
+	function showFrame(frame: Bounds | null, view: object | undefined) {
+		if (showing && showing !== view) views.set(showing, surface.saveView());
+		const saved = view && view !== showing ? views.get(view) : undefined;
+		if (saved) saved();
+		else if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
+		showing = view;
+		framed = frame;
+	}
 	let restore: (() => void) | undefined;
 	let previewed: Bounds | null = null;
 
@@ -25,7 +35,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 			const { lines, markers, frame, interaction } = scene.content;
 			surface.setInteraction(interaction);
 			surface.setLines(lines);
-			surface.setMarkers(markers);
+			surface.setMarkers(markers, scene.content.dragOrigin);
 			const preview = scene.content.preview;
 			if (preview) {
 				restore ??= surface.saveView();
@@ -33,10 +43,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 			} else {
 				restore?.();
 				restore = undefined;
-				if (frame !== null && !isSameBounds(frame, framed)) surface.frame(frame);
-				// A preview can reach a newly mounted surface before its
-				// underlying map. Remember only a frame actually applied.
-				framed = frame;
+				showFrame(frame, scene.content.view);
 			}
 			previewed = preview ?? null;
 		});

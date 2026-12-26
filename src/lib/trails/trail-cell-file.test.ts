@@ -29,7 +29,7 @@ describe('a square of day hikes', () => {
 			if (!read.ok) throw new Error(read.problem);
 			const lines = read.relations.map((relation) => [
 				[relation.id],
-				...assemble(relation).map(({ latitude, longitude }) => [
+				...(assemble(relation)?.route ?? []).map(({ latitude, longitude }) => [
 					Math.round(latitude * 1e6),
 					Math.round(longitude * 1e6)
 				])
