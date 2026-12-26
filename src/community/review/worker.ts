@@ -1,10 +1,10 @@
 import { body } from '../intake/intake.ts';
 import { Problem } from '../intake/parts.ts';
 import { reviewer, type Access } from './access.ts';
-import { claim, decline, reconcile, remove, type Review } from './decisions.ts';
+import { claim, decline, CleanupPending, remove, type Review } from './decisions.ts';
 import { page, published, queue, reviewPage } from './page.ts';
 import { publish, selection } from './publish.ts';
-import { upload } from './upload.ts';
+import { openReview, upload } from './upload.ts';
 
 export interface Host extends Review {
 	origin: string;
@@ -16,16 +16,20 @@ async function get(env: Host, path: string) {
 	if (['/review.css', '/tokens.css', '/history.js'].includes(path)) return env.asset(path);
 	if (path === '/published') return published(env);
 	if (path === '/') {
-		await reconcile(env);
 		return queue(env);
 	}
 	const review = /^\/review\/(web-[a-f0-9]{64})$/.exec(path);
-	if (review?.[1]) return reviewPage(await upload(env, review[1]));
+	if (review?.[1]) {
+		const response = await reviewPage(await upload(env, review[1]), env);
+		await openReview(env, review[1]);
+		return response;
+	}
 	const photo = /^\/photo\/(web-[a-f0-9]{64})\/(\d{1,2})\/([a-f0-9]{64})$/.exec(path);
 	if (photo?.[1]) {
 		const draft = await upload(env, photo[1]);
 		if (draft.proof !== photo[3]) throw new Problem(409);
 		const bytes = await draft.read(Number(photo[2]));
+		await openReview(env, photo[1]);
 		return new Response(new Uint8Array(bytes), { headers: { 'Content-Type': 'image/jpeg' } });
 	}
 	throw new Problem(404);
@@ -61,7 +65,7 @@ async function decide(env: Host, request: Request, path: string, actor: string) 
 		throw new Problem(400);
 	if (form.get('proof') !== draft.proof) throw new Problem(409);
 	if (match[2] === 'publish') {
-		const choice = selection(draft, form);
+		const choice = await selection(draft, form);
 		await publish(env, await claim(env, id, actor), choice);
 	} else await decline(env, await claim(env, id, actor));
 	return new Response(null, { status: 303, headers: { Location: '/' } });
@@ -84,15 +88,23 @@ export async function review(request: Request, env: Host) {
 	} catch (error) {
 		const status = error instanceof Problem ? error.status : 503;
 		response =
-			status === 403
-				? new Response(null, { status })
-				: page(
-						'Review unavailable',
-						status === 400
-							? '<p>Check the title and photo selection. A photo contribution needs at least one photo.</p>'
-							: '<p>Check the queue and published list before retrying. An interrupted review may take six minutes to reopen.</p>',
-						status
-					);
+			error instanceof CleanupPending
+				? page(
+						'Decision recorded',
+						'<p>Cleanup is pending. The decision is final. The sender’s status may take longer to update.</p>',
+						503
+					)
+				: status === 403
+					? new Response(null, { status })
+					: page(
+							'Review unavailable',
+							status === 400
+								? '<p>Check the title and photo selection. A photo contribution needs at least one photo.</p>'
+								: status === 424
+									? '<p>A photo is missing or damaged. Reload the upload before publishing.</p>'
+									: '<p>Check the queue and published list before retrying. An interrupted review may take six minutes to reopen.</p>',
+							status
+						);
 	}
 	response.headers.set('Cache-Control', 'private, no-store');
 	response.headers.set('X-Content-Type-Options', 'nosniff');

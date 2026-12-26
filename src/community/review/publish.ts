@@ -17,7 +17,7 @@ function demand(value: boolean): asserts value {
 	if (!value) throw new Problem(400);
 }
 
-export function selection(draft: Upload, form: URLSearchParams): Selection {
+export async function selection(draft: Upload, form: URLSearchParams): Promise<Selection> {
 	const slots = form.getAll('photo').map((raw) => {
 		const slot = Number(raw);
 		demand(
@@ -30,6 +30,16 @@ export function selection(draft: Upload, form: URLSearchParams): Selection {
 	if (draft.item.kind === 'hike')
 		demand(title !== null && title === boundedTitle(title) && !title.includes('\0'));
 	else demand(title === null && slots.length > 0);
+	const parsed = await line(draft);
+	if (parsed) demand(parseShareDocument(JSON.stringify({ ...parsed.document, title })).ok);
+	// An unavailable image is never a reviewer's choice to omit it.
+	for (const slot of draft.photos.keys()) {
+		try {
+			await draft.read(slot);
+		} catch {
+			throw new Problem(424);
+		}
+	}
 	return { title, slots: slots.sort((a, b) => a - b), draft };
 }
 

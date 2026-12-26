@@ -66,7 +66,9 @@ async function sanitize(env: Storage, draft: Draft, slot: number, raw: Uint8Arra
 					date: draft.day ?? '0001-01-01',
 					notes: draft.notes
 				},
-				env.now()
+				env.now(),
+				// A corrected title can use 512 UTF-8 bytes, each escaped as six JSON bytes.
+				512 * 6
 			).data;
 		}
 		const image = await env.images.jpeg(raw, 1600);

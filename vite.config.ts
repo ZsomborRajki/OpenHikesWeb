@@ -92,11 +92,6 @@ export default defineConfig({
 				// because a file left off the list is measured.
 				'src/lib/app/**',
 				'src/worker/index.ts',
-				// The loopback upload page, DOM form and Web Locks/canvas
-				// adapter run in upload.e2e.ts. Measure the pure selection.
-				'src/community/submit/demo.ts',
-				'src/community/submit/form.ts',
-				'src/community/submit/device.ts',
 				'src/lib/general/adapters/browser-file-saver.ts',
 				'src/lib/map/adapters/maplibre-map-surface.ts',
 				'src/lib/map/adapters/maplibre-pins.ts',

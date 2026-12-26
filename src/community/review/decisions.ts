@@ -7,6 +7,7 @@ import { drainQueue, type Services } from '../mirror/files.ts';
 
 export interface Review extends Omit<Services, 'source'> {
 	waiting: Storage;
+	alert(): void;
 }
 
 interface Event {
@@ -18,7 +19,7 @@ interface Event {
 
 // PUBLISHED serializes even an unseen withdrawal against an uncertain
 // publication. Copy its receipt at least once, acknowledge only after commit.
-export async function reconcile(env: Review) {
+async function reconcile(env: Review) {
 	const events = await rows<Event>(
 		env.db,
 		'SELECT * FROM web_events WHERE pending=1 ORDER BY decided_at,action'
@@ -42,9 +43,14 @@ export async function reconcile(env: Review) {
 	}
 }
 
+export class CleanupPending extends Error {}
 export async function recover(env: Review) {
-	await Promise.all([drainQueue(env), reconcile(env)]);
-	await sweepWaiting(env.waiting.db, env.waiting.files);
+	const results = await Promise.allSettled([drainQueue(env), reconcile(env)]);
+	const waiting = await sweepWaiting(env.waiting.db, env.waiting.files).catch(() => 1);
+	if (waiting || results.some((r) => r.status === 'rejected' || r.value)) {
+		env.alert();
+		throw new CleanupPending();
+	}
 }
 
 export async function withdraw(env: Review, id: string, key: string) {

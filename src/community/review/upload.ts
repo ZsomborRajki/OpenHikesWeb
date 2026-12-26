@@ -14,7 +14,12 @@ interface Receipt {
 	stored_digest: string;
 	raw_digest: string;
 }
+export async function openReview(env: Review, id: string) {
+	const closed = await rows(env.db, 'SELECT 1 FROM web_events WHERE submission_id=? LIMIT 1', id);
+	if (closed.length) throw new Problem(409);
+}
 export async function upload(env: Review, id: string) {
+	await openReview(env, id);
 	const [item] = await rows<Submission>(
 		env.waiting.db,
 		`SELECT s.* FROM submissions s JOIN notices n ON s.id=n.submission_id WHERE s.id=?`,

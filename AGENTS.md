@@ -1015,8 +1015,11 @@ It starts with two synthetic submissions, including a hike with 36
 photos. Every visitor on loopback receives a locally signed assertion.
 The process holds both databases, all files and its signing key in
 memory. Never expose it or connect it to any real data. The north-up
-sketch and elevation profile come from the checked route. This page
-requests no tiles. Run `npx vitest run src/community` and the offline
+sketch plots route ends, numbered places and photo positions. For a
+contribution it can also show the live parent’s start. It uses no tiles.
+The browser suite uses a second intercepted origin on port 4375. Its
+public test page has only a published reader and exercises search,
+detail and a cached photo through publication and takedown. Run `npx vitest run src/community` and the offline
 `e2e/review.e2e.ts` suite for the Worker and keyboard flows.
 
 - Only the review host calls `review/worker.ts`. Check Access before
@@ -1032,7 +1035,12 @@ requests no tiles. Run `npx vitest run src/community` and the offline
   allowlist. Verify real claim and key shapes, rotation, revocation,
   identity policy and denial on provider failure in an approved test
   environment. No provider adapter or live keys are included.
-- The form binds the notice to the immutable receipts. After claiming,
+- Filter the queue, detail and each photo through the authoritative
+  PUBLISHED decision journal before and after reads. The browser enables
+  Publish only once every photo decodes. Verify all receipts sequentially
+  before claiming, even for excluded photos. Intake reserves room for an
+  escaped replacement title in share v1. Reject a correction that cannot
+  fit an older upload before claiming it. After claiming,
   recheck each chosen part, stage under the shared generation fence
   and commit only within five minutes of the claim. A new owner waits
   six minutes. Require primary reads and clock skew well under one
@@ -1048,7 +1056,9 @@ requests no tiles. Run `npx vitest run src/community` and the offline
   before clearing their pending flag. Inserting a decision erases the
   submission and queues cleanup. A delayed or failed copy can leave
   sender status behind the reader until recovery. Monitor pending
-  events, missed sweeps, stuck claims and failed drains. Test a lost
+  events, missed sweeps, stuck claims and failed drains. A committed
+  decision with pending cleanup shows a warning. The local operator
+  receives a content-free alert and the next sweep retries. Test a lost
   commit response, concurrent owners, late writes and warmed caches
   under load. Verify publication and takedown globally within a minute
   before enabling review. The loopback timings establish no live SLA.

@@ -5,6 +5,7 @@ import { intake } from '../intake/intake.ts';
 import { digest, uploadID } from '../intake/keys.ts';
 import { check } from '../mirror/checks.ts';
 import { adapter, databaseFor, jpeg } from '../offline.fixtures.ts';
+import { publicDemo } from './public.fixtures.ts';
 import { withdraw } from './decisions.ts';
 import { review, type Host } from './worker.ts';
 
@@ -71,14 +72,19 @@ function asset(path: string) {
 type Stage = Awaited<ReturnType<typeof rehearsal>>;
 const coordinate = { latitude: 45, longitude: 10 };
 
-export async function submit(stage: Stage, listing: string | null = null, count = 2) {
+export async function submit(
+	stage: Stage,
+	listing: string | null = null,
+	count = 2,
+	route = sampleRoute()
+) {
 	const author = randomBytes(32).toString('hex');
 	const key = randomBytes(32).toString('hex');
 	const id = await uploadID(key);
 	const endpoint = 'https://upload.invalid/api/community/v1/uploads/' + id;
 	const photo = await jpeg();
 	const rawDigest = await digest(photo);
-	const route = sampleRoute();
+
 	const manifest = {
 		kind: listing ? 'photos' : 'hike',
 		listing,
@@ -117,9 +123,10 @@ export async function submit(stage: Stage, listing: string | null = null, count 
 	return { id, key, call, path: '/review/' + id };
 }
 
-function files(): Host['files'] {
+function files(): Host['files'] & { read(key: string): Promise<Uint8Array> } {
 	const data = new Map<string, { owner: string; bytes: Uint8Array }>();
 	return {
+		read: (key) => Promise.resolve(data.get(key)?.bytes ?? new Uint8Array()),
 		create(key, bytes, owner) {
 			if (data.has(key)) return Promise.resolve(false);
 			data.set(key, { owner, bytes });
@@ -142,10 +149,20 @@ export async function demo(origin: string) {
 	db.function('unixepoch', () => stage.clock.time);
 	const { access, sign } = await identity(() => stage.env.now());
 	const random = () => randomBytes(16).toString('hex');
+	const bucket = files();
+	const published = publicDemo(
+		adapter(db),
+		(key) => bucket.read(key),
+		() => stage.clock.time
+	);
+	bucket.purge = (generation) => published.purge(generation);
 	const env: Host = {
 		db: adapter(db),
 		waiting: stage.env,
-		files: files(),
+		alert: () => {
+			process.stderr.write('Community review cleanup pending\n');
+		},
+		files: bucket,
 		images: stage.env.images,
 		now: () => stage.env.now(),
 		generation: random,
@@ -162,6 +179,7 @@ export async function demo(origin: string) {
 	}
 	return {
 		stage,
+		published,
 		env,
 		db,
 		handle,

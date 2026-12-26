@@ -4,7 +4,10 @@ import { sweep } from '../mirror/files.ts';
 import { reader } from '../reader/reader.fixtures.ts';
 import { recover, withdraw } from './decisions.ts';
 import { demo, submit } from './review.fixtures.ts';
-import { upload } from './upload.ts';
+import { plot } from './plot.ts';
+import { digest } from '../intake/keys.ts';
+import { publicRoute } from '../mirror/route.ts';
+import { upload, line } from './upload.ts';
 import { review } from './worker.ts';
 
 const origin = 'https://review.invalid';
@@ -19,6 +22,7 @@ async function setup() {
 		local.close();
 	});
 	const { env, stage } = local;
+	env.alert = () => undefined;
 	const api = await reader(false);
 	env.db = api.env.db;
 	env.files = api.env.files;
@@ -202,8 +206,16 @@ describe('Private review', () => {
 		if (!part) throw new Error();
 		const bytes = part.bytes;
 		part.bytes = new Uint8Array();
-		expect((await s.publish()).status).toBe(503);
+		expect((await s.publish()).status).toBe(424);
 		part.bytes = bytes;
+		const create = env.files.create.bind(env.files);
+		env.files.create = async (key, data, nonce) => {
+			await create(key, data, nonce);
+			throw new Error();
+		};
+		expect((await s.publish()).status).toBe(503);
+		expect(api.objects.size).toBe(1);
+		env.files.create = create;
 		stage.clock.time += 359;
 		expect((await s.publish()).status).toBe(409);
 		stage.clock.time++;
@@ -282,5 +294,165 @@ describe('Private review', () => {
 		await recover(env);
 		expect(await child.status()).toEqual({ state: 'notShared' });
 		expect(api.db.prepare("SELECT * FROM contributions WHERE source='web'").all()).toEqual([]);
+	});
+	it('requires every receipt including a missing unchecked slot before claiming', async () => {
+		const { stage, add, get, post, api } = await setup();
+		const s = await add();
+		stage.objects.delete(s.id + '/1');
+		expect((await get('/photo/' + s.id + '/1/' + s.proof)).status).toBe(503);
+		const r = await post(s.path + '/publish', s.data.replace('photo=1', 'photo=0'));
+		expect(r.status).toBe(424);
+		expect(await r.text()).toContain('missing or damaged');
+		expect(stage.db.prepare('SELECT claimed_by FROM notices').get()).toEqual({ claimed_by: null });
+		expect(api.objects.size).toBe(0);
+	});
+
+	it('fences private reads in flight and pending receipts across an interrupted decline', async () => {
+		const { stage, env, add, get } = await setup();
+		const s = await add();
+		stage.db.exec(
+			"CREATE TRIGGER stop BEFORE INSERT ON decisions BEGIN SELECT raise(ABORT,'offline'); END"
+		);
+		const read = env.waiting.files.get.bind(env.waiting.files);
+		const barrier = Promise.withResolvers<undefined>();
+		const release = Promise.withResolvers<undefined>();
+		env.waiting.files.get = async (key) => {
+			const part = await read(key);
+			barrier.resolve(undefined);
+			await release.promise;
+			return part;
+		};
+		const pending = get('/photo/' + s.id + '/0/' + s.proof);
+		await barrier.promise;
+		const answer = await s.decline();
+		expect(await answer.text()).toContain('Decision recorded');
+		release.resolve(undefined);
+		expect((await pending).status).toBe(409);
+		expect((await get(s.path)).status).toBe(409);
+		expect(await (await get('/')).text()).not.toContain(s.id);
+	});
+
+	it('closes detail and excluded photos even when the publication commit lost its reply', async () => {
+		const { stage, env, add, get, api } = await setup();
+		const s = await add();
+		const prepare = env.db.prepare.bind(env.db);
+		env.db.prepare = (sql) => {
+			const statement = prepare(sql);
+			if (sql.startsWith('INSERT INTO hikes(')) {
+				const all = statement.all.bind(statement);
+				statement.all = async () => {
+					await all();
+					throw new Error('lost');
+				};
+			}
+			return statement;
+		};
+		expect((await s.publish()).status).toBe(503);
+		expect(stage.objects.size).toBe(3);
+		expect(api.objects.size).toBe(4);
+		expect((await get(s.path)).status).toBe(409);
+		expect((await get('/photo/' + s.id + '/0/' + s.proof)).status).toBe(409);
+		expect(await (await get('/')).text()).not.toContain(s.id);
+		expect((await s.publish('second')).status).toBe(409);
+		await recover(env);
+		expect(await s.status()).toEqual({ state: 'published' });
+	});
+
+	it('alerts on failed erasure and purge after commit and retries both queues independently', async () => {
+		const { stage, env, add, post, api } = await setup();
+		const s = await add();
+		let alerts = 0;
+		env.alert = () => {
+			alerts++;
+		};
+		const erase = stage.env.files.erasePrefix.bind(stage.env.files);
+		stage.env.files.erasePrefix = () => Promise.reject(new Error());
+		expect(await (await s.publish()).text()).toContain('Cleanup is pending');
+		expect(await s.status()).toEqual({ state: 'published' });
+		expect(stage.objects.size).toBe(3);
+		stage.env.files.erasePrefix = erase;
+		const owned = env.files.eraseOwned.bind(env.files);
+		const purge = env.files.purge.bind(env.files);
+		env.files.eraseOwned = () => Promise.reject(new Error());
+		env.files.purge = () => Promise.reject(new Error());
+		const id = String(api.db.prepare('SELECT id FROM hikes').get()?.id);
+		expect(await (await post('/remove/' + id, 'confirm=remove')).text()).toContain(
+			'Decision recorded'
+		);
+		expect(await s.status()).toEqual({ state: 'notShared' });
+		expect(alerts).toBe(2);
+		expect(stage.objects.size).toBe(0);
+		expect(api.objects.size).toBe(4);
+		env.files.eraseOwned = owned;
+		env.files.purge = purge;
+		await recover(env);
+		expect(api.objects.size).toBe(0);
+		expect(api.db.prepare('SELECT * FROM removals').all()).toEqual([]);
+	});
+
+	it('reserves room for a maximum title and refuses an oversized legacy correction before claim', async () => {
+		const { stage, env, post, api } = await setup();
+		const bytes = Buffer.from(
+			JSON.stringify({
+				route: Array.from({ length: 104700 }, (_, i) => ({
+					latitude: 11 + i / 5000,
+					elevation: 5,
+					longitude: 10 + i / 5000
+				}))
+			})
+		);
+		const title = '🌲'.repeat(128);
+		const data = (proof: string) => new URLSearchParams({ proof, title }).toString();
+		const s = await submit(stage, null, 0, bytes);
+		const uploadDraft = await upload(env, s.id);
+		const original = JSON.parse(new TextDecoder().decode(await uploadDraft.read(-1))) as Record<
+			string,
+			unknown
+		>;
+		expect((await post(s.path + '/publish', data(uploadDraft.proof))).status).toBe(303);
+		expect(JSON.parse(new TextDecoder().decode(api.objects.values().next().value))).toEqual({
+			...original,
+			title
+		});
+		const legacy = await submit(stage, null, 0);
+		const route = publicRoute(
+			bytes,
+			{ title: 'Ridge walk', notes: 'Gate <closed> & quiet', date: '0001-01-01', sharedBy: 'Eva' },
+			stage.clock.time
+		).data;
+		const stored = await digest(route);
+		const part = stage.objects.get(legacy.id + '/-1');
+		if (!part) throw new Error();
+		stage.objects.set(legacy.id + '/-1', { ...part, bytes: route, storedDigest: stored });
+		stage.db.exec('DROP TRIGGER immutable_receipt');
+		stage.db
+			.prepare('UPDATE receipts SET stored_digest=? WHERE submission_id=?')
+			.run(stored, legacy.id);
+		const draft = await upload(env, legacy.id);
+		expect((await post(legacy.path + '/publish', data(draft.proof))).status).toBe(400);
+		expect(stage.db.prepare('SELECT claimed_by FROM notices').get()).toEqual({ claimed_by: null });
+	});
+
+	it('shows labeled pins and preserves the profile pause after an initial fix without heights', async () => {
+		const { env, add, get } = await setup();
+		const s = await add();
+		const parsed = await line(await upload(env, s.id));
+		if (!parsed) throw new Error();
+		const route = [
+			{ latitude: 45, longitude: 10 },
+			...Array.from({ length: 4 }, (_, i) => ({
+				latitude: 45 + i / 100,
+				longitude: 10,
+				elevation: 100 + i,
+				startsSegment: i === 2
+			}))
+		];
+		const profile = plot({ ...parsed.hike, route }, []).split('Elevation by distance')[1];
+		expect(profile?.match(/[ML]/g)).toEqual(['M', 'L', 'M', 'L']);
+		const page = await (await get(s.path)).text();
+		expect(page).toContain('Start, P1, F2');
+		expect(page).toContain('Finish');
+		const photos = await add('osm:r/42');
+		expect(await (await get(photos.path)).text()).toContain('Photo map');
 	});
 });

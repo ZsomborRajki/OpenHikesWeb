@@ -12,7 +12,12 @@ session.stage.clock.time++;
 await submit(session.stage, 'osm:r/42');
 setInterval(() => {
 	session.stage.clock.time = Math.floor(Date.now() / 1000);
-	void sweep(session.env).then(() => recover(session.env));
+	void sweep(session.env)
+		.catch(() => 1)
+		.then(async (failures) => {
+			if (failures) session.env.alert();
+			await recover(session.env).catch(() => session.env.alert());
+		});
 }, 60000).unref();
 
 async function answer(req: IncomingMessage) {

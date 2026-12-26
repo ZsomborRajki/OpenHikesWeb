@@ -196,8 +196,14 @@ interface Description {
 	notes: string | null;
 }
 
-export function publicRoute(bytes: Uint8Array, description: Description, now: number) {
+export function publicRoute(
+	bytes: Uint8Array,
+	description: Description,
+	now: number,
+	titleReserve = 0
+) {
 	check(bytes.length <= routeBytes);
+	const budgetBytes = MAXIMUM_DOCUMENT_BYTES - titleReserve;
 	const raw = fields(json(bytes));
 	const route = clean(list(raw.route), now);
 	const keep = anchors(route);
@@ -228,14 +234,11 @@ export function publicRoute(bytes: Uint8Array, description: Description, now: nu
 			line: encodeLine(sample(full, keep, budget))
 		});
 		const data = encoder.encode(text);
-		if (data.length <= MAXIMUM_DOCUMENT_BYTES) {
+		if (data.length <= budgetBytes) {
 			check(parseShareDocument(text).ok);
 			return { data, distance };
 		}
 		check(budget > keep.size);
-		budget = Math.max(
-			keep.size,
-			Math.floor((budget * MAXIMUM_DOCUMENT_BYTES) / (data.length * 1.05))
-		);
+		budget = Math.max(keep.size, Math.floor((budget * budgetBytes) / (data.length * 1.05)));
 	}
 }
