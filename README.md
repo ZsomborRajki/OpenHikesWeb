@@ -128,12 +128,24 @@ There is no personal library or Google sign-in on the live site.
 In this draft, **Add to My Hikes** keeps a copy of a shared hike or
 waymarked trail even after the original link stops working. Choose **Save**
 for a drawing or **Save as a New Hike** for an edit. **Open in My Hikes**
-returns to that copy. Saving uploads nothing.
+returns to that copy. Saving uploads nothing. Keep a GPX file too, since
+this browser can remove saved hikes. In **My Hikes**, **Totals** compares
+your distance so far with the same day last year. **History** lists the same
+hikes by month. Save a GPX track with timestamps to include it in both.
+
+**Share Link** lets anyone with the link read a copy of the hike. Check
+the notes, times and credit you want to send before creating the link.
+The QR code opens the same link. A changed copy gets its own link.
+Use **Stop Sharing** to withdraw a link. Deleting a hike first stops its
+links. Losing the keys in this browser can leave those links active.
 
 In **My Hikes**, choose **Import GPX Files**, choose a folder or drop it
 onto the page. Each track becomes a hike. Stop keeps completed imports.
-For a copy outside the browser, **Back Up My Hikes** downloads an
-unencrypted ZIP. Keep it private and check that the download finished.
+For a copy outside the browser, **Back Up My Hikes** downloads a ZIP.
+The GPX files and hike records are readable by anyone with the ZIP.
+If it includes sharing keys, choose a passphrase to protect those keys
+and keep it safe. You need it to restore the keys and stop those links.
+Keep the ZIP private and check that the download finished.
 For a large library, choose **Download Next ZIP** until all numbered files
 are saved. Restore each separately. Even if renamed, each part shows its set
 ID and the range of hikes it covers. Check that the ranges for the same set

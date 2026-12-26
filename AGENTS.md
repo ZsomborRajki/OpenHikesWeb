@@ -1024,7 +1024,11 @@ storage keys, includes notes and place names in summaries, and keeps the
 original line in the detail through edits. Delete and Undo each commit the
 whole selection in one transaction. Undo lives only in the open page.
 Version four allows optional OpenStreetMap facts on trail sources. Earlier
-records need no rewrite. Keep the public sharing format unchanged. A direct
+records need no rewrite for those facts. Version five projects the first
+stamp, distance, movement and heights of each clocked hike into its summary
+for Totals and History. The upgrade reads the paired detail once. A shared
+link has no absolute clock and a Browse trail never counts. Keep the public
+sharing format unchanged. A direct
 copy uses the immutable link or relation ID. An edited copy, a drawing or a
 file track has a deterministic local key for the snapshot, so simultaneous
 creates contend in the existing revision check. The address stays random.
@@ -1066,9 +1070,38 @@ store. Hikes predating chart surface stretches keep their measured totals and
 show no surface under the pointer until the trail is measured again.
 An edit or deletion compares the revision in the same transaction
 that changes both records. Treat these revisions as local concurrency
-checks only. Never send them as Drive clocks. The schema contains no
-withdrawal keys. Adding them needs a separate private store and a migration
-that preserves pending withdrawals independently of the visible hike.
+checks only. Never send them as Drive clocks. Version 5 projects
+the clock into each summary. Upgrades from version 4 or earlier also
+make that projection before opening version 6.
+
+Database version 6 adds a separate withdrawals store. Reserve the key
+and a matching receipt before a PUT. Retry an uncertain operation only as
+a DELETE. Check every selected revision before starting withdrawals, keep
+unconfirmed keys across restarts, then recheck revisions and outstanding
+links in the transaction deleting the rows. Undo restores no links.
+
+Before handing out an existing link again, the browser checks the
+stored document digest with an authenticated GET to
+`/api/hikes/<id>/status`. It spends the normal read budget and checks
+the key as a write does. Only the bucket can confirm the link. A public
+viewer response can stay cached for five minutes after a takedown.
+
+Web backup version 3 adds withdrawals.bin only for parts with keys. The
+first 16 bytes are a random salt and the next 12 a random IV. The rest is
+AES-256-GCM ciphertext including the tag, using PBKDF2-HMAC-SHA256 with
+600,000 iterations. Authenticate the ordered hike IDs. Restore the keys
+under those IDs without publishing or claiming a link still works.
+Each protected part repairs only its own receipts. Publication and deletion
+stay blocked until every receipt has its matching key.
+Keep keys out of Drive format 1, GPX, public URLs and QR codes.
+
+The browser uses the existing Android write budget. Ten saves or sixty
+stops exhaust one network’s minute, so a busy network can delay withdrawal.
+The local tests model that budget. Deployment still needs real enforcement
+and abuse review. A browser-only Turnstile prompt can be bypassed via the
+accountless Android endpoint. Requiring a challenge on that endpoint
+would break existing apps. Agree on a compatible server-side mitigation
+before launch.
 See [the Safari retention check](e2e/library.md).
 
 The following is proposed behavior for review before integration.
