@@ -43,6 +43,16 @@ async function violations(page: Page): Promise<string[]> {
 }
 
 test.describe('accessibility', () => {
+	test('a place list, its pins and an unnamed spring card', async ({ page }) => {
+		await openHike(page, WALK);
+		await page.getByRole('button', { name: 'Places Around Trail' }).click();
+		const pin = page.getByRole('button', { name: /Spring on the map/ }).first();
+		await expect(pin).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+		await pin.press('Enter');
+		await expect(page.getByRole('dialog', { name: 'Spring' })).toBeVisible();
+		expect(await violations(page)).toEqual([]);
+	});
 	for (const [answer, copy] of [
 		['wait', 'Looking for waymarked trails'],
 		['empty', 'No waymarked trails'],

@@ -140,7 +140,7 @@ async function trailCells(): Promise<Written[]> {
 	return written;
 }
 
-async function archivesListed(): Promise<Readonly<Record<SquareSet, string>>> {
+async function archivesListed(): Promise<Readonly<Record<Exclude<SquareSet, 'places'>, string>>> {
 	const response = await fetch(`${TILE_SERVER}/manifest.json`);
 	const listing = squareListingIn(await response.json());
 	const routing = listing?.archives.get('routing');

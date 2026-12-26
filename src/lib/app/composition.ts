@@ -22,6 +22,8 @@ import type { Locate } from '#lib/map/map-controls.ts';
 import { OPENING_BOUNDS } from '#lib/map/framing.ts';
 import { MapScene } from '#lib/map/map-scene.svelte.ts';
 import type { MapSurfaceFactory } from '#lib/map/map-surface.ts';
+import { PlaceBrowser } from '#lib/places/place-browser.svelte.ts';
+import { readPlaces } from '#lib/places/place-library.ts';
 import { loadTrailGraph } from '#lib/routing/trail-graph-loader.ts';
 import { TrailLegRouter } from '#lib/routing/trail-leg-router.ts';
 import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
@@ -50,6 +52,7 @@ export interface AppConfiguration {
 
 /** Everything the screens are given to work with. */
 export interface App {
+	readonly createPlaces: (existing: number) => PlaceBrowser;
 	readonly createTrailDetail: () => TrailDetail;
 	readonly createTrailBrowser: () => TrailBrowser;
 	readonly viewer: HikeViewer;
@@ -81,6 +84,17 @@ export function composeApp(configuration: AppConfiguration): App {
 		deadline: () => AbortSignal.timeout(TRAIL_TIMEOUT_MS)
 	});
 	return {
+		createPlaces: (existing) =>
+			new PlaceBrowser(
+				(search, signal) =>
+					readPlaces(
+						search,
+						squares,
+						inflateRaw,
+						AbortSignal.any([signal, AbortSignal.timeout(TRAIL_TIMEOUT_MS)])
+					),
+				existing
+			),
 		createTrailDetail: () =>
 			new TrailDetail(
 				(address, signal) =>

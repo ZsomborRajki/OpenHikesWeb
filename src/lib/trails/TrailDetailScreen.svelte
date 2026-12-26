@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Download from '@lucide/svelte/icons/download';
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import ActionButton from '#lib/design/ActionButton.svelte';
@@ -13,6 +14,7 @@
 	import Waymark from './Waymark.svelte';
 
 	interface Props {
+		places: Snippet;
 		returning: boolean;
 		detail: TrailDetail;
 		valid: boolean;
@@ -26,6 +28,7 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 	let {
+		places,
 		returning,
 		detail,
 		valid,
@@ -113,6 +116,7 @@
 				View on OpenStreetMap
 			</a>
 		</section>
+		{@render places()}
 		<ActionRow>
 			<ActionButton icon={Download} unavailable={pending} onclick={onDownload}>
 				Download GPX

@@ -163,7 +163,7 @@ export class MapPins<Pin> {
  * `<prefix>-pin <prefix>-pin-<role>`.
  */
 export function pinElement(marker: MapMarker, prefix: string): HTMLElement {
-	const pin = document.createElement(marker.draggable ? 'button' : 'div');
+	const pin = document.createElement(marker.draggable || marker.action ? 'button' : 'div');
 	if (pin instanceof HTMLButtonElement) pin.type = 'button';
 	else pin.setAttribute('role', 'img');
 	labelPin(pin, marker, prefix);
@@ -184,6 +184,19 @@ export function labelPin(pin: HTMLElement, marker: MapMarker, prefix: string): v
 	if (marker.role === 'stop') pin.dataset.stopId = marker.id;
 	else delete pin.dataset.stopId;
 	pin.textContent = marker.glyph ?? '';
+	if (marker.action) {
+		const action = marker.action;
+		const icon = document.createElement('img');
+		icon.alt = '';
+		icon.src = '/map/icons/carto-' + action.icon + '.svg';
+		icon.draggable = false;
+		pin.append(icon);
+		pin.setAttribute('aria-haspopup', 'dialog');
+		pin.onclick = () => {
+			pin.focus({ preventScroll: true });
+			action.open();
+		};
+	}
 }
 
 /** What the arrow keys on a pin that can be moved do, as `map-keys.ts` has them. */

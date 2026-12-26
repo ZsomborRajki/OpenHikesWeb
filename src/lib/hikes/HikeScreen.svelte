@@ -5,6 +5,7 @@
 	closing actions offer (HikeRouteTrimLink.swift), or get the app.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Download from '@lucide/svelte/icons/download';
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
@@ -23,6 +24,7 @@
 	import type { SharedHike } from './share-document.ts';
 
 	interface Props {
+		places: Snippet;
 		hike: SharedHike;
 		/** What the line is colored by. */
 		coloring: RouteColoring;
@@ -37,7 +39,8 @@
 		onScrub: (coordinate: Coordinate | null) => void;
 	}
 
-	let { hike, coloring, shades, trail, editHref, onColor, onDownload, onScrub }: Props = $props();
+	let { places, hike, coloring, shades, trail, editHref, onColor, onDownload, onScrub }: Props =
+		$props();
 </script>
 
 <Screen>
@@ -72,6 +75,7 @@
 		</section>
 	{/if}
 
+	{@render places()}
 	<ActionRow>
 		<ActionButton icon={Download} onclick={onDownload}>Download GPX</ActionButton>
 		<ActionButton icon={PenLine} href={editHref}>Edit Route</ActionButton>

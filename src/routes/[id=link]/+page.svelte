@@ -1,6 +1,7 @@
 <!-- A shared hike, opened from its link: on the map, with its figures in the panel. -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import PlaceSection from '#lib/places/PlaceSection.svelte';
 	import { useApp } from '#lib/app/app-context.ts';
 	import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 	import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
@@ -12,9 +13,14 @@
 
 	let { params }: PageProps = $props();
 
-	const { viewer, trail, scene, files, routeColoring } = useApp();
+	const { createPlaces, viewer, trail, scene, files, routeColoring } = useApp();
 
 	const shown = $derived(viewer.state.status === 'shown' ? viewer.state.hike : null);
+	const browser = $derived(createPlaces(shown?.places.length ?? 0));
+	$effect(() => {
+		const active = browser;
+		return () => active.stop();
+	});
 	const analysis = $derived(
 		trail.measurement.status === 'measured' ? trail.measurement.analysis : null
 	);
@@ -37,7 +43,10 @@
 
 	// The hike is the subject: its line recolored keeps the place a scrub marks on it.
 	$effect(() => {
-		scene.show(shown === null ? EMPTY_MAP_CONTENT : hikeMapContent(shown, shades), shown);
+		scene.show(
+			shown === null ? EMPTY_MAP_CONTENT : browser.withPins(hikeMapContent(shown, shades)),
+			shown
+		);
 	});
 </script>
 
@@ -50,9 +59,11 @@
 		trail={trail.measurement}
 		editHref={resolve('/[id=link]/edit', { id: params.id })}
 		onColor={(coloring) => routeColoring.choose(coloring)}
-		onDownload={() => files.save(gpxFile(hike))}
+		onDownload={() => files.save(gpxFile({ ...hike, places: browser.waypoints(hike.places) }))}
 		onScrub={(coordinate) => scene.highlightAt(coordinate)}
-	/>
+	>
+		{#snippet places()}<PlaceSection {browser} route={hike.route} area={scene.area} />{/snippet}
+	</HikeScreen>
 {:else}
 	<HikeStatusScreen
 		status={viewer.state.status === 'loading' ? 'loading' : viewer.state.problem}

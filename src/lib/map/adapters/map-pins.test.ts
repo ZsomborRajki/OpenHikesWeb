@@ -47,6 +47,36 @@ function labels(parent: HTMLElement): string[] {
 }
 
 describe('map pins', () => {
+	it('turns an actionable place into a named icon button and updates its card', () => {
+		const { pins, parent } = sheet();
+		const marker = stop('hut', 12.8, {
+			role: 'place',
+			label: 'Hut',
+			draggable: false,
+			glyph: null
+		});
+		pins.show([marker]);
+		let opened = '';
+		const show = (name: string) =>
+			pins.show([
+				{
+					...marker,
+					action: {
+						icon: 'hut',
+						open: () => {
+							opened = name;
+						}
+					}
+				}
+			]);
+		show('old');
+		const button = parent.querySelector('button');
+		expect(button?.getAttribute('aria-label')).toBe('Hut');
+		expect(button?.querySelector('img')?.getAttribute('src')).toBe('/map/icons/carto-hut.svg');
+		show('new');
+		button?.click();
+		expect(opened).toBe('new');
+	});
 	it('draws a marker that can be moved as a button with its number on it', () => {
 		const pin = pinElement(stop('2', 12.8), 'sketch');
 
