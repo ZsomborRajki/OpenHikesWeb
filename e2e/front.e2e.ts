@@ -64,6 +64,32 @@ for (const path of ['/', '/trails']) {
 		expect(asks()).toBe(0);
 	});
 }
+test('filtering after a trip to the planner refreshes rows and map from the same search', async ({
+	page
+}) => {
+	await page.goto('/');
+	const rows = page.getByRole('listitem');
+	await expect(rows.first()).toBeVisible();
+	const original = await rows.allTextContents();
+	const asks = dayHikeRequests(page);
+	await page.getByRole('link', { name: 'Import GPX' }).press('Enter');
+	await page.getByRole('button', { name: 'Trails', exact: true }).press('Enter');
+	await expect(rows).toHaveText(original);
+	const toggle = page.getByText(/^Filter and Sort/);
+	await toggle.press('Enter');
+	const maximum = page.getByLabel('Maximum (km)');
+	await maximum.fill('0');
+	await maximum.press('Enter');
+	await expect(page).toHaveURL(/&max=0/);
+	await expect(rows).toHaveCount(0);
+	await expect(hikeLine(page)).toHaveCount(0);
+	await toggle.press('Enter');
+	await page.getByRole('button', { name: 'Reset' }).press('Enter');
+	await expect(rows).toHaveText(original);
+	await expect(hikeLine(page)).not.toHaveCount(0);
+	expect(asks()).toBe(0);
+});
+
 test('panning and zooming keep the search, replace one entry and survive a reload', async ({
 	page
 }) => {
