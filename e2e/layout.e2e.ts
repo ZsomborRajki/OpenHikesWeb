@@ -84,6 +84,37 @@ test.describe('the layout', () => {
 test.describe('working beside the map', () => {
 	test.skip(({ isMobile }) => isMobile, 'These windows resize across breakpoints.');
 
+	test('keeps the framed line still during a scrub and reveals the focused chart when it undocks', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 1080, height: 640 });
+		await openHike(page);
+		await page.getByRole('separator', { name: 'Panel width' }).press('End');
+		const chart = page.getByRole('slider', { name: 'Position along the hike' });
+		await expect(page.getByRole('region', { name: 'Trail', exact: true })).toBeVisible();
+		const figure = page.getByRole('figure').filter({ has: chart });
+		await expect.poll(() => isAboveSheet(hikeLine(page), figure, 1080)).toBe(true);
+		const path = await hikeLine(page).boundingBox();
+		const initial = await figure.boundingBox();
+		await chart.hover();
+		await expect(chart).toHaveAttribute('aria-valuetext', /grade/);
+		expect(await figure.boundingBox()).toEqual(initial);
+		expect(await hikeLine(page).boundingBox()).toEqual(path);
+		await chart.press('Home');
+		await chart.press('Enter');
+		await chart.press('ArrowRight');
+		expect(await figure.boundingBox()).toEqual(initial);
+		expect(await hikeLine(page).boundingBox()).toEqual(path);
+		await chart.press('Escape');
+		await page.mouse.move(160, 280);
+		await page.mouse.wheel(0, 3000);
+		await expect(page.getByText(/^Units ·/)).toBeInViewport();
+		await page.setViewportSize({ width: 820, height: 870 });
+		await expect.poll(() => isAcross(chart, page.getByRole('main'))).toBe(true);
+		await expect(chart).toBeFocused();
+		await expect(chart).toBeInViewport({ ratio: 1 });
+	});
+
 	test('remembers a drag through navigation and clamps it temporarily for a tablet, until reload', async ({
 		page
 	}) => {

@@ -94,9 +94,10 @@
 		});
 	}
 	const companion = useCompanion();
+	const comparing = $derived(!!address && browser.trails.length > 0);
 	const listed = $derived(browser.trails.find((t) => t.relationId === address?.relationId));
 	$effect(() => {
-		if (!listed || page.state.editingTrail) return;
+		if (!comparing || page.state.editingTrail) return;
 		companion(results);
 		return () => companion();
 	});
@@ -136,12 +137,12 @@
 />
 
 {#snippet results()}
-	{#if listed}<TrailRows {browser} {open} current={listed.relationId} />{/if}
+	{#if address}<TrailRows {browser} {open} current={address.relationId} />{/if}
 {/snippet}
 
 {#if detail}
 	{#key hash}
-		<TrailPage {address} {listed} {frame} {back} />
+		<TrailPage {comparing} {address} {listed} {frame} {back} />
 	{/key}
 {:else}
 	<TrailScreen

@@ -49,10 +49,10 @@
 
 <style>
 	div {
-		position: absolute;
-		top: var(--radius-panel);
-		bottom: var(--radius-panel);
-		right: calc(-1 * var(--panel-margin));
+		position: fixed;
+		top: calc(var(--panel-margin) + var(--radius-panel));
+		bottom: calc(var(--panel-margin) + var(--radius-panel));
+		left: calc(var(--panel-left) + var(--panel-width) - var(--panel-margin));
 		width: calc(2 * var(--panel-margin));
 		display: grid;
 		place-items: center;

@@ -354,7 +354,14 @@ class MapLibreMapSurface implements MapSurface {
 	 * sketch map does, unless the reader has moved the map to look elsewhere.
 	 */
 	setInsets(insets: Insets): void {
+		// A second column can arrive before the list camera is saved, or
+		// disappear after it is restored. Keep the point the reader panned
+		// to in the middle of the exposed map through either transition.
+		// Changing only a phone sheet detent leaves the map stationary.
+		const restore =
+			this.#readerMoved && (insets.left > 0 || this.#insets.left > 0) ? this.saveView() : undefined;
 		this.#insets = insets;
+		restore?.();
 		this.#limitFocus();
 		this.#placeCrosshair();
 		if (this.#framed === null || this.#readerMoved) {

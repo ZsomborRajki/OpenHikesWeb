@@ -62,6 +62,11 @@
 	const layout = useMapLayout();
 	const docked = $derived(!!route && layout.docked);
 	let chartHeight = $state(0);
+	let figure = $state<HTMLElement>();
+	$effect(() => {
+		if (!docked && figure?.contains(document.activeElement))
+			document.activeElement?.scrollIntoView({ block: 'center' });
+	});
 	$effect(() => {
 		if (route) layout.measureChart(docked ? chartHeight : 0);
 	});
@@ -225,7 +230,13 @@
 	}
 </script>
 
-<figure class="chart" class:docked bind:offsetHeight={chartHeight}>
+<figure
+	bind:this={figure}
+	style:--plot-height="{HEIGHT}px"
+	class="chart"
+	class:docked
+	bind:offsetHeight={chartHeight}
+>
 	<figcaption>
 		<span class="caption">Elevation</span>
 		<span class="readout">
@@ -353,6 +364,16 @@
 		background: var(--material);
 		backdrop-filter: var(--material-blur);
 		box-shadow: var(--shadow);
+
+		/* Reserve both caption lines even when the idle readout fits on one.
+		   Large text can scroll with the plot without changing map insets. */
+		font: var(--text-subheadline);
+		--caption-height: calc(1lh + var(--space-1) + var(--tap-target-compact));
+
+		height: calc(
+			var(--space-3) + var(--caption-height) + var(--space-2) + var(--plot-height) +
+				var(--space-5) + var(--space-4)
+		);
 		max-height: 50%;
 		overflow: auto;
 	}
@@ -378,6 +399,11 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--space-1) var(--space-3);
+	}
+
+	.docked figcaption {
+		min-height: var(--caption-height);
+		align-content: center;
 	}
 
 	.caption {
