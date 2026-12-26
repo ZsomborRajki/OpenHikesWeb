@@ -80,7 +80,7 @@ describe('browsing trails', () => {
 		await browser.retry();
 		expect(reads).toEqual([reads[0], reads[0]]);
 	});
-	it('recovers an unfinished opening search and drops the displaced answer', async () => {
+	it('recovers an unfinished opening search and drops the displaced answer', () => {
 		const reads: AbortSignal[] = [];
 		const browser = new TrailBrowser((_, signal) => {
 			reads.push(signal);
