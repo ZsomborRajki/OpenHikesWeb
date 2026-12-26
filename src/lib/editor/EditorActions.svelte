@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
 	import Download from '@lucide/svelte/icons/download';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import ActionButton from '#lib/design/ActionButton.svelte';
@@ -39,7 +40,7 @@
 	function download(event: SubmitEvent): void {
 		event.preventDefault();
 		naming = false;
-		onDownload(name);
+		onDownload(trimmedAsTheAppTrims(name) || title);
 	}
 </script>
 

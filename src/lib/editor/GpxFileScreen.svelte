@@ -156,7 +156,10 @@
 						}}
 					>
 						{#each editor.fileLines as name, index (index)}
-							<option value={index}>{name ?? fill(t.trackNumber, { number: index + 1 })}</option>
+							<option value={index}>
+								{name ??
+									fill(t.trackNumber, { number: (index + 1).toLocaleString(language.locale) })}
+							</option>
 						{/each}
 					</select>
 				</label>
