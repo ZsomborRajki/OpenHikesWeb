@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -26,6 +27,32 @@ function goldenHikes(): Plugin {
 				response.setHeader('content-type', 'application/json');
 				response.end(document ?? '{"problem":"notFound"}');
 			});
+		}
+	};
+}
+
+// The install prompt and About page use the same artwork. Keep only the
+// original under version control and build both platform sizes from it.
+function installIcons(): Plugin {
+	const sizes = [192, 512];
+	const image = (size: number) =>
+		sharp('static/about/images/icon-512.jpg').resize(size, size).png().toBuffer();
+	const name = (size: number) => 'icon-' + String(size) + '.png';
+	return {
+		name: 'install-icons',
+		async generateBundle() {
+			if (this.environment.name !== 'client') return;
+			for (const size of sizes)
+				this.emitFile({ type: 'asset', fileName: name(size), source: await image(size) });
+		},
+		configureServer(server) {
+			for (const size of sizes)
+				server.middlewares.use('/' + name(size), (_request, response, next) => {
+					void image(size).then((bytes) => {
+						response.setHeader('content-type', 'image/png');
+						response.end(bytes);
+					}, next);
+				});
 		}
 	};
 }
@@ -60,7 +87,8 @@ export default defineConfig({
 				}
 			}
 		}),
-		goldenHikes()
+		goldenHikes(),
+		installIcons()
 	],
 	// Svelte's server build never runs an effect. A suite that tests effects
 	// asks for `@vitest-environment jsdom`, which compiles for a browser, and
