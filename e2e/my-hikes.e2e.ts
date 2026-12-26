@@ -3,7 +3,7 @@ import { walk } from '#lib/library/library.fixtures.ts';
 import { gpxDocument } from '#lib/hikes/gpx/gpx-writer.ts';
 import { test, expect } from './support/app.ts';
 import { savedHikes } from './support/saved-hikes.ts';
-import { hikeLine, pressLine } from './support/map.ts';
+import { hikeLine, isolatedDots, loseSketchContext, pressLine } from './support/map.ts';
 
 test('a map press opens a browser copy whose edits and original survive reload', async ({
 	page
@@ -102,6 +102,9 @@ test('a change in another tab blocks both a stale selection and a stale rename',
 	await other.getByLabel('Route color', { exact: true }).fill('#345678');
 	await other.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(other.getByText('Changes saved.')).toBeVisible();
+	const map = page.getByRole('region', { name: 'Offline Map', exact: true });
+	await expect(map.getByRole('status')).toContainText('The hike or its map changed.');
+	await expect(map.getByRole('button', { name: 'Keep Map for This Hike' })).toBeDisabled();
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('alert')).toContainText('Another tab changed');
 	await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('A new name');
@@ -146,6 +149,9 @@ test('a thousand saved hikes scroll to the last row and still open after sorting
 	await expect(link).toBeInViewport();
 	await link.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Footpath 1000' })).toBeVisible();
+	await page.goBack();
+	await expect(link).toBeFocused();
+	await expect(link).toBeInViewport();
 });
 
 test('search finds a saved name, note or place before the network answers and opens offline', async ({
@@ -167,7 +173,7 @@ test('search finds a saved name, note or place before the network answers and op
 		if ((path.startsWith('/api/') && path !== '/api/search') || path.includes(hike.id))
 			others.push(path);
 	});
-	await page.getByRole('link', { name: 'Home' }).click();
+	await page.getByRole('link', { name: 'Trails', exact: true }).click();
 	const field = page.getByRole('combobox', { name: 'Search My Hikes, trails and places' });
 	await field.waitFor();
 	await page.keyboard.press('/');
@@ -210,7 +216,7 @@ test('the Undo window ends even on another screen', async ({ page }) => {
 	await page.getByRole('checkbox').first().check();
 	await page.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Undo Delete' })).toBeVisible();
-	await page.getByRole('link', { name: 'Home' }).click();
+	await page.getByRole('link', { name: 'Trails', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'My Hikes' })).toBeVisible();
 	await page.clock.fastForward(11000);
 	await page.getByRole('link', { name: 'My Hikes' }).click();
@@ -341,4 +347,47 @@ test('a failed route save returns to the same edit with history and map controls
 	await button('Redo').click();
 	await button('Save Route').click();
 	await expect(button('Revert to Original')).toBeVisible();
+});
+
+test('two isolated GPX points stay visible and clickable among a hundred routes', async ({
+	page,
+	hasTouch
+}) => {
+	const walks = Array.from({ length: 100 }, (_, i) => ({
+		...walk(String(i)),
+		route: [
+			{ latitude: 44, longitude: 10 },
+			{ latitude: 44, longitude: 10.1 }
+		]
+	}));
+	const dots = {
+		...walk('isolated'),
+		title: 'Two islands',
+		tint: '#ff00ff',
+		route: [
+			{ latitude: 44.02, longitude: 10.03 },
+			{ latitude: 44.02, longitude: 10.07, startsSegment: true }
+		]
+	};
+	await page.emulateMedia({ colorScheme: 'light' });
+	await savedHikes(page, [...walks, dots]);
+	const border = async () => (await isolatedDots(page))?.border;
+	await expect.poll(border).toBe('black');
+	const restore = await loseSketchContext(page);
+	await expect(hikeLine(page)).toHaveCount(101);
+	await restore();
+	await expect(hikeLine(page)).toHaveCount(0);
+	await expect.poll(border).toBe('black');
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await expect.poll(border).toBe('white');
+	await page.getByRole('button', { name: 'Map Modes' }).press('Enter');
+	await page.getByRole('radio', { name: 'Automatic' }).press('ArrowRight');
+	await expect(page.getByRole('radio', { name: 'Light' })).toBeChecked();
+	await page.keyboard.press('Escape');
+	await expect.poll(border).toBe('black');
+	const point = await isolatedDots(page);
+	if (!point) throw Error('Missing isolated points');
+	if (hasTouch) await page.touchscreen.tap(point.x, point.y);
+	else await page.mouse.click(point.x, point.y);
+	await expect(page.getByRole('heading', { name: dots.title })).toBeVisible();
 });

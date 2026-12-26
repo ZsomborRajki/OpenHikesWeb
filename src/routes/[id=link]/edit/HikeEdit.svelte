@@ -1,5 +1,5 @@
 <!--
-	Edit Route on a shared hike: the hike the viewer has, or asks for, opened
+	Edit Route checks the link on each visit. It opens the verified hike
 	in the editor as far as the address's fragment had edited it, and the
 	edit written back into the fragment, in place, after every change, as the
 	maker keeps a trail: a reload, or the address sent on, opens the same
@@ -23,6 +23,7 @@
 	import SaveHike from '../../SaveHike.svelte';
 	import { edited } from '#lib/library/save-copy.svelte.ts';
 	import { shared } from '#lib/library/new-hike.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -35,6 +36,9 @@
 	import type { SharedHike } from '#lib/hikes/share-document.ts';
 	import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	interface Props {
 		/** The link whose hike is edited, for as long as this editor is open. */
 		id: string;
@@ -42,7 +46,8 @@
 
 	let { id }: Props = $props();
 
-	const { viewer, editor, scene, files } = useApp();
+	const { createViewer, editor, scene, files } = useApp();
+	const viewer = createViewer();
 
 	// Read as the screen opens: the edit the address holds, opened once the hike is here.
 	const shown = untrack(() => (page.shallow?.url ?? page.url).hash);
@@ -56,6 +61,7 @@
 
 	$effect(() => {
 		void viewer.open(id);
+		return () => viewer.leave();
 	});
 
 	// The hike opened in the editor once it is here, as the address had edited it.
@@ -75,7 +81,7 @@
 	const frame = $derived(openingFrame(editor.line));
 
 	$effect(() => {
-		scene.show(isOpen ? editorMap(editor, frame) : EMPTY_MAP_CONTENT);
+		scene.show(isOpen ? editorMap(t, editor, frame) : EMPTY_MAP_CONTENT);
 	});
 
 	// The edit in the address, replacing the entry: no history entry a change.
@@ -93,11 +99,19 @@
 
 	/** Another edit of this hike, opened in this tab: the address holds it now, and it is opened. */
 	function openAddress({ newURL }: HashChangeEvent): void {
+		if (newURL !== window.location.href) return;
 		const { hash } = new URL(newURL);
 		if (hash.slice(1) === written) return;
+		reopen(hash);
+	}
+
+	function reopen(hash: string): void {
 		written = hash.slice(1);
 		wanted = hash;
-		if (hike !== null) openEdit(hike, hash);
+		// A history navigation is a fresh visit, even with a request still pending.
+		editor.close();
+		viewer.leave();
+		void viewer.open(id);
 	}
 
 	onDestroy(() => {
@@ -105,24 +119,35 @@
 	});
 </script>
 
-<svelte:window onhashchange={openAddress} />
+<svelte:window
+	onpagehide={() => viewer.leave()}
+	onpageshow={(event) => {
+		// Restoring the document can jump back past the entry we left it on.
+		if (event.persisted) reopen(window.location.hash);
+	}}
+	onhashchange={openAddress}
+/>
 
 {#if isOpen}
 	<EditorScreen
 		{editor}
-		back={{ href: resolve('/[id=link]', { id }), label: editor.line?.title ?? 'Hike' }}
+		back={{ href: resolve('/[id=link]', { id }), label: editor.line?.title ?? t.hike }}
 		{linkProblem}
 		onSave={(file) => files.save(file)}
 	>
 		{#snippet saveCopy()}<SaveHike
-				label="Save as a New Hike"
+				label="saveNew"
 				candidate={hike ? edited(editor, shared(id, hike, null)) : null}
 			/>{/snippet}
 	</EditorScreen>
 {:else if viewer.state.status === 'failed'}
-	<HikeStatusScreen status={viewer.state.problem} onRetry={() => void viewer.open(id)}>
+	<HikeStatusScreen
+		homeHref={resolve('/')}
+		status={viewer.state.problem}
+		onRetry={() => void viewer.open(id)}
+	>
 		<SavedLink linkId={id} />
 	</HikeStatusScreen>
 {:else}
-	<HikeStatusScreen status="loading" onRetry={() => void viewer.open(id)} />
+	<HikeStatusScreen homeHref={resolve('/')} status="loading" onRetry={() => void viewer.open(id)} />
 {/if}

@@ -1,6 +1,11 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { formatList } from '#lib/general/formatting.ts';
+	import { fill } from '#lib/general/catalog.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { Totals } from './totals.ts';
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { data }: { data: Totals } = $props();
 	const units = useUnits();
 	let active = $state(false);
@@ -19,22 +24,25 @@
 	const peak = $derived(
 		Math.max(...rows.flatMap((row) => [row.current?.distance ?? 0, row.previous?.distance ?? 0]))
 	);
-	let index = $derived(
-		Math.max(
+	let chosen = $state<string>();
+	const index = $derived.by(() => {
+		const selected = rows.findIndex((row) => row.key === chosen);
+		if (selected !== -1) return selected;
+		return Math.max(
 			0,
 			rows.findIndex((row) => row.current?.distance === peak || row.previous?.distance === peak)
-		)
-	);
+		);
+	});
 	function read(month: Totals['current'][number] | undefined, year: string) {
 		return month
-			? month.name + ' ' + year + ' · ' + units.format.totalDistance(month.distance)
-			: year + ' · No such month';
+			? month.period + ' · ' + units.format.totalDistance(month.distance)
+			: fill(t.noSuchMonth, { year });
 	}
 	const selected = $derived(rows[index]);
 	const current = $derived(read(selected?.current, data.year));
 	const previous = $derived(read(selected?.previous, data.lastYear));
 	function choose(value: number) {
-		index = Math.max(0, Math.min(rows.length - 1, value));
+		chosen = rows[Math.max(0, Math.min(rows.length - 1, value))]?.key;
 	}
 	function keydown(event: KeyboardEvent) {
 		const keys: Partial<Record<string, number>> = {
@@ -78,11 +86,11 @@
 		class="plot"
 		role="slider"
 		tabindex="0"
-		aria-label="Monthly distance"
+		aria-label={t.monthlyDistance}
 		aria-valuemin={1}
 		aria-valuemax={rows.length}
 		aria-valuenow={index + 1}
-		aria-valuetext={compare ? current + ', ' + previous : current}
+		aria-valuetext={compare ? formatList([current, previous], units.locale) : current}
 		onfocus={() => (active = true)}
 		onblur={() => (active = false)}
 		onpointerleave={(event) => {
@@ -104,19 +112,20 @@
 		{/each}
 	</div>
 	<details>
-		<summary>Monthly distances</summary>
+		<summary>{t.monthlyDistances}</summary>
 		<table>
 			<thead>
 				<tr>
-					<th>Month</th><th>{data.year}</th>{#if compare}<th>{data.lastYear}</th>{/if}
+					<th>{t.month}</th><th>{data.year}</th>{#if compare}<th>{data.lastYear}</th>{/if}
 				</tr>
 			</thead>
 			<tbody>
 				{#each rows as row (row.key)}
 					<tr>
 						<th scope="row">
-							{row.name}{#if compare && row.previous && row.current && row.previous.name !== row.current.name}
-								/ {row.previous.name}{/if}
+							{compare && row.previous && row.current && row.previous.name !== row.current.name
+								? formatList([row.current.name, row.previous.name], units.locale)
+								: row.name}
 						</th>
 						<td>{row.current ? units.format.totalDistance(row.current.distance) : '—'}</td>
 						{#if compare}<td>

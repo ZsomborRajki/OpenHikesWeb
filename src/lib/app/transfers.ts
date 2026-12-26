@@ -1,10 +1,15 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 import type { BackupResult, TransferInput } from '#lib/library/backup/backup.ts';
 import type { Imported } from '#lib/library/import-file.ts';
 import { persist, savedTint } from './save-local.ts';
 
 // Parsing, inflating, validating and writing a library all happen off
 // the main thread. The window receives just the result or a Blob handle.
-export async function backup(file: TransferInput, passphrase: string): Promise<BackupResult> {
+export async function backup(
+	file: TransferInput,
+	passphrase: string,
+	text: Catalog
+): Promise<BackupResult> {
 	const worker = new Worker(new URL('./backup-worker.ts', import.meta.url), { type: 'module' });
 	try {
 		return await new Promise<BackupResult>((resolve) => {
@@ -14,14 +19,14 @@ export async function backup(file: TransferInput, passphrase: string): Promise<B
 				if (data === 'persist') persist();
 				else resolve(data);
 			};
-			worker.postMessage({ file, passphrase });
+			worker.postMessage({ file, passphrase, text });
 		});
 	} finally {
 		worker.terminate();
 	}
 }
 
-export function importWorker(signal: AbortSignal) {
+export function importWorker(signal: AbortSignal, text: Catalog) {
 	const worker = new Worker(new URL('./import-worker.ts', import.meta.url), { type: 'module' });
 	let interrupt: (() => void) | undefined;
 	const stop = () => {
@@ -30,6 +35,8 @@ export function importWorker(signal: AbortSignal) {
 	};
 	signal.addEventListener('abort', stop);
 	const tint = savedTint();
+	// The whole batch uses the language in which it was started.
+	worker.postMessage({ text });
 	let failed = false;
 	return {
 		read(file: File) {

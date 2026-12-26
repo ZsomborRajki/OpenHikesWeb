@@ -10,7 +10,7 @@
 // as the server answers a square it does not hold.
 //
 
-import { packedFile, step, strings } from '../../src/lib/tiles/packed-bytes.fixtures.ts';
+import { packedFile, step, strings, varint } from '../../src/lib/tiles/packed-bytes.fixtures.ts';
 import type { BrowserContext, Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -172,6 +172,42 @@ export async function overlappingRoutes(page: Page) {
 		])
 	);
 	await page.route(TILE_SERVER + '/' + ROUTES_ARCHIVE + '/11/753/557.bin', (route) =>
+		route.fulfill({ headers: CROSS_ORIGIN, body: Buffer.from(body) })
+	);
+}
+
+// A spring on the Thumsee walk with enumerated facts and a mapper's note.
+export async function springWithFacts(page: Page) {
+	const tags = [
+		'natural',
+		'spring',
+		'fee',
+		'no',
+		'access',
+		'customers',
+		'drinking_water',
+		'yes',
+		'description',
+		'Only in summer'
+	];
+	const body = packedFile(
+		'OHPS',
+		2,
+		Uint8Array.from([
+			...varint(10000),
+			...strings(tags),
+			1,
+			0,
+			...step(1),
+			...step(477165),
+			...step(128411),
+			0,
+			0,
+			tags.length / 2,
+			...tags.keys()
+		])
+	);
+	await page.route(TILE_SERVER + '/' + PLACES_ARCHIVE + '/9/192/137.bin', (route) =>
 		route.fulfill({ headers: CROSS_ORIGIN, body: Buffer.from(body) })
 	);
 }

@@ -1,6 +1,9 @@
+import type { Catalog } from '#lib/general/catalog.ts';
+import type { EditableLine } from '#lib/editor/editable-line.ts';
+import { placeKindName } from '#lib/hikes/hike-figures.ts';
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import { COORDINATE_FACTOR } from '#lib/hikes/polyline.ts';
-import type { SharedHike } from '#lib/hikes/share-document.ts';
+import type { SharedHike, SharedPlace } from '#lib/hikes/share-document.ts';
 import type { LibraryHike, Summary } from './hike-library.ts';
 
 type Snapshot = Omit<LibraryHike, 'id' | 'date' | 'tint'> & {
@@ -15,6 +18,19 @@ export interface Candidate {
 	/** Keep the editor’s established key even when refused tracks precede this one. */
 	readonly drawableIndex?: number;
 	readonly trackName?: string | null;
+	/** The file's original labels keep copy identity independent of the display language. */
+	readonly trackPlaces?: LibraryHike['places'];
+}
+
+// Display-only flags cannot enter a stored record. The original property order
+// and English fallback names are also part of older file keys.
+export function fileLabels(line: EditableLine, t?: Catalog) {
+	const trackPlaces: SharedPlace[] = [];
+	const places = line.places.map(({ unnamed, ...place }) => {
+		trackPlaces.push(place);
+		return unnamed && t ? { ...place, name: placeKindName(place.kind, t) } : place;
+	});
+	return { trackPlaces, places, title: line.unnamed && t ? t.hike : line.title };
 }
 
 export function shared(
@@ -118,7 +134,13 @@ export async function copyKey(candidate: Candidate, digest: Digest, signal: Abor
 	}
 	const identity =
 		source.kind === 'file'
-			? [candidate.drawableIndex ?? source.track, startsAt, candidate.trackName, notes, places]
+			? [
+					candidate.drawableIndex ?? source.track,
+					startsAt,
+					candidate.trackName,
+					notes,
+					candidate.trackPlaces ?? places
+				]
 			: (original ?? [
 					candidate.fragment,
 					places.map(({ latitude, longitude, name, kind }) => [

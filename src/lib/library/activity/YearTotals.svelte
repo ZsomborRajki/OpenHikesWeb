@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { fill } from '#lib/general/catalog.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import { formatMovingTime } from '#lib/general/formatting.ts';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import MonthChart from './MonthChart.svelte';
 	import type { Totals } from './totals.ts';
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { data, href }: { data: Totals; href: (address: string, record: string) => string } =
 		$props();
 	const units = useUnits();
@@ -12,6 +16,7 @@
 	const climb = (sum: Totals['all']) => format.elevation(sum.climb);
 	const moving = (seconds: number) => formatMovingTime(seconds, units.locale);
 	const number = (count: number) => count.toLocaleString(units.locale);
+	const records = $derived({ Longest: t.longest, Highest: t.highest, Steepest: t.steepest });
 </script>
 
 {#snippet tile(title: string, text: string, previous?: string)}
@@ -24,24 +29,28 @@
 
 {#snippet figures(sum: Totals['all'], previous?: Totals['all'])}
 	<div class="tiles">
-		{@render tile('Climb', climb(sum), previous && climb(previous))}
-		{@render tile('Moving time', moving(sum.moving), previous && moving(previous.moving))}
-		{@render tile('Hikes', number(sum.hikes), previous && number(previous.hikes))}
-		{@render tile('Trails', number(sum.trails), previous && number(previous.trails))}
+		{@render tile(t.climb, climb(sum), previous && climb(previous))}
+		{@render tile(t.totalMoving, moving(sum.moving), previous && moving(previous.moving))}
+		{@render tile(t.hikes, number(sum.hikes), previous && number(previous.hikes))}
+		{@render tile(t.trails, number(sum.trails), previous && number(previous.trails))}
 	</div>
 {/snippet}
 
-{#snippet record(label: string, winner: Totals['longest'], value: (value: number) => string)}
+{#snippet record(
+	id: 'Longest' | 'Highest' | 'Steepest',
+	winner: Totals['longest'],
+	value: (value: number) => string
+)}
 	{#if winner}
 		<li>
-			<a id={'record-' + label} href={href(winner.entry.address, label)}>
-				<span>{label} · {value(winner.value)}</span><strong>{winner.entry.title}</strong>
+			<a id={'record-' + id} href={href(winner.entry.address, id)}>
+				<span>{records[id]} · {value(winner.value)}</span><strong>{winner.entry.title}</strong>
 			</a>
 		</li>
 	{/if}
 {/snippet}
 
-<h2>{data.year} so far</h2>
+<h2>{fill(t.soFar, { year: data.year })}</h2>
 <div class="distance">
 	<strong>{distance(data.thisYear.distance)}</strong>
 	{#if data.highlight}
@@ -50,42 +59,40 @@
 			class="bar"
 			style:width={String(data.highlight.current * 100) + '%'}
 		></div>
-		<p>{distance(data.lastByNow.distance)} by this time in {data.lastYear}</p>
+		<p>{fill(t.lastByNow, { distance: distance(data.lastByNow.distance), year: data.lastYear })}</p>
 		<div
 			aria-hidden="true"
 			class="bar previous"
 			style:width={String(data.highlight.previous * 100) + '%'}
 		></div>
 		{#if data.highlight.standing === 'level'}
-			<p>You’ve hiked about as far as this time last year.</p>
+			<p>{t.aboutAsFar}</p>
 		{:else if data.highlight.standing === 'ahead'}
-			<p>You’ve hiked farther than you had by this time last year.</p>
+			<p>{t.farther}</p>
 		{:else}
-			<p>You’ve hiked less than you had by this time last year.</p>
+			<p>{t.lessFar}</p>
 		{/if}
 	{/if}
 </div>
 {#if data.thisYear.hikes || data.last.hikes}
 	<MonthChart {data} />
 {:else}
-	<p>No hikes this year or last year.</p>
+	<p>{t.noRecent}</p>
 {/if}
 {@render figures(data.thisYear, data.last)}
 {#if data.last.hikes}
-	<p>Last year’s monthly distances and figures cover the full year.</p>
+	<p>{t.fullYear}</p>
 {/if}
-<h2>Records</h2>
+<h2>{t.records}</h2>
 <GroupedList>
 	{@render record('Longest', data.longest, distance)}
 	{@render record('Highest', data.highest, (value) => format.elevation(value))}
-	{@render record(
-		'Steepest',
-		data.steepest,
-		() => format.elevation(data.steepest?.entry.climb ?? 0) + ' up'
+	{@render record('Steepest', data.steepest, () =>
+		fill(t.distanceUp, { distance: format.elevation(data.steepest?.entry.climb ?? 0) })
 	)}
 </GroupedList>
-<p>Steepest compares climb per distance on hikes of at least {format.axisDistance(1000, true)}.</p>
-<h2>All Time</h2>
+<p>{fill(t.steepestHint, { distance: format.axisDistance(1000, true) })}</p>
+<h2>{t.allTime}</h2>
 <div class="distance"><strong>{distance(data.all.distance)}</strong></div>
 {@render figures(data.all)}
 

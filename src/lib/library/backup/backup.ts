@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 import { checkJson, recordJson, smallJson } from './json.ts';
 import * as z from 'zod/mini';
 import { gpxDocument } from '#lib/hikes/gpx/gpx-writer.ts';
@@ -29,7 +30,7 @@ const partSchema = z.strictObject({
 	first: z.int().check(z.positive()),
 	total: z.int().check(z.positive())
 });
-type Part = z.infer<typeof partSchema>;
+export type Part = z.infer<typeof partSchema>;
 type Selection = null | readonly Version[] | { previous: Part; remaining: readonly Version[] };
 export type TransferInput = Blob | Selection;
 export type BackupResult =
@@ -196,7 +197,13 @@ async function webRows(zip: Zip, count: number, protectedKeys: boolean) {
 	return rows;
 }
 
-async function readBackup(file: Blob, unpack: Unpack, newId: () => string, passphrase: string) {
+async function readBackup(
+	file: Blob,
+	unpack: Unpack,
+	newId: () => string,
+	passphrase: string,
+	text?: Catalog
+) {
 	const zip = await entries(file, unpack);
 	requireValid(zip.paths[0] === 'library.json');
 	const header = z
@@ -209,7 +216,7 @@ async function readBackup(file: Blob, unpack: Unpack, newId: () => string, passp
 	const part = header.version !== 1 ? header.part : undefined;
 	if (part) checkPart(part, hikeCount);
 	const rows = android
-		? (await androidHikes(zip, hikeCount)).map((hike) => ({ address: newId(), hike }))
+		? (await androidHikes(zip, hikeCount, text)).map((hike) => ({ address: newId(), hike }))
 		: await webRows(zip, hikeCount, header.version === 3);
 	requireValid(new Set(rows.map((row) => row.address)).size === rows.length);
 	requireValid(new Set(rows.map((row) => row.hike.id)).size === rows.length);
@@ -289,12 +296,16 @@ export async function transfer(
 	file: TransferInput,
 	unpack: Unpack,
 	newId: () => string,
-	options: { limit?: number; passphrase?: string } = {}
+	options: { limit?: number; passphrase?: string; text?: Catalog } = {}
 ): Promise<BackupResult> {
 	try {
 		const passphrase = options.passphrase ?? '';
 		return file instanceof Blob
-			? await restore(library, () => readBackup(file, unpack, newId, passphrase), newId)
+			? await restore(
+					library,
+					() => readBackup(file, unpack, newId, passphrase, options.text),
+					newId
+				)
 			: await snapshot(library, file, newId, {
 					limit: options.limit ?? maxBytes,
 					passphrase

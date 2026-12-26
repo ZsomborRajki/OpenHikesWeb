@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 //
 // The map, as the rest of the app is allowed to know it.
 //
@@ -179,8 +180,19 @@ export interface MapCamera {
 
 /** The uncovered rectangle, with longitudes continuous across the date line. */
 export interface MapArea {
+	/** 512-pixel Mercator zoom, when reported by a map. */
+	readonly zoom?: number;
 	readonly center: Coordinate;
 	readonly bounds: Bounds;
+}
+
+/** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
+export const MAXIMUM_ZOOM = 18;
+export const MAP_FOCUS_ID = 'map-keyboard';
+
+export interface MapPosition {
+	readonly center: Coordinate;
+	readonly zoom: number;
 }
 
 export type RoutePress = (routes: MarkedRoute[], at: Coordinate) => void;
@@ -191,8 +203,9 @@ export interface RouteLayer {
 }
 
 export interface MapSurface {
-	/** Only the vector map needs its paint updated beyond CSS. */
+	/** Refresh paint that does not follow CSS automatically. */
 	setDark?(dark: boolean): void;
+	setLanguage?(locale: string, text: Catalog): void;
 	/** Only maps with basemap point labels need this. */
 	setElevationFeet?(feet: boolean): void;
 	readonly routes?: RouteLayer;
@@ -202,6 +215,8 @@ export interface MapSurface {
 	zoomBy(step: 1 | -1): void;
 	/** Return to this view after the reader closes a preview. */
 	saveView(): () => void;
+	/** Center the exposed map on the place in an address. */
+	moveTo(position: MapPosition): void;
 	/** Report the camera now and on every change until the caller stops listening. */
 	observeCamera(report: (camera: MapCamera) => void): () => void;
 	/**

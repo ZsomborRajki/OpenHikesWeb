@@ -1,3 +1,4 @@
+import { forgetMaps } from './map-store.ts';
 import { ShareLinks } from './share-links.ts';
 import { allLinks, mergeKeys, type LinkRecord } from './link-records.ts';
 import { snapshot, unlock } from './protected-links.ts';
@@ -13,7 +14,23 @@ async function readPair(tx: IDBTransaction, id: string) {
 	return checked(summary, detail);
 }
 
-async function change(tx: IDBTransaction, changes: Change[], keys: LinkRecord[]) {
+function newLine(current: Records, next: Records | null) {
+	if (!next) return true;
+	const route = next.detail.route;
+	return (
+		current.detail.route.length !== route.length ||
+		current.detail.route.some((point, i) => {
+			const other = route[i];
+			return (
+				point.latitude !== other?.latitude ||
+				point.longitude !== other.longitude ||
+				!!point.startsSegment !== !!other.startsSegment
+			);
+		})
+	);
+}
+
+async function checkLinks(tx: IDBTransaction, changes: Change[], keys: LinkRecord[]) {
 	const deleting = new Set(changes.filter((c) => c.next === null).map((c) => c.id));
 	if (deleting.size && (await allLinks(tx)).some((row) => deleting.has(row.owner)))
 		throw new Error('withdrawal');
@@ -22,14 +39,19 @@ async function change(tx: IDBTransaction, changes: Change[], keys: LinkRecord[])
 		if (keys.some((row) => !owners.has(row.owner))) throw new Error('conflict');
 		await mergeKeys(tx, keys);
 	}
+}
+async function change(tx: IDBTransaction, changes: Change[], keys: LinkRecord[]) {
+	await checkLinks(tx, changes, keys);
 	const summaries = tx.objectStore('summaries');
 	const details = tx.objectStore('details');
 	const removed: Records[] = [];
+	const release = new Set<string>();
 	for (const change of changes) {
 		const { id, next } = change;
 		const current = await readPair(tx, id);
 		compare(current, change);
 		if (next === undefined) continue;
+		if (current && newLine(current, next)) release.add(id);
 		if (next) {
 			summaries.put(next.summary);
 			details.put(next.detail);
@@ -39,6 +61,7 @@ async function change(tx: IDBTransaction, changes: Change[], keys: LinkRecord[])
 			details.delete(id);
 		}
 	}
+	await forgetMaps(tx, release);
 	const settings = tx.objectStore('settings');
 	const firstSave =
 		changes.some(({ next }) => !!next) &&

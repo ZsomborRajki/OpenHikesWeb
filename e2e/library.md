@@ -110,3 +110,21 @@ const { IndexedDBHikeLibrary } =
 console.log(await new IndexedDBHikeLibrary().load('check'));
 await navigator.storage.persisted();
 ```
+
+## Installed build and offline maps
+
+The private production build needs a separate physical-device check.
+Run the procedure above again with the built app on fresh private HTTPS
+origins, keeping all external traffic blocked and answering tile requests
+with test fixtures. Install from Safari before importing a synthetic GPX
+in the standalone window. Record the observed icon, launch path, display
+mode, browser versus installed storage, and persistence result for each
+device. Save a map and record its size. In airplane mode, fully close
+and relaunch, open the list, hike and chart, pan along the route, and
+verify the vector background and hiking routes. Repeat after eight days
+of Safari use with the same controls. Check that deleting a hike releases
+only unshared tiles, that browser data clearing removes downloads, and
+that updating the build leaves another tab’s work intact. Record failures
+and storage pressure separately. These checks are pending. They give no
+evidence of Google sign-in or cross-device recovery. The independent
+[two-client Drive test](../scripts/drive/README.md) is still required.

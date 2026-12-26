@@ -131,7 +131,27 @@ describe('IndexedDB storage', () => {
 		const result = value(await library(factory).load(hike.id));
 		expect(result.hike.analysis).toEqual({ ...analysis, surfaceRuns: [] });
 	});
-	it.each([1, 7])(
+	it('upgrades a v4 library before allowing map ownership and fences older writers', async () => {
+		const factory = new IDBFactory();
+		const old = factory.open(databaseName, 4);
+		const row = split(walk(), 'old', crypto.randomUUID());
+		old.onupgradeneeded = () => {
+			const summaries = old.result.createObjectStore('summaries', { keyPath: 'id' });
+			summaries.createIndex('address', 'address', { unique: true });
+			const oldSummary = { ...row.summary };
+			Reflect.deleteProperty(oldSummary, 'outing');
+			summaries.put(oldSummary);
+			old.result.createObjectStore('details', { keyPath: 'id' }).put(row.detail);
+			old.result.createObjectStore('settings', { keyPath: 'id' });
+		};
+		await readRequest(old);
+		old.result.close();
+		expect(value(await library(factory).load('lake')).revision).toBe('old');
+		await expect(readRequest(factory.open(databaseName, 4))).rejects.toMatchObject({
+			name: 'VersionError'
+		});
+	});
+	it.each([1, 8])(
 		'leaves a database of version %i alone when it cannot read it',
 		async (version) => {
 			const factory = new IDBFactory();

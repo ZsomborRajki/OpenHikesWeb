@@ -1,4 +1,13 @@
-import { split, validSummary, validHike, withSurfaceRuns, upgradedSummary } from '../records.ts';
+import { mapMigration } from './map-index.ts';
+import {
+	type Records,
+	checked,
+	split,
+	validSummary,
+	validHike,
+	withSurfaceRuns,
+	upgradedSummary
+} from '../records.ts';
 
 export const databaseName = 'openhikes-library';
 const legacy = ['summaries', 'details', 'settings'];
@@ -28,11 +37,13 @@ function checkStores(transaction: IDBTransaction, names: string[], indexed = tru
 	}
 }
 
-function upgradePairs(tx: IDBTransaction, indexed: boolean) {
-	checkStores(tx, legacy, indexed);
+function upgradePairs(tx: IDBTransaction, version: number) {
+	const indexed = version >= 3;
+	checkStores(tx, version === 6 ? stores : legacy, indexed);
 	const summaries = tx.objectStore('summaries');
 	const details = tx.objectStore('details');
 	if (!indexed) summaries.createIndex('address', 'address', { unique: true });
+	const maps = version >= 5 ? mapMigration(tx) : undefined;
 	const count = details.count();
 	let seen = 0;
 	const request = summaries.openCursor();
@@ -40,14 +51,19 @@ function upgradePairs(tx: IDBTransaction, indexed: boolean) {
 		const cursor = request.result;
 		if (!cursor) {
 			if (count.result !== seen) tx.abort();
+			else maps?.finish();
 			return;
 		}
 		const pair = details.get(cursor.key);
 		pair.onsuccess = () => {
 			try {
-				cursor.update(
-					upgradedSummary(cursor.value, pair.result, indexed ? null : crypto.randomUUID())
-				);
+				// Earlier private builds of both v5 and v6 predate the outing projection.
+				if (version >= 5 && validSummary(cursor.value)) checked(cursor.value, pair.result);
+				else
+					cursor.update(
+						upgradedSummary(cursor.value, pair.result, indexed ? null : crypto.randomUUID())
+					);
+				maps?.visit(pair.result as Records['detail']);
 				seen++;
 				cursor.continue();
 			} catch {
@@ -61,12 +77,8 @@ function upgradePairs(tx: IDBTransaction, indexed: boolean) {
 // transaction. Any bad row or failed write rolls back the whole upgrade.
 function upgrade(transaction: IDBTransaction, version: number) {
 	const db = transaction.db;
-	if (version === 5) {
-		checkStores(transaction, legacy);
-		return;
-	}
 	if (version >= 2) {
-		upgradePairs(transaction, version >= 3);
+		upgradePairs(transaction, version);
 		return;
 	}
 	if (version === 1) checkStores(transaction, ['hikes']);
@@ -96,7 +108,7 @@ function upgrade(transaction: IDBTransaction, version: number) {
 
 function open(factory: IDBFactory): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
-		const request = factory.open(databaseName, 6);
+		const request = factory.open(databaseName, 7);
 		let blocked = false;
 		let failure: unknown;
 		request.onblocked = () => {
@@ -113,7 +125,8 @@ function open(factory: IDBFactory): Promise<IDBDatabase> {
 				if (blocked) transaction.abort();
 				else {
 					upgrade(transaction, event.oldVersion);
-					transaction.db.createObjectStore('withdrawals', { keyPath: 'id' });
+					if (event.oldVersion < 6)
+						transaction.db.createObjectStore('withdrawals', { keyPath: 'id' });
 				}
 			} catch (error) {
 				failure = error;

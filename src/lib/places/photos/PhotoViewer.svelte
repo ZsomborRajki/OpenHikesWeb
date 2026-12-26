@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { formatPercent } from '#lib/general/formatting.ts';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { onMount } from 'svelte';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -9,6 +12,9 @@
 	import type { Gallery, Picture } from './gallery.svelte.ts';
 	import Credit from './Credit.svelte';
 	import MediaRetry from './MediaRetry.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	let { gallery, picture }: { gallery: Gallery; picture: Picture } = $props();
 	let dialog: HTMLDialogElement;
@@ -172,7 +178,7 @@
 
 <dialog
 	bind:this={dialog}
-	aria-label="Photos"
+	aria-label={t.photos}
 	onkeydown={key}
 	oncancel={(event) => {
 		event.preventDefault();
@@ -180,16 +186,18 @@
 	}}
 >
 	<header>
-		<button type="button" aria-label="Close" onclick={close}><X /></button>
-		<button type="button" aria-label="Zoom out" onclick={() => zoom(scale / 1.5)}><Minus /></button>
+		<button type="button" aria-label={t.close} onclick={close}><X /></button>
+		<button type="button" aria-label={t.zoomOut} onclick={() => zoom(scale / 1.5)}>
+			<Minus />
+		</button>
 		<button
 			type="button"
-			aria-label="{Math.round(scale * 100)}%, reset zoom"
+			aria-label={fill(t.photoZoom, { percent: formatPercent(scale, language.locale) })}
 			onclick={() => zoom(1)}
 		>
-			{Math.round(scale * 100)}%
+			{formatPercent(scale, language.locale)}
 		</button>
-		<button type="button" aria-label="Zoom in" onclick={() => zoom(scale * 1.5)}><Plus /></button>
+		<button type="button" aria-label={t.zoomIn} onclick={() => zoom(scale * 1.5)}><Plus /></button>
 		<button
 			type="button"
 			onclick={() => {
@@ -198,7 +206,7 @@
 				gallery.show(selected);
 			}}
 		>
-			Show on Map
+			{t.showPhoto}
 		</button>
 	</header>
 	<div
@@ -228,14 +236,16 @@
 	</div>
 	<footer>
 		{#if count > 1}
-			<button type="button" aria-label="Previous photo" onclick={() => move(-1)}>
+			<button type="button" aria-label={t.previousPhoto} onclick={() => move(-1)}>
 				<ChevronLeft />
 			</button>
 		{/if}
 		<div aria-live="polite" aria-atomic="true">
-			<p>{index + 1} of {count} · <bdi>{picture.photo.title}</bdi></p>
+			<p>
+				{fill(t.photoIndex, { number: index + 1, total: count })} · <bdi>{picture.photo.title}</bdi>
+			</p>
 			<Credit photo={picture.photo} />
-			{#if scale > 1}<small>Use Shift and the arrow keys to pan.</small>{/if}
+			{#if scale > 1}<small>{t.panKeys}</small>{/if}
 			{#if failed}
 				<MediaRetry
 					media={gallery.media}
@@ -243,12 +253,12 @@
 						dialog.querySelector('button')?.focus();
 						attempt++;
 					}}
-					label="Retry Larger Photo"
+					label={t.retryLarge}
 				/>
 			{/if}
 		</div>
 		{#if count > 1}
-			<button type="button" aria-label="Next photo" onclick={() => move(1)}>
+			<button type="button" aria-label={t.nextPhoto} onclick={() => move(1)}>
 				<ChevronRight />
 			</button>
 		{/if}

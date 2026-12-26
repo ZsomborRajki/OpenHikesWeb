@@ -1,3 +1,4 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 // Android LibraryArchiveFormat.kt v1. Project a hike onto the fields
 // My Hikes can display. Never follow URLs or open the photo originals.
 import { recordArray } from '../record-array.ts';
@@ -92,7 +93,7 @@ function words(value: string | null | undefined) {
 	return trimmed;
 }
 
-function project(hike: AndroidHike, index: number): LibraryHike {
+function project(hike: AndroidHike, index: number, t?: Catalog): LibraryHike {
 	const current = line(hike.route);
 	const { originalRoute, distanceMeters, durationSeconds } = hike;
 	return {
@@ -116,7 +117,7 @@ function project(hike: AndroidHike, index: number): LibraryHike {
 				latitude: lat,
 				longitude: lon,
 				kind,
-				name: words(name) ?? placeKindName(kind),
+				name: words(name) ?? placeKindName(kind, t),
 				note: note ?? null
 			};
 		})
@@ -139,7 +140,7 @@ async function photoEntries(zip: Zip, dir: string, next: number) {
 }
 
 const completion = z.strictObject({ hikeCount: z.int(), photoCount: z.int() });
-export async function androidHikes(zip: Zip, count: number) {
+export async function androidHikes(zip: Zip, count: number, t?: Catalog) {
 	const rows: LibraryHike[] = [];
 	let photos = 0;
 	let next = 1;
@@ -157,7 +158,7 @@ export async function androidHikes(zip: Zip, count: number) {
 		photos += found.size;
 		for (const { file } of hike.photos ?? []) if (file) requireValid(found.delete(file));
 		requireValid(zip.paths[next++] === path);
-		rows.push(project(hike, index));
+		rows.push(project(hike, index, t));
 	}
 	const end = 'library-complete.json';
 	requireValid(zip.paths[next] === end && zip.paths.length === next + 1);

@@ -1,11 +1,15 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 import type { Refusal, Imported } from './import-file.ts';
 interface Selection {
 	files: File[];
-	refused: string[];
+	refused: (string | null)[];
 }
 interface Services {
 	drop: (data: DataTransfer, signal: AbortSignal) => Promise<Selection>;
-	open: (signal: AbortSignal) => { read: (file: File) => Promise<Imported>; close: () => void };
+	open: (
+		signal: AbortSignal,
+		text: Catalog
+	) => { read: (file: File) => Promise<Imported>; close: () => void };
 }
 export class ImportGpx {
 	#active = $state<AbortController | null>(null);
@@ -40,7 +44,7 @@ export class ImportGpx {
 		this.#active?.abort();
 	}
 
-	async start(input: File[] | DataTransfer) {
+	async start(input: File[] | DataTransfer, text: Catalog) {
 		if (this.busy) return;
 		const controller = new AbortController();
 		this.#active = controller;
@@ -60,7 +64,7 @@ export class ImportGpx {
 			for (const file of files) {
 				if (controller.signal.aborted) break;
 				try {
-					worker ??= this.services.open(controller.signal);
+					worker ??= this.services.open(controller.signal, text);
 					const result = await worker.read(file);
 					this.#added += result.added;
 					for (const failure of result.refused) failures.push(failure);
@@ -70,7 +74,7 @@ export class ImportGpx {
 				if (!this.stopping) this.#done++;
 			}
 		} catch {
-			failures.push({ name: 'Folder', problem: 'file' });
+			failures.push({ problem: 'file' });
 		} finally {
 			worker?.close();
 			this.#stopped = controller.signal.aborted;

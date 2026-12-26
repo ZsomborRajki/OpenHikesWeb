@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Measurements, formatMovingTime } from '#lib/general/formatting.ts';
 import { regionalUnits } from '#lib/general/units.ts';
+import { UnitSettings } from '#lib/general/unit-settings.svelte.ts';
 import { walk } from '../library.fixtures.ts';
 import { split, checked } from '../records.ts';
 import { editedHike, revertedHike } from '../route-change.ts';
@@ -28,6 +29,26 @@ function report(rows: (typeof row)[]) {
 }
 
 describe('LibraryTotals and LibraryHistory', () => {
+	it('keeps the browser’s calendar boundaries when the display language changes', () => {
+		const browser = 'en-US-u-ca-hebrew';
+		let display = browser;
+		const units = new UnitSettings(browser, () => display);
+		const today = new Date(2026, 2, 15, 10);
+		const rows = [hike('fall', new Date(2025, 10, 1, 10), 3000)];
+		const entries = outings(rows, today.getTime());
+		const original = totals(entries, today, units.calendarLocale);
+		const months = history(entries, units.calendarLocale);
+		expect(original.thisYear.distance).toBe(3000);
+		display = 'de';
+		const translated = totals(entries, today, units.calendarLocale);
+		const translatedMonths = history(entries, units.calendarLocale);
+		expect(new Intl.Locale(units.calendarLocale).language).toBe('de');
+		expect(translated.thisYear).toEqual(original.thisYear);
+		expect(translated.lastYear).toContain('5785');
+		expect(translatedMonths[0]?.start).toBe(months[0]?.start);
+		expect(translatedMonths[0]?.rows[0]?.date).not.toBe(months[0]?.rows[0]?.date);
+		expect(nextChange(rows, today, units.calendarLocale)).toBe(nextChange(rows, today, browser));
+	});
 	it('uses Foundation tie rounding for the units actually shown', () => {
 		expect(formatMovingTime(2.5, 'en')).toBe('2 sec');
 		expect(formatMovingTime(3.5, 'en')).toBe('4 sec');

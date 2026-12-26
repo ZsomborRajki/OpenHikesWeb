@@ -53,7 +53,7 @@ describe('Dropped GPX files', () => {
 		];
 		expect(await droppedFiles(drop(items), new AbortController().signal)).toEqual({
 			files: [first, second],
-			refused: ['File', 'locked']
+			refused: [null, 'locked']
 		});
 	});
 	it('can stop while a page arrives and handles both file-only fallback forms', async () => {
