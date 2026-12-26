@@ -1,3 +1,4 @@
+import { packedFile } from '#lib/tiles/packed-bytes.fixtures.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { InMemorySquareSource } from '#lib/tiles/adapters/in-memory-square-source.ts';
@@ -41,6 +42,15 @@ function sharedEdge(a: ReliefGrid, b: ReliefGrid, vertical: boolean) {
 }
 
 describe('terrain tiles from the elevation archive', () => {
+	it('refuses oversized squares before allocating the unpacked body', async () => {
+		const inflate = vi.fn(inflateRaw);
+		const squares = new InMemorySquareSource({
+			[key]: packedFile('OHEL', 1, new Uint8Array(405011))
+		});
+		const tiles = new ReliefTiles({ squares, inflate }, () => 'one');
+		expect(await tiles.tile(tileAt(19), signal)).toMatchObject({ partial: true });
+		expect(inflate).not.toHaveBeenCalled();
+	});
 	it('draws identical ground for both neighbors through the scaling margin', async () => {
 		const squares = new InMemorySquareSource({ [key]: file });
 		const read = vi.spyOn(squares, 'square');
@@ -68,6 +78,17 @@ describe('terrain tiles from the elevation archive', () => {
 		version = 'two';
 		expect((await tiles.tile(tile, signal)).archive).toBe('two');
 		expect(inflate).toHaveBeenCalledTimes(2);
+	});
+	it('shares a complete native grid between shading and ground until retirement', async () => {
+		let archive = 'one';
+		const squares = new InMemorySquareSource({ [key]: file });
+		const tiles = reader(squares, () => archive);
+		const tile = tileAt(14);
+		const [first, other] = await Promise.all([gridOf(tiles, tile), gridOf(tiles, tile)]);
+		expect(other).toBe(first);
+		expect(await gridOf(tiles, tile)).toBe(first);
+		archive = 'two';
+		expect(await gridOf(tiles, tile)).not.toBe(first);
 	});
 	it('keeps available heights, leaves a gap for unknown squares and asks for those again', async () => {
 		const squares = new InMemorySquareSource({

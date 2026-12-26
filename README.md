@@ -1,13 +1,22 @@
 # OpenHikes Web
 
-Where hikes shared from OpenHikes, the hiking app for
-[iOS](https://github.com/ZsomborRajki/OpenHikes) and
-[Android](https://github.com/ZsomborRajki/OpenHikesAndroid), open, and where a
-trail can be drawn or a route edited for it:
-[openhikes.app](https://openhikes.app).
+[OpenHikes](https://openhikes.app) opens on a map and a list of waymarked
+**Trails**. Search for a walk or a place, choose **Make a Trail** to draw
+your own or **Import GPX** to edit a file in your browser. The **Trails**
+button takes you back to your results. Download a GPX file before leaving
+the editor to keep your changes.
 
-A hiker shares a hike from the app and sends the link. Whoever opens it sees
-the hike without installing anything:
+Move the map on the front page and the address keeps the approximate map
+center and zoom, even if you used **My Location**. Reopen that address to
+return to the same place. The browser keeps the part after `#` out of
+requests to the server. Anyone you share the full address with can see
+that place too.
+
+A hiker can also share a hike from OpenHikes for
+[iOS](https://github.com/ZsomborRajki/OpenHikes) or
+[Android](https://github.com/ZsomborRajki/OpenHikesAndroid).
+A shared link opens straight to the hike. Choose **Trails** to explore the
+map. The link shows the hike without installing anything.
 
 - **The line on the OpenHikes map**, with its start, its finish and its
   places. Zoom in or out, read distances on the scale, or choose Fit to
@@ -20,10 +29,15 @@ the hike without installing anything:
 - **What it runs on**: how much of it is paved, gravel, ground or rock, and
   how much is at each difficulty grade, as OpenStreetMap maps its trails.
 - **Its figures**: distance, climb, the highest and lowest points, and the
-  time it took or should take.
+  time it took or should take. A timed walk can also show overall and
+  moving average speeds and each segment between pauses with its distance,
+  time, speed and climb. Speeds use the figures and times in the link.
+  The fastest sustained speed is an estimate because a shared route can
+  have fewer points and filled-in times.
 - **Its elevation**. Move along the chart to read the distance, height,
-  grade and surface at the point marked on the map. Drag across a stretch
-  to zoom the chart and map together. On the keyboard, use the arrows
+  grade and surface at the point marked on the map, plus elapsed time on
+  timed walks. Drag across a stretch to zoom the chart and map together.
+  On the keyboard, use the arrows
   and press Enter at each end. Escape cancels a selection. **Reset Zoom**
   and **Fit to Trail** bring back the full hike.
 - **The hiker's notes**, when they chose to share them.
@@ -42,6 +56,10 @@ appearance to keep it, or turn **Match device appearance** back on.
 Zoom in on a terrain map for shaded slopes and contour lines. The heights
 follow your **Units** setting. Your choice of map lasts until reload.
 
+On either terrain map, turn on **3D Terrain** in **Map Modes** to raise the
+ground. Right-drag, use two fingers, or focus the map and hold Shift while
+pressing an arrow key to tilt and rotate. Turn 3D off to return north up.
+
 Only selecting **OSM Carto** loads tiles directly from OpenStreetMap.
 Opening the picker uses local previews.
 
@@ -49,22 +67,22 @@ You can show or hide **Hiking Routes** on any map. They are on by default.
 International routes are red, national blue, regional orange and local
 teal. Select a marked line to see its name and network or open its day
 hike page. On the keyboard, focus the map, use Shift and the arrow keys
-for small steps and press Enter at the ring. While drawing or editing,
+for small steps (Alt or Option in 3D) and press Enter at the ring. While drawing or editing,
 presses still work on your own route.
 
-On the opening screen or in Trails, press **/** to search by name. Use the
+In Trails, press **/** to search by name. Use the
 arrow keys and Enter to open a trail or show a place. Coordinates such as
 `47.63, 12.95` work offline. Choose **Search This Area** to find trails near
 the pin, or **Start a Trail Here** to put the first stop there.
 
-[Browse Trails](https://openhikes.app/trails) shows waymarked day hikes from
+[Trails](https://openhikes.app/trails) shows waymarked day hikes from
 OpenStreetMap, nearest the middle of the visible map first. Move the map
 with a drag or the arrow keys, then choose **Search This Area**. Zoom in
 if the map spans more than 200 km. Use **Filter and Sort** to set a length
 range, look for loops, choose a network or waymark color, or sort by length
 or name. After **Apply** or **Search This Area**, send the page address to
-share the search. It includes the approximate area you searched, even if
-you move the map again. Point at a row or tab to it to highlight
+share the search. It includes the approximate area you searched. Moving
+the map leaves those results in place. Point at a row or tab to it to highlight
 its line. Open a row or press a line to see the trail, its waymark and
 who maintains it. The address opens the same trail again. See the climb,
 walking time and trail surface, color the line by steepness or difficulty,
@@ -84,7 +102,10 @@ Anyone can also make a trail at [openhikes.app/make](https://openhikes.app/make)
 - **Choose Start**, **Choose Destination** and **Add Stop** let you search by
   name, enter coordinates or use My Location. You can also click the map or
   use **Search This Area** to choose a hut, spring or summit.
-- Each leg between two stops follows the
+- Turn on **Draw** and drag with a finger, pen or mouse. Zoom in to follow
+  mapped paths. Dashed stretches keep the line you drew. Use two fingers
+  to move the map or the wheel to zoom. Turn Draw off to drag a stop.
+- Each leg between two stops you add individually follows the
   paths mapped in OpenStreetMap, or runs straight with Follow Paths off.
 - **Change it on the map**: drag a stop, click the line to put a stop between
   two others, or click a fainter way beside a leg to take it instead. Every
@@ -118,7 +139,7 @@ removes the focused stop. Escape cancels a drag or lets go of the line.
 Back and Forward still take you between pages.
 
 A shared link works for as long as the hiker shares it. The page’s address
-keeps the current stops of a drawing or the current edit of a shared hike.
+keeps the stops and lines you draw or the current edit of a shared hike.
 Reloading the page restores that version. Anyone you send the address to
 can open it too. Undo and Redo keep earlier versions only in the page’s
 memory. Reloading or closing the page clears that history and any GPX file

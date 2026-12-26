@@ -3,7 +3,7 @@ import { inflateRaw } from '#lib/tiles/adapters/deflate-raw.ts';
 import { serveTiles, source } from './tile-worker.ts';
 
 const tiles = new RouteTiles(source, inflateRaw, () => source.archive('routes'));
-serveTiles(async (tile, signal) => {
+serveTiles('routes', async (tile, signal) => {
 	const result = await tiles.tile(tile, signal);
 	return { ...result, data: result.data.slice().buffer };
 });

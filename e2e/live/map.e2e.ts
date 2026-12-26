@@ -8,6 +8,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { checkDrawing } from './map-drawing.ts';
 import { hasMapColors } from './map-colors.ts';
 import { serveTileServer } from '../support/tiles.ts';
 import { stubServices } from './services.ts';
@@ -128,8 +129,9 @@ test('moves to the archives the manifest names when the first it was given are a
 			route.fulfill({ status: 410, headers: CROSS_ORIGIN, body: 'No such archive' })
 		);
 
-	// The welcome map frames nothing new once it stands, so only its first tiles can tell it.
-	await page.goto('/');
+	// Keep the map too wide for a trail search, which reads its own manifest.
+	await page.goto('/#map=47.000,10.000,5.00');
+	await expect(page.getByText(/Zoom in to search/)).toBeVisible();
 
 	await expect
 		.poll(() => requested.some((url) => /\/planet-\d{8}\/\d+\/\d+\/\d+\.mvt$/.test(url)))
@@ -313,7 +315,7 @@ test('zooms around a fix on the visible map and returns to the hike', async ({ p
 	const before = await centerOf(dot);
 	const label = await scale.innerText();
 	await page.getByText(/^Units ·/).press('Enter');
-	const roads = page.getByRole('combobox', { name: 'Distance, elevation and wind' });
+	const roads = page.getByRole('combobox', { name: 'Distance, elevation, speed and wind' });
 	await roads.selectOption('us');
 	await expect(scale).toHaveText(/(mi|ft)\s*$/);
 	await expect(
@@ -483,6 +485,10 @@ test('reads rendered hiking routes and switches them off and on with the keyboar
 	await toggle.press('Space');
 	await page.keyboard.press('Escape');
 	await expect.poll(() => localRoute(page), { timeout: 30000 }).not.toBeNull();
+});
+
+test('Draw captures a line on MapLibre without taking over wheel zoom', async ({ page }) => {
+	await checkDrawing(page);
 });
 
 test('repaints the same camera, forest, water and shaded hike in both appearances', async ({
