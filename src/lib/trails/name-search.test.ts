@@ -26,6 +26,11 @@ describe('the search field', () => {
 		expect(matchHikes(hikes, 'kuhr')).toEqual([hike]);
 		expect(matchHikes(hikes, 'thic')).toEqual(hikes);
 		expect(matchHikes(hikes, ' ')).toEqual([]);
+		expect(matchHikes(hikes, 'hick')).toEqual([]);
+	});
+	it('finds a Japanese peak inside a note without spaces', () => {
+		const hike = { id: 'a', name: '秋', notes: '名古屋から御在所岳を目指す', places: [] };
+		expect(matchHikes([hike], '御在所岳')).toEqual([hike]);
 	});
 	it('never asks for any prefix of coordinates', () => {
 		const pair = ' -47.63, +12.95 ';
@@ -69,10 +74,13 @@ describe('the search field', () => {
 		expect(classifyName('a'.repeat(97))).toBe('long');
 		expect(classifyName('a '.repeat(9))).toBe('long');
 	});
-	it('previews the named pin without replacing the prior camera', () => {
+	it('keeps a camera for the same preview and recenters a new search at identical coordinates', () => {
 		const place = { name: 'Lake', latitude: 85.051, longitude: 180 };
 		const result = placeMap(place);
-		expect(result.preview?.north).toBeCloseTo(85.051);
+		expect(result.view).toBe(place);
+		expect(placeMap(place).view).toBe(result.view);
+		expect(placeMap({ ...place }).view).not.toBe(result.view);
+		expect(result.frame?.north).toBeCloseTo(85.051);
 		expect(result.markers).toMatchObject([{ coordinate: place, label: 'Lake' }]);
 	});
 });

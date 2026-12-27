@@ -160,7 +160,7 @@ export async function pressMap(page: Page, across: number, down: number): Promis
  * Where on the page the point `fraction` of the way along `path` is drawn,
  * or `beside` pixels off it to its right, square to the line there.
  */
-async function pointAlong(
+export async function pointAlong(
 	path: Locator,
 	fraction: number,
 	beside = 0
@@ -266,4 +266,64 @@ export async function pressFirstTrail(page: Page, touch: boolean): Promise<void>
 	const { x, y } = await pointAlong(hikeLine(page).first(), 0.5);
 	if (touch) await page.touchscreen.tap(x, y);
 	else await page.mouse.click(x, y);
+}
+
+/** Keep the canvas even while the sketch replaces it with SVG. */
+export async function loseSketchContext(page: Page) {
+	const canvas = await map(page)
+		.locator('canvas')
+		.evaluateHandle((element) => {
+			element.dispatchEvent(new Event('contextlost'));
+			return element;
+		});
+	return async () => {
+		await canvas.evaluate((element) => element.dispatchEvent(new Event('contextrestored')));
+		await canvas.dispose();
+	};
+}
+
+// Find two opaque magenta centers on a horizontal line, separated by
+// clear ground. Read the actual border pixels too, independent of CSS.
+export async function isolatedDots(page: Page) {
+	return map(page)
+		.locator('canvas')
+		.evaluate((canvas: HTMLCanvasElement) => {
+			const { width, height } = canvas;
+			const pixels = canvas.getContext('2d')?.getImageData(0, 0, width, height).data;
+			if (!pixels) return null;
+			let left = width,
+				right = 0,
+				top = height,
+				bottom = 0;
+			const magenta = (i: number) =>
+				pixels[i] === 255 && pixels[i + 1] === 0 && pixels[i + 2] === 255 && pixels[i + 3] === 255;
+			for (let i = 0; i < pixels.length; i += 4) {
+				if (!magenta(i)) continue;
+				const x = (i / 4) % width,
+					y = Math.floor(i / 4 / width);
+				left = Math.min(x, left);
+				right = Math.max(x, right);
+				top = Math.min(y, top);
+				bottom = Math.max(y, bottom);
+			}
+			const row = Math.floor((top + bottom) / 2);
+			const index = (x: number) => 4 * (row * width + x);
+			if (right - left < 20 || pixels[index(Math.floor((left + right) / 2)) + 3] !== 0) return null;
+			const rect = canvas.getBoundingClientRect();
+			const ring = () => {
+				let green = -1;
+				for (let x = left - 1; x >= left - Math.ceil((3 * width) / rect.width); x--) {
+					const edge = index(x);
+					if ((pixels[edge + 3] ?? 0) > 100) green = Math.max(green, pixels[edge + 1] ?? 0);
+				}
+				return green;
+			};
+			const green = ring();
+			if (green < 0) return null;
+			return {
+				border: green > 150 ? 'white' : 'black',
+				x: rect.left + ((left + 1) * rect.width) / width,
+				y: rect.top + ((row + 0.5) * rect.height) / height
+			};
+		});
 }

@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, it, expect, vi } from 'vitest';
 import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
 import { trailFacts } from './curated-trail-facts.ts';
@@ -31,7 +32,7 @@ describe('trail lines', () => {
 		);
 		expect(open).toHaveBeenCalledWith(42);
 		expect(lines[1]?.emphasized).toBe(true);
-		const preview = hikeMapContent({ route, places: [], tint: null }, []);
+		const preview = hikeMapContent(en, { route, places: [], tint: null }, []);
 		expect(preview.frame?.east).toBeCloseTo(180.01);
 		expect(preview.interaction.onLinePress).toBeNull();
 	});

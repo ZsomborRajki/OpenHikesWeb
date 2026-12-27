@@ -33,6 +33,7 @@ for (const input of ['keyboard', 'pointer'] as const) {
 		await expect(scale).toHaveText(label);
 		await expect(dot).toHaveCount(0);
 		await press('My Location');
+		await expect(dot).toHaveText('75 m accuracy');
 		await expect(dot).toBeInViewport();
 		await expect(start).not.toBeInViewport();
 		await context.setGeolocation({ latitude: 41, longitude: 9, accuracy: 20 });

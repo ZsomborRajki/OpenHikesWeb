@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { resolve } from '$app/paths';
 	import { tick, untrack } from 'svelte';
 	import { useApp } from '#lib/app/app-context.ts';
@@ -7,14 +8,17 @@
 	import { LibraryList } from '#lib/library/library-list.svelte.ts';
 	import { matchCopy, type Candidate } from '#lib/library/new-hike.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	let {
 		candidate,
-		label = 'Add to My Hikes',
+		label = 'addHike',
 		existingKey = null,
 		waiting = ''
 	}: {
 		candidate: Candidate | null;
-		label?: 'Add to My Hikes' | 'Save' | 'Save as a New Hike';
+		label?: 'addHike' | 'save' | 'saveNew';
 		existingKey?: string | null;
 		waiting?: string;
 	} = $props();
@@ -60,7 +64,7 @@
 <div>
 	{#if address}
 		<ActionButton {id} href={resolve('/hikes/[address]', { address })}>
-			Open in My Hikes
+			{t.openHike}
 		</ActionButton>
 	{:else}
 		<ActionButton
@@ -68,12 +72,11 @@
 			unavailable={!copy || !list.ready || (!copy.id && !copy.problem) || copy.busy}
 			onclick={() => void save()}
 		>
-			{label}
+			{t[label]}
 		</ActionButton>
 	{/if}
 	<p aria-live="polite">
-		{#if address}Saved in My Hikes in this browser.{:else if copy?.busy}Saving in this browser…{:else if waiting}{waiting}{:else if candidate}My
-			Hikes keeps a copy in this browser. Clearing site data removes it.{/if}
+		{#if address}{t.hikeSaved}{:else if copy?.busy}{t.savingHike}{:else if waiting}{waiting}{:else if candidate}{t.saveHint}{/if}
 	</p>
 	{#if copy && !address}<LibraryProblem
 			problem={copy.problem ?? (attempted === copy ? list.problem : null)}

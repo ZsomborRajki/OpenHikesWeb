@@ -340,7 +340,7 @@ may depend on:
   it writes its state. Its methods answer with an outcome, not an exception,
   when its source fails: the screen that asked has to say something either
   way.
-- **A screen component owns its copy and takes typed problems**, such as a
+- **A screen component chooses its messages and takes typed problems**, such as a
   `LoadProblem`, never a ready-made sentence.
 - **A route is wiring.** It reads the app from context (`useApp()`), sets what
   the map shows, and passes `resolve()`d links down. Logic worth a test lives
@@ -466,7 +466,12 @@ Screens describe the map; they never touch it.
 
 - The map reports the uncovered rectangle to `MapScene` once the camera
   settles, separately from the scale and location that follow every move.
-  `/trails` asks about its first usable rectangle and then only on request.
+  `/` and `/trails` share one list that asks about its first usable rectangle
+  and then only on request. On `/` a change of position replaces the current
+  fragment with the last search and a separate `map=` center and zoom.
+  The center uses the same precision as a search. The camera in the
+  address opens once. Back from a planner uses the exact view and last
+  answer kept in page memory.
   `trail-search.ts` splits a search at the date line and sets the app’s
   limits. `TrailBrowser` cancels a superseded request or one left behind.
 - The trails archive files a waymarked day hike under the middle of its box,
@@ -483,7 +488,7 @@ Screens describe the map; they never touch it.
   center to thousandths of a degree. A link searches that same area on
   another screen even when the map fits more around it.
 - A row and its line open the same detail. The fragment of
-  `/trails#<relation>@<latitude>,<longitude>` carries the relation and its
+  `#<relation>@<latitude>,<longitude>` on either path carries the relation and its
   box center. A reload checks that cell first. On a miss it checks the cell
   and its neighbors together in a single build of the archive. Only
   a complete search can say a trail is gone. Heights and the trail graph
@@ -631,9 +636,16 @@ edit hears of it as it is taken and once more where it is let go.
   trail graph, its breakdown and the leg router, every constant of the
   elevation squares, DIN 33466's paces, every constant of Edit Route and its
   moving time, and the GPX importer's limits.
-- **Copy is a simple explanation**, in English, written in the component that
-  shows it. An empty state says what is missing and what to do next. Use the
-  typographic ’ and “ ” in copy.
+- **Copy is a simple explanation.** An empty state says what is missing and
+  what to do next. `general/catalogs/en.json` defines the keys. Each language
+  of the documents has a matching catalog with the same placeholders. Give
+  translators whole sentences and use the language’s cardinal plural forms
+  for counts. Keep user text and provider names intact.
+- **The layout owns the language choice.** Load the first supported browser
+  preference or English. A choice in the panel lasts through navigation
+  until reload and updates the existing screen and map. Browser regions
+  still decide unit defaults. Keep the choice out of links, storage, files
+  and API requests. A failed switch leaves the current catalog in place.
 - **Figures are formatted per locale** through `general/formatting.ts`.
   Road distances, elevation, speed and wind follow the browser region’s road units.
   Temperature follows its weather units independently. The Units controls
@@ -1017,8 +1029,17 @@ links, in a distinct namespace. Never store the bearer key on the server.
 with [Android #104](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/104).**
 Keep the probe in scripts alone. Never ship it, add a Google origin to the
 page or change the current storage promise for the experiment. A real pass
-would establish visibility only. Keep this draft off production. The draft opens My Hikes
-at `/hikes`. Version three assigns random browser addresses independent of
+would establish visibility only. Keep this draft off production.
+
+The draft opens My Hikes at `/hikes`. Both lists share `ListHeader`. The
+layout holds the last Trails visit and one `LibraryList` for the page’s
+lifetime. Only the open list watches the library, and Trails opens its own
+search reader only when asked. My Hikes filters summaries entirely in
+memory. Keep private text, selections and launcher IDs out of addresses and
+history state. Only the list of origin travels with a planner or personal
+detail so its Back button can return through browser history.
+
+Version three assigns random browser addresses independent of
 storage keys, includes notes and place names in summaries, and keeps the
 original line in the detail through edits. Delete and Undo each commit the
 whole selection in one transaction. Undo lives only in the open page.

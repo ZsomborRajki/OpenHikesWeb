@@ -1,7 +1,11 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { Media, Summary } from './media.ts';
 	import Credit from './Credit.svelte';
 	import MediaRetry from './MediaRetry.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { closeId, id, media }: { closeId: string; id: string; media: Media } = $props();
 	let summary = $state.raw<Summary>();
 	let image = $state<string>();
@@ -63,7 +67,9 @@
 	<div>
 		<p lang={article.language} dir="auto">{article.extract}</p>
 		<a href={article.url} target="_blank" rel="external noopener noreferrer">
-			<bdi>{article.title}</bdi> on Wikipedia
+			{#each t.wikipediaTitle.split('{title}') as part, i (i)}{#if i}<bdi>
+						{article.title}
+					</bdi>{/if}{part}{/each}
 		</a>
 		<small>
 			{article.credit} ·
@@ -74,14 +80,14 @@
 	</div>
 {/if}
 {#if failed}
-	<p role="status">Some information from Wikimedia is unavailable.</p>
+	<p role="status">{t.partialWikimedia}</p>
 	<MediaRetry
 		{media}
 		retry={() => {
 			document.getElementById(closeId)?.focus();
 			attempt++;
 		}}
-		label="Retry Wikimedia"
+		label={t.retryWikimedia}
 	/>
 {/if}
 

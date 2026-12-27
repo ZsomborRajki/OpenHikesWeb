@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, it, expect } from 'vitest';
 import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
 import { PlaceBrowser } from './place-browser.svelte.ts';
@@ -57,7 +58,7 @@ describe('places on a hike', () => {
 		browser.page(1);
 		browser.page(1);
 		expect(browser.first).toBe(26);
-		const pins = browser.withPins(EMPTY_MAP_CONTENT).markers;
+		const pins = browser.withPins(en, EMPTY_MAP_CONTENT).markers;
 		expect(pins).toHaveLength(1);
 		pins[0]?.action?.open();
 		expect(browser.card?.id).toBe('25');

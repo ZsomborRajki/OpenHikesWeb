@@ -21,5 +21,12 @@ export function words(name: string): string[] {
 
 export function matchesWords(parts: readonly string[], fields: readonly string[]) {
 	const terms = words(fields.join(' '));
-	return parts.length > 0 && parts.every((prefix) => terms.some((term) => term.startsWith(prefix)));
+	// Japanese notes need no spaces around a place name. Keep the public index's word boundaries.
+	return (
+		parts.length > 0 &&
+		parts.every((prefix) => {
+			const japanese = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(prefix);
+			return terms.some((term) => (japanese ? term.includes(prefix) : term.startsWith(prefix)));
+		})
+	);
 }

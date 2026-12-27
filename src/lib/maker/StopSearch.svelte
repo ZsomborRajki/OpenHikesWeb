@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { onDestroy } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Dialog from '#lib/design/Dialog.svelte';
@@ -7,6 +8,9 @@
 	import NameField from '#lib/trails/NameField.svelte';
 	import type { ReadNames } from '#lib/trails/name-search.ts';
 	import { searchedStop, type StopChoice } from './stop-places.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		title: string;
@@ -46,20 +50,19 @@
 	}
 </script>
 
-<Dialog bind:open {title} message="Choose a place or enter latitude and longitude.">
+<Dialog bind:open {title} message={t.choosePlace}>
 	<NameField {read} {center} show={(place) => pick(searchedStop(place))} />
 	<ActionButton describedBy={disclosure} unavailable={finding} onclick={() => void here()}>
-		My Location
+		{t.myLocation}
 	</ActionButton>
-	<p id={disclosure}>My Location adds your position to the trail link and GPX file.</p>
+	<p id={disclosure}>{t.locationPrivacy}</p>
 	<div role="status">
-		{#if finding}Finding your location…
-		{:else if problem === 'denied'}Allow location access in your browser’s site settings, then try
-			again.
-		{:else if problem === 'outside'}Your location is outside the map.
-		{:else if problem === 'unavailable'}Check that location services are on, then try again.{/if}
+		{#if finding}{t.findingLocation}
+		{:else if problem === 'denied'}{t.locationDenied}
+		{:else if problem === 'outside'}{t.outsideMap}
+		{:else if problem === 'unavailable'}{t.locationServices}{/if}
 	</div>
-	<ActionButton onclick={() => (open = false)}>Cancel</ActionButton>
+	<ActionButton onclick={() => (open = false)}>{t.cancel}</ActionButton>
 </Dialog>
 
 <style>

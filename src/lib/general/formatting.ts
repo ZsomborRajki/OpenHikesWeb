@@ -48,11 +48,50 @@ export function formatDuration(seconds: number, locale?: string): string {
 	return `${formatUnit(hours, 'hour', 0, locale)} ${formatUnit(minutes, 'minute', 0, locale)}`;
 }
 
-// Only cache the browser defaults. A library page repeats these thousands of times.
-const dayFormat = (locale?: string) =>
-	new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
-const defaultDay = dayFormat();
-const defaultUnits = new Map<string, Intl.NumberFormat>();
+// A list can repeat the same three formats thousands of times. Retain
+// only the current locale and a bounded set of unit and rounding options.
+// Neither a formatted value nor its underlying measurement is cached.
+let day: { locale: string | undefined; format: Intl.DateTimeFormat } | undefined;
+function dayFormat(locale?: string) {
+	if (!day || day.locale !== locale)
+		day = {
+			locale,
+			format: new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' })
+		};
+	return day.format;
+}
+
+let unitLocale: string | undefined;
+const units = new Map<string, Intl.NumberFormat>();
+function unitFormat(
+	locale: string | undefined,
+	unit: string,
+	width: Width,
+	options: Intl.NumberFormatOptions
+) {
+	if (locale !== unitLocale) {
+		units.clear();
+		unitLocale = locale;
+	}
+	const key = [
+		unit,
+		width,
+		options.roundingMode,
+		options.maximumFractionDigits,
+		options.roundingIncrement
+	].join('/');
+	let formatter = units.get(key);
+	if (!formatter) {
+		formatter = new Intl.NumberFormat(locale, {
+			style: 'unit',
+			unit,
+			unitDisplay: width,
+			...options
+		});
+		units.set(key, formatter);
+	}
+	return formatter;
+}
 
 /** HikeFormat.duration keeps seconds for pauses and stretches shorter than an hour. */
 export function formatElapsed(seconds: number, locale?: string): string {
@@ -73,9 +112,7 @@ export function formatElapsed(seconds: number, locale?: string): string {
 export function formatDay(day: string, locale?: string): string {
 	// A day the share document's reader has already checked: three numbers.
 	const [year, month, date] = day.split('-').map(Number) as [number, number, number];
-	return (locale === undefined ? defaultDay : dayFormat(locale)).format(
-		Date.UTC(year, month - 1, date)
-	);
+	return dayFormat(locale).format(Date.UTC(year, month - 1, date));
 }
 
 /** A share as a whole percent, as the locale writes one: 0.15 is "15%", or "15 %". */
@@ -85,14 +122,8 @@ export function formatPercent(fraction: number, locale?: string): string {
 	);
 }
 
-/**
- * A list joined as the page's copy joins one: “62% Gravel, 30% Ground, and
- * 8% Unknown”. The words between the items are copy, in the English the page
- * declares itself written in (`src/app.html`), and not figures, so they do
- * not follow the reader's locale; the figures in each item do.
- */
-export function formatList(items: readonly string[]): string {
-	return new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(items);
+export function formatList(items: readonly string[], locale = 'en'): string {
+	return new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(items);
 }
 
 /**
@@ -126,17 +157,9 @@ function formatUnit(
 	locale: string | undefined,
 	unitDisplay: Width = 'short'
 ): string {
-	const key = unit + String(fractionDigits);
-	const cached = locale === undefined ? defaultUnits.get(key) : undefined;
-	if (cached) return cached.format(value);
-	const formatter = new Intl.NumberFormat(locale, {
-		style: 'unit',
-		unit,
-		unitDisplay,
-		maximumFractionDigits: fractionDigits
-	});
-	if (locale === undefined) defaultUnits.set(key, formatter);
-	return formatter.format(value);
+	return unitFormat(locale, unit, unitDisplay, { maximumFractionDigits: fractionDigits }).format(
+		value
+	);
 }
 
 export function formatTemperature(value: number, locale?: string) {
@@ -197,10 +220,7 @@ export class Measurements {
 		const short = meters / local.meters;
 		const large = long >= (metric ? 0.9 : 0.5);
 		const unit = large ? (metric ? 'kilometer' : 'mile') : local.unit;
-		return new Intl.NumberFormat(this.locale, {
-			style: 'unit',
-			unit,
-			unitDisplay: width,
+		return unitFormat(this.locale, unit, width, {
 			roundingMode: 'halfEven',
 			...(large
 				? { maximumFractionDigits: long < 1 ? 2 : long < 10 ? 1 : 0 }

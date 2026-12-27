@@ -19,13 +19,12 @@
 import { MapDrawing } from './map-drawing.ts';
 import {
 	AJAXError,
-	AttributionControl,
 	LngLatBounds,
-	Map as MapLibreMap,
+	type Map as MapLibreMap,
 	Marker,
 	setWorkerUrl,
-	type MapMouseEvent,
-	type StyleSpecification
+	type LngLatLike,
+	type MapMouseEvent
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -47,17 +46,28 @@ import { nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
 	NO_INTERACTION,
+	MAXIMUM_ZOOM,
 	type Insets,
 	type LinePoint,
 	type MapInteraction,
 	type MapCamera,
 	type MapArea,
+	type MapPosition,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
 } from '../map-surface.ts';
 import { shadePalette, type ShadePalette } from '../shade-blends.ts';
-import { openHikesStyle } from '../style/openhikes-style.ts';
+import { openMap, styleLoaded } from './maplibre-setup.ts';
+
+import type { Catalog } from '#lib/general/catalog.ts';
+import {
+	styleOf,
+	crosshairElement,
+	dotElement,
+	type MapCredits,
+	updateLabels
+} from './maplibre-language.ts';
 import { loadIcons, installIcons } from './maplibre-icons.ts';
 import { MapLibreHikingRoutes } from './maplibre-hiking-routes.ts';
 import type { MapPins } from './map-pins.ts';
@@ -69,13 +79,8 @@ import {
 	tokenReader,
 	type TokenReader
 } from './maplibre-route-layers.ts';
+import { mapPadding } from './maplibre-padding.ts';
 import './maplibre-map-surface.css';
-
-/** A phone's third pixel costs a third more tiles to draw, and nobody sees it on a map. */
-const MAXIMUM_PIXEL_RATIO = 2;
-/** Past the archives' zoom 15 the map enlarges what it has; deeper than this shows nothing new. */
-const MAXIMUM_ZOOM = 18;
-const HIGHLIGHT_LABEL = 'Position on the hike';
 
 /**
  * Starts the map in `container`, showing `opening`. Rejects when the browser
@@ -90,31 +95,19 @@ export async function createMapLibreSurface(
 	setWorkerUrl(workerUrl);
 	const [archives, icons] = await Promise.all([readArchives(), loadIcons()]);
 	const dark = container.dataset.darkMap === 'true';
-	let map: MapLibreMap;
-	try {
-		map = new MapLibreMap({
-			container,
-			style: styleOf(archives, language, dark),
-			bounds: lngLatBounds(withBreathingRoom(opening)),
-			pixelRatio: Math.min(window.devicePixelRatio, MAXIMUM_PIXEL_RATIO),
-			maxZoom: MAXIMUM_ZOOM,
-			attributionControl: false,
-			dragRotate: false,
-			pitchWithRotate: false,
-			touchPitch: false
-		});
-	} catch (error) {
-		container.replaceChildren();
-		throw error;
-	}
-	// The visible rectangle has north at the top, even with Shift and an arrow.
-	map.keyboard.disableRotation();
-	map.touchZoomRotate.disableRotation();
-	// The top right is bare map in either layout; the bottom is under the sheet on a phone.
-	map.addControl(new AttributionControl({ compact: true }), 'top-right');
+	const { map, credits } = openMap(
+		container,
+		lngLatBounds(withBreathingRoom(opening)),
+		styleOf(archives, language, dark),
+		window.devicePixelRatio
+	);
 	const recolor = installIcons(map, icons, dark);
 	// Listening before the first tile is asked for, so an archive retired already is noticed at once.
-	const surface = new MapLibreMapSurface(map, archives, language, start, { dark, recolor });
+	const surface = new MapLibreMapSurface(map, archives, language, start, {
+		dark,
+		recolor,
+		credits
+	});
 	// The style, not its tiles: `load` waits for the first tiles, and the hike is not to wait for them.
 	await styleLoaded(map);
 	addRouteLayers(map, tokenReader(map));
@@ -122,26 +115,10 @@ export async function createMapLibreSurface(
 	return surface;
 }
 
-function styleOf(archives: TileArchives, language: string, dark: boolean): StyleSpecification {
-	return openHikesStyle({
-		tileServer: TILE_SERVER,
-		dark,
-		archives,
-		language
-	}) as unknown as StyleSpecification;
-}
-
-function styleLoaded(map: MapLibreMap): Promise<void> {
-	return new Promise((resolve) => {
-		if (map.isStyleLoaded() === true) resolve();
-		else map.once('style.load', () => resolve());
-	});
-}
-
 class MapLibreMapSurface implements MapSurface {
 	readonly #map: MapLibreMap;
 	readonly #ink: MapDrawing;
-	readonly #dot: Marker;
+	readonly #dot = new Marker({ element: dotElement() });
 	/** Where Enter puts a stop, shown while the map has the focus and takes presses. */
 	readonly #crosshair = crosshairElement();
 	readonly #pins: MapPins<Marker>;
@@ -149,6 +126,7 @@ class MapLibreMapSurface implements MapSurface {
 	#interaction: MapInteraction = NO_INTERACTION;
 	/** Whether a frame is already asked for the pointer's cursor over the lines. */
 	#isHovering = false;
+	readonly #padding;
 	#insets: Insets = NO_INSETS;
 	/** What was last framed, framed again when the panel changes what it covers. */
 	#framed: Bounds | null = null;
@@ -159,7 +137,9 @@ class MapLibreMapSurface implements MapSurface {
 	#lines: readonly MapLine[] = [];
 	#candidates = candidateLines([]);
 	#archives: TileArchives;
-	readonly #language: string;
+	#language: string;
+	readonly #credits: MapCredits;
+
 	#hasReadManifestAgain = false;
 	/** The scale's token colors, which a fade mixes, or `null` if the tokens cannot be read. */
 	#palette: ShadePalette | null;
@@ -174,7 +154,7 @@ class MapLibreMapSurface implements MapSurface {
 		archives: TileArchives,
 		language: string,
 		start: () => Worker,
-		appearance: { dark: boolean; recolor: (dark: boolean) => void }
+		appearance: { credits: MapCredits; dark: boolean; recolor: (dark: boolean) => void }
 	) {
 		this.#dark = appearance.dark;
 		this.#recolor = appearance.recolor;
@@ -182,6 +162,8 @@ class MapLibreMapSurface implements MapSurface {
 			this.setInteraction(this.#interaction)
 		);
 		this.#map = map;
+		this.#credits = appearance.credits;
+		this.#padding = this.#observeCredits(map);
 		const ground = ({ x, y }: ScreenPoint) => coordinateOf(map.unproject([x, y]));
 		this.#ink = new MapDrawing(map.getCanvasContainer(), {
 			ground,
@@ -200,11 +182,10 @@ class MapLibreMapSurface implements MapSurface {
 		this.#language = language;
 		this.#token = tokenReader(map);
 		this.#palette = shadePalette(this.#token);
-		this.#dot = new Marker({ element: dotElement() });
 		this.#pins = mapLibrePins(
 			map,
 			() => this.#interaction,
-			() => this.#coveredInsets()
+			() => this.#insets
 		);
 		map.getContainer().append(this.#crosshair);
 		map.on('move', () => this.#limitFocus());
@@ -228,6 +209,26 @@ class MapLibreMapSurface implements MapSurface {
 		map.getCanvas().addEventListener('focus', () => {
 			this.#placeCrosshair();
 		});
+	}
+
+	#observeCredits(map: MapLibreMap) {
+		map.on('drag', () => this.#credits.close());
+		const padding = mapPadding(
+			map,
+			(insets) => this.#layout(insets),
+			() => this.#settled?.()
+		);
+		this.#credits.observe(map.getContainer(), padding.credits);
+		return padding;
+	}
+
+	setLanguage(locale: string, t: Catalog) {
+		this.#credits.translate(t);
+		this.#dot.getElement().setAttribute('aria-label', t.hikePosition);
+		this.#map.getCanvas().setAttribute('aria-label', t.map);
+		if (locale === this.#language) return;
+		this.#language = locale;
+		if (!this.#changingStyle) updateLabels(this.#map, this.#archives, locale);
 	}
 
 	// Repaint in place. A fresh style would discard the route worker,
@@ -280,15 +281,23 @@ class MapLibreMapSurface implements MapSurface {
 				this.#fit(frame, false);
 				return;
 			}
-			const { x, y } = this.#uncoveredMiddle();
-			const { clientWidth, clientHeight } = map.getContainer();
-			map.easeTo({
-				center,
-				zoom,
-				offset: [x - clientWidth / 2, y - clientHeight / 2],
-				animate: false
-			});
+			this.#position(center, zoom);
 		};
+	}
+	moveTo(position: MapPosition): void {
+		this.#framed = null;
+		this.#readerMoved = true;
+		this.#position(lngLat(position.center), position.zoom);
+	}
+	#position(center: LngLatLike, zoom: number): void {
+		const { x, y } = this.#uncoveredMiddle();
+		const { clientWidth, clientHeight } = this.#map.getContainer();
+		this.#map.easeTo({
+			center,
+			zoom,
+			offset: [x - clientWidth / 2, y - clientHeight / 2],
+			animate: false
+		});
 	}
 
 	zoomBy(step: 1 | -1): void {
@@ -304,13 +313,14 @@ class MapLibreMapSurface implements MapSurface {
 		const update = () => {
 			if (map.isMoving()) return;
 			const { clientWidth, clientHeight } = map.getContainer();
-			const { left, top, right, bottom } = this.#coveredInsets();
+			const { left, top, right, bottom } = this.#insets;
 			const { x, y } = this.#uncoveredMiddle();
 			const nw = map.unproject([left, top]);
 			const se = map.unproject([clientWidth - right, clientHeight - bottom]);
 			const middle = map.unproject([x, y]);
 			report({
 				center: { latitude: middle.lat, longitude: middle.lng },
+				zoom: map.getZoom(),
 				bounds: { north: nw.lat, west: nw.lng, south: se.lat, east: se.lng }
 			});
 		};
@@ -328,13 +338,12 @@ class MapLibreMapSurface implements MapSurface {
 			)
 				moving();
 		});
-		const subscription = map.on('moveend', update);
+
 		update();
 		return () => {
 			this.#settled = null;
 			start.unsubscribe();
 			wheel.unsubscribe();
-			subscription.unsubscribe();
 		};
 	}
 
@@ -391,7 +400,7 @@ class MapLibreMapSurface implements MapSurface {
 		if (!this.#hasPlaces) return;
 		const map = this.#map;
 		const center = map.getCenter().lng;
-		this.#pins.limitFocus(map.getContainer(), this.#coveredInsets(), ({ coordinate }) =>
+		this.#pins.limitFocus(map.getContainer(), this.#insets, ({ coordinate }) =>
 			map.project([longitudeNear(coordinate.longitude, center), coordinate.latitude])
 		);
 	}
@@ -406,12 +415,18 @@ class MapLibreMapSurface implements MapSurface {
 	 * sketch map does, unless the reader has moved the map to look elsewhere.
 	 */
 	setInsets(insets: Insets): void {
+		this.#padding.panel(insets);
+	}
+
+	#layout(insets: Insets) {
 		// A second column can arrive before the list camera is saved, or
 		// disappear after it is restored. Keep the point the reader panned
 		// to in the middle of the exposed map through either transition.
 		// Changing only a phone sheet detent leaves the map stationary.
-		const restore =
-			this.#readerMoved && (insets.left > 0 || this.#insets.left > 0) ? this.saveView() : undefined;
+		// Credits can wrap without a panel change. Save against the previous
+		// geometry before publishing the new one. Never interrupt an active drag.
+		const preserve = insets.left > 0 || this.#insets.left > 0 || this.#insets.top !== insets.top;
+		const restore = this.#readerMoved && preserve ? this.saveView() : undefined;
 		this.#insets = insets;
 		restore?.();
 		this.#limitFocus();
@@ -419,7 +434,6 @@ class MapLibreMapSurface implements MapSurface {
 		if (this.#framed === null || this.#readerMoved) {
 			// The exposed center can change latitude without moving the camera.
 			this.#reportCamera?.();
-			this.#settled?.();
 			return;
 		}
 		// The window may have changed size with the layout, before MapLibre has looked.
@@ -437,13 +451,14 @@ class MapLibreMapSurface implements MapSurface {
 		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const { clientWidth, clientHeight } = this.#map.getContainer();
 		this.#map.fitBounds(lngLatBounds(withBreathingRoom(bounds)), {
-			padding: framePadding(this.#coveredInsets(), clientWidth, clientHeight),
+			padding: framePadding(this.#insets, clientWidth, clientHeight),
 			animate: animate && !reduceMotion,
 			maxZoom: MAXIMUM_ZOOM - 2
 		});
 	}
 
 	destroy(): void {
+		this.#padding.destroy();
 		this.#ink.destroy();
 		this.#destroyed = true;
 		this.routes.destroy();
@@ -493,7 +508,7 @@ class MapLibreMapSurface implements MapSurface {
 
 	#uncoveredMiddle(): ScreenPoint {
 		const container = this.#map.getContainer();
-		return uncoveredMiddle(container.clientWidth, container.clientHeight, this.#coveredInsets());
+		return uncoveredMiddle(container.clientWidth, container.clientHeight, this.#insets);
 	}
 
 	#placeCrosshair(): void {
@@ -530,20 +545,6 @@ class MapLibreMapSurface implements MapSurface {
 	}
 
 	/**
-	 * What covers the map: the panel, and the attribution across the top. It
-	 * opens with the map, as OpenStreetMap asks of a phone's map, and folds
-	 * away on the first drag; on a phone, open, it is two lines deep.
-	 */
-	#coveredInsets(): Insets {
-		const container = this.#map.getContainer();
-		const attribution = container.querySelector('.maplibregl-ctrl-attrib');
-		if (attribution === null) return this.#insets;
-		const below =
-			attribution.getBoundingClientRect().bottom - container.getBoundingClientRect().top;
-		return { ...this.#insets, top: Math.max(this.#insets.top, below) };
-	}
-
-	/**
 	 * An archive the server has retired: the manifest names its successor.
 	 * Asked once. The style is set anew rather than its sources pointed
 	 * elsewhere: MapLibre 6 never asks again for a tile that failed when its
@@ -561,9 +562,11 @@ class MapLibreMapSurface implements MapSurface {
 		this.#changingStyle = true;
 		this.#archives = fresh;
 		const dark = this.#dark;
+		const language = this.#language;
 		this.#map.once('style.load', () => {
 			this.#changingStyle = false;
 			if (dark !== this.#dark) this.#repaint();
+			if (language !== this.#language) updateLabels(this.#map, fresh, this.#language);
 			if (this.#feet !== undefined) this.setElevationFeet(this.#feet);
 			addRouteLayers(this.#map, this.#token);
 			this.routes.install();
@@ -581,21 +584,6 @@ async function readArchives(): Promise<TileArchives> {
 	} catch {
 		return DEFAULT_ARCHIVES;
 	}
-}
-
-function crosshairElement(): HTMLElement {
-	const crosshair = document.createElement('div');
-	crosshair.className = 'maplibre-crosshair';
-	crosshair.setAttribute('aria-hidden', 'true');
-	return crosshair;
-}
-
-function dotElement(): HTMLElement {
-	const dot = document.createElement('div');
-	dot.className = 'maplibre-dot';
-	dot.setAttribute('role', 'img');
-	dot.setAttribute('aria-label', HIGHLIGHT_LABEL);
-	return dot;
 }
 
 function lngLatBounds({ south, west, north, east }: Bounds): LngLatBounds {

@@ -75,6 +75,16 @@ export class TrailBrowser {
 		if (!this.#asked) void this.search();
 	}
 
+	// A camera without a search starts a fresh list at the next settle,
+	// even when pasted over a filtered list in the same tab.
+	begin(): void {
+		this.stop();
+		this.#asked = undefined;
+		this.#rectangle = undefined;
+		this.#answer = undefined;
+		this.choose(ALL_TRAILS);
+	}
+
 	// A bare URL carries no rectangle to recover when Back returns to it.
 	// Keep only that one opening answer and cancel unfinished work on departure.
 	remember(): () => void {
@@ -89,6 +99,18 @@ export class TrailBrowser {
 			this.choose(ALL_TRAILS);
 			if (rectangle && !answer) void this.retry();
 		};
+	}
+
+	// Derived results belong to the screen that created them. On return,
+	// reuse only the search state and its completed tile answer.
+	resume(previous: TrailBrowser): void {
+		this.#area = previous.#area;
+		this.#moving = previous.#moving;
+		this.#asked = previous.#asked;
+		this.#rectangle = previous.#rectangle;
+		this.#answer = previous.#answer;
+		this.choose(previous.#filters);
+		if (!this.#answer) void this.retry();
 	}
 
 	restore(area: MapArea, filters: TrailFilters): void {

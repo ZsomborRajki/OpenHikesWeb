@@ -20,6 +20,7 @@
 	redrawn is dropped, since it measured the line that was.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { formatDuration } from '#lib/general/formatting.ts';
@@ -37,6 +38,9 @@
 		silhouette
 	} from './trim-chart-geometry.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	const units = useUnits();
 
 	interface Props {
@@ -100,8 +104,8 @@
 	}
 
 	function label(handle: CutHandle): string {
-		const end = handle === 'start' ? 'Start' : 'End';
-		return `${end} of ${isStretch ? 'stretch' : 'route'}`;
+		if (isStretch) return handle === 'start' ? t.startStretch : t.endStretch;
+		return handle === 'start' ? t.startRoute : t.endRoute;
 	}
 
 	function metersOf(handle: CutHandle): number {
@@ -218,18 +222,18 @@
 
 	<dl class="strip">
 		<div>
-			<dt>{strip.isStretch ? 'Stretch' : 'Distance'}</dt>
+			<dt>{strip.isStretch ? t.stretch : t.distance}</dt>
 			<dd>{units.format.distance(strip.isStretch ? strip.keptMeters : strip.distanceMeters)}</dd>
 		</div>
 		{#if strip.durationSeconds !== null}
 			<div>
-				<dt>Duration</dt>
-				<dd>{formatDuration(strip.durationSeconds)}</dd>
+				<dt>{t.duration}</dt>
+				<dd>{formatDuration(strip.durationSeconds, units.locale)}</dd>
 			</div>
 		{/if}
 		{#if !strip.isStretch}
 			<div>
-				<dt>Removed</dt>
+				<dt>{t.removed}</dt>
 				<dd>{units.format.distance(strip.removedMeters)}</dd>
 			</div>
 		{/if}

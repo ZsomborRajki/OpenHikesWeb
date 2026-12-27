@@ -1,17 +1,21 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { Problem } from './hike-library.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	let { problem }: { problem: Problem | null } = $props();
-	const messages: Record<Problem, string> = {
-		blocked: 'Close other OpenHikes tabs and try again.',
-		full: 'There’s too little space to save. Free some space on this device and try again.',
-		conflict: 'Another tab changed My Hikes. Reopen the hike or select the hikes again.',
-		missing: 'This hike isn’t in this browser anymore. Check My Hikes.',
-		newer: 'This library needs a newer version of OpenHikes. Reload the page.',
-		unreadable: 'This browser couldn’t read the library. Keep your site data and try again.',
-		unavailable:
-			'The browser couldn’t finish this action. Check storage and download permissions and try again.',
-		invalid: 'The hike couldn’t be saved. Check the name and route and try again.'
-	};
+	const messages: Record<Problem, string> = $derived({
+		blocked: t.libraryBlocked,
+		full: t.libraryFull,
+		conflict: t.libraryConflict,
+		missing: t.libraryMissing,
+		newer: t.libraryNewer,
+		unreadable: t.libraryUnreadable,
+		unavailable: t.libraryUnavailable,
+		invalid: t.libraryInvalid
+	});
 </script>
 
 {#if problem}<p role="alert">{messages[problem]}</p>{/if}

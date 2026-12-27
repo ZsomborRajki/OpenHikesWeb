@@ -1,13 +1,22 @@
 # OpenHikes Web
 
-Where hikes shared from OpenHikes, the hiking app for
-[iOS](https://github.com/ZsomborRajki/OpenHikes) and
-[Android](https://github.com/ZsomborRajki/OpenHikesAndroid), open, and where a
-trail can be drawn or a route edited for it:
-[openhikes.app](https://openhikes.app).
+[OpenHikes](https://openhikes.app) opens on a map and a list of waymarked
+**Trails**. Search for a walk or a place, choose **Make a Trail** to draw
+your own or **Import GPX** to edit a file in your browser. The **Trails**
+button takes you back to your results. Download a GPX file before leaving
+the editor to keep your changes.
 
-A hiker shares a hike from the app and sends the link. Whoever opens it sees
-the hike without installing anything:
+Move the map on the front page and the address keeps the approximate map
+center and zoom, even if you used **My Location**. Reopen that address to
+return to the same place. The browser keeps the part after `#` out of
+requests to the server. Anyone you share the full address with can see
+that place too.
+
+A hiker can also share a hike from OpenHikes for
+[iOS](https://github.com/ZsomborRajki/OpenHikes) or
+[Android](https://github.com/ZsomborRajki/OpenHikesAndroid).
+A shared link opens straight to the hike. Choose **Trails** to explore the
+map. The link shows the hike without installing anything.
 
 - **The line on the OpenHikes map**, with its start, its finish and its
   places. Zoom in or out, read distances on the scale, or choose Fit to
@@ -49,19 +58,19 @@ hike page. On the keyboard, focus the map, use Shift and the arrow keys
 for small steps and press Enter at the ring. While drawing or editing,
 presses still work on your own route.
 
-On the opening screen or in Trails, press **/** to search by name. Use the
+In Trails, press **/** to search by name. Use the
 arrow keys and Enter to open a trail or show a place. Coordinates such as
 `47.63, 12.95` work offline. Choose **Search This Area** to find trails near
 the pin, or **Start a Trail Here** to put the first stop there.
 
-[Browse Trails](https://openhikes.app/trails) shows waymarked day hikes from
+[Trails](https://openhikes.app/trails) shows waymarked day hikes from
 OpenStreetMap, nearest the middle of the visible map first. Move the map
 with a drag or the arrow keys, then choose **Search This Area**. Zoom in
 if the map spans more than 200 km. Use **Filter and Sort** to set a length
 range, look for loops, choose a network or waymark color, or sort by length
 or name. After **Apply** or **Search This Area**, send the page address to
-share the search. It includes the approximate area you searched, even if
-you move the map again. Point at a row or tab to it to highlight
+share the search. It includes the approximate area you searched. Moving
+the map leaves those results in place. Point at a row or tab to it to highlight
 its line. Open a row or press a line to see the trail, its waymark and
 who maintains it. The address opens the same trail again. See the climb,
 walking time and trail surface, color the line by steepness or difficulty,
@@ -125,7 +134,13 @@ memory. Reloading or closing the page clears that history and any GPX file
 being edited. The file never leaves the browser.
 
 There is no personal library or Google sign-in on the live site.
-In this draft, **Add to My Hikes** keeps a copy of a shared hike or
+In this private draft, switch between **Trails** and **My Hikes** at the
+top of either list. Both lists offer **Make a Trail** and **Import GPX**.
+Search on Trails includes saved hikes alongside public results. To search
+only this browser, use the filter on My Hikes. Back returns you to the
+list you left. Reloading clears your private filter, sort and selection.
+
+**Add to My Hikes** keeps a copy of a shared hike or
 waymarked trail even after the original link stops working. Choose **Save**
 for a drawing or **Save as a New Hike** for an edit. **Open in My Hikes**
 returns to that copy. Saving uploads nothing. Keep a GPX file too, since

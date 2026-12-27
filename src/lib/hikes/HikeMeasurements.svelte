@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { Coordinate } from '#lib/general/geodesy.ts';
 	import ElevationChart from './ElevationChart.svelte';
@@ -13,6 +14,9 @@
 	import { coloringOutcome, type RouteColoring } from './route-shading.ts';
 	import type { ShadedRun } from './shaded-run.ts';
 	import type { SharedHike } from './share-document.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	const units = useUnits();
 
@@ -47,7 +51,7 @@
 	const outcome = $derived(coloringOutcome(coloring, shades, trail));
 </script>
 
-<HikeStatistics tiles={figureTiles(hike, units.format, timing)} />
+<HikeStatistics tiles={figureTiles(hike, units.format, t, timing)} />
 
 {#if profile !== null}
 	<ElevationChart
@@ -66,7 +70,7 @@
 	{coloring}
 	{outcome}
 	hasHeights={profile !== null}
-	{...readingHeights && coloring === 'elevation' ? { caption: 'Reading elevations…' } : {}}
+	{...readingHeights && coloring === 'elevation' ? { caption: t.readingElevations } : {}}
 	onChoose={onColor}
 />
 

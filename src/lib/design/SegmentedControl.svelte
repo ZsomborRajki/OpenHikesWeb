@@ -77,7 +77,9 @@
 		display: grid;
 		flex: 1 0 0;
 		place-items: center;
-		min-width: max-content;
+		min-width: min-content;
+		flex-basis: max-content;
+		max-width: 100%;
 		min-height: calc(var(--tap-target) - 4px);
 		padding: 0 var(--space-3);
 		border-radius: max(calc(var(--tap-target) / 2 - 2px), 0.5lh);

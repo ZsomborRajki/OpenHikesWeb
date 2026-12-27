@@ -31,7 +31,7 @@ function headers(name: Uint8Array, data: Uint8Array, offset: number) {
 	return { local, directory };
 }
 
-export function gpxArchive(hikes: readonly LibraryHike[]) {
+export function gpxArchive(hikes: readonly LibraryHike[], archiveName = 'My Hikes') {
 	const encoder = new TextEncoder();
 	const parts: BlobPart[] = [];
 	const index: BlobPart[] = [];
@@ -58,5 +58,5 @@ export function gpxArchive(hikes: readonly LibraryHike[]) {
 	end.setUint32(12, size, true);
 	end.setUint32(16, offset, true);
 	const contents = new Blob([...parts, ...index, end]);
-	return { name: 'My Hikes.zip', mimeType: 'application/zip', contents };
+	return { name: archiveName + '.zip', mimeType: 'application/zip', contents };
 }

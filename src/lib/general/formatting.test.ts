@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	Measurements,
 	formatDateTime,
@@ -14,6 +14,32 @@ import {
 const LOCALE = 'en-US';
 
 describe('formatting', () => {
+	it('reuses formatters across a localized list, separating language, units, rounding and width', () => {
+		using dates = vi.spyOn(Intl, 'DateTimeFormat');
+		using numbers = vi.spyOn(Intl, 'NumberFormat');
+		const miles = new Measurements('en-US', 'us', 'fahrenheit');
+		for (let i = 0; i < 1000; i++) {
+			formatDay('2026-09-06', 'en-US');
+			miles.distance(4000 + i);
+			miles.elevation(i);
+		}
+		expect(dates.mock.calls.length).toBeLessThanOrEqual(1);
+		expect(numbers.mock.calls.length).toBeLessThanOrEqual(2);
+		expect(miles.distance(4000, 'long')).toBe('2.5 miles');
+		expect(miles.distance(20000)).toBe('12 mi');
+		expect(miles.distance(1)).toBe('3 ft');
+		expect(miles.distance(10)).toBe('30 ft');
+		expect(miles.distance(100)).toBe('350 ft');
+		expect(new Measurements('de-DE', 'metric', 'celsius').distance(4200)).toBe('4,2 km');
+		expect(miles.distance(4200)).toBe('2.6 mi');
+	});
+
+	it('keeps short and spoken units separate in the default locale', () => {
+		const locale = new Intl.NumberFormat().resolvedOptions().locale;
+		expect(formatDistance(180)).toBe(formatDistance(180, locale));
+		expect(formatElevation(170, undefined, 'long')).toBe(formatElevation(170, locale, 'long'));
+		expect(formatElevation(170)).toBe(formatElevation(170, locale));
+	});
 	it.each([
 		['en-US', 'us', '3.1 mph'],
 		['en-GB', 'uk', '3.1 mph'],
@@ -70,7 +96,9 @@ describe('formatting', () => {
 		expect(formatPercent(0.4, 'de-DE')).toBe('40\u00a0%');
 	});
 
-	it('joins a list in the English of the copy', () => {
+	it('joins a list in the language of the page', () => {
+		expect(formatList(['Kies', 'Asphalt'], 'de')).toBe('Kies und Asphalt');
+		expect(formatList(['a', 'b', 'c'], 'ja')).toBe('a、b、c');
 		expect(formatList(['62% Gravel', '30% Ground', '8% Unknown'])).toBe(
 			'62% Gravel, 30% Ground, and 8% Unknown'
 		);

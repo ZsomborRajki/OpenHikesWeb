@@ -1,7 +1,11 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import TrailSummary from './TrailSummary.svelte';
 	import type { TrailBrowser } from './trail-browser.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	interface Props {
 		browser: TrailBrowser;
 		open: (id: number) => void;
@@ -22,7 +26,7 @@
 </script>
 
 {#if current !== undefined}
-	<h2>Trails</h2>
+	<h2>{t.trails}</h2>
 {/if}
 <GroupedList>
 	{#each browser.trails as trail (trail.relationId)}
