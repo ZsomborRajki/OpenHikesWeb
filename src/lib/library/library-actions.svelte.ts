@@ -2,6 +2,7 @@ import type { FileSaver } from '#lib/general/file-saver.ts';
 import { gpxFile } from '#lib/hikes/gpx/gpx-writer.ts';
 import type { HikeLibrary, Problem, Version, Removed, LibraryHike } from './hike-library.ts';
 import { gpxArchive } from './gpx-archive.ts';
+import { recoveryCopyId } from './new-hike.ts';
 
 // An undo belongs to the window. Navigating away cannot drop a batch while
 // IndexedDB is committing, or replace it with a second deletion.
@@ -84,7 +85,7 @@ export class LibraryActions {
 		this.#busy = true;
 		const rows = copies
 			? this.#removed.map(({ hike }) => ({
-					hike: { ...hike, id: this.newId() },
+					hike: { ...hike, id: recoveryCopyId(hike.id, this.newId()) },
 					address: this.newId()
 				}))
 			: this.#removed;

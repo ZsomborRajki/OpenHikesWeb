@@ -43,10 +43,15 @@ describe('Library backup', () => {
 	it('round-trips an edit with both measured lines, place notes, provenance, colors and stable addresses', async () => {
 		const store = new InMemoryHikeLibrary();
 		const original = walk();
-		const hike = editedHike(original, original.route.slice(1), {
-			...original.figures,
-			ascentMeters: 123
-		});
+		const hike = editedHike(
+			original,
+			original.route.slice(1),
+			{
+				...original.figures,
+				ascentMeters: 123
+			},
+			false
+		);
 		const first = value(await store.save(hike, null));
 		const trail = {
 			...walk('trail/9'),
@@ -205,6 +210,36 @@ describe('Library backup', () => {
 			added: 0,
 			moved: []
 		});
+	});
+	it('uses the Android completion count when a hike disappeared during export', async () => {
+		const store = new InMemoryHikeLibrary();
+		const header = json('library.json', {
+			format: 'openhikes-library',
+			version: 1,
+			hikeCount: 2,
+			createdAtEpochMillis: 0
+		});
+		const hike = json('hikes/1/hike.json', {
+			id: 'remaining',
+			title: 'Remaining hike',
+			dateEpochMillis: 1714471200000,
+			distanceMeters: 100,
+			route: [
+				{ lat: 47, lon: 12 },
+				{ lat: 47, lon: 12.01 }
+			]
+		});
+		const complete = json('library-complete.json', { hikeCount: 1, photoCount: 0 });
+		const wrongCount = json(complete.path, { hikeCount: 0, photoCount: 0 });
+		expect(await run(store, archive([header, complete]).contents)).toEqual(damaged);
+		expect(await run(store, archive([header, hike, wrongCount]).contents)).toEqual(damaged);
+		expect(value(await store.list())).toEqual([]);
+		expect(await run(store, archive([header, hike, complete]).contents)).toMatchObject({
+			status: 'restored',
+			added: 1,
+			android: true
+		});
+		expect(value(await store.load('android/remaining')).hike.title).toBe('Remaining hike');
 	});
 	it('checks Android photo originals without retaining them and requires completion', async () => {
 		const store = new InMemoryHikeLibrary();
