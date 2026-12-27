@@ -53,16 +53,22 @@ const STILLNESS_RATE = STATIONARY_METERS / STATIONARY_SECONDS;
 /** How many samples gone by the window keeps before it lets them go. */
 const WINDOW_SLACK = 1024;
 
-/** The figures of `route`, the edited line, rounded as a document rounds them. */
-export function editedFigures(route: readonly EditPoint[], basis: DistanceBasis): HikeFigures {
-	const length = routeLengthMeters(route);
-	const removed = basis.lineLengthMeters - length;
-	const distance = Math.max(0, Math.min(length, basis.hikeDistanceMeters - removed));
+// Library records use the same heights before the document rounds them.
+export function lineHeights(route: readonly EditPoint[]) {
 	const climb = new ElevationAccumulator();
 	for (const point of route) {
 		if (point.startsSegment === true) climb.endRun();
 		climb.record(point.elevation);
 	}
+	return climb;
+}
+
+/** The figures of `route`, the edited line, rounded as a document rounds them. */
+export function editedFigures(route: readonly EditPoint[], basis: DistanceBasis): HikeFigures {
+	const length = routeLengthMeters(route);
+	const removed = basis.lineLengthMeters - length;
+	const distance = Math.max(0, Math.min(length, basis.hikeDistanceMeters - removed));
+	const climb = lineHeights(route);
 	const ascent = climb.hasChange ? rounded(climb.gainMeters) : null;
 	const descent = climb.hasChange ? rounded(climb.lossMeters) : null;
 	const duration = durationSeconds(route);

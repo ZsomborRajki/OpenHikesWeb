@@ -2,6 +2,7 @@ import type { RoutePoint } from '#lib/hikes/route.ts';
 import type { SharedHike } from '#lib/hikes/share-document.ts';
 import type { TrailAnalysis } from '#lib/routing/trail-breakdown.ts';
 import type { CuratedTrail } from '#lib/trails/trail-cell-library.ts';
+import type { outing } from './activity/outing.ts';
 
 type Origin =
 	| { readonly kind: 'file'; readonly name: string; readonly track: number }
@@ -34,6 +35,7 @@ export type Summary = Pick<
 	readonly revision: string;
 	/** Random browser address, independent of the storage key or source. */
 	readonly address: string;
+	readonly outing: ReturnType<typeof outing>;
 	readonly notes: string | null;
 	readonly placeNames: readonly string[];
 	readonly outline: readonly RoutePoint[];

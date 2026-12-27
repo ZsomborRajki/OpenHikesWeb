@@ -15,12 +15,14 @@
 		list: LibraryList;
 		actions: LibraryActions;
 		home: string;
+		totals: string;
+		history: string;
 		edit: string;
 		trails: string;
 		make: string;
 		href: (address: string) => string;
 	}
-	let { list, actions, home, edit, trails, make, href }: Props = $props();
+	let { list, actions, totals, history, home, edit, trails, make, href }: Props = $props();
 	let order = $state<Order>('newest');
 	let query = $state('');
 	const rows = $derived.by(() => {
@@ -46,6 +48,10 @@
 
 <Screen>
 	<ScreenHeader title="My Hikes" back={{ label: 'Home', href: home }} />
+	<ActionRow>
+		<ActionButton id="open-totals" href={totals}>Totals</ActionButton>
+		<ActionButton id="open-history" href={history}>History</ActionButton>
+	</ActionRow>
 	<LibraryFeedback {actions} />
 	<p class="hint">
 		Saved only in this browser. The browser may remove hikes, even with persistent storage. Download

@@ -91,6 +91,7 @@ describe('Library records from the hike readers', () => {
 		const stored: Partial<typeof summary> = { ...summary, outline: earlier };
 		Reflect.deleteProperty(stored, 'address');
 		Reflect.deleteProperty(stored, 'notes');
+		Reflect.deleteProperty(stored, 'outing');
 		Reflect.deleteProperty(stored, 'placeNames');
 		expect(upgradedSummary(stored, detail, address)).toEqual(summary);
 	});

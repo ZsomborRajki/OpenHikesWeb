@@ -1023,7 +1023,11 @@ storage keys, includes notes and place names in summaries, and keeps the
 original line in the detail through edits. Delete and Undo each commit the
 whole selection in one transaction. Undo lives only in the open page.
 Version four allows optional OpenStreetMap facts on trail sources. Earlier
-records need no rewrite. Keep the public sharing format unchanged. A direct
+records need no rewrite for those facts. Version five projects the first
+stamp, distance, movement and heights of each clocked hike into its summary
+for Totals and History. The upgrade reads the paired detail once. A shared
+link has no absolute clock and a Browse trail never counts. Keep the public
+sharing format unchanged. A direct
 copy uses the immutable link or relation ID. An edited copy, a drawing or a
 file track has a deterministic local key for the snapshot, so simultaneous
 creates contend in the existing revision check. The address stays random.
