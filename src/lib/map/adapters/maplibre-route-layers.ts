@@ -86,7 +86,12 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 		}
 	});
 	return [
-		plainLayer('hike-alternative', 'alternative', pixels(token('--route-alternative-width'))),
+		plainLayer(
+			'hike-alternative',
+			'alternative',
+			pixels(token('--route-alternative-width')),
+			Number(token('--route-alternative-opacity'))
+		),
 		plainLayer('hike-removed', 'removed', width),
 		{
 			type: 'line',
@@ -113,7 +118,8 @@ function routeLayers(token: TokenReader, width: number): LineLayerSpecification[
 function plainLayer(
 	id: string,
 	role: 'alternative' | 'removed',
-	width: number
+	width: number,
+	opacity = 1
 ): LineLayerSpecification {
 	return {
 		type: 'line',
@@ -121,7 +127,7 @@ function plainLayer(
 		id,
 		filter: isRole(role),
 		layout: LAYOUT,
-		paint: { 'line-color': ['get', 'color'], 'line-width': width }
+		paint: { 'line-color': ['get', 'color'], 'line-width': width, 'line-opacity': opacity }
 	};
 }
 
@@ -177,7 +183,7 @@ export function drawRouteLines(
 ): void {
 	const roleColors: Readonly<Record<MapLine['role'], string>> = {
 		route: token('--route-color'),
-		alternative: token('--route-alternative-color'),
+		alternative: token('--route-color'),
 		removed: token('--route-removed-color'),
 		picked: token('--route-picked-color')
 	};
@@ -192,7 +198,7 @@ export function drawRouteLines(
 	for (const line of lines) {
 		const shades = palette === null ? [] : shadePieces(line.stretches, palette);
 		const { role, pattern } = line;
-		const color = line.emphasized ? token('--map-emphasis') : (line.color ?? roleColors[role]);
+		const color = line.color ?? roleColors[role];
 		stroke(line.pieces, { role, pattern, color });
 		for (const shade of shades) {
 			stroke([shade.coordinates], {

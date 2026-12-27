@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from './support/app.ts';
+import { plainChartColor } from './support/chart.ts';
 import { alternatives, hikeLine, mapSurface, pressFirstTrail } from './support/map.ts';
 import { elevationResponse, answerDayHikes, dayHikeRequests, DAY_HIKES } from './support/tiles.ts';
 
@@ -16,14 +17,20 @@ test('a keyboard search uses the new map only on request, and opens and returns 
 	await expect(hikeLine(page)).toHaveCount(count);
 	const row = page.getByRole('button', { name: /Mühlenweg/ }).first();
 	await expect(row).toContainText('black');
+	const sketch = row.locator('polyline[stroke]');
+	const color = 'rgb(174, 76, 217)';
+	await expect(sketch).toHaveCSS('stroke', color);
 	await row.focus();
 	await expect(alternatives(page)).toHaveCount(count - 1);
+	await expect(hikeLine(page)).toHaveCSS('stroke', color);
+	await expect(alternatives(page).first()).toHaveCSS('stroke-opacity', '0.4');
 	const scale = page.getByRole('img', { name: /^Map scale,/ });
 	const before = await scale.innerText();
 	await row.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Mühlenweg' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Trails', exact: true })).toBeFocused();
 	await expect(hikeLine(page)).toHaveCount(1);
+	await expect(hikeLine(page)).toHaveCSS('stroke', color);
 	await expect(scale).not.toHaveText(before);
 	await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toHaveAttribute(
 		'href',
@@ -51,9 +58,17 @@ test('a pointer highlights its row and opens a line by mouse or touch', async ({
 }) => {
 	await page.goto('/trails');
 	const rows = page.getByRole('listitem');
+	await expect(rows.first()).toBeVisible();
+	const colors = await rows
+		.locator('polyline[stroke]')
+		.evaluateAll((lines) => lines.map((line) => getComputedStyle(line).stroke));
+	expect(new Set(colors).size).toBeGreaterThan(1);
+	await expect(hikeLine(page)).toHaveCount(colors.length);
+	await expect(hikeLine(page).nth(1)).toHaveCSS('stroke', colors[1] ?? '');
 	await rows.first().hover();
 	await expect(hikeLine(page)).toHaveCount(1);
-	await expect(alternatives(page)).not.toHaveCount(0);
+	await expect(hikeLine(page)).toHaveCSS('stroke', colors[0] ?? '');
+	await expect(alternatives(page).first()).toHaveCSS('stroke', colors[1] ?? '');
 	await pressFirstTrail(page, isMobile);
 	await expect(page.getByRole('link', { name: 'View on OpenStreetMap' })).toBeVisible();
 	await page.getByRole('button', { name: 'Trails', exact: true }).click();
@@ -94,6 +109,9 @@ test('only an opened trail reads heights and paths, downloads and opens in Edit 
 	await page.goto('/trails');
 	const row = page.getByRole('button', { name: /Mühlenweg/ }).first();
 	await expect(row).toBeVisible();
+	const color = await row
+		.locator('polyline[stroke]')
+		.evaluate((line) => getComputedStyle(line).stroke);
 	expect(measurements).toEqual([]);
 	await row.press('Enter');
 	await expect(page).toHaveURL(/\/trails#29768@/);
@@ -102,6 +120,9 @@ test('only an opened trail reads heights and paths, downloads and opens in Edit 
 	expect(measurements.some((url) => url.includes('/routing-'))).toBe(true);
 	await page.reload();
 	await expect(chart).toBeVisible();
+	await page.getByRole('radio', { name: 'None', exact: true }).click();
+	expect(await plainChartColor(page, 'trail')).toBe(color);
+	await expect(hikeLine(page)).toHaveCSS('stroke', color);
 	await chart.press('ArrowRight');
 	await page.getByRole('radio', { name: 'Difficulty' }).click();
 	await expect(page.getByRole('radio', { name: 'Difficulty' })).toBeChecked();
@@ -122,6 +143,7 @@ test('only an opened trail reads heights and paths, downloads and opens in Edit 
 	await page.getByRole('button', { name: 'Download GPX' }).click();
 	expect((await download).suggestedFilename().normalize('NFC')).toBe('Mühlenweg.gpx');
 	await page.getByRole('button', { name: 'Edit Route' }).press('Enter');
+	await expect(hikeLine(page)).toHaveCSS('stroke', color);
 	const end = page.getByRole('slider', { name: 'End of route' });
 	const original = await end.getAttribute('aria-valuetext');
 	const address = page.url();

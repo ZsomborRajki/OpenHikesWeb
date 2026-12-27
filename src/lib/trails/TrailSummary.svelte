@@ -3,15 +3,18 @@
 	import type { CuratedTrail } from './trail-cell-library.ts';
 	import Waymark from './Waymark.svelte';
 	import { sketch } from './trail-map.ts';
+	import { trailTint } from './trail-tint.ts';
 
 	const units = useUnits();
 
 	let { trail }: { trail: CuratedTrail } = $props();
 	const mark = $derived(trail.facts.waymark);
+	const points = $derived(sketch(trail));
 </script>
 
 <svg aria-hidden="true" viewBox="0 0 100 100">
-	<polyline points={sketch(trail)} />
+	<polyline class="casing" {points} />
+	<polyline {points} stroke={trailTint(trail.relationId)} />
 </svg>
 <span class="text">
 	<strong>{trail.name}</strong>
@@ -28,10 +31,14 @@
 		height: var(--tap-target);
 		flex: none;
 		fill: none;
-		stroke: var(--accent);
 		stroke-linejoin: round;
 		stroke-linecap: round;
 		stroke-width: var(--route-width);
+	}
+
+	.casing {
+		stroke: var(--secondary-label);
+		stroke-width: var(--route-casing-width);
 	}
 
 	.text {

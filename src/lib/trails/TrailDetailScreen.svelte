@@ -87,6 +87,7 @@
 		<HikeMeasurements
 			{photoMeters}
 			hike={detail.line}
+			subject="trail"
 			{coloring}
 			{shades}
 			trail={detail.measurement}

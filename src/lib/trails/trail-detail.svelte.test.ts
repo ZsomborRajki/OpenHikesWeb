@@ -32,9 +32,11 @@ describe('opening a waymarked trail', () => {
 		const opened = detail.open(trail, trail);
 		expect(read).not.toHaveBeenCalled();
 		expect(detail.elevation).toBe('loading');
+		expect(detail.line?.tint).toBe('#AE4CD9');
 		expect(detail.line?.figures.ascentMeters).toBeNull();
 		await opened;
 		expect(detail.elevation).toBe('shown');
+		expect(detail.line?.tint).toBe('#AE4CD9');
 		expect(detail.measurement.status).toBe('unavailable');
 		expect(detail.line?.figures).toMatchObject({
 			ascentMeters: 100,

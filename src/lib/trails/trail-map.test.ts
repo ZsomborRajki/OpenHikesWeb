@@ -31,9 +31,19 @@ describe('trail lines', () => {
 			coordinate
 		);
 		expect(open).toHaveBeenCalledWith(42);
-		expect(lines[1]?.emphasized).toBe(true);
 		const preview = hikeMapContent(en, { route, places: [], tint: null }, []);
 		expect(preview.frame?.east).toBeCloseTo(180.01);
 		expect(preview.interaction.onLinePress).toBeNull();
+	});
+
+	it('keeps the color of each relation when the results move and a row takes focus', () => {
+		const other = { ...trail, relationId: 43 };
+		const list = trailMap([trail, other], undefined, null, vi.fn());
+		const focused = trailMap([other, trail], trail.relationId, null, vi.fn());
+		expect(list.lines.map((line) => line.color)).toEqual(['#4CD983', '#514CD9']);
+		expect(focused.lines.map((line) => [line.role, line.color])).toEqual([
+			['alternative', '#514CD9'],
+			['route', '#4CD983']
+		]);
 	});
 });
