@@ -4,9 +4,10 @@ import { describe, it, expect } from 'vitest';
 import { domXmlParser } from '#lib/hikes/adapters/dom-xml-parser.ts';
 import { readGpx } from '#lib/hikes/gpx/gpx-reader.ts';
 import { readShareDocument } from '#lib/hikes/share-document.ts';
+import { routePieces } from '#lib/hikes/route.ts';
 import { breakdownOf } from '#lib/routing/trail-breakdown.ts';
 import { SURFACES, type TrailSurface } from '#lib/routing/trail-categories.ts';
-import { split, join, checked, validHike } from './records.ts';
+import { split, join, checked, upgradedSummary, validHike } from './records.ts';
 import type { LibraryHike } from './hike-library.ts';
 
 const source = JSON.parse(
@@ -30,18 +31,69 @@ function roundTrip(hike: LibraryHike) {
 	expect(pair && join(pair)).toEqual(hike);
 }
 
+function separatedRoute(sizes: readonly number[]) {
+	let index = 0;
+	return sizes.flatMap((size, piece) =>
+		Array.from({ length: size }, (_, i) => ({
+			latitude: 1,
+			longitude: index++ / 1000,
+			...(piece > 0 && i === 0 ? { startsSegment: true } : {})
+		}))
+	);
+}
+
 describe('Library records from the hike readers', () => {
-	it('recognizes the earlier v2 outline of a line with a singleton before a pause', () => {
+	it('projects isolated fixes and keeps the segment boundaries alongside full lines', () => {
+		const route = separatedRoute([1, 2, 1, 4, 1]);
+		const { summary } = split({ ...walk(), route }, '1', crypto.randomUUID());
+		expect(summary.outline).toEqual(route);
+	});
+	it('samples isolated fixes with the spare slots after preserving line endpoints', () => {
+		const route = separatedRoute([1, 1, ...Array<number>(47).fill(3), 1, 1]);
+		const { summary } = split({ ...walk(), route }, '1', crypto.randomUUID());
+		const lines = routePieces(route)
+			.filter((piece) => piece.length > 1)
+			.map((piece) => [piece[0], piece.at(-1)]);
+		expect(summary.outline).toHaveLength(96);
+		expect(routePieces(summary.outline)).toEqual([[route[0]], ...lines, [route.at(-1)]]);
+	});
+	it('uses the same line pairs when their endpoints fill the entire budget', () => {
+		const route = separatedRoute([1, ...Array<number>(60).fill(3), 1]);
+		const address = crypto.randomUUID();
+		const { summary } = split({ ...walk(), route }, '1', address);
+		const onlyLines = split({ ...walk(), route: route.slice(1, -1) }, '1', address);
+		const pieces = routePieces(summary.outline);
+		expect(pieces).toHaveLength(48);
+		expect(pieces.every((piece) => piece.length === 2)).toBe(true);
+		expect(summary.outline).toEqual(onlyLines.summary.outline);
+		expect(summary.outline[0]?.longitude).toBe(route[1]?.longitude);
+		expect(summary.outline.at(-1)).toEqual(route.at(-2));
+	});
+	it('validates and regenerates earlier outlines without changing the route or revision', () => {
 		const route = [
-			{ latitude: 1, longitude: 1 },
+			{ latitude: 1, longitude: 1, startsSegment: true },
 			{ latitude: 1, longitude: 2, startsSegment: true },
 			{ latitude: 1, longitude: 3 }
 		];
 		const hike = { ...walk(), route };
-		const { summary, detail } = split(hike, '1', crypto.randomUUID());
-		expect(summary.outline).toHaveLength(2);
-		const pair = checked({ ...summary, outline: route }, detail);
-		expect(pair && join(pair)).toEqual(hike);
+		const address = crypto.randomUUID();
+		const { summary, detail } = split(hike, '1', address);
+		const earlier = [
+			{ latitude: 1, longitude: 2 },
+			{ latitude: 1, longitude: 3 }
+		];
+		for (const outline of [route, earlier]) {
+			expect(outline).not.toEqual(summary.outline);
+			const pair = checked({ ...summary, outline }, detail);
+			expect(pair?.summary).toEqual(summary);
+			expect(pair && join(pair)).toEqual(hike);
+		}
+		const stored: Partial<typeof summary> = { ...summary, outline: earlier };
+		Reflect.deleteProperty(stored, 'address');
+		Reflect.deleteProperty(stored, 'notes');
+		Reflect.deleteProperty(stored, 'outing');
+		Reflect.deleteProperty(stored, 'placeNames');
+		expect(upgradedSummary(stored, detail, address)).toEqual(summary);
 	});
 	it('preserves the small excess from summing surveyed shares', () => {
 		const surface = breakdownOf(

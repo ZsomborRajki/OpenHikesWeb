@@ -5,7 +5,7 @@ import { recordArray } from './record-array.ts';
 import { COLORS } from '#lib/trails/curated-trail-facts.ts';
 import * as z from 'zod/mini';
 import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
-import { routePieceRanges } from '#lib/hikes/route.ts';
+import { routePieceRanges, type PieceRange } from '#lib/hikes/route.ts';
 import { isLinkId } from '#lib/hikes/share-document.ts';
 import { DIFFICULTIES, SURFACES } from '#lib/routing/trail-categories.ts';
 import { outing } from './activity/outing.ts';
@@ -155,32 +155,49 @@ export function validSummary(value: unknown): value is Summary {
 	return summarySchema.safeParse(value).success;
 }
 
-/** Reserve both ends of each drawable piece before distributing spare
- * samples by point count. When even pairs will not fit, sample whole pieces. */
-function outlineOf(route: LibraryHike['route']): Summary['outline'] {
-	const pieces = routePieceRanges(route).filter(({ start, end }) => end - start >= 2);
-	const count = Math.min(limit / 2, pieces.length);
+function samplePieces(pieces: readonly PieceRange[], count: number): PieceRange[] {
+	return Array.from({ length: count }, (_, i) => {
+		const index = Math.round((i * (pieces.length - 1)) / Math.max(1, count - 1));
+		const piece = pieces[index];
+		if (!piece) throw new Error('unreadable');
+		return piece;
+	});
+}
+
+// Reserve the ends of each drawable piece. Use the remaining slots for
+// isolated fixes first, then sample the interiors of the drawable pieces.
+function outlineOf(route: LibraryHike['route'], keepIsolated = true): Summary['outline'] {
+	const pieces = routePieceRanges(route);
+	const lines = pieces.filter(({ start, end }) => end - start >= 2);
+	const count = Math.min(limit / 2, lines.length);
 	if (!count)
 		return route
 			.slice(0, limit)
 			.map(({ latitude, longitude }) => ({ latitude, longitude, startsSegment: true }));
-	let spare = limit - 2 * count;
-	let remaining = pieces.reduce((sum, { start, end }) => sum + end - start - 2, 0);
+
+	const capacity = limit - 2 * count;
+	const isolated = keepIsolated ? pieces.filter(({ start, end }) => end - start === 1) : [];
+	const fixes = samplePieces(isolated, Math.min(capacity, isolated.length));
+	const selected = [...samplePieces(lines, count), ...fixes].sort((a, b) => a.start - b.start);
+	let spare = capacity - fixes.length;
+	let remaining = lines.reduce((sum, { start, end }) => sum + end - start - 2, 0);
 	const outline: Summary['outline'][number][] = [];
-	for (let i = 0; i < count; i++) {
-		const index = count === 1 ? 0 : Math.round((i * (pieces.length - 1)) / (count - 1));
-		const piece = pieces[index];
-		if (!piece) throw new Error('unreadable');
-		const { start, end } = piece;
-		const interior = end - start - 2;
+	for (const { start, end } of selected) {
+		const size = end - start;
+		const interior = Math.max(0, size - 2);
 		const extra = remaining ? Math.min(interior, Math.round((spare * interior) / remaining)) : 0;
 		remaining -= interior;
 		spare -= extra;
-		for (let j = 0; j <= extra + 1; j++) {
-			const sample = route[start + Math.round((j * (end - start - 1)) / (extra + 1))];
+		const samples = Math.min(size, extra + 2);
+		for (let j = 0; j < samples; j++) {
+			const sample = route[start + Math.round((j * (size - 1)) / (extra + 1))];
 			if (!sample) throw new Error('unreadable');
 			const { latitude, longitude } = sample;
-			outline.push({ latitude, longitude, ...(i > 0 && j === 0 ? { startsSegment: true } : {}) });
+			outline.push({
+				latitude,
+				longitude,
+				...(outline.length > 0 && j === 0 ? { startsSegment: true } : {})
+			});
 		}
 	}
 	return outline;
@@ -242,26 +259,38 @@ export function checked(summary: unknown, stored: unknown): Records | null {
 	if (!validSummary(summary) || !detailSchema.safeParse(detail).success)
 		throw new Error('unreadable');
 	const line = detail as Detail;
-	checkPair(summary, line);
-	checkOuting(summary, line);
-	return { summary, detail: line };
+	const current = checkPair(summary, line);
+	checkOuting(current, line);
+	return { summary: current, detail: line };
 }
 
 function checkPair(summary: Summary, line: Detail) {
 	if (summary.id !== line.id || summary.revision !== line.revision) throw new Error('unreadable');
 	checkNames(summary, line);
 	const outline = outlineOf(line.route);
-	const differs =
-		summary.outline.length !== outline.length ||
-		outline.some((point, i) => {
-			const saved = summary.outline[i];
+	if (sameOutline(summary.outline, outline)) return summary;
+	// An earlier projection spent slots only on drawable pieces. Accept
+	// that exact outline (or the original uniform one) before regenerating it.
+	if (
+		!sameOutline(summary.outline, outlineOf(line.route, false)) &&
+		!matchesEarlierOutline(summary.outline, line.route)
+	)
+		throw new Error('unreadable');
+	return { ...summary, outline };
+}
+
+function sameOutline(saved: Summary['outline'], projected: Summary['outline']) {
+	return (
+		saved.length === projected.length &&
+		projected.every(({ latitude, longitude, startsSegment }, index) => {
+			const point = saved[index];
 			return (
-				point.latitude !== saved?.latitude ||
-				point.longitude !== saved.longitude ||
-				point.startsSegment !== saved.startsSegment
+				point?.latitude === latitude &&
+				point.longitude === longitude &&
+				point.startsSegment === startsSegment
 			);
-		});
-	if (differs && !matchesEarlierOutline(summary.outline, line.route)) throw new Error('unreadable');
+		})
+	);
 }
 
 export function join({ summary, detail }: Records): LibraryHike {
@@ -305,8 +334,8 @@ export function upgradedSummary(summary: unknown, stored: unknown, address: stri
 		: {};
 	const row = { ...summary, ...extra, outing: null };
 	if (!validSummary(row)) throw new Error('unreadable');
-	checkPair(row, line);
-	const projected = { ...row, outing: outing({ ...row, ...line }) };
+	const current = checkPair(row, line);
+	const projected = { ...current, outing: outing({ ...current, ...line }) };
 	if (!validSummary(projected)) throw new Error('unreadable');
 	return projected;
 }

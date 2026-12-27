@@ -112,6 +112,22 @@ export class LibraryActions {
 				}
 				hikes.push(result.value.hike);
 			}
+			if (rows.length > 1) {
+				// Separate reads can miss a change to a hike already loaded.
+				// Check the whole selection in one summary snapshot before saving.
+				const latest = await this.library.list();
+				if (!latest.ok) {
+					this.#problem = latest.problem;
+					return;
+				}
+				const revisions = Object.fromEntries(
+					latest.value.map(({ id, revision }) => [id, revision])
+				);
+				if (rows.some(({ id, revision }) => revisions[id] !== revision)) {
+					this.#problem = 'conflict';
+					return;
+				}
+			}
 			this.#save(hikes, archiveName);
 		} finally {
 			this.#busy = false;
