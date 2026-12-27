@@ -70,6 +70,32 @@ async function earlier(version: number, draft: boolean, missing?: 'receipt' | 's
 	return { factory, store, send, summary, id };
 }
 describe('Upgrading private libraries', () => {
+	it.each([5, 6])(
+		'regenerates a v%i outline with an isolated fix during upgrade',
+		async (version) => {
+			const { factory, store, summary, id } = await earlier(version, false);
+			const first = { latitude: 41, longitude: 10 };
+			const last = { latitude: 41, longitude: 10.01 };
+			const hike = {
+				...walk(),
+				route: [{ latitude: 41, longitude: 9.99 }, { ...first, startsSegment: true }, last]
+			};
+			const pair = split(hike, summary.revision, summary.address);
+			const old = factory.open(databaseName, version);
+			await readRequest(old);
+			const tx = old.result.transaction(['summaries', 'details'], 'readwrite');
+			tx.objectStore('summaries').put({ ...pair.summary, outline: [first, last] });
+			tx.objectStore('details').put(pair.detail);
+			old.result.close();
+			expect(value(await store.list())).toEqual([pair.summary]);
+			expect(value(await store.open(summary.address))).toEqual({
+				revision: summary.revision,
+				hike
+			});
+			if (version === 6)
+				expect(value(await store.sharing.links(summary.id))).toEqual([{ id, state: 'published' }]);
+		}
+	);
 	it('drops unusable map coverage without touching the hike or withdrawal record', async () => {
 		const { factory, store, summary, id } = await earlier(6, false);
 		const old = factory.open(databaseName, 6);

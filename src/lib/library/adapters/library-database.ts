@@ -58,11 +58,12 @@ function upgradePairs(tx: IDBTransaction, version: number) {
 		pair.onsuccess = () => {
 			try {
 				// Earlier private builds of both v5 and v6 predate the outing projection.
-				if (version >= 5 && validSummary(cursor.value)) checked(cursor.value, pair.result);
-				else
-					cursor.update(
-						upgradedSummary(cursor.value, pair.result, indexed ? null : crypto.randomUUID())
-					);
+				const stored: unknown = cursor.value;
+				if (version >= 5 && validSummary(stored)) {
+					const records = checked(stored, pair.result);
+					if (records && records.summary !== stored) cursor.update(records.summary);
+				} else
+					cursor.update(upgradedSummary(stored, pair.result, indexed ? null : crypto.randomUUID()));
 				maps?.visit(pair.result as Records['detail']);
 				seen++;
 				cursor.continue();
