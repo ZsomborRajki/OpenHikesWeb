@@ -15,6 +15,7 @@ export interface ProfileSample {
 	readonly distanceMeters: number;
 	readonly elevationMeters: number;
 	readonly coordinate: Coordinate;
+	readonly seconds?: number | undefined;
 }
 
 export interface RouteProfile {
@@ -37,6 +38,7 @@ interface Place {
 	readonly distanceMeters: number;
 	readonly elevationMeters: number | undefined;
 	readonly coordinate: Coordinate;
+	readonly seconds?: number | undefined;
 }
 
 /** The profile of `route`, or `null` when fewer than two of its points carry a height. */
@@ -97,9 +99,14 @@ export function sampleAt(profile: RouteProfile, distanceMeters: number): Profile
 		return end;
 	}
 
+	if (distanceMeters === after.distanceMeters) return after;
 	const fraction = fractionBetween(before, after, distanceMeters);
 	return {
 		distanceMeters,
+		seconds:
+			before.seconds !== undefined && after.seconds !== undefined && after.seconds >= before.seconds
+				? mix(before.seconds, after.seconds, fraction)
+				: undefined,
 		elevationMeters: mix(before.elevationMeters, after.elevationMeters, fraction),
 		coordinate: {
 			latitude: mix(before.coordinate.latitude, after.coordinate.latitude, fraction),
@@ -111,13 +118,19 @@ export function sampleAt(profile: RouteProfile, distanceMeters: number): Profile
 /** Every point of `route`, with how far along the route it is. */
 function* placesAlong(route: readonly RoutePoint[]): Generator<Place> {
 	let traveled = 0;
+	// A trimmed GPX retains its original clock for Start and End. The
+	// chart measures elapsed time from the first point left on this hike.
+	let origin: number | undefined;
 	let previous: RoutePoint | null = null;
 	for (const point of route) {
+		origin ??= point.seconds;
 		if (previous !== null) traveled += legMeters(previous, point);
 		previous = point;
 		const { latitude, longitude, elevation } = point;
 		yield {
 			distanceMeters: traveled,
+			seconds:
+				point.seconds === undefined || origin === undefined ? undefined : point.seconds - origin,
 			elevationMeters: Number.isFinite(elevation) ? elevation : undefined,
 			coordinate: { latitude, longitude }
 		};
@@ -152,4 +165,25 @@ function firstIndexAtOrPast(samples: readonly ProfileSample[], distanceMeters: n
 
 function mix(from: number, to: number, fraction: number): number {
 	return from + (to - from) * fraction;
+}
+
+/** Keep the original distance axis, all bends and the two interpolated ends. */
+export function profileStretch(profile: RouteProfile, from: number, to: number): RouteProfile {
+	const startMeters = Math.min(from, to);
+	const endMeters = Math.max(from, to);
+	// A pause has two points at one distance. When starting there keep
+	// both or the next scrub will cut across the gap between them.
+	const samples = profile.samples.slice(
+		firstIndexAtOrPast(profile.samples, startMeters),
+		firstIndexAtOrPast(profile.samples, endMeters)
+	);
+	if (samples[0]?.distanceMeters !== startMeters) samples.unshift(sampleAt(profile, startMeters));
+	samples.push(sampleAt(profile, endMeters));
+	let minimumMeters = Infinity;
+	let maximumMeters = -Infinity;
+	for (const sample of samples) {
+		minimumMeters = Math.min(minimumMeters, sample.elevationMeters);
+		maximumMeters = Math.max(maximumMeters, sample.elevationMeters);
+	}
+	return { samples, startMeters, endMeters, minimumMeters, maximumMeters };
 }

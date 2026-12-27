@@ -1,9 +1,10 @@
+import type { Catalog } from '#lib/general/catalog.ts';
 //
 // A map without a map: a hike drawn to scale on a blank sheet.
 //
 // It is what the browser tests run against, so no suite reaches the tile
 // server and a pin is an element a test can find by its role and name. It
-// does not pan or zoom; the camera goes where it is framed. A shaded stretch
+// zooms about the middle of the uncovered sheet. A shaded stretch
 // is a path of its own, classed by its step of the scale, drawn in the
 // step's token and meeting the next at a hard edge: the fades are the real
 // map's. A dashed line, a way a route could take instead, what an edit cut
@@ -19,15 +20,27 @@
 // then stands where its marker does.
 //
 
-import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import { MapDrawing } from './map-drawing.ts';
+import {
+	distanceMeters,
+	LATITUDE_LIMIT,
+	longitudeNear,
+	type Bounds,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
+import { SketchRoutes, type SketchSource } from './sketch-routes.ts';
 import { withBreathingRoom } from '../framing.ts';
 import { linePointAt, type ScreenPoint } from '../line-hit.ts';
-import { movedBy, nudged, pressesMap, uncoveredMiddle } from '../map-keys.ts';
+import { movedBy, nudged, nudgeFor, pressesMap, uncoveredMiddle } from '../map-keys.ts';
 import {
 	NO_INSETS,
 	NO_INTERACTION,
+	MAP_FOCUS_ID,
 	type Insets,
 	type MapInteraction,
+	type MapCamera,
+	type MapArea,
+	type MapPosition,
 	type MapLine,
 	type MapMarker,
 	type MapSurface
@@ -37,10 +50,7 @@ import { project, unproject, viewportShowing, type Viewport } from './sketch-pro
 import './sketch-map-surface.css';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-const NOTE = 'Sketch: the hike to scale, without the map.';
-const HIGHLIGHT_LABEL = 'Position on the hike';
-/** What the sheet is called once it takes presses, and so the focus. */
-const SHEET_LABEL = 'Sketch map';
+
 /** How far a pin has to travel under a pointer before it is dragged rather than pressed. */
 const DRAG_THRESHOLD_PIXELS = 3;
 
@@ -59,12 +69,43 @@ interface Drag {
 	moved: boolean;
 }
 
-export function createSketchSurface(container: HTMLElement, opening: Bounds): Promise<MapSurface> {
-	return Promise.resolve(new SketchMapSurface(container, opening));
+export function createSketchSurface(
+	container: HTMLElement,
+	opening: Bounds,
+	source?: SketchSource
+): Promise<MapSurface> {
+	return Promise.resolve(new SketchMapSurface(container, opening, source));
 }
 
 class SketchMapSurface implements MapSurface {
+	readonly #note = element('p', 'sketch-note');
+	#sheetLabel = '';
+	setLanguage(_locale: string, t: Catalog) {
+		this.#dot.setAttribute('aria-label', t.hikePosition);
+		this.#note.textContent = t.sketchHint;
+		this.#sheetLabel = t.sketchMap;
+		if (this.#sheet.hasAttribute('aria-label')) this.#sheet.setAttribute('aria-label', t.sketchMap);
+	}
 	readonly #sheet = element('div', 'sketch-map');
+	readonly #ink = new MapDrawing(this.#sheet, {
+		ground: (p) => unproject(p, this.#viewport()),
+		press: (p) => this.#pressAt(p),
+		wheel: (delta) => this.zoomBy(delta < 0 ? 1 : -1),
+		move: (a, b, scale) => {
+			const view = this.#viewport();
+			const step = view.degreesOfLatitudePerPixel;
+			const zoom = Math.min(0.1, Math.max(0.000002, step / scale));
+			const shift = (old: number, next: number, origin: number) =>
+				((old - origin) * step) / zoom - (next - origin);
+			this.#move(
+				{ ...view, degreesOfLatitudePerPixel: zoom },
+				{
+					x: shift(a.x, b.x, view.origin.x),
+					y: shift(a.y, b.y, view.origin.y)
+				}
+			);
+		}
+	});
 	readonly #drawing = document.createElementNS(SVG_NAMESPACE, 'svg');
 	readonly #pinLayer = element('div', 'sketch-pins');
 	readonly #dot = element('div', 'sketch-dot');
@@ -77,9 +118,13 @@ class SketchMapSurface implements MapSurface {
 		create: (marker) => this.#createPin(marker),
 		update: (pin, marker, isHeld) => {
 			labelPin(pin, marker, 'sketch');
-			if (!isHeld) place(pin, marker.coordinate, this.#viewport());
+			if (!isHeld) {
+				if (this.#drag?.id === marker.id) this.#drag = null;
+				place(pin, marker.coordinate, this.#viewport());
+			}
 		},
 		remove: (pin) => {
+			if (this.#pins.held === null) this.#drag = null;
 			pin.remove();
 		},
 		elementOf: (pin) => pin
@@ -90,17 +135,21 @@ class SketchMapSurface implements MapSurface {
 	#interaction: MapInteraction = NO_INTERACTION;
 	#drag: Drag | null = null;
 	#shown: Bounds;
+	#zoom = 0;
+	#report: ((camera: MapCamera) => void) | null = null;
 
-	constructor(container: HTMLElement, opening: Bounds) {
+	readonly routes?: SketchRoutes;
+	constructor(container: HTMLElement, opening: Bounds, source?: SketchSource) {
+		if (source) this.routes = new SketchRoutes(source);
 		this.#shown = opening;
 		this.#drawing.setAttribute('aria-hidden', 'true');
 		this.#dot.setAttribute('role', 'img');
-		this.#dot.setAttribute('aria-label', HIGHLIGHT_LABEL);
+
 		this.#dot.hidden = true;
 		this.#crosshair.setAttribute('aria-hidden', 'true');
-		const note = element('p', 'sketch-note');
-		note.textContent = NOTE;
-		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, note);
+
+		this.#sheet.id = MAP_FOCUS_ID;
+		this.#sheet.append(this.#drawing, this.#pinLayer, this.#dot, this.#crosshair, this.#note);
 		this.#sheet.addEventListener('click', (event) => {
 			this.#press(event);
 		});
@@ -109,6 +158,126 @@ class SketchMapSurface implements MapSurface {
 		});
 		container.append(this.#sheet);
 		this.#resizes.observe(this.#sheet);
+		this.#sheet.addEventListener('pointerdown', (event) => {
+			if (
+				event.button !== 0 ||
+				!event.isPrimary ||
+				(event.target instanceof Element && event.target.closest('.sketch-pin'))
+			)
+				return;
+			this.#sheet.setPointerCapture(event.pointerId);
+			this.#pan = {
+				id: event.pointerId,
+				x: event.clientX,
+				y: event.clientY,
+				viewport: this.#viewport()
+			};
+			this.#panned = false;
+		});
+		this.#sheet.addEventListener('pointermove', (event) => {
+			if (this.#pan?.id !== event.pointerId) return;
+			const { x, y, viewport } = this.#pan;
+			const by = { x: x - event.clientX, y: y - event.clientY };
+			if (!this.#panned && Math.hypot(by.x, by.y) < DRAG_THRESHOLD_PIXELS) return;
+			if (!this.#panned) this.#area?.(undefined);
+			this.#panned = true;
+			this.#move(viewport, by);
+		});
+		this.#sheet.addEventListener('lostpointercapture', (event) => {
+			if (this.#pan?.id !== event.pointerId) return;
+			this.#pan = null;
+			this.#settle();
+		});
+	}
+
+	#pan: { id: number; x: number; y: number; viewport: Viewport } | null = null;
+	#panned = false;
+	#moved: Viewport | null = null;
+	#area: ((area: MapArea | undefined) => void) | null = null;
+	observeArea(report: (area: MapArea | undefined) => void): () => void {
+		this.#area = report;
+		this.#settle();
+		return () => {
+			this.#area = null;
+		};
+	}
+	#settle(): void {
+		if (this.#pan !== null || this.#area === null) return;
+		const viewport = this.#viewport();
+		const { top, left, right, bottom } = this.#insets;
+		const nw = unproject({ x: left, y: top }, viewport);
+		const se = unproject(
+			{ x: this.#sheet.clientWidth - right, y: this.#sheet.clientHeight - bottom },
+			viewport
+		);
+		this.#area({
+			center: viewport.center,
+			zoom: Math.log2((360 * viewport.longitudeScale) / (512 * viewport.degreesOfLatitudePerPixel)),
+			bounds: { north: nw.latitude, west: nw.longitude, south: se.latitude, east: se.longitude }
+		});
+	}
+	#move(viewport: Viewport, by: ScreenPoint): void {
+		const { latitude, longitude } = unproject(movedBy(viewport.origin, by), viewport);
+		const center = {
+			latitude: Math.max(-LATITUDE_LIMIT, Math.min(LATITUDE_LIMIT, latitude)),
+			longitude: longitudeNear(longitude, 0)
+		};
+		this.#moved = {
+			...viewport,
+			center,
+			longitudeScale: Math.cos((center.latitude * Math.PI) / 180)
+		};
+		this.#zoom = 0;
+		this.#draw();
+	}
+
+	moveTo({ center, zoom }: MapPosition): void {
+		const longitudeScale = Math.cos((center.latitude * Math.PI) / 180);
+		this.#zoom = 0;
+		this.#moved = {
+			...this.#viewport(),
+			center,
+			longitudeScale,
+			degreesOfLatitudePerPixel: (360 * longitudeScale) / (512 * 2 ** zoom)
+		};
+		this.#draw();
+	}
+	saveView(): () => void {
+		const moved = this.#moved;
+		const shown = this.#shown;
+		const zoom = this.#zoom;
+		return () => {
+			this.#moved = moved;
+			this.#shown = shown;
+			this.#zoom = zoom;
+			this.#draw();
+		};
+	}
+
+	zoomBy(step: 1 | -1): void {
+		const scale = this.#viewport().degreesOfLatitudePerPixel;
+		if (step === 1 ? scale < 0.000002 : scale > 0.1) return;
+		this.#zoom += step;
+		this.#draw();
+	}
+
+	observeCamera(report: (camera: MapCamera) => void): () => void {
+		this.#report = report;
+		this.#reportCamera(this.#viewport());
+		return () => {
+			this.#report = null;
+		};
+	}
+
+	#reportCamera(viewport: Viewport): void {
+		const { center, degreesOfLatitudePerPixel } = viewport;
+		this.#report?.({
+			metersPerPixel: distanceMeters(center, {
+				...center,
+				latitude: center.latitude + degreesOfLatitudePerPixel
+			}),
+			project: (at) => project(at, viewport)
+		});
 	}
 
 	setLines(lines: readonly MapLine[]): void {
@@ -116,8 +285,9 @@ class SketchMapSurface implements MapSurface {
 		this.#drawLines(this.#viewport());
 	}
 
-	setMarkers(markers: readonly MapMarker[]): void {
-		this.#pins.show(markers);
+	setMarkers(markers: readonly MapMarker[], dragOrigin?: object): void {
+		this.#pins.show(markers, dragOrigin);
+		this.#limitFocus(this.#viewport());
 	}
 
 	setHighlight(coordinate: Coordinate | null): void {
@@ -131,19 +301,22 @@ class SketchMapSurface implements MapSurface {
 	}
 
 	frame(bounds: Bounds): void {
+		this.#zoom = 0;
+		this.#moved = null;
 		this.#shown = withBreathingRoom(bounds);
 		this.#draw();
 	}
 
 	setInteraction(interaction: MapInteraction): void {
 		this.#interaction = interaction;
+		this.#ink.listen(interaction.onDraw);
 		// Focusable, and so named, only while Enter on it does something.
-		const takesPresses = interaction.onMapPress !== null;
+		const takesPresses = interaction.onMapPress !== null || interaction.onLinePress !== null;
 		this.#sheet.classList.toggle('sketch-map-pressable', takesPresses);
 		for (const [name, value] of [
 			['tabindex', '0'],
 			['role', 'region'],
-			['aria-label', SHEET_LABEL]
+			['aria-label', this.#sheetLabel]
 		] as const) {
 			if (takesPresses) this.#sheet.setAttribute(name, value);
 			else this.#sheet.removeAttribute(name);
@@ -151,22 +324,32 @@ class SketchMapSurface implements MapSurface {
 	}
 
 	destroy(): void {
+		this.#ink.destroy();
+		this.routes?.setEnabled(false);
 		this.#resizes.disconnect();
 		this.#sheet.remove();
 	}
 
 	#viewport(): Viewport {
 		const size = { width: this.#sheet.clientWidth, height: this.#sheet.clientHeight };
-		return viewportShowing(this.#shown, size, this.#insets);
+		const framed = viewportShowing(this.#shown, size, this.#insets);
+		const viewport = this.#moved === null ? framed : { ...this.#moved, origin: framed.origin };
+		return {
+			...viewport,
+			degreesOfLatitudePerPixel: viewport.degreesOfLatitudePerPixel / 2 ** this.#zoom
+		};
 	}
 
 	#draw(): void {
 		const viewport = this.#viewport();
+		this.#reportCamera(viewport);
+		this.#settle();
 		this.#drawLines(viewport);
 		for (const marker of this.#pins.markers) {
 			const pin = this.#pins.pinOf(marker.id);
 			if (pin !== null && marker.id !== this.#drag?.id) place(pin, marker.coordinate, viewport);
 		}
+		this.#limitFocus(viewport);
 		this.#drawHighlight(viewport);
 		placeAt(this.#crosshair, this.#uncoveredMiddle());
 	}
@@ -175,6 +358,11 @@ class SketchMapSurface implements MapSurface {
 	 * Every way a route could take instead first, and what an edit cut off,
 	 * under every route; the stretch an edit works on over them all.
 	 */
+	#limitFocus(viewport: Viewport): void {
+		this.#pins.limitFocus(this.#sheet, this.#insets, (marker) =>
+			project(marker.coordinate, viewport)
+		);
+	}
 	#drawLines(viewport: Viewport): void {
 		const plain = (role: 'alternative' | 'removed' | 'picked') =>
 			this.#lines
@@ -226,6 +414,7 @@ class SketchMapSurface implements MapSurface {
 
 	/** A click on the sheet. Never one that ends a drag on a pin. */
 	#press(event: MouseEvent): void {
+		if (this.#panned) return;
 		if (event.target instanceof Element && event.target.closest('.sketch-pin') !== null) return;
 		const bounds = this.#sheet.getBoundingClientRect();
 		this.#pressAt({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
@@ -233,7 +422,14 @@ class SketchMapSurface implements MapSurface {
 
 	/** Enter or Space on the sheet itself: a press in the middle of what is uncovered. */
 	#pressByKey(event: KeyboardEvent): void {
-		if (event.target !== this.#sheet || this.#interaction.onMapPress === null) return;
+		if (event.target !== this.#sheet) return;
+		const by = nudgeFor(event.key, true);
+		if (by) {
+			event.preventDefault();
+			this.#move(this.#viewport(), by);
+			return;
+		}
+		if (this.#interaction.onMapPress === null && this.#interaction.onLinePress === null) return;
 		if (!pressesMap(event.key)) return;
 		event.preventDefault();
 		this.#pressAt(this.#uncoveredMiddle());
@@ -249,7 +445,8 @@ class SketchMapSurface implements MapSurface {
 				: linePointAt(this.#lines, point, (coordinate) => project(coordinate, viewport));
 		const pressedAt = unproject(point, viewport);
 		if (onLine !== null) onLinePress?.(onLine, pressedAt);
-		else onMapPress?.(pressedAt);
+		else if (onMapPress) onMapPress(pressedAt);
+		else if (onLinePress) void this.routes?.press(pressedAt);
 	}
 
 	#uncoveredMiddle(): ScreenPoint {
@@ -322,7 +519,8 @@ function routePaths(line: MapLine, viewport: Viewport): SVGPathElement[] {
 	const outline = pathData(line.pieces, viewport);
 	const shaded = line.stretches.length > 0;
 	const stroke = path(outline, `sketch-line ${PATTERN_CLASSES[line.pattern]}`);
-	if (line.color !== null) stroke.style.stroke = line.color;
+	if (line.emphasized) stroke.style.stroke = 'var(--map-emphasis)';
+	else if (line.color !== null) stroke.style.stroke = line.color;
 	const stretches = line.stretches.map(({ shade, coordinates }) =>
 		path(pathData([coordinates], viewport), `sketch-stretch sketch-shade-${shade}`)
 	);

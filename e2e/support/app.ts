@@ -15,7 +15,10 @@ export const test = base.extend<{ shutNetwork: undefined }>({
 		async ({ context }, use) => {
 			const strays: string[] = [];
 			await context.route(
-				(url) => url.hostname !== 'localhost',
+				// WebKit routes page-created object URLs through this hook too.
+				(url) =>
+					url.hostname !== 'localhost' &&
+					!(url.protocol === 'blob:' && /^http:\/\/localhost:\d+$/.test(url.origin)),
 				(route) => {
 					strays.push(route.request().url());
 					return route.abort();
@@ -23,6 +26,14 @@ export const test = base.extend<{ shutNetwork: undefined }>({
 			);
 			// Routed after, so it is asked first.
 			await serveTileServer(context);
+			await context.route('**/api/photos', (r) => r.fulfill({ json: { photos: [] } }));
+			await context.route('**/api/places/*', (r) =>
+				r.fulfill({ json: { article: null, photo: null } })
+			);
+			await context.route('**/api/search/square', (route) => route.fulfill({ json: [] }));
+			await context.route('**/api/weather', (route) =>
+				route.fulfill({ status: 503, json: { problem: 'unavailable' } })
+			);
 			await use(undefined);
 			expect(strays, 'A suite never reaches the network.').toEqual([]);
 		},

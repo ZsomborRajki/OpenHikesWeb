@@ -114,6 +114,6 @@ describe('the trail under a shared hike', () => {
 
 		const trail = await measureTrail(WALK, empty);
 
-		expect(trail).toEqual({ surface: null, difficulty: null, difficultyRuns: [] });
+		expect(trail).toEqual({ surface: null, difficulty: null, surfaceRuns: [], difficultyRuns: [] });
 	});
 });

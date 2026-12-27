@@ -8,6 +8,7 @@
 // (colors and widths).
 //
 
+import { INK } from './carto-palette.ts';
 import { pathLayers, type Level } from './path-layers.ts';
 import type { Expression, StyleLayer } from './style-types.ts';
 import { curveValue, mapZoom, rounded, stopsOf as stops, type Stops } from './zoom-curves.ts';
@@ -31,8 +32,8 @@ const TRUNK: RoadLook = {
 	widths: stops('6 .5 9 1 11 2 12 3 14 5 16 10 20 40')
 };
 const PRIMARY: RoadLook = {
-	fill: '#FCD6A4',
-	casing: '#A06B00',
+	fill: INK.primary,
+	casing: INK.primaryCasing,
 	widths: stops('8 .5 10 1 12 2 14 5 16 9 20 36')
 };
 const SECONDARY: RoadLook = {
@@ -41,7 +42,7 @@ const SECONDARY: RoadLook = {
 	widths: stops('9 .5 11 1 12 2 14 4 16 8 20 32')
 };
 const TERTIARY: RoadLook = {
-	fill: '#FFFFFF',
+	fill: INK.street,
 	casing: '#8F8F8F',
 	widths: stops('10 .5 12 1 14 4 16 7 20 25')
 };
@@ -58,13 +59,13 @@ const ROADS = {
 	primary_link: PRIMARY,
 	secondary_link: SECONDARY,
 	tertiary_link: TERTIARY,
-	service: { fill: '#FFFFFF', casing: '#BBBBBB', widths: stops('14 1 16 3 20 12') },
+	service: { fill: INK.street, casing: '#BBBBBB', widths: stops('14 1 16 3 20 12') },
 	minor_service: {
-		fill: '#FFFFFF',
+		fill: INK.street,
 		casing: '#BBBBBB',
 		widths: stops('16 2 17 3.5 18 4.75 19 5.5')
 	},
-	minor: { fill: '#FFFFFF', casing: '#BBBBBB', widths: MINOR_WIDTHS },
+	minor: { fill: INK.street, casing: '#BBBBBB', widths: MINOR_WIDTHS },
 	living_street: { fill: '#EDEDED', casing: '#BBBBBB', widths: MINOR_WIDTHS },
 	pedestrian: { fill: '#DDDDE8', casing: '#999999', widths: stops('13 1 14 2 16 6 20 24') }
 } satisfies Readonly<Record<string, RoadLook>>;
@@ -209,9 +210,9 @@ function surface(set: RoadSet, level: Level): StyleLayer {
 			'line-color': [
 				'step',
 				['zoom'],
-				byClass(set, (look) => (look.far === undefined ? look.fill : '#BBBBBB'), '#FFFFFF'),
+				byClass(set, (look) => (look.far === undefined ? look.fill : '#BBBBBB'), INK.street),
 				mapZoom(SURFACED),
-				byClass(set, (look) => look.fill, '#FFFFFF')
+				byClass(set, (look) => look.fill, INK.street)
 			],
 			'line-width': surfaceWidth(set),
 			// A tunnel is drawn faint. VectorTileRasterizer.swift:33

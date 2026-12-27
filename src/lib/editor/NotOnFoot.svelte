@@ -8,13 +8,20 @@
 	none left, to wherever the screen says the cut is.
 -->
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import Car from '@lucide/svelte/icons/car';
 	import { tick } from 'svelte';
 	import GroupedList from '#lib/design/GroupedList.svelte';
-	import { formatDistance } from '#lib/general/formatting.ts';
+
 	import { carriedEndAt, type EditSession } from './edit-session.ts';
 	import EditorRow from './EditorRow.svelte';
 	import type { CutHandle } from './route-trim.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+	const units = useUnits();
 
 	interface Props {
 		session: EditSession;
@@ -51,14 +58,14 @@
 
 {#if offers.length > 0}
 	<section class="offers" aria-labelledby="{id}-title">
-		<h2 id="{id}-title">Not on Foot</h2>
+		<h2 id="{id}-title">{t.notOnFoot}</h2>
 		<GroupedList>
 			{#each offers as offer (offer.handle)}
 				<EditorRow
 					id="{id}-{offer.handle}"
-					label="Remove {formatDistance(offer.meters)} at the {offer.handle === 'start'
-						? 'Start'
-						: 'End'}"
+					label={fill(offer.handle === 'start' ? t.removeAtStart : t.removeAtEnd, {
+						distance: units.format.distance(offer.meters)
+					})}
 					icon={Car}
 					{unavailable}
 					onclick={() => void takeOff(offer.handle)}

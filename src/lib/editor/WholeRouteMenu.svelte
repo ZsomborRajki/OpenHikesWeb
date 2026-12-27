@@ -27,9 +27,14 @@
 </script>
 
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+
 	import CircleEllipsis from '@lucide/svelte/icons/circle-ellipsis';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { tick } from 'svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		items: readonly MenuItem[];
@@ -123,7 +128,7 @@
 		onkeydown={onButtonKey}
 	>
 		<CircleEllipsis size={20} aria-hidden="true" />
-		<span class="label">Whole Route</span>
+		<span class="label">{t.wholeRoute}</span>
 		{#if busy}<span class="busy"><LoaderCircle size={18} aria-hidden="true" /></span>{/if}
 	</button>
 	{#if open}
@@ -134,7 +139,7 @@
 			id="{id}-menu"
 			class="menu"
 			role="menu"
-			aria-label="Whole Route"
+			aria-label={t.wholeRoute}
 			onkeydown={onMenuKey}
 		>
 			{#each items as item, index (item.label)}

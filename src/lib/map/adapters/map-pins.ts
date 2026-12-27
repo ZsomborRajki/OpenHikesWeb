@@ -20,7 +20,7 @@
 
 import type { ScreenPoint } from '../line-hit.ts';
 import { nudgeFor, stepFor } from '../map-keys.ts';
-import type { MapMarker, MarkerStep } from '../map-surface.ts';
+import type { Insets, MapMarker, MarkerStep } from '../map-surface.ts';
 import { markerChanges } from '../marker-diff.ts';
 
 /** How a map makes, moves and takes away one pin. */
@@ -36,7 +36,49 @@ export class MapPins<Pin> {
 	readonly #hooks: PinHooks<Pin>;
 	readonly #shown = new Map<string, { marker: MapMarker; readonly pin: Pin }>();
 	/** The id of the marker a pointer is dragging, which is left where the pointer has it. */
-	held: string | null = null;
+	#held: string | null = null;
+	#dragOrigin: object | undefined;
+	#revision = 0;
+
+	/** A pointer can go down before the map recognizes a drag. */
+	get revision(): number {
+		return this.#revision;
+	}
+
+	get held(): string | null {
+		return this.#held;
+	}
+
+	set held(id: string | null) {
+		this.#held = id;
+		if (id === null) document.removeEventListener('keydown', this.#cancelDrag);
+		else document.addEventListener('keydown', this.#cancelDrag);
+	}
+
+	/** Escape puts the pin back. The pointer's later release has no move to report. */
+	readonly #cancelDrag = (event: KeyboardEvent): void => {
+		const id = this.held;
+		if (id === null || event.key !== 'Escape' || event.defaultPrevented || event.isComposing)
+			return;
+		const target = event.target;
+		if (
+			target instanceof HTMLElement &&
+			(target.isContentEditable ||
+				target.closest(
+					'input:not([type="checkbox"],[type="radio"]),textarea,select,dialog,[role="textbox"],[role="menu"]'
+				))
+		)
+			return;
+		event.preventDefault();
+		this.#putBack();
+	};
+
+	#putBack(): void {
+		const id = this.held;
+		if (id === null) return;
+		this.held = null;
+		this.settle(id);
+	}
 
 	constructor(hooks: PinHooks<Pin>) {
 		this.#hooks = hooks;
@@ -58,9 +100,15 @@ export class MapPins<Pin> {
 	}
 
 	/** Shows `markers` in place of those shown, keeping every pin whose id is in both. */
-	show(markers: readonly MapMarker[]): void {
+	show(markers: readonly MapMarker[], dragOrigin?: object): void {
+		if (dragOrigin !== this.#dragOrigin) {
+			this.#revision += 1;
+			this.#putBack();
+		}
+		this.#dragOrigin = dragOrigin;
 		const { added, changed, removed } = markerChanges(this.markers, markers);
 		for (const id of removed) {
+			if (id === this.held) this.held = null;
 			const shown = this.#shown.get(id);
 			if (shown !== undefined) this.#hooks.remove(shown.pin);
 			this.#shown.delete(id);
@@ -86,6 +134,29 @@ export class MapPins<Pin> {
 		if (shown !== undefined && id !== this.held) this.#hooks.update(shown.pin, shown.marker, false);
 	}
 
+	/**
+	 * Only places wholly inside the uncovered map join the tab order.
+	 * The list offers all results, including those outside the view.
+	 */
+	limitFocus(
+		container: HTMLElement,
+		covered: Insets,
+		project: (marker: MapMarker) => ScreenPoint
+	): void {
+		const { left, right, top, bottom } = covered;
+		const width = container.clientWidth - right;
+		const height = container.clientHeight - bottom;
+		const radius = 16; // Half the compact tap target.
+		for (const { marker, pin } of this.#shown.values()) {
+			if (!marker.action) continue;
+			const { x, y } = project(marker);
+			const visible =
+				x >= left + radius && x <= width - radius && y >= top + radius && y <= height - radius;
+			const element = this.#hooks.elementOf(pin);
+			const tabIndex = visible ? 0 : -1;
+			if (element.tabIndex !== tabIndex) element.tabIndex = tabIndex;
+		}
+	}
 	/** Takes every pin away. */
 	clear(): void {
 		this.show([]);
@@ -115,7 +186,7 @@ export class MapPins<Pin> {
  * `<prefix>-pin <prefix>-pin-<role>`.
  */
 export function pinElement(marker: MapMarker, prefix: string): HTMLElement {
-	const pin = document.createElement(marker.draggable ? 'button' : 'div');
+	const pin = document.createElement(marker.draggable || marker.action ? 'button' : 'div');
 	if (pin instanceof HTMLButtonElement) pin.type = 'button';
 	else pin.setAttribute('role', 'img');
 	labelPin(pin, marker, prefix);
@@ -133,7 +204,26 @@ export function labelPin(pin: HTMLElement, marker: MapMarker, prefix: string): v
 	}
 	pin.classList.add(`${prefix}-pin`, roleClass);
 	pin.setAttribute('aria-label', marker.label);
+	if (marker.role === 'stop') pin.dataset.stopId = marker.id;
+	else delete pin.dataset.stopId;
 	pin.textContent = marker.glyph ?? '';
+	if (marker.action) {
+		const action = marker.action;
+		if (action.current) pin.setAttribute('aria-current', 'true');
+		else pin.removeAttribute('aria-current');
+		if (action.icon) {
+			const icon = document.createElement('img');
+			icon.alt = '';
+			icon.src = '/map/icons/carto-' + action.icon + '.svg';
+			icon.draggable = false;
+			pin.append(icon);
+		}
+		pin.setAttribute('aria-haspopup', 'dialog');
+		pin.onclick = () => {
+			pin.focus({ preventScroll: true });
+			action.open();
+		};
+	}
 }
 
 /** What the arrow keys on a pin that can be moved do, as `map-keys.ts` has them. */

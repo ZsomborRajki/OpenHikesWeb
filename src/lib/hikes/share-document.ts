@@ -1,11 +1,11 @@
 //
-// The contract with the iOS app: "openhikes.share", version 1. A shared hike
-// is this document, and this header is its specification. The app's encoder
+// The contract with both apps: "openhikes.share", version 1. A shared hike
+// is this document, and this header is its specification. Each app's encoder
 // is written against it, and checked against the golden documents in
 // `fixtures/`, which `scripts/share-fixtures.ts` writes and the suites here
 // read.
 //
-// HOW IT TRAVELS
+// HOW IT TRAVELS FROM IOS
 //
 // - The app saves a record of type `HikeLink` in the public CloudKit
 //   database of iCloud.tappium.com.OpenHikes, with one String field,
@@ -20,6 +20,24 @@
 // - The link is https://openhikes.app/<record name>. Stop Sharing deletes
 //   the record. A link is never edited in place; a changed hike gets a new
 //   link.
+//
+// HOW IT TRAVELS FROM ANDROID
+//
+// - The app has no account to save a record with, so it makes a key for each
+//   link: 32 bytes from a cryptographic random source, written as 64
+//   lowercase hex digits. The link id is worked out from the key
+//   (`src/worker/link-key.ts`), has the same 22 characters, and gives nothing
+//   of the key away. The app keeps the key and shares only the link.
+// - PUT https://openhikes.app/api/hikes/<link id> with the document as its
+//   body, a `Content-Length`, and `Authorization: Bearer <key>` saves it: 201
+//   once saved, 200 when this very document was there already.
+// - DELETE of the same address with the same key is Stop Sharing: 204, also
+//   for a link that was never saved. It is final. A save that arrives after
+//   it is refused with 410, so an app that gave up waiting on a save can stop
+//   the link and forget its key.
+// - Refusals: 403 for a key that does not open the id, 409 when the link holds
+//   another document, 411, 413 and 422 for a body with no length, too long or
+//   no document, and 429 and 503 with a `Retry-After`.
 //
 // THE DOCUMENT
 //
@@ -92,7 +110,7 @@ const SHARE_FORMAT = 'openhikes.share';
 const SHARE_VERSION = 1;
 export const MAXIMUM_DOCUMENT_BYTES = 524_288;
 
-/** What a link id is: a CloudKit record name the app made, and nothing CloudKit made itself. */
+/** What a link id is: a name one of the apps made, and nothing CloudKit made itself. */
 const LINK_ID = /^[0-9A-Za-z]{22}$/;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TINT = /^#[0-9A-Fa-f]{6}$/;

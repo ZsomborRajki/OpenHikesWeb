@@ -16,6 +16,7 @@ import { ROUTE_SHADES, type RouteShade } from '#lib/map/route-shade.ts';
 import type { RoutePoint } from './route.ts';
 import { routeLengthMeters } from './route-statistics.ts';
 import {
+	gradeReader,
 	lowerBoundPercent,
 	shadeForGrade,
 	smoothedHeights,
@@ -68,6 +69,16 @@ function shades(points: readonly RoutePoint[]): RouteShade[] {
 }
 
 describe('route steepness', () => {
+	it('reads signed grades across the same windows without crossing pauses or missing heights', () => {
+		const up = route([[300, 12]]);
+		const down = afterPause(route([[400, -8]]));
+		const grade = gradeReader([...up, ...down]);
+		expect(grade(0)).toBeCloseTo(0.12);
+		expect(grade(routeLengthMeters(up))).toBeCloseTo(0.12);
+		expect(grade(310)).toBeCloseTo(-0.08);
+		expect(gradeReader([...up, { latitude: 48, longitude: 12 }, ...down])(350)).toBeNull();
+		expect(gradeReader([])(0)).toBeNull();
+	});
 	it.each([
 		[0, 'easiest'],
 		[9.9, 'easiest'],

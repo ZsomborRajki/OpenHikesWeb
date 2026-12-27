@@ -18,26 +18,31 @@
 	to show.
 -->
 <script lang="ts" generics="Category extends string">
-	import { formatDistance, formatList, formatPercent } from '#lib/general/formatting.ts';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+	import { formatList, formatPercent } from '#lib/general/formatting.ts';
 	import type { TrailBreakdown } from '#lib/routing/trail-breakdown.ts';
 
-	/** How a category is shown: its name, a note on what it means, and its color as CSS. */
-	interface Presentation {
-		readonly name: string;
-		readonly summary: string;
-		readonly color: string;
-	}
+	import type { Presentation } from './trail-legend.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
+	const units = useUnits();
 
 	interface Props {
 		/** The block's heading, and the noun its bar is named by. */
 		title: string;
 		/** Who measured it, as a sentence with no full stop, which the footnote ends or carries on. */
 		source: string;
+		partial: string;
+		label: string;
 		breakdown: TrailBreakdown<Category>;
 		categories: Readonly<Record<Category, Presentation>>;
 	}
 
-	let { title, source, breakdown, categories }: Props = $props();
+	let { title, source, partial, label, breakdown, categories }: Props = $props();
 
 	/**
 	 * Above this share of the route described, the footnote says nothing of
@@ -51,26 +56,30 @@
 	/** A legend row, as one name: “Gravel, Gravel and compacted hardcore, 17%, 898 m”. */
 	function rowName(share: TrailBreakdown<Category>['shares'][number]): string {
 		const { name, summary }: Presentation = categories[share.category];
-		return `${name}, ${summary}, ${formatPercent(share.fraction)}, ${formatDistance(share.meters)}`;
+		return `${t[name]}, ${t[summary]}, ${formatPercent(share.fraction, units.locale)}, ${units.format.distance(share.meters, 'long')}`;
 	}
 
 	const description = $derived(
 		formatList(
-			breakdown.shares.map(
-				(share) => `${formatPercent(share.fraction)} ${categories[share.category].name}`
-			)
+			breakdown.shares.map((share) =>
+				fill(t.share, {
+					percent: formatPercent(share.fraction, units.locale),
+					category: t[categories[share.category].name]
+				})
+			),
+			language.language
 		)
 	);
 	const footnote = $derived(
 		breakdown.surveyedFraction >= WHOLLY_DESCRIBED
-			? `${source}.`
-			: `${source}, which describes ${formatPercent(breakdown.surveyedFraction)} of this route.`
+			? source
+			: fill(partial, { percent: formatPercent(breakdown.surveyedFraction, units.locale) })
 	);
 </script>
 
 <div class="breakdown">
 	<h3 id="{id}-title">{title}</h3>
-	<div class="bar" role="img" aria-label="{title} breakdown" aria-describedby="{id}-bar">
+	<div class="bar" role="img" aria-label={label} aria-describedby="{id}-bar">
 		{#each breakdown.shares as share (share.category)}
 			<span
 				class="segment"
@@ -84,10 +93,12 @@
 		{#each breakdown.shares as share (share.category)}
 			<li class="share" aria-label={rowName(share)}>
 				<span class="swatch" style:background-color={categories[share.category].color}></span>
-				<span class="name" aria-hidden="true">{categories[share.category].name}</span>
-				<span class="summary" aria-hidden="true">{categories[share.category].summary}</span>
-				<span class="percent" aria-hidden="true">{formatPercent(share.fraction)}</span>
-				<span class="length" aria-hidden="true">{formatDistance(share.meters)}</span>
+				<span class="name" aria-hidden="true">{t[categories[share.category].name]}</span>
+				<span class="summary" aria-hidden="true">{t[categories[share.category].summary]}</span>
+				<span class="percent" aria-hidden="true">
+					{formatPercent(share.fraction, units.locale)}
+				</span>
+				<span class="length" aria-hidden="true">{units.format.distance(share.meters)}</span>
 			</li>
 		{/each}
 	</ul>

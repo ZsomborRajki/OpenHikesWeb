@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { distanceMeters, pathLengthMeters, type Coordinate } from '#lib/general/geodesy.ts';
 import { adjacentPairs } from '#lib/general/sequences.ts';
 import {
+	surfaceAt,
 	analyzeTrail,
 	breakdownOf,
 	type TrailBreakdown,
@@ -75,6 +76,13 @@ function categoriesOf<Category>(breakdown: TrailBreakdown<Category> | null): Cat
 }
 
 describe('a trail breakdown', () => {
+	it('reads the surface at a chart distance, including the end of the last leg', () => {
+		const { surfaceRuns } = analyzeTrail(ALONG_THE_SPLIT, SPLIT);
+		expect(surfaceAt(surfaceRuns, 0)).toBe('gravel');
+		expect(surfaceAt(surfaceRuns, 180)).toBe('paved');
+		expect(surfaceAt(surfaceRuns, walkedMeters(ALONG_THE_SPLIT))).toBe('paved');
+		expect(surfaceAt([], 10)).toBeUndefined();
+	});
 	it('puts surveyed categories first, then the longest, then in their own order', () => {
 		const breakdown = breakdownOf(
 			new Map<TrailSurface, number>([
@@ -209,6 +217,7 @@ describe('a trail breakdown', () => {
 		expect(analyzeTrail(line, graph)).toEqual({
 			surface: null,
 			difficulty: null,
+			surfaceRuns: [],
 			difficultyRuns: []
 		});
 	});

@@ -25,6 +25,9 @@
 import {
 	PackedFileError,
 	PackedReader,
+	readPosition,
+	readScale,
+	stepped,
 	unpackedBody,
 	type Inflate,
 	type PackedProblem
@@ -82,10 +85,6 @@ export type SquareRead =
 const MAGIC = 'OHGS';
 /** The only version this build reads (TrailGraphSquareFile.swift:100). */
 const FORMAT_VERSION = 1;
-const INT32_MAX = 2 ** 31 - 1;
-const INT32_MIN = -(2 ** 31);
-const POLE_DEGREES = 90;
-const ANTIMERIDIAN_DEGREES = 180;
 
 /** The square `file` holds, checked from its envelope to its last node. */
 export async function readTrailGraphSquare(
@@ -110,8 +109,7 @@ interface Cursor {
 }
 
 function squareOf(reader: PackedReader): TrailGraphSquareFile {
-	const scale = reader.readVarint();
-	if (scale === 0 || scale > INT32_MAX) throw new PackedFileError('corrupt');
+	const scale = readScale(reader);
 	const strings = reader.readStrings();
 	const count = reader.readCount();
 	const cursor: Cursor = { way: 0, node: 0, latitude: 0, longitude: 0 };
@@ -142,34 +140,8 @@ function wayOf(
 	const nodes: SquareNode[] = [];
 	for (let index = 0; index < count; index += 1) {
 		cursor.node = stepped(cursor.node, reader.readStep());
-		cursor.latitude = stepped(cursor.latitude, reader.readStep());
-		cursor.longitude = stepped(cursor.longitude, reader.readStep());
-		if (!isOnTheGlobe(cursor, scale)) throw new PackedFileError('corrupt');
+		readPosition(reader, cursor, scale);
 		nodes.push({ id: cursor.node, latitude: cursor.latitude, longitude: cursor.longitude });
 	}
 	return { id: cursor.way, highway, tags, nodes };
-}
-
-/** `value` moved by `step`, which no square takes past what a number holds exactly. */
-function stepped(value: number, step: number): number {
-	const moved = value + step;
-	if (!Number.isSafeInteger(moved)) throw new PackedFileError('corrupt');
-	return moved;
-}
-
-/**
- * Whether the cursor is a point: within the poles and the antimeridian, and
- * within the 32 bits the app holds a position in (TrailGraphSquareFile.swift:255-264).
- */
-function isOnTheGlobe({ latitude, longitude }: Cursor, scale: number): boolean {
-	return (
-		Math.abs(latitude) <= POLE_DEGREES * scale &&
-		Math.abs(longitude) <= ANTIMERIDIAN_DEGREES * scale &&
-		isInt32(latitude) &&
-		isInt32(longitude)
-	);
-}
-
-function isInt32(units: number): boolean {
-	return units >= INT32_MIN && units <= INT32_MAX;
 }

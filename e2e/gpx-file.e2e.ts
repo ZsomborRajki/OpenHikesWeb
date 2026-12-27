@@ -106,13 +106,13 @@ test.describe('Edit a GPX File', () => {
 		await expect(track).toHaveValue('0');
 		await expect.poll(() => legPoints(page, 'solid')).toEqual([49]);
 		await end.press('PageDown');
-		await expect(end).toHaveAttribute('aria-valuetext', '4.9 km');
+		await expect(end).toHaveAttribute('aria-valuetext', '4.9 kilometres');
 		await track.selectOption({ label: 'Second Day' });
 
 		await expect(track).toHaveValue('1');
 		await expect.poll(() => legPoints(page, 'solid')).toEqual([2]);
 		await track.selectOption({ index: 0 });
-		await expect(end).toHaveAttribute('aria-valuetext', '4.9 km');
+		await expect(end).toHaveAttribute('aria-valuetext', '4.9 kilometres');
 	});
 
 	test('offers to take off a drive at the start, and keeps the keyboard on the cut it made', async ({
@@ -129,7 +129,7 @@ test.describe('Edit a GPX File', () => {
 		await expect(page.getByRole('slider', { name: 'Start of route' })).toBeFocused();
 		await expect(page.getByRole('slider', { name: 'Start of route' })).not.toHaveAttribute(
 			'aria-valuetext',
-			'0 m'
+			'0 metres'
 		);
 	});
 
@@ -168,7 +168,7 @@ test.describe('Edit a GPX File', () => {
 		await expect.poll(() => centerOf(start)).toEqual(before);
 		await expect(page.getByRole('slider', { name: 'Start of route' })).toHaveAttribute(
 			'aria-valuetext',
-			'0 m'
+			'0 metres'
 		);
 	});
 

@@ -1,0 +1,227 @@
+// Version one stored a LibraryHike by id. Version two separates its list
+// fields from its detail. A new field needs a migration: an older reader
+// must never silently discard it on the next save.
+import * as z from 'zod/mini';
+import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
+import { routePieceRanges } from '#lib/hikes/route.ts';
+import { isLinkId } from '#lib/hikes/share-document.ts';
+import { DIFFICULTIES, SURFACES } from '#lib/routing/trail-categories.ts';
+import type { LibraryHike, Summary } from './hike-library.ts';
+
+const text = z.string().check(z.refine((value) => trimmedAsTheAppTrims(value).length > 0));
+const count = z.number().check(z.nonnegative());
+const fraction = count.check(z.lte(1));
+const coordinates = {
+	latitude: z.number().check(z.gte(-90), z.lte(90)),
+	longitude: z.number().check(z.gte(-180), z.lte(180))
+};
+const position = { ...coordinates, startsSegment: z.optional(z.boolean()) };
+const point = z.strictObject({
+	...position,
+	inferred: z.optional(z.boolean()),
+	elevation: z.optional(z.number()),
+	seconds: z.optional(z.number())
+});
+const source = z.discriminatedUnion('kind', [
+	z.strictObject({ kind: z.literal('file'), name: text, track: z.int().check(z.nonnegative()) }),
+	z.strictObject({ kind: z.literal('link'), linkId: z.string().check(z.refine(isLinkId)) }),
+	z.strictObject({ kind: z.literal('trail'), relationId: z.int().check(z.positive()) }),
+	z.strictObject({ kind: z.literal('maker') })
+]);
+const figures = z.strictObject({
+	distanceMeters: z.nullable(count),
+	ascentMeters: z.nullable(count),
+	descentMeters: z.nullable(count),
+	highestMeters: z.nullable(z.number()),
+	lowestMeters: z.nullable(z.number()),
+	durationSeconds: z.nullable(count),
+	movingSeconds: z.nullable(count),
+	estimatedSeconds: z.nullable(count)
+});
+function breakdown(categories: readonly string[]) {
+	return z.nullable(
+		z.strictObject({
+			shares: z.array(z.strictObject({ category: z.enum(categories), meters: count, fraction })),
+			totalMeters: count,
+			// breakdownOf sums rounded shares. A fully surveyed route may exceed one by a few ulps.
+			surveyedFraction: count.check(z.lte(1 + Number.EPSILON * categories.length))
+		})
+	);
+}
+const analysis = z.strictObject({
+	surface: breakdown(SURFACES),
+	surfaceRuns: z
+		.array(z.strictObject({ category: z.enum(SURFACES), end: count }))
+		.check(z.refine((runs) => runs.every((run, i) => run.end >= (runs[i - 1]?.end ?? 0)))),
+	difficulty: breakdown(DIFFICULTIES),
+	difficultyRuns: z.array(
+		z.strictObject({
+			category: z.enum(DIFFICULTIES.filter((value) => value !== 'unknown' && value !== 'unmapped')),
+			coordinates: z.array(z.strictObject(coordinates)),
+			meters: z.strictObject({ start: count, end: count })
+		})
+	)
+});
+const header = {
+	id: text,
+	source,
+	title: text,
+	date: z.iso.date(),
+	kind: z.enum(['walk', 'trail']),
+	tint: z.string().check(z.regex(/^#[0-9A-Fa-f]{6}$/)),
+	figures
+};
+const body = {
+	route: z.array(point).check(z.minLength(2)),
+	startsAt: z.nullable(z.number()),
+	analysis: z.nullable(analysis),
+	recorded: z.boolean(),
+	sharedBy: z.nullable(text),
+	notes: z.nullable(z.string()),
+	places: z.array(
+		z.strictObject({ ...coordinates, name: text, kind: text, note: z.nullable(z.string()) })
+	)
+};
+const hikeSchema = z.strictObject({ ...header, ...body });
+const limit = 96;
+const summarySchema = z.strictObject({
+	...header,
+	revision: text,
+	outline: z.array(z.strictObject(position)).check(z.minLength(2), z.maxLength(limit))
+});
+const detailSchema = z.strictObject({ id: text, revision: text, ...body });
+type Detail = Omit<LibraryHike, keyof Summary> & Pick<Summary, 'id' | 'revision'>;
+export interface Records {
+	summary: Summary;
+	detail: Detail;
+}
+
+// Earlier drafts only kept totals by surface. They cannot say where
+// each surface began. Leave the chart empty there until the next analysis.
+export function withSurfaceRuns(row: unknown): unknown {
+	if (!row || typeof row !== 'object' || !('analysis' in row)) return row;
+	const { analysis } = row;
+	if (!analysis || typeof analysis !== 'object' || 'surfaceRuns' in analysis) return row;
+	return { ...row, analysis: { ...analysis, surfaceRuns: [] } };
+}
+
+export function validHike(value: unknown): value is LibraryHike {
+	return hikeSchema.safeParse(value).success;
+}
+
+export function validSummary(value: unknown): value is Summary {
+	return summarySchema.safeParse(value).success;
+}
+
+/** Reserve both ends of each drawable piece before distributing spare
+ * samples by point count. When even pairs will not fit, sample whole pieces. */
+function outlineOf(route: LibraryHike['route']): Summary['outline'] {
+	const pieces = routePieceRanges(route).filter(({ start, end }) => end - start >= 2);
+	const count = Math.min(limit / 2, pieces.length);
+	if (!count)
+		return route
+			.slice(0, limit)
+			.map(({ latitude, longitude }) => ({ latitude, longitude, startsSegment: true }));
+	let spare = limit - 2 * count;
+	let remaining = pieces.reduce((sum, { start, end }) => sum + end - start - 2, 0);
+	const outline: Summary['outline'][number][] = [];
+	for (let i = 0; i < count; i++) {
+		const index = count === 1 ? 0 : Math.round((i * (pieces.length - 1)) / (count - 1));
+		const piece = pieces[index];
+		if (!piece) throw new Error('unreadable');
+		const { start, end } = piece;
+		const interior = end - start - 2;
+		const extra = remaining ? Math.min(interior, Math.round((spare * interior) / remaining)) : 0;
+		remaining -= interior;
+		spare -= extra;
+		for (let j = 0; j <= extra + 1; j++) {
+			const sample = route[start + Math.round((j * (end - start - 1)) / (extra + 1))];
+			if (!sample) throw new Error('unreadable');
+			const { latitude, longitude } = sample;
+			outline.push({ latitude, longitude, ...(i > 0 && j === 0 ? { startsSegment: true } : {}) });
+		}
+	}
+	return outline;
+}
+
+export function split(hike: LibraryHike, revision: string): Records {
+	const { id, source, title, date, kind, tint, figures, ...rest } = hike;
+	return {
+		summary: {
+			id,
+			revision,
+			source,
+			title,
+			date,
+			kind,
+			tint,
+			figures,
+			outline: outlineOf(rest.route)
+		},
+		detail: { id, revision, ...rest }
+	};
+}
+
+// The first v2 draft sampled the entire route at uniform intervals.
+// Keep those rows readable until their next save regenerates the sketch.
+function matchesEarlierOutline(saved: Summary['outline'], route: LibraryHike['route']) {
+	const last = route.length - 1;
+	const steps = Math.min(last, limit - 1);
+	if (saved.length !== steps + 1) return false;
+	let previous = -1;
+	return saved.every((point, i) => {
+		const index = Math.round((i * last) / steps);
+		const sample = route[index];
+		let gap = false;
+		for (let j = previous + 1; j <= index; j++) if (route[j]?.startsSegment === true) gap = true;
+		previous = index;
+		return (
+			sample?.latitude === point.latitude &&
+			sample.longitude === point.longitude &&
+			point.startsSegment === (gap ? true : undefined)
+		);
+	});
+}
+
+export function checked(summary: unknown, stored: unknown): Records | null {
+	const detail = withSurfaceRuns(stored);
+	if (summary === undefined && detail === undefined) return null;
+	if (!validSummary(summary) || !detailSchema.safeParse(detail).success)
+		throw new Error('unreadable');
+	const line = detail as Detail;
+	if (summary.id !== line.id || summary.revision !== line.revision) throw new Error('unreadable');
+	const outline = outlineOf(line.route);
+	const differs =
+		summary.outline.length !== outline.length ||
+		outline.some((point, i) => {
+			const saved = summary.outline[i];
+			return (
+				point.latitude !== saved?.latitude ||
+				point.longitude !== saved.longitude ||
+				point.startsSegment !== saved.startsSegment
+			);
+		});
+	if (differs && !matchesEarlierOutline(summary.outline, line.route)) throw new Error('unreadable');
+	return { summary, detail: line };
+}
+
+export function join({ summary, detail }: Records): LibraryHike {
+	const { id, source, title, date, kind, tint, figures } = summary;
+	const { route, startsAt, analysis, recorded, sharedBy, notes, places } = detail;
+	return {
+		id,
+		source,
+		title,
+		date,
+		kind,
+		tint,
+		figures,
+		route,
+		startsAt,
+		analysis,
+		recorded,
+		sharedBy,
+		notes,
+		places
+	};
+}

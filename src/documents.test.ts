@@ -22,6 +22,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import disclosures from './community/mirror/disclosures.json' with { type: 'json' };
 
 const STATIC = path.join(import.meta.dirname, '../static');
 const SITE = 'https://openhikes.app';
@@ -107,6 +108,13 @@ function headings(html: string): string[] {
 	});
 }
 
+/** The part of a policy under one heading, up to its next peer. */
+function section(html: string, id: string): string {
+	const headings = [...html.matchAll(/<h2(\s[^>]*)?>/gi)];
+	const index = headings.findIndex(([, attributes = '']) => attribute(attributes, ID) === id);
+	return index < 0 ? '' : html.slice(headings[index]?.index, headings[index + 1]?.index);
+}
+
 /** The `datetime` of every `<time>` element, `''` for one with none, whatever else it carries. */
 function dates(html: string): string[] {
 	return [...html.matchAll(/<time(\s[^>]*)?>/gi)].map(
@@ -190,6 +198,14 @@ describe('the checks on the documents', () => {
 		]);
 	});
 
+	it('reads only the website section even when its headings have other attributes', () => {
+		const part = '<h2 id="web" class="part">Web</h2><p>Here</p>';
+		const html = `<h2 id="ios">App</h2>${part}<H2 lang="en">Next</H2>`;
+		expect(section(html, 'web')).toBe(part);
+		expect(section(html, 'android')).toBe('');
+		expect(section(part, 'web')).toBe(part);
+	});
+
 	it('finds every date, whatever else its tag carries', () => {
 		expect(
 			dates('<time datetime="2026-12-18"><time title="x" datetime="2027-01-01"><time>soon</time>')
@@ -223,6 +239,18 @@ describe('the checks on the documents', () => {
 });
 
 describe('the documents both apps link', () => {
+	it('publishes only the screenshots the About page shows', () => {
+		const about = path.join(STATIC, 'about');
+		const page = readFileSync(path.join(about, 'index.html'), 'utf8');
+		const shown = [...page.matchAll(/<img\s+src="\/about\/images\/([^"]+\.webp)"/g)].map(
+			(match) => match[1]
+		);
+		const published = readdirSync(path.join(about, 'images')).filter((name) =>
+			name.endsWith('.webp')
+		);
+		expect(new Set(shown)).toEqual(new Set(published));
+	});
+
 	it('publishes every document in every language the apps link, and in no other', () => {
 		const missing = PAGES.filter((page) => fileAt(page.address) === null).map(
 			(page) => page.address
@@ -246,6 +274,78 @@ describe('the documents both apps link', () => {
 		).map((page) => page.address);
 
 		expect(strays).toEqual([]);
+	});
+
+	it('keeps the mirror disclosure ready in every language and off the public site', () => {
+		expect(Object.keys(disclosures).sort()).toEqual([...LANGUAGES].sort());
+		for (const [language, draft] of Object.entries(disclosures)) {
+			for (const reference of ['CloudKit', 'Cloudflare', '15'])
+				expect(draft, language).toContain(reference);
+			expect(read(language, 'privacy').html, language).not.toContain(draft);
+		}
+	});
+
+	it('gives both apps and the website their own linked parts in each policy', () => {
+		for (const page of PAGES.filter((page) => DATED.has(page.document))) {
+			const parts = headings(page.html).filter((heading) => heading.startsWith('h2#'));
+			expect(parts, page.address).toEqual(['h2#ios', 'h2#android', 'h2#web']);
+			expect(siteLinks(page.html), page.address).toContain('#web');
+			const web = section(page.html, 'web');
+			const anchors = page.document === 'privacy' ? ['#links', '#android-links'] : ['#license'];
+			for (const anchor of anchors) expect(siteLinks(web), page.address).toContain(anchor);
+			const references =
+				page.document === 'privacy'
+					? [
+							'tiles.openhikes.app',
+							'tile.openstreetmap.org',
+							'https://osmfoundation.org/wiki/Privacy_Policy',
+							'OSM Carto',
+							'GPX',
+							'My Location',
+							'IndexedDB',
+							'Open-Meteo',
+							'https://open-meteo.com/en/terms',
+							'Wikimedia',
+							'24',
+							'90',
+							'U.S. National Weather Service'
+						]
+					: [
+							'openstreetmap.org/copyright',
+							'https://open-meteo.com/',
+							'https://www.weather.gov/',
+							'href="https://hiking.waymarkedtrails.org/"',
+							'https://commons.wikimedia.org/',
+							'https://www.wikipedia.org/',
+							'https://creativecommons.org/licenses/by-sa/4.0/',
+							'ESA WorldCover',
+							'creativecommons.org/licenses/by/4.0/',
+							'OpenStreetMap Carto',
+							'OSM Carto',
+							'https://operations.osmfoundation.org/policies/tiles/',
+							'Copernicus WorldDEM-30'
+						];
+			for (const reference of references) expect(web, page.address).toContain(reference);
+		}
+	});
+
+	it('links the Android Drive terms and support to the matching privacy controls in every language', () => {
+		for (const language of LANGUAGES) {
+			const privacy = read(language, 'privacy');
+			const android = section(privacy.html, 'android');
+			expect(ids(android), privacy.address).toContain('android-drive');
+			expect(android, privacy.address).toContain('www.googleapis.com');
+			expect(android, privacy.address).toContain('https://policies.google.com/privacy');
+			expect(android, privacy.address).toContain('https://myaccount.google.com/connections');
+			for (const name of ['terms', 'support']) {
+				const page = read(language, name);
+				const part = section(page.html, 'android');
+				expect(siteLinks(part), page.address).toContain(privacy.address + '#android-drive');
+				if (name === 'terms') {
+					expect(part, page.address).toContain('https://www.google.com/drive/terms-of-service/');
+				}
+			}
+		}
 	});
 
 	it('dates a policy once, and each translation as its original', () => {

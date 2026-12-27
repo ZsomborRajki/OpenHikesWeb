@@ -46,9 +46,9 @@ export interface Neighborhood {
 	readonly southward: number;
 }
 
-const SQUARES_PER_DEGREE = 8;
+export const SQUARES_PER_DEGREE = 8;
 /** Posts in a degree of latitude, one an arc-second, in every band. */
-const POSTS_PER_DEGREE_OF_LATITUDE = 3600;
+export const POSTS_PER_DEGREE_OF_LATITUDE = 3600;
 export const ROWS_PER_SQUARE = POSTS_PER_DEGREE_OF_LATITUDE / SQUARES_PER_DEGREE;
 const QUARTER_TURN = 90;
 const HALF_TURN = 180;

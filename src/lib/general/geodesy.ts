@@ -20,6 +20,44 @@ export interface Bounds {
  */
 export const EARTH_RADIUS_METERS = 6_371_008.8;
 
+/** The latitude the slippy map stops at (Mercator.swift:29). */
+export const LATITUDE_LIMIT = 85.0511287798066;
+/** How far apart a line's two ends may be for it to have come back (RouteShape.swift:102). */
+export const CLOSING_TOLERANCE_METERS = 150;
+
+/** Whether a point is on the slippy map at all (Mercator.swift:120-122). */
+export function isRepresentable({ latitude, longitude }: Coordinate): boolean {
+	return Math.abs(latitude) <= LATITUDE_LIMIT && Math.abs(longitude) <= 180;
+}
+
+/**
+ * Liang–Barsky (SquareStepClip.swift): the part of the step inside each side
+ * of the box is narrowed in turn, and the answer is no as soon as none is
+ * left. A step along an edge, or through a corner only, touches the box.
+ */
+export function clips(start: Coordinate, deltaX: number, deltaY: number, bounds: Bounds): boolean {
+	const sides = [
+		[-deltaX, start.longitude - bounds.west],
+		[deltaX, bounds.east - start.longitude],
+		[-deltaY, start.latitude - bounds.south],
+		[deltaY, bounds.north - start.latitude]
+	] as const;
+	let entering = 0;
+	let leaving = 1;
+	for (const [direction, room] of sides) {
+		if (direction === 0) {
+			// Running along this side: inside it all the way, or outside it all the way.
+			if (room < 0) return false;
+			continue;
+		}
+		const crossing = room / direction;
+		if (direction < 0) entering = Math.max(entering, crossing);
+		else leaving = Math.min(leaving, crossing);
+		if (entering > leaving) return false;
+	}
+	return true;
+}
+
 const RADIANS_PER_DEGREE = Math.PI / 180;
 
 /** Great-circle distance between two points, by the haversine formula. */

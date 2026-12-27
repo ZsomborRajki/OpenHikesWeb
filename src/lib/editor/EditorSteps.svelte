@@ -1,17 +1,16 @@
 <!--
 	What Edit Route offers beyond cutting the ends off, with two faces so the
 	screen never offers both, as the iOS app's steps card has
-	(RouteStepsCard.swift): Change a Stretch, the Whole Route menu, and Undo
-	once there is something to take back; and while a stretch is picked out,
-	what can be done with it — Follow Trails, Straighten, Remove — and Done.
+	(RouteStepsCard.swift): Change a Stretch, the Whole Route menu,
+	and while picking a stretch, Follow Trails, Straighten, Remove and Done.
 
 	Every row is held while a way is being found, one change at a time, and
 	says so under the card. A row the keyboard was on that goes away leaves
 	the focus on the row that does the next thing: Change a Stretch, once a
-	stretch is done with or Undo has nothing left to take back. Picking a
-	stretch out puts it on the chart's first handle, which picks it.
+	stretch is done with. Picking a stretch puts it on the first handle.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 	import Check from '@lucide/svelte/icons/check';
 	import Flag from '@lucide/svelte/icons/flag';
@@ -21,13 +20,15 @@
 	import Scissors from '@lucide/svelte/icons/scissors';
 	import Slash from '@lucide/svelte/icons/slash';
 	import Spline from '@lucide/svelte/icons/spline';
-	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import { tick } from 'svelte';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import { canStartLoopAtCut, keptEndsMeet, picksWholeLine } from './edit-session.ts';
 	import EditorRow from './EditorRow.svelte';
 	import type { RouteEditor } from './route-editor.svelte.ts';
 	import WholeRouteMenu, { type MenuItem } from './WholeRouteMenu.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	interface Props {
 		editor: RouteEditor;
@@ -46,16 +47,14 @@
 
 	function wholeRouteItems(): MenuItem[] {
 		if (session === null) return [];
-		const reverse = { label: 'Reverse', icon: ArrowLeftRight, onselect: () => editor.reverse() };
+		const reverse = { label: t.reverse, icon: ArrowLeftRight, onselect: () => editor.reverse() };
 		if (session.line.shape === 'loop') {
 			return [
 				reverse,
 				{
-					label: 'Start Loop Here',
+					label: t.startLoopHere,
 					icon: Flag,
-					...(canStartLoopAtCut(session)
-						? {}
-						: { hint: 'Drag the start handle to the new start first.' }),
+					...(canStartLoopAtCut(session) ? {} : { hint: t.moveStart }),
 					onselect: () => editor.startLoopHere()
 				}
 			];
@@ -63,8 +62,8 @@
 		if (keptEndsMeet(session)) return [reverse];
 		return [
 			reverse,
-			{ label: 'Out and Back', icon: Redo2, onselect: () => editor.outAndBack() },
-			{ label: 'Close Loop', icon: Repeat2, onselect: () => void editor.closeLoop() }
+			{ label: t.outAndBack, icon: Redo2, onselect: () => editor.outAndBack() },
+			{ label: t.closeLoop, icon: Repeat2, onselect: () => void editor.closeLoop() }
 		];
 	}
 
@@ -88,71 +87,57 @@
 		await verb();
 		await focusAfterwards(changeId);
 	}
-
-	async function undo(): Promise<void> {
-		editor.undo();
-		await focusAfterwards(changeId);
-	}
 </script>
 
 {#if session !== null}
 	<div class="steps">
 		{#if session.isSelectingStretch}
 			<section class="stretch" aria-labelledby="{id}-stretch">
-				<h2 id="{id}-stretch">Stretch</h2>
+				<h2 id="{id}-stretch">{t.stretch}</h2>
 				<GroupedList>
 					<EditorRow
-						label="Follow Trails"
+						label={t.followTrails}
 						icon={Route}
 						unavailable={held}
 						busy={editor.isRouting}
 						onclick={() => void onStretch(() => editor.followTrails())}
 					/>
 					<EditorRow
-						label="Straighten"
+						label={t.straighten}
 						icon={Slash}
 						unavailable={held}
 						onclick={() => void onStretch(() => editor.straighten())}
 					/>
 					<EditorRow
-						label="Remove"
+						label={t.remove}
 						icon={Scissors}
 						unavailable={held || picksWholeLine(session)}
 						onclick={() => void onStretch(() => editor.takeOut())}
 					/>
 					<EditorRow
-						label="Done"
+						label={t.done}
 						icon={Check}
 						unavailable={held}
 						onclick={() => void onStretch(() => editor.endStretch())}
 					/>
 				</GroupedList>
 				<p class="footnote">
-					Drag the two handles to the ends of the stretch, here or on the map, or move them with the
-					arrow keys.
+					{t.handleHint}
 				</p>
 			</section>
 		{:else}
 			<GroupedList>
 				<EditorRow
 					id={changeId}
-					label="Change a Stretch"
+					label={t.changeStretch}
 					icon={Spline}
 					unavailable={held}
 					onclick={() => void beginStretch()}
 				/>
 				<WholeRouteMenu {items} unavailable={held} busy={editor.isRouting} />
-				{#if session.steps.length > 0}
-					<EditorRow
-						label="Undo"
-						icon={Undo2}
-						unavailable={!editor.canUndo}
-						onclick={() => void undo()}
-					/>
-				{/if}
 			</GroupedList>
 		{/if}
-		<p class="status" role="status">{editor.isRouting ? 'Finding a path…' : ''}</p>
+		<p class="status" role="status">{editor.isRouting ? t.findingPath : ''}</p>
 	</div>
 {/if}
 

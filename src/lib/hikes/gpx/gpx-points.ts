@@ -9,8 +9,12 @@
 // its neighbours, reached more steeply than one in one.
 //
 
-import { distanceMeters, pathLengthMeters, type Coordinate } from '#lib/general/geodesy.ts';
-import { isRepresentable } from '#lib/routing/trail-graph-grid.ts';
+import {
+	distanceMeters,
+	isRepresentable,
+	pathLengthMeters,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import type { ParsedPoint } from './gpx-document.ts';
 
 /** The device's clock, which a file is read by. */
@@ -164,7 +168,7 @@ function withoutTeleports(located: readonly GpxPoint[]): GpxPoint[] {
  * two within 100 m of each other, and reached from either more steeply than
  * one in one along every point between (PlausibleElevation.swift:63-84).
  */
-function withoutSpikes(points: readonly GpxPoint[]): GpxPoint[] {
+export function withoutSpikes(points: readonly GpxPoint[]): GpxPoint[] {
 	const measured = points.flatMap((point, index) => (point.elevation === null ? [] : [index]));
 	const spikes = new Set<number>();
 	for (let window = 0; window + 2 < measured.length; window++) {

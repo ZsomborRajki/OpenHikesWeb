@@ -11,9 +11,14 @@
 // cut the trail in two there.
 //
 
-import { distanceMeters, type Bounds, type Coordinate } from '#lib/general/geodesy.ts';
+import {
+	distanceMeters,
+	isRepresentable,
+	type Bounds,
+	type Coordinate
+} from '#lib/general/geodesy.ts';
 import { adjacentPairs } from '#lib/general/sequences.ts';
-import { isRepresentable, stepTouches } from './trail-graph-grid.ts';
+import { stepTouches } from './trail-graph-grid.ts';
 import type { TrailGraphSquareFile, TrailTags } from './trail-graph-square-file.ts';
 
 interface TrailGraphNode extends Coordinate {

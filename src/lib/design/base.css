@@ -19,6 +19,7 @@ body {
 	background: var(--sketch-ground);
 	color: var(--label);
 	font: var(--text-body);
+	overflow-wrap: anywhere;
 	-webkit-font-smoothing: antialiased;
 
 	/* stylelint-disable-next-line property-no-vendor-prefix -- the name iPhone Safari answers to */

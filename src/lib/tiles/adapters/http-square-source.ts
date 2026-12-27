@@ -99,6 +99,11 @@ export class HttpSquareSource implements SquareSource {
 		this.#manifestTimeout = manifestTimeout;
 	}
 
+	/** A decoded square can be reused only within this build. */
+	archive(set: SquareSet): string | undefined {
+		return this.#listing?.archives.get(set);
+	}
+
 	async square(set: SquareSet, tile: SquareTile, signal?: AbortSignal): Promise<SquareOutcome> {
 		const [outcome = UNAVAILABLE] = await this.squares(set, [tile], signal);
 		return outcome;

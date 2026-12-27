@@ -13,7 +13,7 @@
 
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import type { Inflate } from '#lib/tiles/packed-bytes.ts';
-import type { SquareSource } from '#lib/tiles/square-source.ts';
+import type { SquareOutcome, SquareSource } from '#lib/tiles/square-source.ts';
 import {
 	columnsPerSquare,
 	heightBetween,
@@ -61,7 +61,7 @@ export type HeightReader = (
 const MAXIMUM_SQUARES = 64;
 
 /** A square as read: its file, or `null` for sea, which has no tile. */
-type ReadSquare = ElevationSquareFile | null;
+export type ReadSquare = ElevationSquareFile | null;
 
 /** The heights at `coordinates`. Never rejects. */
 export async function readHeights(
@@ -81,7 +81,8 @@ export async function readHeights(
 	const read = new Map<string, ReadSquare>();
 	const outcomes = await Promise.all(
 		[...wanted].map(async ([key, square]) => {
-			const file = await squareOf(square, squares, inflate, signal);
+			const outcome = await squares.square('elevation', squareTile(square), signal);
+			const file = await decodeSquare(square.row, outcome, inflate);
 			if (file !== undefined) read.set(key, file);
 			return file !== undefined;
 		})
@@ -103,21 +104,21 @@ export async function readHeights(
 }
 
 /** One square as read, or `undefined` when it could not be. */
-async function squareOf(
-	square: ElevationSquare,
-	squares: SquareSource,
-	inflate: Inflate,
-	signal: AbortSignal | undefined
+export async function decodeSquare(
+	row: number,
+	outcome: SquareOutcome,
+	inflate: Inflate
 ): Promise<ReadSquare | undefined> {
-	const outcome = await squares.square('elevation', squareTile(square), signal);
 	if (outcome.status === 'absent') return null;
 	if (outcome.status === 'unavailable') return undefined;
-	const read = await readElevationSquare(outcome.file, inflate);
+	// Two Int16 byte planes and space for the two dimension varints.
+	const limit = 2 * ROWS_PER_SQUARE * columnsPerSquare(row) + 10;
+	const read = await readElevationSquare(outcome.file, inflate, limit);
 	// A file of another size would put its heights on the wrong posts.
 	if (
 		!read.ok ||
 		read.square.rows !== ROWS_PER_SQUARE ||
-		read.square.columns !== columnsPerSquare(square.row)
+		read.square.columns !== columnsPerSquare(row)
 	) {
 		return undefined;
 	}

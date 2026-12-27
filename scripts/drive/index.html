@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+	<meta charset="utf-8" />
+	<title>Drive isolation test</title>
+	<h1>Drive isolation test</h1>
+	<p>Disposable test accounts only. Each button asks Google for access. Use one run per tab.</p>
+	<fieldset id="controls" disabled>
+		<legend>Test settings</legend>
+		<p>
+			<label>Web client ID <input id="client" autocomplete="off" size="65" /></label>
+		</p>
+		<p>
+			<label>Run nonce <input id="nonce" size="36" autocomplete="off" /></label>
+		</p>
+		<p>
+			<label>Web file ID <input id="web" size="55" autocomplete="off" /></label>
+		</p>
+		<p>
+			<label>Android file ID <input id="android" size="55" autocomplete="off" /></label>
+		</p>
+		<button id="create">Create web file</button>
+		<button id="recover">Read web file and recover its ID</button>
+		<button id="read">Verify Android file</button>
+		<button id="absent">Check Android file is inaccessible</button>
+		<button id="remove">Permanently delete verified web file</button>
+	</fieldset>
+	<p><output id="result">Loading Google Identity Services…</output></p>
+	<script type="module" src="./browser.js"></script>
+</html>
