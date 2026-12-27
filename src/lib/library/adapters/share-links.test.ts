@@ -75,8 +75,9 @@ describe('Sharing from My Hikes', () => {
 		const send = vi.fn(() => answer(201));
 		const store = browser(new IDBFactory(), send);
 		const initial = value(await store.save(walk(), null));
-		value(await store.sharing.publish(initial, WALK_TEXT));
+		const id = value(await store.sharing.publish(initial, WALK_TEXT));
 		value(await store.save({ ...walk(), title: 'Changed' }, initial.revision));
+		expect(await store.sharing.confirm(initial, id)).toEqual({ ok: false, problem: 'conflict' });
 		expect(await store.sharing.publish(initial, WALK_TEXT)).toEqual({
 			ok: false,
 			problem: 'conflict'
@@ -253,20 +254,24 @@ describe('Sharing from My Hikes', () => {
 			'published'
 		]);
 	});
-	it('refuses a stopped link even if the public viewer still serves it', async () => {
-		const factory = new IDBFactory();
-		const owner = browser(factory);
-		const version = value(await owner.save(walk(), null));
-		const id = value(await owner.sharing.publish(version, WALK_TEXT));
-		const next = browser(factory, () =>
-			Promise.resolve(Response.json({ linkId: id, digest: null }))
-		);
-		expect(await next.sharing.publish(version, WALK_TEXT)).toEqual({
-			ok: false,
-			problem: 'withdrawal'
-		});
-		expect(value(await next.sharing.links(version.id))).toEqual([{ id, state: 'stopping' }]);
-	});
+	it.each(['confirm', 'publish'] as const)(
+		'refuses a stopped link on %s even if the public viewer still serves it',
+		async (action) => {
+			const factory = new IDBFactory();
+			const owner = browser(factory);
+			const version = value(await owner.save(walk(), null));
+			const id = value(await owner.sharing.publish(version, WALK_TEXT));
+			const next = browser(factory, () =>
+				Promise.resolve(Response.json({ linkId: id, digest: null }))
+			);
+			const result =
+				action === 'confirm'
+					? await next.sharing.confirm(version, id)
+					: await next.sharing.publish(version, WALK_TEXT);
+			expect(result).toEqual({ ok: false, problem: 'withdrawal' });
+			expect(value(await next.sharing.links(version.id))).toEqual([{ id, state: 'stopping' }]);
+		}
+	);
 	it('recovers missing keys from independent parts while keeping publication and deletion blocked until both are restored', async () => {
 		const factory = new IDBFactory();
 		const store = browser(factory);

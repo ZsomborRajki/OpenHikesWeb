@@ -18,6 +18,7 @@ export interface Sharing {
 	url(id: string): string;
 	links(owner: string): Promise<Result<Published[]>>;
 	publish(row: Version, body: string): Promise<Result<string>>;
+	confirm(row: Version, id: string): Promise<Result<string>>;
 	stop(owner: string, id: string): Promise<Result<void>>;
 	subscribe(listener: () => void): () => void;
 }

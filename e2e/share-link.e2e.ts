@@ -1,5 +1,6 @@
 import { walk } from '#lib/library/library.fixtures.ts';
 import { parseShareDocument } from '#lib/hikes/share-document.ts';
+import { documentDigest } from '#lib/hikes/link-id.ts';
 import { writeLink } from '../src/worker/link-writer.ts';
 import { CountingLimiter, MemoryBucket, sha256 } from '../src/worker/worker.fixtures.ts';
 import { savedHikes } from './support/saved-hikes.ts';
@@ -24,6 +25,14 @@ test('the browser publishes a walk and a new tab can withdraw it', async ({ page
 		const { status } = await writeLink(id, request, worker);
 		expect(status).toBe(body === null ? 204 : 201);
 		await route.fulfill({ status });
+	});
+	let statusAvailable = false;
+	await context.route('**/api/hikes/*/status', async (route) => {
+		if (!statusAvailable) return route.fulfill({ status: 503 });
+		const id = new URL(route.request().url()).pathname.split('/').at(-2) ?? '';
+		const body = links.objects.get(id);
+		const digest = body ? await documentDigest(body, sha256) : null;
+		return route.fulfill({ json: { linkId: id, digest } });
 	});
 	const hike = walk();
 	await savedHikes(page, [hike]);
@@ -54,6 +63,22 @@ test('the browser publishes a walk and a new tab can withdraw it', async ({ page
 	const next = await context.newPage();
 	await next.goto(address);
 	await next.getByRole('button', { name: 'Share Link' }).click();
+	const qr = next.getByRole('img', { name: /QR code/ });
+	const show = next.getByRole('button', { name: 'Show Link' });
+	await expect(show).toBeVisible();
+	await expect(qr).toHaveCount(0);
+	await show.press('Enter');
+	await expect(next.getByText('Check the connection, then try again.')).toBeFocused();
+	await expect(qr).toHaveCount(0);
+	statusAvailable = true;
+	await show.press('Enter');
+	await expect(qr).toBeVisible();
+	await next.getByRole('button', { name: 'Close', exact: true }).click();
+	links.objects.set(id ?? '', '');
+	await next.getByRole('button', { name: 'Share Link' }).click();
+	await show.press('Enter');
+	await expect(next.getByText(/Withdrawal pending/)).toBeVisible();
+	await expect(qr).toHaveCount(0);
 	await next.getByLabel('Credit name', { exact: false }).fill(flags + '🇭🇺');
 	await next.getByRole('button', { name: 'Stop Sharing' }).press('Enter');
 	await expect(next.getByText(/Link stopped/)).toBeFocused();

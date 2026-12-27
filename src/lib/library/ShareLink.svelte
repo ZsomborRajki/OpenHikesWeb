@@ -67,8 +67,13 @@
 		notes: 'Shorten or retype the hike notes, or leave notes out.',
 		note: 'A place note won’t fit. Leave notes out, or shorten the note in a GPX file, import it and share the new copy.'
 	};
-	async function submit(id?: string) {
-		if (id !== undefined) return sharing.stop(hike.id, id);
+	interface LinkAction {
+		kind: 'show' | 'stop';
+		id: string;
+	}
+	async function submit(action?: LinkAction) {
+		if (action?.kind === 'show') return sharing.confirm(version, action.id);
+		if (action?.kind === 'stop') return sharing.stop(hike.id, action.id);
 		const choices = { notes, times, credit };
 		const body = publication(hike, choices);
 		if (body !== null) return sharing.publish(version, body);
@@ -77,24 +82,34 @@
 			? guidance[field]
 			: 'This link won’t fit. Check the route, use up to 500 places or try leaving notes out.';
 	}
-	async function change(id?: string) {
-		if (unavailable || (!id && unresolved)) return;
+	async function showOutcome(result: Awaited<ReturnType<typeof submit>>, action?: LinkAction) {
+		if (typeof result === 'string') {
+			message = result;
+			return;
+		}
+		if (result.ok) {
+			if (typeof result.value === 'string') ready = result.value;
+			message =
+				action?.kind === 'stop'
+					? 'Link stopped. Cached copies may work for five more minutes.'
+					: 'Link ready.';
+		} else if (action?.kind === 'show' && result.problem === 'unavailable') {
+			message = 'Check the connection, then try again.';
+		} else {
+			problem = result.problem;
+			message = '';
+		}
+		await load();
+	}
+	async function change(action?: LinkAction) {
+		if (unavailable || (!action && unresolved)) return;
 		busy = true;
 		problem = null;
 		ready = '';
-		message = id ? 'Stopping sharing…' : 'Creating link…';
-		const result = await submit(id);
-		if (typeof result === 'string') message = result;
-		else {
-			if (!result.ok) problem = result.problem;
-			else if (typeof result.value === 'string') ready = result.value;
-			message = result.ok
-				? id
-					? 'Link stopped. Cached copies may work for five more minutes.'
-					: 'Link ready.'
-				: '';
-			await load();
-		}
+		message = '';
+		if (!action) message = 'Creating link…';
+		if (action?.kind === 'stop') message = 'Stopping sharing…';
+		await showOutcome(await submit(action), action);
 		busy = false;
 		await tick();
 		if (open) report?.focus();
@@ -150,8 +165,14 @@
 			{@const url = sharing.url(link.id)}
 			<section aria-label={'Link ' + link.id}>
 				{#if link.state === 'published'}
-					<a href={url}>{url}</a>
-					<img src={sharing.code(url)} alt="QR code for this hike link" />
+					{#if link.id === ready}
+						<a href={url}>{url}</a>
+						<img src={sharing.code(url)} alt="QR code for this hike link" />
+					{:else}
+						<ActionButton {unavailable} onclick={() => void change({ kind: 'show', id: link.id })}>
+							Show Link
+						</ActionButton>
+					{/if}
 				{:else}
 					<p>
 						{link.id} · {link.state === 'restored'
@@ -161,7 +182,11 @@
 								: 'Publication unconfirmed. Stop this link before trying again.'}
 					</p>
 				{/if}
-				<ActionButton variant="destructive" {unavailable} onclick={() => void change(link.id)}>
+				<ActionButton
+					variant="destructive"
+					{unavailable}
+					onclick={() => void change({ kind: 'stop', id: link.id })}
+				>
 					Stop Sharing
 				</ActionButton>
 			</section>
