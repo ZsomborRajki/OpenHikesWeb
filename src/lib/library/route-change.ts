@@ -3,7 +3,8 @@ import type { LibraryHike } from './hike-library.ts';
 export function editedHike(
 	hike: LibraryHike,
 	route: LibraryHike['route'],
-	figures: LibraryHike['figures']
+	figures: LibraryHike['figures'],
+	preservesUntimedWalk: boolean
 ): LibraryHike {
 	const { kind, recorded, startsAt, analysis } = hike;
 	const original = hike.original ?? {
@@ -15,6 +16,7 @@ export function editedHike(
 		figures: hike.figures
 	};
 	const timed = route.some((point) => point.seconds !== undefined);
+	const keep = timed || (kind === 'walk' && preservesUntimedWalk);
 	return {
 		...hike,
 		original,
@@ -22,8 +24,8 @@ export function editedHike(
 		figures,
 		analysis: null,
 		startsAt: timed ? startsAt : null,
-		kind: timed ? kind : 'trail',
-		recorded: timed && recorded
+		kind: keep ? kind : 'trail',
+		recorded: keep && recorded
 	};
 }
 
