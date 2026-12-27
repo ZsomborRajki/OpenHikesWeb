@@ -2,6 +2,9 @@
 // year number or even a unique month number. Intl supplies calendar
 // fields but no date arithmetic. Walk backwards by local calendar days
 // from the last day of a month, so DST never costs a day.
+import { chineseParts, type CalendarParts } from './chinese-calendar.ts';
+import { chineseFormats } from './chinese-format.ts';
+
 interface Month {
 	key: string;
 	start: number;
@@ -19,24 +22,32 @@ function shift(date: Date, days: number) {
 	return copy;
 }
 
+// The instant before a day boundary still belongs to the previous day
+// when the local calendar skipped a date. Subtracting a date can land
+// back on the same boundary in that case.
+function previousLocalDay(boundary: Date) {
+	return shift(new Date(boundary.getTime() - 1), 0);
+}
+
+function cycleYear(relatedYear: string, locale: string) {
+	// Foundation's Chinese cycle starts at 1 in 1984, and again in 2044.
+	return (((((Number(relatedYear) - 1984) % 60) + 60) % 60) + 1).toLocaleString(locale);
+}
+
 function yearLabel(calendar: string, locale: string) {
 	const displayed = new Intl.DateTimeFormat(locale, { year: 'numeric' });
 	if (calendar !== 'chinese' && calendar !== 'dangi') return (date: Date) => displayed.format(date);
 	const year = new Intl.DateTimeFormat('en', { calendar, year: 'numeric' });
 	return (date: Date) => {
+		const fixed = calendar === 'chinese' ? chineseParts(date) : undefined;
+		if (fixed) return cycleYear(fixed.year, locale);
 		const fields = year.formatToParts(date);
-
-		// Intl gives the Gregorian year of the Chinese new year. In
-		// Foundation the cycle starts at 1 in 1984, and again in 2044.
 		const related = fields.find((part) => ['relatedYear'].includes(part.type));
-		return related
-			? (((((Number(related.value) - 1984) % 60) + 60) % 60) + 1).toLocaleString(locale)
-			: displayed.format(date);
+		return related ? cycleYear(related.value, locale) : displayed.format(date);
 	};
 }
 
-export function calendarFor(locale: string) {
-	const calendar = new Intl.DateTimeFormat(locale).resolvedOptions().calendar;
+function calendarFields(calendar: string) {
 	// A Japanese era can change midyear. Group that calendar by
 	// Gregorian intervals and keep Japanese display names.
 	const fields = new Intl.DateTimeFormat('en', {
@@ -45,34 +56,60 @@ export function calendarFor(locale: string) {
 		month: 'numeric',
 		day: 'numeric'
 	});
-	const yearName = yearLabel(calendar, locale);
-	const monthName = new Intl.DateTimeFormat(locale, { month: 'long' });
-	const short = new Intl.DateTimeFormat(locale, { month: 'narrow' });
-	const historyName = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' });
-	const stamp = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
-	function parts(date: Date) {
+	return (date: Date): CalendarParts => {
 		const items = fields.formatToParts(date);
 		const year =
 			items.find((item) => ['year', 'relatedYear', 'yearName'].includes(item.type))?.value ??
 			date.getFullYear().toString();
 		const month = items.find((item) => item.type === 'month')?.value ?? '';
 		const day = Number(items.find((item) => item.type === 'day')?.value);
-		return { year, day, key: month === 'Adar II' ? 'Adar' : month };
+		const key = calendar === 'chinese' ? month.replace(/\s/gu, '') : month;
+		return { year, day, key: key === 'Adar II' ? 'Adar' : key };
+	};
+}
+
+function calendarFormats(
+	locale: string,
+	calendar: string,
+	native: ReturnType<typeof calendarFields>
+) {
+	const corrected = calendar === 'chinese' ? chineseFormats(native) : null;
+	function formatter(options: Intl.DateTimeFormatOptions) {
+		const format = new Intl.DateTimeFormat(locale, options);
+		return corrected ? corrected(format) : format;
 	}
+	return {
+		monthName: formatter({ month: 'long' }),
+		short: formatter({ month: 'narrow' }),
+		historyName: formatter({ year: 'numeric', month: 'long' }),
+		stamp: formatter({ dateStyle: 'medium', timeStyle: 'short' })
+	};
+}
+
+export function calendarFor(locale: string) {
+	const calendar = new Intl.DateTimeFormat(locale).resolvedOptions().calendar;
+	const native = calendarFields(calendar);
+	const { monthName, short, historyName, stamp } = calendarFormats(locale, calendar, native);
+	const yearName = yearLabel(calendar, locale);
+	const parts = (date: Date) =>
+		(calendar === 'chinese' ? chineseParts(date) : undefined) ?? native(date);
 	function monthStart(date: Date) {
 		return shift(date, 1 - parts(date).day);
 	}
 	function yearStart(date: Date) {
 		const year = parts(date).year;
 		let start = monthStart(date);
-		while (parts(shift(start, -1)).year === year) start = monthStart(shift(start, -1));
+		for (let prior = previousLocalDay(start); parts(prior).year === year;) {
+			start = monthStart(prior);
+			prior = previousLocalDay(start);
+		}
 		return start;
 	}
 	function months(start: Date, end: Date) {
 		const result: Month[] = [];
 		let after = end;
 		while (after > start) {
-			const last = shift(after, -1);
+			const last = previousLocalDay(after);
 			const first = monthStart(last);
 			const middle = (first.getTime() + after.getTime()) / 2;
 			result.unshift({
@@ -102,7 +139,7 @@ function previousDay(today: ReturnType<Calendar['parts']>, previous: Month[]) {
 	if (!match) return null;
 	const date = shift(new Date(match.start), today.day - 1);
 	// Clamp February 29 to February 28.
-	return date.getTime() >= match.end ? shift(new Date(match.end), -1) : date;
+	return date.getTime() >= match.end ? previousLocalDay(new Date(match.end)) : date;
 }
 
 function wallTime(day: Date, now: Date) {
@@ -146,7 +183,7 @@ function nextClockChange(now: Date, day: Date) {
 export function comparison(calendar: Calendar, now: Date) {
 	const { yearStart, months, yearName, parts } = calendar;
 	const start = yearStart(now);
-	const before = yearStart(shift(start, -1));
+	const before = yearStart(previousLocalDay(start));
 	// Every supported calendar year has fewer than 400 days,
 	// and two complete years always have more.
 	const end = yearStart(shift(start, 400));
