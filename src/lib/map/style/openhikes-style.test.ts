@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { createExpression, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it } from 'vitest';
 import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
@@ -48,6 +49,13 @@ function expectTileOrigins(style: typeof STYLE, mode: MapStyle) {
 }
 
 describe('the OpenHikes style', () => {
+	it('validates with the same style specification as the installed renderer', () => {
+		const fromTests = createRequire(import.meta.url);
+		const fromRenderer = createRequire(fromTests.resolve('maplibre-gl/package.json'));
+		const spec = '@maplibre/maplibre-gl-style-spec';
+		expect(fromTests.resolve(spec)).toBe(fromRenderer.resolve(spec));
+	});
+
 	it.each(Object.keys(MAP_STYLES) as MapStyle[])(
 		'validates %s with MapLibre with and without extras',
 		(mode) => {
