@@ -30,7 +30,7 @@
 	const app = composeApp({
 		mapEngine: MAP_ENGINE,
 		language: navigator.language,
-		preview: () => previewAddress(page.url)
+		preview: () => previewAddress(page.shallow?.url ?? page.url)
 	});
 	provideApp(app);
 	$effect(() => app.publications?.blocks.watch());

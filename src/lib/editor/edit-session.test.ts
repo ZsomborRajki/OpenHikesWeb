@@ -18,6 +18,7 @@ import {
 	movingCut,
 	openedSession,
 	picksWholeLine,
+	preservesUntimedWalk,
 	pullBounds,
 	redrawn,
 	spotOf,
@@ -71,6 +72,23 @@ function picked(session: EditSession, from: number, to: number): EditSession {
 }
 
 describe('an edit', () => {
+	it('keeps an untimed walk through cuts and repairs until it is reordered or extended', () => {
+		const untimed = opened(ROUTE.map((_, index) => north(index)));
+		const stretch = { from: at(1), to: at(5) };
+		const steps: RouteStep[] = [
+			{ kind: 'trim', stretch, endPauses: 0 },
+			{ kind: 'pause', stretch },
+			{ kind: 'replace', stretch, path: [] }
+		];
+		expect(preservesUntimedWalk(opened())).toBe(false);
+		expect(preservesUntimedWalk(movingCut(untimed, 'start', at(1)))).toBe(true);
+		expect(preservesUntimedWalk({ ...untimed, steps })).toBe(true);
+		expect(preservesUntimedWalk({ ...untimed, steps: [...steps, { kind: 'reverse' }] })).toBe(
+			false
+		);
+		expect(preservesUntimedWalk({ ...untimed, steps: [{ kind: 'outAndBack' }] })).toBe(false);
+	});
+
 	it('opens a line with both cuts at its ends, and no line of one point', () => {
 		const session = opened();
 

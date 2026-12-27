@@ -20,7 +20,7 @@ export interface MapContent {
 	 * a hike whose line changes color stays where the reader moved the map.
 	 */
 	readonly frame: Bounds | null;
-	/** Keep this camera when a fragment temporarily replaces the list. */
+	/** Keep this view’s camera after positioning it and when a fragment temporarily replaces it. */
 	readonly view?: object;
 	/** Separate pans on repeated visits to the same view. */
 	readonly visit?: object;

@@ -85,12 +85,20 @@ function cameraFor(scene: MapScene, surface: MapSurface) {
 	let framed: Bounds | null = null;
 	const camera = savedCameras(surface);
 	let focused: MapContent['focus'];
+	let viewPositioned = false;
 	function showFrame(frame: Bounds | null, content: MapContent) {
 		const { changed, saved } = camera(content);
-		if (saved) saved();
-		else if (content.position && changed) surface.moveTo(content.position);
-		else if (frame !== null && ((content.view && changed) || !isSameBounds(frame, framed)))
+		if (changed) viewPositioned = false;
+		if (saved) {
+			saved();
+			viewPositioned = true;
+		} else if (content.position && changed) {
+			surface.moveTo(content.position);
+			viewPositioned = true;
+		} else if (frame !== null && (content.view ? !viewPositioned : !isSameBounds(frame, framed))) {
 			surface.frame(frame);
+			viewPositioned = true;
+		}
 		framed = frame;
 	}
 	let restore: (() => void) | undefined;

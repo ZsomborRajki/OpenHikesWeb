@@ -195,6 +195,24 @@ describe('syncScene', () => {
 		expect(surface.camera).toBe(200);
 		stop();
 	});
+	it('fits the first list bounds and preserves the restored pan when new bounds arrive', () => {
+		const { scene, surface, stop } = synced();
+		const view = {},
+			visit = {};
+		const show = (frame: Bounds | null) =>
+			flushSync(() => scene.show(contentWith({ frame, view, visit })));
+		show(null);
+		show(FRAME);
+		surface.camera = 20;
+		const detail = { ...FRAME, north: 2 };
+		flushSync(() => scene.show(contentWith({ frame: detail })));
+		surface.camera = 100;
+		show(FRAME);
+		show({ ...FRAME, east: 0.5 });
+		expect(surface.camera).toBe(20);
+		expect(surface.framed).toEqual([FRAME, detail]);
+		stop();
+	});
 	it('saves a named camera and restores it without reframing', () => {
 		const { scene, surface, stop } = synced();
 		const view = {};

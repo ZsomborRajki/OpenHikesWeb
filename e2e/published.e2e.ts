@@ -205,6 +205,25 @@ test('waymarked trails survive community outages and normal browsing never asks'
 	await expect(row(page)).toBeVisible();
 });
 
+test('a visit from a public hike to the ordinary Trails list leaves the local preview', async ({
+	context,
+	page
+}) => {
+	const { requests } = await preview(context);
+	await page.goto(address);
+	await page.getByRole('button', { name: en.addHike }).click();
+	await page.getByRole('link', { name: en.openHike }).click();
+	await page.getByRole('link', { name: en.myHikes, exact: true }).click();
+	await page.getByRole('link', { name: en.trails, exact: true }).click();
+	await expect(page).toHaveURL((url) => url.pathname === '/' && !url.search);
+	const field = page.getByRole('combobox', { name: en.searchAll });
+	await field.click();
+	await expect(field).toHaveAccessibleDescription(en.searchPrivacy);
+	await expect(page.getByRole('button', { name: /Mühlenweg/ }).first()).toBeVisible();
+	await expect(row(page)).toHaveCount(0);
+	expect(requests.every((path) => path.startsWith('hikes/'))).toBe(true);
+});
+
 test('preview survives direct detail, area changes and list reload', async ({ context, page }) => {
 	await preview(context);
 	await page.goto(address);

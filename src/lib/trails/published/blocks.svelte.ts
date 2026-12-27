@@ -19,6 +19,7 @@ export class Blocks {
 		this.reload();
 	}
 	watch() {
+		this.reload();
 		return this.#storage.watch(() => this.reload());
 	}
 	reload() {

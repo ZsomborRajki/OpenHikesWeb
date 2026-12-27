@@ -122,13 +122,16 @@ function localLibrary() {
 function preview(configuration: AppConfiguration) {
 	let reader: Publications | undefined;
 	return () => {
-		if (configuration.mapEngine !== 'sketch' || location.hostname !== 'localhost') return undefined;
-		if (!reader && configuration.preview())
-			reader = {
-				blocks: new Blocks(browserBlocks),
-				...httpPublications((url, options) => fetch(url, options))
-			};
-		return reader;
+		if (
+			configuration.mapEngine !== 'sketch' ||
+			location.hostname !== 'localhost' ||
+			!configuration.preview()
+		)
+			return undefined;
+		return (reader ??= {
+			blocks: new Blocks(browserBlocks),
+			...httpPublications((url, options) => fetch(url, options))
+		});
 	};
 }
 export function composeApp(configuration: AppConfiguration): App {
