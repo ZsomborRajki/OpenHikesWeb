@@ -58,7 +58,8 @@
 
 /* A way a route could take instead: wide and faint, under every route. */
 .sketch-alternative {
-	stroke: var(--route-alternative-color);
+	stroke: var(--route-color);
+	stroke-opacity: var(--route-alternative-opacity);
 	stroke-width: var(--route-alternative-width);
 }
 

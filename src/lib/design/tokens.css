@@ -78,6 +78,7 @@
 	 * choice and not as one of the map's roads.
 	 */
 	--route-alternative-width: 7px;
+	--route-alternative-opacity: 0.4;
 
 	/*
 	 * What an edit cuts off a route, and the stretch it works on: the iOS
@@ -253,7 +254,6 @@
 /* MapCoordinator+LineOutlines.swift draws the border in black on a
    light map and white on a dark one, even for the hiker’s own color. */
 [data-dark-map='false'] {
-	--route-alternative-color: rgb(27 127 59 / 40%);
 	--map-emphasis: #c93400;
 	--route-casing-color: #000;
 	--map-finish: #000;
@@ -263,7 +263,6 @@
 }
 
 [data-dark-map='true'] {
-	--route-alternative-color: rgb(68 238 110 / 40%);
 	--map-emphasis: #ffb340;
 	--route-casing-color: #fff;
 	--map-finish: #fff;

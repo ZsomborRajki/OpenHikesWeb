@@ -23,7 +23,8 @@
 	interface Props {
 		timing?: HikeTiming;
 		photoMeters?: number | undefined;
-		hike: Pick<SharedHike, 'route' | 'figures'> & { readonly tint: string | null };
+		hike: Pick<SharedHike, 'route' | 'figures' | 'tint'>;
+		subject?: 'hike' | 'trail';
 		/** What the line is colored by. */
 		coloring: RouteColoring;
 		/** The stretches the map colors the line in, by `coloring`. */
@@ -39,6 +40,7 @@
 		timing,
 		photoMeters,
 		hike,
+		subject = 'hike',
 		coloring,
 		shades,
 		trail,
@@ -60,8 +62,8 @@
 		{photoMeters}
 		{profile}
 		{shades}
-		color={hike.tint ?? 'var(--route-color)'}
-		subject={hike.tint === null ? 'trail' : 'hike'}
+		color={hike.tint}
+		{subject}
 		{onScrub}
 	/>
 {/if}

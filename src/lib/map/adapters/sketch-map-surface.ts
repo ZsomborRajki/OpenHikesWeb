@@ -367,7 +367,7 @@ class SketchMapSurface implements MapSurface {
 		const plain = (role: 'alternative' | 'removed' | 'picked') =>
 			this.#lines
 				.filter((line) => line.role === role)
-				.map((line) => path(pathData(line.pieces, viewport), `sketch-${role}`));
+				.map((line) => path(pathData(line.pieces, viewport), `sketch-${role}`, line.color));
 		const routes = this.#lines.filter((line) => line.role === 'route');
 		this.#drawing.replaceChildren(
 			...plain('alternative'),
@@ -518,9 +518,7 @@ class SketchMapSurface implements MapSurface {
 function routePaths(line: MapLine, viewport: Viewport): SVGPathElement[] {
 	const outline = pathData(line.pieces, viewport);
 	const shaded = line.stretches.length > 0;
-	const stroke = path(outline, `sketch-line ${PATTERN_CLASSES[line.pattern]}`);
-	if (line.emphasized) stroke.style.stroke = 'var(--map-emphasis)';
-	else if (line.color !== null) stroke.style.stroke = line.color;
+	const stroke = path(outline, `sketch-line ${PATTERN_CLASSES[line.pattern]}`, line.color);
 	const stretches = line.stretches.map(({ shade, coordinates }) =>
 		path(pathData([coordinates], viewport), `sketch-stretch sketch-shade-${shade}`)
 	);
@@ -537,10 +535,11 @@ function element<Name extends keyof HTMLElementTagNameMap>(
 	return created;
 }
 
-function path(data: string, className: string): SVGPathElement {
+function path(data: string, className: string, color: string | null = null): SVGPathElement {
 	const created = document.createElementNS(SVG_NAMESPACE, 'path');
 	created.setAttribute('d', data);
 	created.setAttribute('class', className);
+	if (color !== null) created.style.stroke = color;
 	return created;
 }
 

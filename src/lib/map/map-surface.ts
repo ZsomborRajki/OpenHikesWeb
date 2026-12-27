@@ -58,10 +58,8 @@ export interface MapLine {
 	/** The line's unbroken pieces. Nothing is drawn from one to the next. */
 	readonly pieces: readonly (readonly Coordinate[])[];
 	/**
-	 * "#RRGGBB": the hiker's own color for the line, which is data, not a
-	 * design token. `null` for a line in the design's color for its role:
-	 * `--route-color`, `--route-alternative-color`, `--route-removed-color`
-	 * or `--route-picked-color`, resolved against the map's appearance.
+	 * "#RRGGBB" for a hike or trail with its own color, or `null` for the
+	 * role's color in the map's appearance. Alternatives fade either color.
 	 */
 	readonly color: string | null;
 	readonly role: LineRole;
@@ -73,8 +71,6 @@ export interface MapLine {
 	readonly stretches: readonly ShadedStretch[];
 	/** Whether a press on it is reported, through `MapInteraction.onLinePress`. */
 	readonly pressable: boolean;
-	/** The line singled out by a row under the pointer or keyboard focus. */
-	readonly emphasized?: boolean;
 }
 
 /**

@@ -11,6 +11,7 @@ import { routeLengthMeters } from '#lib/hikes/route-statistics.ts';
 import { walkingTimeSeconds } from '#lib/hikes/walking-time.ts';
 import type { Answer, CuratedTrail } from './trail-cell-library.ts';
 import type { TrailAddress } from './trail-address.ts';
+import { trailTint } from './trail-tint.ts';
 
 type Read = (address: TrailAddress, signal: AbortSignal) => Promise<Answer>;
 type State =
@@ -108,7 +109,7 @@ function measuredLine(trail: CuratedTrail, samples: LineHeights | null | undefin
 		title: trail.name,
 		notes: null,
 		places: [],
-		tint: null,
+		tint: trailTint(trail.relationId),
 		startsAt: null,
 		route: heights
 			? trail.route.map((point, index) => ({ ...point, elevation: heights[index] }))

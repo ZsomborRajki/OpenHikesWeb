@@ -18,8 +18,13 @@ export async function chartBandColors(page: Page): Promise<string[]> {
 }
 
 /** The color the profile is drawn in where no band colors it, as the browser computes it. */
-export async function plainChartColor(page: Page): Promise<string> {
-	const line = page.getByRole('slider', { name: 'Position along the hike' }).locator('path.line');
+export async function plainChartColor(
+	page: Page,
+	subject: 'hike' | 'trail' = 'hike'
+): Promise<string> {
+	const line = page
+		.getByRole('slider', { name: 'Position along the ' + subject })
+		.locator('path.line');
 	return line.evaluate((path) => getComputedStyle(path).stroke);
 }
 

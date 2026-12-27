@@ -4,6 +4,7 @@ import type { Place } from './name-search.ts';
 import { EMPTY_MAP_CONTENT, type MapContent } from '#lib/map/map-content.ts';
 import { NO_INTERACTION, type MapLine } from '#lib/map/map-surface.ts';
 import type { CuratedTrail } from './trail-cell-library.ts';
+import { trailTint } from './trail-tint.ts';
 
 export function trailMap(
 	trails: readonly CuratedTrail[],
@@ -24,10 +25,9 @@ export function trailMap(
 			id: String(relationId),
 			pieces: [continuousLongitudes(route)],
 			role: highlight === undefined || highlight === relationId ? 'route' : 'alternative',
-			color: null,
+			color: trailTint(relationId),
 			stretches: [],
 			pattern: 'solid',
-			emphasized: highlight === relationId,
 			pressable: true
 		}))
 	};

@@ -497,6 +497,9 @@ Screens describe the map; they never touch it.
   filters and order. The search rounds the rectangle outward and its
   center to thousandths of a degree. A link searches that same area on
   another screen even when the map fits more around it.
+- A row, its line and its detail share the iOS community color for the
+  OpenStreetMap relation. Focusing or hovering a row dims the other lines.
+  The waymark beside the distance still describes the sign on the trail.
 - A row and its line open the same detail. The fragment of
   `#<relation>@<latitude>,<longitude>` on either path carries the relation and its
   box center. A reload checks that cell first. On a miss it checks the cell
