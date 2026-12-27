@@ -6,6 +6,12 @@ interface Storage {
 	watch(reload: () => void): () => void;
 }
 
+// A shallow address change keeps the watcher for the current preview.
+export function watchBlocks(current: () => Blocks | undefined) {
+	const blocks = $derived(current());
+	$effect(() => blocks?.watch());
+}
+
 // A separate key per author keeps two tabs blocking different people from
 // overwriting each other. A failed write still hides the author in this tab.
 export class Blocks {

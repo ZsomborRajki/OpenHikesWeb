@@ -12,6 +12,7 @@
 	import { goto, afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { previewAddress } from '#lib/trails/published/publication.ts';
+	import { watchBlocks } from '#lib/trails/published/blocks.svelte.ts';
 	import { readList } from '#lib/trails/list-link.ts';
 	import { LibraryList } from '#lib/library/library-list.svelte.ts';
 	import { provideReturn, trailPath } from './trails/list-return.ts';
@@ -33,7 +34,7 @@
 		preview: () => previewAddress(page.shallow?.url ?? page.url)
 	});
 	provideApp(app);
-	$effect(() => app.publications?.blocks.watch());
+	watchBlocks(() => app.publications?.blocks);
 	provideReturn(new LibraryList(app.library));
 	const language = untrack(() => data.language);
 	if (language) {

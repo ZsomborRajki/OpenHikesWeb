@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
+import { flushSync } from 'svelte';
 import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
-import { Blocks } from './blocks.svelte.ts';
+import { Blocks, watchBlocks } from './blocks.svelte.ts';
 import { Nearby } from './nearby.svelte.ts';
 import { TrailBrowser } from '../trail-browser.svelte.ts';
 import { trailFacts } from '../curated-trail-facts.ts';
 import { ALL_TRAILS } from '../trail-filters.ts';
 import { sample } from './publication.fixtures.ts';
-import { publicKey } from './publication.ts';
+import { previewAddress, publicKey } from './publication.ts';
 
 const row = sample.listing;
 const center = { latitude: 45, longitude: 10 };
@@ -40,6 +41,36 @@ function source() {
 	};
 }
 describe('published hikes near the map', () => {
+	it('keeps the active block watcher and nearby request across shallow changes', () => {
+		const unwatch = vi.fn();
+		const watch = vi.fn(() => unwatch);
+		const reader = { ...source(), blocks: new Blocks({ ...storage, watch }) };
+		const nearby = new Nearby(reader);
+		let url = $state.raw(new URL('http://localhost/?community'));
+		const close = $effect.root(() => {
+			const preview = $derived(previewAddress(url));
+			watchBlocks(() => (previewAddress(url) ? reader.blocks : undefined));
+			$effect(() => (preview ? nearby.watch(area, ALL_TRAILS) : undefined));
+		});
+		try {
+			flushSync();
+			expect(watch).toHaveBeenCalledOnce();
+			expect(reader.find).toHaveBeenCalledOnce();
+			flushSync(() => {
+				url = new URL('/?community#camera', url);
+			});
+			expect(watch).toHaveBeenCalledOnce();
+			expect(unwatch).not.toHaveBeenCalled();
+			expect(reader.find).toHaveBeenCalledOnce();
+			flushSync(() => {
+				url = new URL('/', url);
+			});
+			expect(unwatch).toHaveBeenCalledOnce();
+			expect(reader.find).toHaveBeenCalledOnce();
+		} finally {
+			close();
+		}
+	});
 	it('reserves the first slots, opens each line and pin and immediately gives blocked slots back', async () => {
 		const reader = source();
 		const trails = Array.from({ length: 28 }, (_, relationId) => ({ ...trail, relationId }));
