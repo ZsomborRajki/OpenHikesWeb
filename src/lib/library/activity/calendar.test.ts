@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { calendarFor, comparison } from './calendar.ts';
-import { totals } from './totals.ts';
+import { history, totals } from './totals.ts';
 
 function entry(date: Date, distance: number) {
 	return {
@@ -43,6 +43,20 @@ describe('LibraryTotals calendar', () => {
 			expect(month.end).toBe(new Date(2026, i + 1).getTime());
 		}
 	});
+	it('finds the previous year across the day Kiritimati skipped', () => {
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		try {
+			const data = comparison(calendarFor('en'), new Date(1995, 0, 2, 12));
+			expect(data.current[0]?.start).toBe(new Date(1995, 0, 1).getTime());
+			expect(data.previous.at(-1)).toMatchObject({
+				start: new Date(1994, 11, 1).getTime(),
+				end: new Date(1995, 0, 1).getTime()
+			});
+			expect(new Date(data.byNow)).toEqual(new Date(1994, 0, 2, 12));
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
 	it('aligns the common Hebrew Adar with Adar II and keeps all thirteen months through Elul', () => {
 		const locale = 'en-u-ca-hebrew';
 		const now = new Date(2027, 8, 15);
@@ -81,6 +95,59 @@ describe('LibraryTotals calendar', () => {
 		expect(data.year).toContain('1');
 		expect(data.lastYear).toContain('30');
 	});
+	it('uses Foundation’s 2027 Chinese New Year and anniversary cutoffs', () => {
+		const locale = 'en-u-ca-chinese';
+		const starts = new Date(2027, 1, 6);
+		const now = new Date(2027, 1, 6, 12);
+		const prior = new Date(2026, 1, 17, 12);
+		const data = totals([entry(now, 10), entry(prior, 20)], now, locale);
+		expect(data.current[0]?.start).toBe(starts.getTime());
+		expect(data.year).toBe('44');
+		expect(data.thisYear.distance).toBe(10);
+		expect(data.lastByNow.distance).toBe(20);
+		expect(new Date(data.byNow)).toEqual(prior);
+		expect(new Date(comparison(calendarFor(locale), new Date(2028, 0, 26, 12)).byNow)).toEqual(now);
+	});
+	it('localizes a corrected Chinese history date and keeps its local clock through DST', () => {
+		vi.stubEnv('TZ', 'America/New_York');
+		try {
+			const locale = 'zh-CN-u-ca-chinese';
+			const newYear = new Date(2027, 1, 6, 17, 56);
+			const lastDay = new Date(2027, 2, 7, 17, 56);
+			const [month] = history([entry(newYear, 1), entry(lastDay, 2)], locale);
+			expect(month?.start).toBe(new Date(2027, 1, 6).getTime());
+			expect(month?.name).toContain('正月');
+			expect(month?.rows.map((row) => row.date)).toEqual([
+				expect.stringMatching(/正月三十.*17:56/u),
+				expect.stringMatching(/正月初一.*17:56/u)
+			]);
+			expect(history([entry(newYear, 1)], 'de-u-ca-chinese')[0]?.rows[0]?.date).toMatch(
+				/^01\.01.*17:56$/u
+			);
+			expect(new Date(comparison(calendarFor(locale), lastDay).byNow)).toEqual(
+				new Date(2026, 2, 18, 17, 56)
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+	it('names a historical Chinese leap month even if Intl repeats another month', () => {
+		const locale = 'zh-CN-u-ca-chinese';
+		const leap = new Date(1987, 6, 26, 12);
+		const [month] = history([entry(leap, 1)], locale);
+		expect(month?.start).toBe(new Date(1987, 6, 26).getTime());
+		expect(month?.name).toContain('闰六月');
+		expect(month?.rows[0]?.date).toContain('闰六月初一');
+	});
+	it.each([1800, 2200])(
+		'uses the browser’s Chinese calendar outside the reference in %i',
+		(year) => {
+			const locale = 'en-u-ca-chinese';
+			const date = new Date(year, 2, 3, 10);
+			const native = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+			expect(calendarFor(locale).stamp.format(date)).toBe(native.format(date));
+		}
+	);
 	it('holds both sixth months of a Chinese leap year and distinguishes cycles', () => {
 		const locale = 'en-u-ca-chinese';
 		const now = new Date(2025, 7, 3);
