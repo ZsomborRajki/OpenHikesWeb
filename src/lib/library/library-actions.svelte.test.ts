@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
+import { WALK_ID } from '#lib/hikes/hike.fixtures.ts';
 import { InMemoryHikeLibrary } from './adapters/in-memory-hike-library.ts';
 import { LibraryActions } from './library-actions.svelte.ts';
 import { walk, value } from './library.fixtures.ts';
+import { matchCopy } from './new-hike.ts';
 
 async function setup() {
 	const store = new InMemoryHikeLibrary();
@@ -47,6 +49,24 @@ describe('Library actions', () => {
 		expect(actions.notice).toBe('restored');
 		expect(actions.removed).toBe(0);
 		expect(value(await store.list())).toHaveLength(3);
+	});
+	it('keeps restored edited copies distinct from the original shared hike', async () => {
+		const { store, actions } = await setup();
+		const edit = {
+			...walk('edit/trimmed'),
+			startsAt: null,
+			source: { kind: 'link', linkId: WALK_ID }
+		} as const;
+		const selected = value(await store.save(edit, null));
+		expect(await actions.remove([selected])).toBe(true);
+		value(await store.save(edit, null));
+		await actions.undo();
+		expect(actions.problem).toBe('conflict');
+		await actions.undo(true);
+		expect(actions.notice).toBe('restored');
+		const rows = value(await store.list());
+		expect(rows.filter((row) => row.source.kind === 'link')).toHaveLength(2);
+		expect(matchCopy(rows, 'link/' + WALK_ID)).toBeUndefined();
 	});
 	it('expires only an unclaimed deletion and refuses a stale selection', async () => {
 		const { actions, first, clock, tasks } = await setup();
