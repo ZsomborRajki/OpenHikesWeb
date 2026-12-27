@@ -285,11 +285,13 @@ test('follows the browser until a map appearance is chosen, resetting on reload'
 	await automatic.press('Space');
 	await expect(automatic).not.toBeChecked();
 	const light = page.getByRole('radio', { name: 'OpenHikes', exact: true });
+	const dark = page.getByRole('radio', { name: 'OpenHikes Dark', exact: true });
 	await light.focus();
 	await expect(light).toBeChecked();
 	await expect(light).toBeFocused();
 	await page.keyboard.press('ArrowRight');
-	await expect(page.getByRole('radio', { name: 'OpenHikes Dark', exact: true })).toBeChecked();
+	await expect(dark).toBeChecked();
+	await expect(automatic).not.toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(modes).toBeFocused();
 	await expect(marker).toHaveCSS('background-color', 'rgb(68, 238, 110)');
@@ -300,7 +302,13 @@ test('follows the browser until a map appearance is chosen, resetting on reload'
 	await expect(edge).toHaveCSS('stroke', 'rgb(255, 255, 255)');
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await modes.press('Enter');
-	await page.getByRole('radio', { name: 'OpenHikes Dark', exact: true }).press('ArrowLeft');
+	// Wait for the app to observe the new device appearance before choosing its opposite.
+	await automatic.press('Space');
+	await expect(automatic).toBeChecked();
+	await expect(dark).toBeChecked();
+	await dark.press('ArrowLeft');
+	await expect(light).toBeChecked();
+	await expect(automatic).not.toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(edge).toHaveCSS('stroke', 'rgb(0, 0, 0)');
 	await expect(marker).toHaveCSS('background-color', 'rgb(27, 127, 59)');
