@@ -104,7 +104,7 @@
 		{#if browser.count}
 			<GroupedList>
 				{#each browser.rows as row (row.place.id)}
-					{@const place = row.place}
+					{const place = $derived(row.place)}
 					<li>
 						<button
 							type="button"

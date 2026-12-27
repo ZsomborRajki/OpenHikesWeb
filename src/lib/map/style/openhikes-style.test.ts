@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createExpression, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it } from 'vitest';
 import type { TileArchives } from '#lib/tiles/tile-manifest.ts';
@@ -48,6 +49,22 @@ function expectTileOrigins(style: typeof STYLE, mode: MapStyle) {
 }
 
 describe('the OpenHikes style', () => {
+	it.each(['maplibre-gl', 'maplibre-gl-worker'])(
+		'validates with the style spec bundled in %s',
+		(bundle) => {
+			// npm can resolve a newer compatible spec than the one the browser bundle was built with.
+			const map = new URL(bundle + '.mjs.map', import.meta.resolve('maplibre-gl'));
+			const { sources, sourcesContent } = JSON.parse(readFileSync(map, 'utf8')) as {
+				sources: string[];
+				sourcesContent: string[];
+			};
+			const spec = import.meta.resolve('@maplibre/maplibre-gl-style-spec');
+			const reference = 'reference/v8.json.mjs';
+			const index = sources.findIndex((path) => path.endsWith('/' + reference));
+			expect(sourcesContent[index]).toBe(readFileSync(new URL(reference, spec), 'utf8'));
+		}
+	);
+
 	it.each(Object.keys(MAP_STYLES) as MapStyle[])(
 		'validates %s with MapLibre with and without extras',
 		(mode) => {

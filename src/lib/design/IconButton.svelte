@@ -31,8 +31,7 @@
 
 <button
 	type="button"
-	class="icon-button {tone}"
-	class:compact
+	class={['icon-button', tone, { compact }]}
 	{id}
 	aria-label={label}
 	title={label}

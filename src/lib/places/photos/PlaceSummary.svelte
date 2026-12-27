@@ -63,7 +63,7 @@
 	</figure>
 {/if}
 {#if summary?.article}
-	{@const article = summary.article}
+	{const article = $derived(summary.article)}
 	<div>
 		<p lang={article.language} dir="auto">{article.extract}</p>
 		<a href={article.url} target="_blank" rel="external noopener noreferrer">

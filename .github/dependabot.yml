@@ -9,11 +9,9 @@ updates:
       tooling:
         dependency-type: development
     ignore:
-      # svelte-check, typescript-eslint and SvelteKit take TypeScript 6 at most.
-      # svelte2tsx and typescript-eslint already name 7.1 as the first 7 they
-      # will take, so only 7.0 is skipped.
+      # Keep the group installable until typescript-eslint raises its <6.1.0 peer limit.
       - dependency-name: typescript
-        versions: ['7.0.x']
+        versions: ['>=6.1.0']
       # The style test checks against the spec MapLibre draws by, so this pin
       # is the one maplibre-gl depends on, and moves with it by hand.
       - dependency-name: '@maplibre/maplibre-gl-style-spec'

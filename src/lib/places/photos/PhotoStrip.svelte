@@ -32,11 +32,9 @@
 		const url = URL.createObjectURL(picture.preview);
 		node.src = url;
 		const stop = gallery.media.watch(picture.photo.thumbnail, () => remove(picture));
-		return {
-			destroy: () => {
-				stop();
-				URL.revokeObjectURL(url);
-			}
+		return () => {
+			stop();
+			URL.revokeObjectURL(url);
 		};
 	}
 	function retry() {
@@ -71,7 +69,7 @@
 							}}
 						>
 							<img
-								use:preview={picture}
+								{@attach (node) => preview(node, picture)}
 								alt={picture.photo.title}
 								onerror={() => remove(picture, true)}
 							/>

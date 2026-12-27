@@ -69,7 +69,7 @@
 </script>
 
 {#if weather?.days[0] && weather.issued + 1800000 > now && weather.days[0].day === localDay(weather.zone, now)}
-	{@const today = weather.days[0]}
+	{const today = $derived(weather.days[0])}
 	<section aria-labelledby={heading}>
 		<h2 id={heading}>{t.weather}</h2>
 		<p>{fill(t.weatherZone, { zone: weather.zone })}</p>

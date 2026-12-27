@@ -65,7 +65,7 @@
 
 	const isFile = $derived(editor.source?.kind === 'file');
 	/** Whether the line is as it was opened: no step made, and nothing cut off. */
-	const isAsOpened = $derived(session !== null && session.steps.length === 0 && !editor.hasChanges);
+	const isAsOpened = $derived(session?.steps.length === 0 && !editor.hasChanges);
 
 	const REFUSALS: Readonly<Record<EditRefusal, { title: string; message: string }>> = $derived({
 		noMappedWay: {

@@ -71,7 +71,7 @@
 	{#if q && /^Q[1-9]\d{0,9}$/.test(q)}<PlaceSummary {closeId} id={q} {media} />{/if}
 	<dl>
 		{#each facts as [key, label] (key)}
-			{@const value = place.tags.get(key)?.trim()}
+			{const value = $derived(place.tags.get(key)?.trim())}
 			{#if value}<dt>{label}</dt>
 				<dd>{display(key, value)}</dd>{/if}
 		{/each}

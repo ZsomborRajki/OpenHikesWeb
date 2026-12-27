@@ -61,13 +61,15 @@
 	open={(trail) => void go(trailFragment(trail), trail.relationId)}
 />
 {#if place}
-	{@const chosen = place}
-	{@const draft = draftFragment({
-		stops: [chosen],
-		followsPaths: true,
-		returnsToStart: false,
-		startIsOpen: false
-	})}
+	{const chosen = $derived(place)}
+	{const draft = $derived(
+		draftFragment({
+			stops: [chosen],
+			followsPaths: true,
+			returnsToStart: false,
+			startIsOpen: false
+		})
+	)}
 	<strong>{chosen.name}</strong>
 	<ActionRow>
 		<ActionButton {id} variant="prominent" onclick={() => nearby(chosen)}>
