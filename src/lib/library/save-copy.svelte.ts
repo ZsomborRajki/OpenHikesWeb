@@ -1,4 +1,5 @@
 import type { Catalog } from '#lib/general/catalog.ts';
+import { preservesUntimedWalk } from '#lib/editor/edit-session.ts';
 import type { RouteEditor } from '#lib/editor/route-editor.svelte.ts';
 import type { TrailMaker } from '#lib/maker/trail-maker.svelte.ts';
 import type { TrailDetail } from '#lib/trails/trail-detail.svelte.ts';
@@ -77,17 +78,6 @@ export function drawing(maker: TrailMaker, template?: string, locale?: string): 
 	};
 }
 
-// Shared walks may omit every time. A trim cannot turn an untimed
-// recording into a plan. Reordering or extending it can.
-function keepsRecording(editor: RouteEditor, base: Candidate) {
-	return (
-		base.hike.kind === 'walk' &&
-		!base.hike.route.some((p) => p.seconds !== undefined) &&
-		editor.session?.steps.every(
-			(step) => step.kind === 'trim' || step.kind === 'pause' || step.kind === 'replace'
-		)
-	);
-}
 function readyToSave(editor: RouteEditor) {
 	return editor.canMakeSteps && !editor.session?.isSelectingStretch;
 }
@@ -136,7 +126,9 @@ function editedCopy(
 	route: LibraryHike['route'],
 	figures: LibraryHike['figures']
 ): Candidate {
-	const walk = timed || keepsRecording(editor, base) === true;
+	const walk =
+		timed ||
+		(base.hike.kind === 'walk' && editor.session !== null && preservesUntimedWalk(editor.session));
 
 	return {
 		changed: true,

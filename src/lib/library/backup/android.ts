@@ -139,12 +139,20 @@ async function photoEntries(zip: Zip, dir: string, next: number) {
 	return found;
 }
 
-const completion = z.strictObject({ hikeCount: z.int(), photoCount: z.int() });
-export async function androidHikes(zip: Zip, count: number, t?: Catalog) {
+const completion = z.strictObject({
+	hikeCount: z.int().check(z.nonnegative()),
+	photoCount: z.int().check(z.nonnegative())
+});
+export async function androidHikes(zip: Zip, plannedCount: number, t?: Catalog) {
+	// The Android exporter skips a hike deleted after it wrote the manifest.
+	const end = 'library-complete.json';
+	requireValid(zip.paths.at(-1) === end);
+	const { hikeCount, photoCount } = completion.parse(smallJson(await zip.read(end)));
+	requireValid(hikeCount <= plannedCount);
 	const rows: LibraryHike[] = [];
 	let photos = 0;
 	let next = 1;
-	for (let index = 1; index <= count; index++) {
+	for (let index = 1; index <= hikeCount; index++) {
 		const dir = 'hikes/' + String(index) + '/';
 		const path = dir + 'hike.json';
 		const hike = record.parse(recordJson(await zip.read(path)));
@@ -160,9 +168,6 @@ export async function androidHikes(zip: Zip, count: number, t?: Catalog) {
 		requireValid(zip.paths[next++] === path);
 		rows.push(project(hike, index, t));
 	}
-	const end = 'library-complete.json';
-	requireValid(zip.paths[next] === end && zip.paths.length === next + 1);
-	const receipt = completion.parse(smallJson(await zip.read(end)));
-	requireValid(receipt.hikeCount === count && receipt.photoCount === photos);
+	requireValid(zip.paths[next] === end && zip.paths.length === next + 1 && photoCount === photos);
 	return rows;
 }
