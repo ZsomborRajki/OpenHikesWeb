@@ -17,6 +17,7 @@
 	import { hikeMapContent } from '#lib/hikes/hike-map-content.ts';
 	import { shadedRuns } from '#lib/hikes/route-shading.ts';
 	import { EMPTY_MAP_CONTENT } from '#lib/map/map-content.ts';
+	import { preservesUntimedWalk } from '#lib/editor/edit-session.ts';
 	import EditorScreen from '#lib/editor/EditorScreen.svelte';
 	import { editorMap, openingFrame } from '#lib/editor/editor-map-content.ts';
 	let { address }: { address: string } = $props();
@@ -62,14 +63,15 @@
 		if (active) void goto(resolve('/hikes'), { replace: true });
 	}
 	async function save() {
-		if (!hike || !editor.figures) return;
 		const session = editor.session;
-		if (
-			(await model.save(editedHike(hike, editor.editedRoute, editor.figures))) &&
-			active &&
-			session === editor.session
-		)
-			editor.close();
+		if (!hike || !editor.figures || !session) return;
+		const updated = editedHike(
+			hike,
+			editor.editedRoute,
+			editor.figures,
+			preservesUntimedWalk(session)
+		);
+		if ((await model.save(updated)) && active && session === editor.session) editor.close();
 	}
 </script>
 
