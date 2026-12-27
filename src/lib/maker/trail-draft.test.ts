@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import { legKey, type LegRoute, type SettledSnap } from '#lib/routing/trail-leg-router.ts';
 import {
@@ -57,7 +58,7 @@ function ids(draft: TrailDraft): string[] {
 }
 
 function titles(draft: TrailDraft): string[] {
-	return draft.stops.map((_, index) => roleTitle(roleOf(draft, index)));
+	return draft.stops.map((_, index) => roleTitle(en, roleOf(draft, index)));
 }
 
 describe('a trail draft', () => {
@@ -333,7 +334,7 @@ describe('a trail draft', () => {
 		['tooFarApart', 'Too far apart to follow a path', false],
 		['routing', 'Finding a path…', false]
 	] as const)('says %s as “%s”', (notice, text, warning) => {
-		expect([noticeText(notice), isWarning(notice)]).toEqual([text, warning]);
+		expect([noticeText(en, notice), isWarning(notice)]).toEqual([text, warning]);
 	});
 
 	it('swaps an alternative chosen with the way drawn, and lays the choice over the next answer', () => {

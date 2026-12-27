@@ -105,7 +105,7 @@ export interface TrailLegRouterParts extends TrailRegionSquares {
 }
 
 /** How far from a path a tap still means it (TrailLegRouter.swift:109). */
-const SNAP_RADIUS_METERS = 100;
+export const SNAP_RADIUS_METERS = 100;
 /** How much costlier than the straight line a leg may be, and a little more (TrailLegRouter.swift:126-131). */
 const MAXIMUM_DETOUR_FACTOR = 8;
 const MINIMUM_DETOUR_ALLOWANCE_METERS = 1000;
@@ -114,7 +114,7 @@ const MAXIMUM_LEG_METERS = 20_000;
 /** How many answers are kept (TrailLegMemo.swift:63). */
 const ANSWERS_KEPT = 256;
 /** Two points of a shape closer than this are one (TrailMatcher.swift:15). */
-const DUPLICATE_METERS = 0.05;
+export const DUPLICATE_METERS = 0.05;
 /** How far from a named way a stop may stand and be on it (TrailStopGround.swift:83). */
 const TRAIL_REACH_METERS = 30;
 /** How many spots' names are kept, each with the read of the region it was looked up in. */
@@ -161,6 +161,13 @@ export class TrailLegRouter implements TrailLegRouting {
 	/** How many indexes this router has built: a suite's one view of keeping one (TrailLegRouter.swift:188-194). */
 	get indexesBuilt(): number {
 		return this.#indexesBuilt;
+	}
+
+	async strokeIndex(corridor: readonly Coordinate[], signal: AbortSignal) {
+		const regions = await this.#regions.assemble(corridor, eitherOf(signal, this.#deadline?.()));
+		return regions === null
+			? null
+			: { index: this.#indexOf(regions), partial: regions.isMissingRegion };
 	}
 
 	async route(ends: TrailLegEnds, signal?: AbortSignal): Promise<LegRoute | null> {
@@ -296,7 +303,7 @@ function shapeOf(
 }
 
 /** `points` without any within 5 cm of the point kept before it (TrailMatcher+Interpolation.swift:49-60). */
-function withoutDuplicates(points: readonly Coordinate[]): Coordinate[] {
+export function withoutDuplicates(points: readonly Coordinate[]): Coordinate[] {
 	const kept: Coordinate[] = [];
 	for (const point of points) {
 		const previous = kept.at(-1);

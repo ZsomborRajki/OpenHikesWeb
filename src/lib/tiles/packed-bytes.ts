@@ -66,7 +66,8 @@ export async function unpackedBody(
 	file: Uint8Array,
 	magic: string,
 	version: number,
-	inflate: Inflate
+	inflate: Inflate,
+	maximumBytes = MAXIMUM_BODY_BYTES
 ): Promise<Uint8Array> {
 	const envelope = new PackedReader(file);
 	const letters = envelope.readBytes(magic.length);
@@ -76,12 +77,22 @@ export async function unpackedBody(
 	if (envelope.readByte() !== version) throw new PackedFileError('unsupportedVersion');
 	const method = envelope.readByte();
 	if (method !== STORED && method !== DEFLATE) throw new PackedFileError('unsupportedMethod');
-	const length = envelope.readCount(MAXIMUM_BODY_BYTES);
+	const length = envelope.readCount(Math.min(maximumBytes, MAXIMUM_BODY_BYTES));
 	const packed = envelope.remainder;
+	// The inflater may copy its input even when the declared output is tiny.
+	if (packed.length > maximumBytes) throw new PackedFileError('corrupt');
 	if (method === STORED) {
 		if (packed.length !== length) throw new PackedFileError('truncated');
 		return packed;
 	}
+	return inflatedBody(packed, length, inflate);
+}
+
+async function inflatedBody(
+	packed: Uint8Array,
+	length: number,
+	inflate: Inflate
+): Promise<Uint8Array> {
 	// The writer packs only a body that packing makes smaller, so never an empty one.
 	if (length === 0 || packed.length === 0) throw new PackedFileError('corrupt');
 	let body: Uint8Array;
@@ -166,8 +177,9 @@ export class PackedReader {
 	}
 
 	/** A count, then each string as its length and its UTF-8. */
-	readStrings(): string[] {
+	readStrings(maximum = Number.MAX_SAFE_INTEGER): string[] {
 		const count = this.readCount();
+		if (count > maximum) throw new PackedFileError('corrupt');
 		const strings: string[] = [];
 		for (let index = 0; index < count; index += 1) strings.push(this.readString());
 		return strings;
@@ -179,4 +191,48 @@ export class PackedReader {
 		if (string === undefined) throw new PackedFileError('corrupt');
 		return string;
 	}
+}
+
+const INT32_MAX = 2 ** 31 - 1;
+const INT32_MIN = -(2 ** 31);
+const POLE_DEGREES = 90;
+const ANTIMERIDIAN_DEGREES = 180;
+
+interface Position {
+	latitude: number;
+	longitude: number;
+}
+/** PackedBytes.swift checks the scale and every position across way boundaries. */
+export function readScale(reader: PackedReader): number {
+	const scale = reader.readCount(INT32_MAX);
+	if (scale === 0) throw new PackedFileError('corrupt');
+	return scale;
+}
+export function readPosition(reader: PackedReader, cursor: Position, scale: number): void {
+	cursor.latitude = stepped(cursor.latitude, reader.readStep());
+	cursor.longitude = stepped(cursor.longitude, reader.readStep());
+	if (!isOnTheGlobe(cursor, scale)) throw new PackedFileError('corrupt');
+}
+/** `value` moved by `step`, which no square takes past what a number holds exactly. */
+export function stepped(value: number, step: number): number {
+	const moved = value + step;
+	if (!Number.isSafeInteger(moved)) throw new PackedFileError('corrupt');
+	return moved;
+}
+
+/**
+ * Whether the cursor is a point: within the poles and the antimeridian, and
+ * within the 32 bits the app holds a position in (PackedBytes.swift).
+ */
+function isOnTheGlobe({ latitude, longitude }: Position, scale: number): boolean {
+	return (
+		Math.abs(latitude) <= POLE_DEGREES * scale &&
+		Math.abs(longitude) <= ANTIMERIDIAN_DEGREES * scale &&
+		isInt32(latitude) &&
+		isInt32(longitude)
+	);
+}
+
+function isInt32(units: number): boolean {
+	return units >= INT32_MIN && units <= INT32_MAX;
 }

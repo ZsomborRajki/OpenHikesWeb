@@ -14,7 +14,8 @@
 	let { ordered = false, children }: Props = $props();
 </script>
 
-<svelte:element this={ordered ? 'ol' : 'ul'} class="group">
+<!-- Safari drops list semantics when the markers are hidden. -->
+<svelte:element this={ordered ? 'ol' : 'ul'} role="list" class="group">
 	{@render children()}
 </svelte:element>
 

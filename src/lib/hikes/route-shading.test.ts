@@ -103,6 +103,7 @@ describe('route shading', () => {
 		const trail: TrailAnalysis = {
 			surface: null,
 			difficulty: null,
+			surfaceRuns: [],
 			difficultyRuns: [
 				{
 					category: 'alpine_hiking',

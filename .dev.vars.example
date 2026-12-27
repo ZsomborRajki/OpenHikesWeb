@@ -9,3 +9,7 @@ CLOUDKIT_API_TOKEN=
 
 # Which of the container's databases to read: development or production.
 CLOUDKIT_ENVIRONMENT=development
+
+# Optional random secret for weather and Wikimedia cache keys and photo signatures, separate from CloudKit.
+# Leave blank to disable weather and Wikimedia in local development.
+CACHE_KEY=

@@ -8,6 +8,7 @@
 // by the width at its zoom.
 //
 
+import { INK } from './carto-palette.ts';
 import type { Expression, StyleLayer } from './style-types.ts';
 import { curveValue, mapZoom, rounded, stopsOf, widthCurve, type Stops } from './zoom-curves.ts';
 
@@ -27,7 +28,7 @@ interface PathLook {
 const PATHS = {
 	footway: {
 		first: 14,
-		open: '#FA8072',
+		open: INK.footway,
 		closed: '#BBBBBB',
 		cap: 'round',
 		opacity: 1,
@@ -59,7 +60,7 @@ const PATHS = {
 	},
 	steps: {
 		first: 14,
-		open: '#FA8072',
+		open: INK.footway,
 		closed: '#BBBBBB',
 		cap: 'butt',
 		opacity: 1,

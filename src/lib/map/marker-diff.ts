@@ -34,7 +34,10 @@ export function markerChanges(
 		const old = before.get(marker.id);
 		if (old === undefined) {
 			added.push(marker);
-		} else if (old.draggable !== marker.draggable) {
+		} else if (
+			old.draggable !== marker.draggable ||
+			Boolean(old.action) !== Boolean(marker.action)
+		) {
 			removed.push(marker.id);
 			added.push(marker);
 		} else if (!isSameMarker(old, marker)) {
@@ -48,6 +51,7 @@ function isSameMarker(first: MapMarker, second: MapMarker): boolean {
 	return (
 		first.coordinate.latitude === second.coordinate.latitude &&
 		first.coordinate.longitude === second.coordinate.longitude &&
+		first.action === second.action &&
 		first.role === second.role &&
 		first.label === second.label &&
 		first.symbol === second.symbol &&

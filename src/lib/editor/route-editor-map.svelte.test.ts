@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,7 +36,7 @@ function drawn() {
 	const markers: string[][] = [];
 	const stop = $effect.root(() => {
 		$effect(() => {
-			markers.push(editorMap(editor, null).markers.map(({ id }) => id));
+			markers.push(editorMap(en, editor, null).markers.map(({ id }) => id));
 		});
 	});
 	flushSync();

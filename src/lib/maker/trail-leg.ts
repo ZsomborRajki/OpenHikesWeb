@@ -16,9 +16,11 @@
 // were.
 //
 
-import { distanceMeters, type Coordinate } from '#lib/general/geodesy.ts';
+import { projectOntoSegment } from '#lib/routing/trail-graph-index.ts';
+import { pathLengthMeters, distanceMeters, type Coordinate } from '#lib/general/geodesy.ts';
 import {
 	legKey,
+	SNAP_RADIUS_METERS,
 	type LegGap,
 	type LegPath,
 	type LegRoute,
@@ -33,15 +35,22 @@ import {
  * - and a router's answer: `snapped`, `unmapped` or `refused`.
  */
 export type LegSnap =
-	{ readonly status: 'freehand' } | { readonly status: 'routing' } | SettledSnap;
+	| { readonly status: 'drawn' }
+	| { readonly status: 'freehand' }
+	| { readonly status: 'routing' }
+	| SettledSnap;
 
 /**
  * What a leg has to say, worst first: a region could not be read, which
  * Try Again can change; no path, for either reason; or a path being found.
  */
-export type LegNotice = 'unavailable' | LegGap | 'routing';
+export type LegNotice = 'drawn' | 'unavailable' | LegGap | 'routing';
 
+export type Drawing = 'path' | 'unchecked' | 'loose' | 'unavailable';
 export interface TrailLeg {
+	readonly drawing?: Drawing;
+	/** Restores the exact shape if the inserted stop leaves again. */
+	readonly splitFrom?: TrailLeg;
 	/** The id of the stop it arrives at. */
 	readonly id: string;
 	readonly ends: TrailLegEnds;
@@ -87,6 +96,7 @@ export function straightLeg(id: string, ends: TrailLegEnds): TrailLeg {
 
 /** `leg` straightened again, with nothing on offer: what turning Follow Paths off does. */
 export function straightened(leg: TrailLeg): TrailLeg {
+	if (leg.drawing) return leg;
 	return straightLeg(leg.id, leg.ends);
 }
 
@@ -108,12 +118,14 @@ export function isRetryable(snap: LegSnap): boolean {
 
 /** Whether `snap` is straight because no path could be followed: a gap or a refusal. */
 export function isDegraded(snap: LegSnap): boolean {
-	return snap.status === 'unmapped' || snap.status === 'refused';
+	return snap.status === 'drawn' || snap.status === 'unmapped' || snap.status === 'refused';
 }
 
 /** What a leg in `snap` has to say, or `null` for one that went as asked (TrailLeg.swift:141-188). */
 export function noticeOf(snap: LegSnap): LegNotice | null {
 	switch (snap.status) {
+		case 'drawn':
+			return 'drawn';
 		case 'refused':
 			return 'unavailable';
 		case 'unmapped':
@@ -183,7 +195,9 @@ export function flattened(legs: readonly TrailLeg[]): Coordinate[] {
 export function remembering(memo: LegMemo, legs: readonly TrailLeg[]): LegMemo {
 	const settled = legs.filter(
 		(leg) =>
-			(leg.snap.status === 'snapped' || leg.snap.status === 'unmapped') && memo.get(leg.key) !== leg
+			!leg.drawing &&
+			(leg.snap.status === 'snapped' || leg.snap.status === 'unmapped') &&
+			memo.get(leg.key) !== leg
 	);
 	if (settled.length === 0) return memo;
 	const next = new Map(memo);
@@ -206,4 +220,84 @@ function sameShape(first: readonly Coordinate[], second: readonly Coordinate[]):
 				point.latitude === second[index]?.latitude && point.longitude === second[index].longitude
 		)
 	);
+}
+
+export function drawnLeg(
+	leg: TrailLeg,
+	drawing: Drawing,
+	coordinates: readonly Coordinate[]
+): TrailLeg {
+	return {
+		...leg,
+		drawing,
+		coordinates,
+		distanceMeters: pathLengthMeters(coordinates),
+		alternatives: [],
+		snap: drawing === 'path' ? { status: 'snapped' } : { status: 'drawn' }
+	};
+}
+
+// A stop on an existing vertex replaces it. Keeping both would
+// duplicate the bend in the link and in an exported track.
+function halves(line: readonly Coordinate[], cut: number, point: Coordinate) {
+	const prefix = line.slice(0, cut);
+	const suffix = line.slice(cut);
+	if (prefix.length > 1 && distanceMeters(prefix[prefix.length - 1] ?? point, point) === 0)
+		prefix.pop();
+	if (suffix.length > 1 && distanceMeters(suffix[0] ?? point, point) === 0) suffix.shift();
+
+	return { prefix, suffix };
+}
+
+// A stop dropped into a drawn way divides its shape at the nearest
+// segment. Asking the router for both halves would discard the detour.
+export function splitDrawing(leg: TrailLeg, legs: readonly TrailLeg[], index: number) {
+	const left = legs[index],
+		right = legs[index + 1];
+	if (!leg.drawing || !left || !right) return legs;
+	const point = left.ends.end;
+	let nearest = Infinity,
+		cut = 1;
+	const line = leg.coordinates;
+	for (const [i, b] of line.entries()) {
+		const a = line[i - 1];
+		if (!a) continue;
+		const { offRouteMeters } = projectOntoSegment(point, a, b);
+		if (offRouteMeters < nearest) {
+			nearest = offRouteMeters;
+			cut = i;
+		}
+	}
+	const result = [...legs];
+	const kind = leg.drawing === 'path' && nearest > SNAP_RADIUS_METERS ? 'unchecked' : leg.drawing;
+	const { prefix, suffix } = halves(line, cut, point);
+	result[index] = drawnLeg({ ...left, splitFrom: leg }, kind, [...prefix, point]);
+	result[index + 1] = drawnLeg({ ...right, splitFrom: leg }, kind, [point, ...suffix]);
+	return result;
+}
+
+// Links carry the two halves themselves. After reload the stop becomes
+// an interior vertex, so the detour still survives its removal.
+export function joinedDrawing(
+	before: readonly TrailLeg[],
+	after: readonly TrailLeg[],
+	index: number,
+	loop: boolean
+) {
+	// Removing the first stop rotates the loop. Its two sides become
+	// the way back to the new start, one slot earlier than before.
+	const rotates = index === 0 && loop;
+	const slot = rotates ? after.length - 1 : index - 1;
+	const left = before.at(index - 1),
+		right = before[index],
+		leg = after[slot];
+	if (!left?.drawing || !right?.drawing || !leg) return after;
+	const result = [...after];
+	if (left.splitFrom && left.splitFrom === right.splitFrom && left.splitFrom.key === leg.key)
+		result[slot] = left.splitFrom;
+	else {
+		const kind = left.drawing === right.drawing ? left.drawing : 'unchecked';
+		result[slot] = drawnLeg(leg, kind, flattened([left, right]));
+	}
+	return result;
 }

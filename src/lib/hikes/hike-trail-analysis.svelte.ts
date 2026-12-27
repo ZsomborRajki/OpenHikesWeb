@@ -25,6 +25,10 @@ export class HikeTrailAnalysis {
 		this.#read = read;
 	}
 
+	stop(): void {
+		this.#controller?.abort();
+	}
+
 	get measurement(): TrailMeasurement {
 		return this.#measurement;
 	}

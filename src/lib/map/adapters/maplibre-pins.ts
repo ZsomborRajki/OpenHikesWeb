@@ -10,8 +10,14 @@
 // the map does not pan for the key.
 //
 
-import { Marker, type LngLat, type Map as MapLibreMap } from 'maplibre-gl';
-import type { Coordinate } from '#lib/general/geodesy.ts';
+import { LngLatBounds, Marker, type LngLat, type Map as MapLibreMap } from 'maplibre-gl';
+import type { Bounds, Coordinate } from '#lib/general/geodesy.ts';
+import {
+	archivesIn,
+	DEFAULT_ARCHIVES,
+	TILE_SERVER,
+	type TileArchives
+} from '#lib/tiles/tile-manifest.ts';
 import { nudged } from '../map-keys.ts';
 import type { Insets, MapInteraction, MapMarker } from '../map-surface.ts';
 import { labelPin, MapPins, moveOnKeys, pinElement } from './map-pins.ts';
@@ -33,13 +39,25 @@ export function mapLibrePins(
 				.setLngLat(lngLat(marker.coordinate))
 				.addTo(map);
 			if (marker.draggable) {
+				// MapLibre waits for movement before dragstart. Undo may have
+				// replaced the drawing between pressing the pin and moving it.
+				let down = pins.revision;
+				element.addEventListener('pointerdown', () => {
+					down = pins.revision;
+				});
 				pin.on('dragstart', () => {
+					if (down !== pins.revision) return;
 					pins.held = marker.id;
 					interaction().onMarkerTake?.(marker.id);
 				});
+				pin.on('drag', () => {
+					if (pins.held !== marker.id) pins.settle(marker.id);
+				});
 				pin.on('dragend', () => {
-					pins.held = null;
-					interaction().onMarkerMove?.(marker.id, coordinateOf(pin.getLngLat()));
+					if (pins.held === marker.id && pins.pinOf(marker.id) === pin) {
+						pins.held = null;
+						interaction().onMarkerMove?.(marker.id, coordinateOf(pin.getLngLat()));
+					}
 					pins.settle(marker.id);
 				});
 				moveOnKeys(element, {
@@ -80,4 +98,18 @@ export function isOnMarker(target: EventTarget | null): boolean {
 export function coordinateOf(lngLat: LngLat): Coordinate {
 	const { lat, lng } = lngLat.wrap();
 	return { latitude: lat, longitude: lng };
+}
+
+export function lngLatBounds({ south, west, north, east }: Bounds): LngLatBounds {
+	return new LngLatBounds([west, south], [east, north]);
+}
+
+/** The archives the server's manifest names, or the ones the site was built with if it cannot be read. */
+export async function readArchives(): Promise<TileArchives> {
+	try {
+		const response = await fetch(`${TILE_SERVER}/manifest.json`);
+		return (response.ok ? archivesIn(await response.json()) : null) ?? DEFAULT_ARCHIVES;
+	} catch {
+		return DEFAULT_ARCHIVES;
+	}
 }

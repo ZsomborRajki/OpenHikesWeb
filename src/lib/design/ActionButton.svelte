@@ -23,6 +23,8 @@
 		/** For a screen that moves the focus onto it once what it did has been drawn. */
 		id?: string;
 		icon?: LucideIcon;
+		shortcuts?: string;
+		describedBy?: string;
 		onclick?: () => void;
 		children: Snippet;
 	}
@@ -35,6 +37,8 @@
 		unavailable = false,
 		id,
 		icon: Icon,
+		shortcuts,
+		describedBy,
 		onclick,
 		children
 	}: Props = $props();
@@ -53,8 +57,12 @@
 		class="button {variant}"
 		{id}
 		{disabled}
+		aria-keyshortcuts={shortcuts}
+		aria-describedby={describedBy}
 		aria-disabled={unavailable ? 'true' : undefined}
-		onclick={() => {
+		onclick={(event) => {
+			// Safari leaves a clicked button unfocused. Give a dialog a target to return to.
+			event.currentTarget.focus({ preventScroll: true });
 			if (!unavailable) onclick?.();
 		}}
 	>
@@ -74,7 +82,8 @@
 		background: var(--fill);
 		color: var(--accent);
 		font: var(--text-headline);
-		white-space: nowrap;
+		text-align: center;
+		overflow-wrap: anywhere;
 		transition:
 			background-color var(--duration-quick) ease-out,
 			transform var(--duration-quick) ease-out;

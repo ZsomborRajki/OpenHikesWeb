@@ -8,8 +8,15 @@
 	land in, and a screen reader is told so too.
 -->
 <script lang="ts">
-	import { formatDistance, formatDuration, formatElevation } from '#lib/general/formatting.ts';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
+	import { formatDuration } from '#lib/general/formatting.ts';
 	import type { TrailFigures } from './trail-maker.svelte.ts';
+	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+	const units = useUnits();
 
 	interface Props {
 		figures: TrailFigures;
@@ -20,24 +27,26 @@
 </script>
 
 <div class="figures">
-	<p class="time">About {formatDuration(figures.walkingSeconds)}</p>
+	<p class="time">
+		{fill(t.aboutDuration, { time: formatDuration(figures.walkingSeconds, units.locale) })}
+	</p>
 	<dl>
 		<div>
-			<dt class="hidden">Distance</dt>
-			<dd>{formatDistance(figures.distanceMeters)}</dd>
+			<dt class="hidden">{t.distance}</dt>
+			<dd>{units.format.roadDistance(figures.distanceMeters)}</dd>
 		</div>
 		{#if figures.climb !== null}
 			<div>
-				<dt><span aria-hidden="true">↑</span><span class="hidden">Ascent</span></dt>
-				<dd>{formatElevation(figures.climb.ascentMeters)}</dd>
+				<dt><span aria-hidden="true">↑</span><span class="hidden">{t.ascent}</span></dt>
+				<dd>{units.format.elevation(figures.climb.ascentMeters)}</dd>
 			</div>
 			<div>
-				<dt><span aria-hidden="true">↓</span><span class="hidden">Descent</span></dt>
-				<dd>{formatElevation(figures.climb.descentMeters)}</dd>
+				<dt><span aria-hidden="true">↓</span><span class="hidden">{t.descent}</span></dt>
+				<dd>{units.format.elevation(figures.climb.descentMeters)}</dd>
 			</div>
 		{/if}
 	</dl>
-	<p class="measuring" role="status">{isMeasuring ? 'Measuring the climb…' : ''}</p>
+	<p class="measuring" role="status">{isMeasuring ? t.measuringClimb : ''}</p>
 </div>
 
 <style>

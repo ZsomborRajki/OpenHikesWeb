@@ -32,7 +32,11 @@
 	bind:this={dialog}
 	aria-labelledby="{id}-title"
 	aria-describedby="{id}-message"
-	onclose={() => (open = false)}
+	oncancel={() => (open = false)}
+	onclose={(event) => {
+		// Native close can arrive after focus has already opened the dialog again.
+		if (!event.currentTarget.open) open = false;
+	}}
 >
 	<h2 id="{id}-title">{title}</h2>
 	<p id="{id}-message">{message}</p>

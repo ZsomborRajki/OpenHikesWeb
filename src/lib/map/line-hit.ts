@@ -25,11 +25,11 @@ export interface ScreenPoint {
 }
 
 /** How far from a line a press still meets it, in pixels. */
-const PRESS_REACH_PIXELS = 10;
+export const PRESS_REACH_PIXELS = 10;
 /** Two distances closer than this are one, and the line drawn over wins. */
-const SAME_DISTANCE_PIXELS = 0.5;
+export const SAME_DISTANCE_PIXELS = 0.5;
 
-interface Hit {
+export interface Hit {
 	readonly point: LinePoint;
 	readonly distance: number;
 	/** Which line is drawn over which: a route over an alternative, then the later. */
@@ -63,7 +63,7 @@ export function linePointAt(
 	return best?.point ?? null;
 }
 
-function isBetter(candidate: Hit, best: Hit): boolean {
+export function isBetter(candidate: Hit, best: Hit): boolean {
 	if (Math.abs(candidate.distance - best.distance) <= SAME_DISTANCE_PIXELS) {
 		return candidate.rank > best.rank;
 	}

@@ -201,6 +201,13 @@ describe('the route editor’s files', () => {
 
 		expect(editor.session).toBe(edit);
 		expect(editor.canUndo).toBe(true);
+		editor.undo();
+		expect(editor.session?.startMeters).toBe(60);
+		editor.openFileLine(1);
+		expect(editor.canRedo).toBe(false);
+		editor.openFileLine(0);
+		editor.redo();
+		expect(editor.session).toEqual(edit);
 		editor.openFileLine(1);
 		expect(editor.session?.endMeters).toBeCloseTo(100, 6);
 		editor.openFile('<gpx/>', 'days.gpx');

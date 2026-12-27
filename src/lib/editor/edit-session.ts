@@ -298,6 +298,22 @@ export function addressedEdit(session: EditSession): {
 	};
 }
 
+/** Restore a committed edit. A cut alone leaves the measured line and its junctions intact. */
+export function restoredSession(
+	session: EditSession,
+	saved: ReturnType<typeof addressedEdit>
+): EditSession {
+	return session.steps === saved.steps
+		? placed(session, saved.cuts)
+		: sessionOf(session.whole, saved.steps, saved.cuts);
+}
+
+/** Work back through a link only when local history runs out. The last cuts
+ * belong to the line after its steps, so they come off first. */
+export function beforeLink(session: EditSession): EditSession | null {
+	return isTrimmed(session) ? placed(session, undefined) : undoing(session);
+}
+
 // MARK: Not on foot
 
 /** The carried end at `handle`'s end of the line, while it is there to take off. */

@@ -39,13 +39,19 @@ import { sharedOut } from './track-split.ts';
 /** Builds the element tree of an XML text, or answers `null` for text that is not well-formed XML. */
 export type XmlParser = (text: string) => XmlElement | null;
 
+// Preserve the export name, while letting an unnamed waypoint take
+// the language of the map without mistaking a real name for a label.
+export interface GpxPlace extends SharedPlace {
+	readonly unnamed?: true;
+}
+
 /** One line of a file. */
 export interface GpxLine {
 	readonly name: string | null;
 	readonly notes: string | null;
 	/** Two points or more. */
 	readonly route: readonly RoutePoint[];
-	readonly places: readonly SharedPlace[];
+	readonly places: readonly GpxPlace[];
 	/** The time its points' seconds count from, in milliseconds since 1970, or `null` for a line with no time. */
 	readonly startsAt: number | null;
 }
@@ -70,6 +76,8 @@ const MAXIMUM_POINTS = 500_000;
 const MAXIMUM_TRACKS = 50;
 /** As many places as a share document holds. */
 const MAXIMUM_PLACES = 500;
+// GPXImport.swift on iOS 1.8 reads only the first 200 waypoints.
+export const IOS_WAYPOINTS = 200;
 /** A description's bound, and a place note's (TextBound.notes; HikeLinkDocument.swift:350). */
 const NOTES_CHARACTERS = 4096;
 const PLACE_NOTE_CHARACTERS = 1024;
@@ -135,7 +143,7 @@ function withPlaces(
 	lines: readonly Container[],
 	words: ReadonlyMap<number, ContainerWords>,
 	document: ParsedDocument,
-	places: readonly SharedPlace[]
+	places: readonly GpxPlace[]
 ): GpxLine[] {
 	const [only] = lines;
 	if (lines.length === 1 && only !== undefined) {
@@ -208,17 +216,19 @@ function lineOf(
 }
 
 /** A waypoint as a place, or `null` for a photograph or one the map cannot draw (GPXImport.swift:456-465). */
-function placeOf(waypoint: ParsedPoint, clock: GpxClock): SharedPlace | null {
+function placeOf(waypoint: ParsedPoint, clock: GpxClock): GpxPlace | null {
 	const labels = [waypoint.symbol, waypoint.name].map((label) => label?.toLowerCase());
 	if (labels.includes(PHOTOGRAPH_LABEL)) return null;
 	const point = gpxPoint(waypoint, clock);
 	if (point === null) return null;
 	const symbol = waypoint.symbol?.toLowerCase() ?? '';
 	const kind = isKnownPlaceKind(symbol) ? symbol : 'place';
+	const name = boundedTitle(waypoint.name);
 	return {
 		latitude: point.latitude,
 		longitude: point.longitude,
-		name: boundedTitle(waypoint.name) ?? placeKindName(kind),
+		name: name ?? placeKindName(kind),
+		...(name === null ? { unnamed: true } : {}),
 		kind,
 		note: boundedText(waypoint.note, PLACE_NOTE_CHARACTERS)
 	};

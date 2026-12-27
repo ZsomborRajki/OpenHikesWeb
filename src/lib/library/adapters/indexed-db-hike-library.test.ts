@@ -1,0 +1,219 @@
+import { IDBFactory, IDBObjectStore, IDBKeyRange } from 'fake-indexeddb';
+import { describe, it, expect, vi } from 'vitest';
+import { describeLibrary } from '../hike-library.contract.ts';
+import { split } from '../records.ts';
+import { walk, value } from '../library.fixtures.ts';
+import { IndexedDBHikeLibrary } from './indexed-db-hike-library.ts';
+import { databaseName, readRequest } from './library-database.ts';
+
+function library(factory = new IDBFactory(), persist = () => Promise.resolve(false)) {
+	return new IndexedDBHikeLibrary(
+		() => factory,
+		persist,
+		(id) => IDBKeyRange.lowerBound(id, true)
+	);
+}
+describeLibrary('IndexedDB library', () => library());
+
+async function seed(factory: IDBFactory, version: number, rows: unknown[], store = 'hikes') {
+	const request = factory.open(databaseName, version);
+	request.onupgradeneeded = () => {
+		const table = request.result.createObjectStore(store, { keyPath: 'id' });
+		for (const row of rows) table.add(row);
+	};
+	await readRequest(request);
+	return request.result;
+}
+
+describe('IndexedDB storage', () => {
+	it('migrates earlier hikes together', async () => {
+		const factory = new IDBFactory();
+		(await seed(factory, 1, [walk(), walk('two')])).close();
+		const store = library(factory);
+		expect(value(await store.list())).toHaveLength(2);
+		expect(value(await store.load('lake')).hike).toEqual(walk());
+	});
+	it('adds no inferred stretches to a v1 hike that stores totals alone', async () => {
+		const factory = new IDBFactory();
+		const hike = walk();
+		const analysis = { ...hike.analysis };
+		Reflect.deleteProperty(analysis, 'surfaceRuns');
+		(await seed(factory, 1, [{ ...hike, analysis }])).close();
+		const result = value(await library(factory).load(hike.id));
+		expect(result.hike.analysis).toEqual({ ...analysis, surfaceRuns: [] });
+	});
+	it.each([1, 3])(
+		'leaves a database of version %i alone when it cannot read it',
+		async (version) => {
+			const factory = new IDBFactory();
+			const rows = [walk(), { ...walk('z'), route: [{}] }];
+			(await seed(factory, version, rows)).close();
+			expect(await library(factory).save(walk('other'), null)).toEqual({
+				ok: false,
+				problem: version === 1 ? 'unreadable' : 'newer'
+			});
+			const request = factory.open(databaseName);
+			await readRequest(request);
+			expect(request.result.version).toBe(version);
+			expect(
+				await readRequest(request.result.transaction('hikes').objectStore('hikes').getAll())
+			).toEqual(rows);
+			request.result.close();
+		}
+	);
+	it.each([1, 2])('rejects unexpected stores at version %i', async (version) => {
+		const factory = new IDBFactory();
+		(await seed(factory, version, [], 'other')).close();
+		expect(await library(factory).list()).toEqual({ ok: false, problem: 'unreadable' });
+	});
+	it.each(['revision', 'outline', 'missing', 'malformed'])(
+		'preserves unreadable v2 records with a %s fault',
+		async (fault) => {
+			const factory = new IDBFactory();
+			const store = library(factory);
+			const initial = value(await store.save(walk(), null));
+			const request = factory.open(databaseName);
+			await readRequest(request);
+			const db = request.result;
+			const tx = db.transaction(['summaries', 'details'], 'readwrite');
+			const summaries = tx.objectStore('summaries');
+			const bad =
+				fault === 'outline'
+					? { ...initial, outline: initial.outline.slice(1) }
+					: fault === 'revision'
+						? { ...initial, revision: 'other' }
+						: { id: initial.id };
+			if (fault === 'missing') await readRequest(tx.objectStore('details').delete(initial.id));
+			else await readRequest(summaries.put(bad));
+			const expected = { ok: false, problem: 'unreadable' };
+			if (fault === 'malformed' || fault === 'missing')
+				expect(await store.list()).toEqual(expected);
+			expect(await store.load(initial.id)).toEqual(expected);
+			expect(await store.save(walk(), initial.revision)).toEqual(expected);
+			expect(await store.remove(initial.id, initial.revision)).toEqual(expected);
+			expect(
+				await readRequest(db.transaction('summaries').objectStore('summaries').get(initial.id))
+			).toEqual(fault === 'missing' ? initial : bad);
+			db.close();
+		}
+	);
+	it('lists a thousand outlines without reading a single line', async () => {
+		const factory = new IDBFactory();
+		const store = library(factory);
+		value(await store.list());
+		const request = factory.open(databaseName);
+		await readRequest(request);
+		const db = request.result;
+		const tx = db.transaction(['summaries', 'details'], 'readwrite');
+		const hike = walk();
+		for (let i = 0; i < 1000; i++) {
+			const { summary, detail } = split({ ...hike, id: String(i) }, String(i));
+			tx.objectStore('summaries').add(summary);
+			tx.objectStore('details').add(detail);
+		}
+		db.close();
+		using get = vi.spyOn(IDBObjectStore.prototype, 'get');
+		using all = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+		const rows = value(await store.list());
+		expect(rows).toHaveLength(1000);
+		expect(get).not.toHaveBeenCalled();
+		expect(all.mock.contexts.length).toBeGreaterThan(1);
+		expect(new Set(all.mock.contexts.map((context) => (context as IDBObjectStore).name))).toEqual(
+			new Set(['summaries'])
+		);
+	});
+	it('reports an old tab holding an upgrade and can retry when it closes', async () => {
+		const factory = new IDBFactory();
+		const db = await seed(factory, 1, [walk()]);
+		expect(await library(factory).list()).toEqual({ ok: false, problem: 'blocked' });
+		db.close();
+		expect(value(await library(factory).list())).toHaveLength(1);
+	});
+	it('reports unavailable storage rather than an empty list', async () => {
+		const store = new IndexedDBHikeLibrary(() => {
+			throw new DOMException('Denied', 'SecurityError');
+		});
+		expect(await store.list()).toEqual({ ok: false, problem: 'unavailable' });
+	});
+	it.each([true, false, 'denied'])(
+		'requests persistence once even across tabs with outcome %s',
+		async (granted) => {
+			const factory = new IDBFactory();
+			const persist = vi.fn(() =>
+				typeof granted === 'string' ? Promise.reject(new Error('denied')) : Promise.resolve(granted)
+			);
+			const store = library(factory, persist);
+			await store.list();
+			expect(persist).not.toHaveBeenCalled();
+			const results = await Promise.all([
+				store.save(walk(), null),
+				library(factory, persist).save(walk('two'), null)
+			]);
+			expect(results.every((result) => result.ok)).toBe(true);
+			expect(persist).toHaveBeenCalledOnce();
+		}
+	);
+	it('commits and notifies other tabs before a persistence request settles', async () => {
+		const factory = new IDBFactory();
+		const permission = Promise.withResolvers<boolean>();
+		const store = library(factory, () => permission.promise);
+		const other = library(factory);
+		const heard = Promise.withResolvers<undefined>();
+		const off = other.subscribe(() => heard.resolve(undefined));
+		const fail = store.subscribe(() => {
+			throw new Error('Bad observer');
+		});
+		try {
+			const saved = value(await store.save(walk(), null));
+			await heard.promise;
+			expect(value(await other.load(saved.id)).revision).toBe(saved.revision);
+		} finally {
+			permission.resolve(false);
+			off();
+			fail();
+		}
+	});
+	it('reports a committed change even if broadcasting fails', async () => {
+		using broken = vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockImplementation(() => {
+			throw new Error('Closed');
+		});
+		const store = library();
+		const saved = value(await store.save(walk(), null));
+		value(await store.remove(saved.id, saved.revision));
+		expect(broken).toHaveBeenCalledTimes(2);
+	});
+	it.each(['synchronous', 'queued'])('rolls back both stores on a %s quota error', async (mode) => {
+		const store = library();
+		const first = value(await store.save(walk(), null));
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- Applied to the receiving store with call below.
+		const put = IDBObjectStore.prototype.put;
+		using fault = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+			this: IDBObjectStore,
+			row: unknown
+		) {
+			if (this.name === 'details') {
+				const full = () => {
+					throw new DOMException('Full', 'QuotaExceededError');
+				};
+				if (mode === 'synchronous') return full();
+				// Use fake-indexeddb’s request queue to fail inside its backend,
+				// after the summary write and before the persistence marker read.
+				const queue = this.transaction as IDBTransaction & {
+					_execRequestAsync(args: {
+						source: IDBObjectStore;
+						operation: () => never;
+					}): IDBRequest<IDBValidKey>;
+				};
+				return queue._execRequestAsync({ source: this, operation: full });
+			}
+			return put.call(this, row);
+		});
+		expect(await store.save({ ...walk(), title: 'Changed' }, first.revision)).toEqual({
+			ok: false,
+			problem: 'full'
+		});
+		expect(fault).toHaveBeenCalledTimes(2);
+		expect(value(await store.list())).toEqual([first]);
+		expect(value(await store.load('lake')).hike).toEqual(walk());
+	});
+});

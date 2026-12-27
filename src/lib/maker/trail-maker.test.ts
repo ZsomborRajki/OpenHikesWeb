@@ -40,6 +40,31 @@ function statuses(maker: TrailMaker): string[] {
 }
 
 describe('the trail maker', () => {
+	it('puts a hut into an empty destination and exports named stops once across Undo and Redo', () => {
+		const { maker } = scripted();
+		const village = { ...spot(0), name: 'A & B' };
+		maker.chooseStop(
+			{ ...spot(1), name: 'Hut', symbol: 'shelter' },
+			{ kind: 'field', role: 'end' }
+		);
+		expect(maker.draft.startIsOpen).toBe(true);
+		maker.chooseStop(village, { kind: 'field', role: 'start' });
+		maker.chooseStop(village, { kind: 'end' });
+		maker.undo();
+		maker.redo();
+		expect(maker.waypoints.map((place) => place.name)).toEqual(['A & B', 'Hut']);
+		const file = maker.download();
+		expect(file.ok && file.file.contents).toContain('<name>A &amp; B</name>');
+		expect(file.ok && file.file.contents).toContain('<sym>Shelter</sym>');
+		expect(maker.download('', Array.from({ length: 250 }, () => maker.waypoints).flat())).toEqual({
+			ok: false,
+			problem: 'tooManyPlaces'
+		});
+		maker.moveStop(1, spot(3));
+		expect(maker.waypoints).toHaveLength(1);
+		maker.undo();
+		expect(maker.waypoints).toHaveLength(2);
+	});
 	it('asks about a leg as soon as its second stop goes down, and draws it waiting', () => {
 		const { maker, router } = scripted();
 
@@ -56,8 +81,10 @@ describe('the trail maker', () => {
 		maker.addStop(spot(0));
 		maker.addStop(spot(1));
 		const stops = maker.draft.stops;
+		const origin = maker.dragOrigin;
 
 		await router.answer(ENDS(0, 1));
+		expect(maker.dragOrigin).toBe(origin);
 
 		expect(statuses(maker)).toEqual(['snapped']);
 		expect(maker.draft.stops).toBe(stops);
@@ -408,5 +435,110 @@ describe('the trail maker', () => {
 		// The snapped leg's three points and the waiting leg's straight line, joined once.
 		expect(named.ok && named.file.contents.match(/<trkpt /g)).toHaveLength(4);
 		expect(named.ok && named.file.contents).not.toContain('<ele>');
+	});
+	it('walks every drawing change both ways without asking about a settled leg', async () => {
+		const { maker, router } = scripted();
+		const edits = [
+			() => maker.addStop(spot(0)),
+			() => maker.addStop(spot(2)),
+			() => maker.addStop(spot(1), 0),
+			() => maker.setReturnsToStart(true),
+			() => maker.reorderStop(2, -1),
+			() => maker.moveStop(1, spot(3)),
+			() => maker.removeStop(2),
+			() => maker.setFollowsPaths(false),
+			() => maker.clear()
+		];
+		const drafts = [maker.draft];
+		for (const edit of edits) {
+			edit();
+			await router.answerAll();
+			drafts.push(maker.draft);
+		}
+		const count = router.asked.length;
+		for (const draft of drafts.slice(0, -1).reverse()) {
+			expect(maker.canUndo).toBe(true);
+			maker.undo();
+			expect(maker.draft).toEqual(draft);
+		}
+		expect(maker.canUndo).toBe(false);
+		maker.undo();
+		for (const draft of drafts.slice(1)) {
+			expect(maker.canRedo).toBe(true);
+			maker.redo();
+			expect(maker.draft).toEqual(draft);
+		}
+		expect(maker.canRedo).toBe(false);
+		maker.redo();
+		expect(router.asked).toHaveLength(count);
+	});
+
+	it('keeps answers and choices separate across edits made while the route was being found', async () => {
+		const { maker, router } = scripted();
+		for (const step of [0, 1, 2]) maker.addStop(spot(step));
+		maker.undo();
+		expect(router.wasGivenUpOn(ENDS(0, 1))).toBe(false);
+		const route = answerFor(ENDS(0, 1), { status: 'snapped' }, 1);
+		await router.answer(ENDS(0, 1), route);
+		maker.redo();
+		await router.answerAll();
+		maker.chooseAlternative(0, 0);
+		const chosen = maker.routeCoordinates;
+		maker.undo();
+		maker.undo();
+		expect(maker.routeCoordinates).toEqual(route.coordinates);
+		maker.moveStop(0, spot(0));
+		maker.removeStop(-1);
+		expect(maker.canRedo).toBe(true);
+		maker.redo();
+		maker.redo();
+		expect(maker.routeCoordinates).toEqual(chosen);
+		expect(router.asked).toEqual([ENDS(0, 1), ENDS(1, 2)]);
+		maker.undo();
+		maker.setFollowsPaths(false);
+		expect(maker.canRedo).toBe(false);
+		maker.undo();
+		expect(maker.draft.legs[0]?.coordinates).toEqual(route.coordinates);
+	});
+
+	it('restores a leg answered only after a later edit and keeps the result of a retry', async () => {
+		const { maker, router } = scripted();
+		for (const step of [0, 1, 2]) maker.addStop(spot(step));
+		await router.answerAll({ status: 'refused' });
+		maker.undo();
+		expect(statuses(maker)).toEqual(['refused']);
+		maker.retryRefusedLegs();
+		maker.redo();
+		expect(statuses(maker)).toEqual(['routing', 'refused']);
+		expect(router.wasGivenUpOn(ENDS(0, 1))).toBe(false);
+		maker.undo();
+		await router.answerAll();
+		maker.redo();
+		expect(statuses(maker)).toEqual(['snapped', 'refused']);
+		maker.undo();
+		expect(statuses(maker)).toEqual(['snapped']);
+		expect(router.asked).toHaveLength(3);
+		maker.openLink(maker.fragment);
+		expect([maker.canUndo, maker.canRedo]).toEqual([false, false]);
+		expect(statuses(maker)).toEqual(['routing']);
+	});
+
+	it('ignores a cancelled route and restarts it only when its missing leg comes back', async () => {
+		const { maker, router } = scripted();
+		maker.addStop(spot(0));
+		maker.addStop(spot(1));
+		maker.undo();
+		expect(router.wasGivenUpOn(ENDS(0, 1))).toBe(true);
+		await router.answer(ENDS(0, 1));
+		expect(statuses(maker)).toEqual([]);
+		maker.redo();
+		expect(statuses(maker)).toEqual(['routing']);
+		await router.answerAll();
+		maker.undo();
+		maker.redo();
+		expect(statuses(maker)).toEqual(['snapped']);
+		expect(router.asked).toHaveLength(2);
+		maker.close();
+		expect(maker.canUndo).toBe(false);
 	});
 });

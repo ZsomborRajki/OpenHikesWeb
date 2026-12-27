@@ -13,8 +13,8 @@ export type StyleValue = Expression | string | number | boolean;
 
 export interface StyleLayer {
 	readonly id: string;
-	readonly type: 'background' | 'fill' | 'line' | 'symbol' | 'circle';
-	readonly source?: 'basemap' | 'extras';
+	readonly type: 'background' | 'fill' | 'line' | 'symbol' | 'circle' | 'raster';
+	readonly source?: 'basemap' | 'extras' | 'carto' | 'relief';
 	readonly 'source-layer'?: string;
 	readonly minzoom?: number;
 	readonly maxzoom?: number;
