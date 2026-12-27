@@ -93,6 +93,28 @@ describe('Library actions', () => {
 		await actions.undo();
 		expect(actions.notice).toBe('restored');
 	});
+	it('rejects a batch if a selected hike changes while a later hike is loading', async () => {
+		const { actions, store, first, second, save } = await setup();
+		const load = store.load.bind(store);
+		const readingSecond = Promise.withResolvers<undefined>();
+		const releaseSecond = Promise.withResolvers<undefined>();
+		vi.spyOn(store, 'load').mockImplementation(async (id) => {
+			if (id === second.id) {
+				readingSecond.resolve(undefined);
+				await releaseSecond.promise;
+			}
+			return load(id);
+		});
+		const download = actions.download([first, second]);
+		await readingSecond.promise;
+		value(await store.save({ ...walk(), title: 'Edited during export' }, first.revision));
+		releaseSecond.resolve(undefined);
+		await download;
+		expect(actions.problem).toBe('conflict');
+		expect(actions.notice).toBeNull();
+		expect(actions.busy).toBe(false);
+		expect(save).not.toHaveBeenCalled();
+	});
 	it('exports one file per request and refuses stale or missing rows before writing', async () => {
 		const { actions, store, first, second, save } = await setup();
 		const download = actions.download([first]);
