@@ -37,7 +37,9 @@
 		note: 'linkNoteLimit'
 	} as const satisfies Record<ShareTextProblem, string>;
 	type Limit = (typeof guidance)[ShareTextProblem] | 'linkSize';
-	let message = $state<'linkStopping' | 'linkCreating' | Limit | 'linkStopped' | 'linkReady'>();
+	let message = $state<
+		'linkStopping' | 'linkCreating' | Limit | 'linkStopped' | 'linkReady' | 'checkConnection'
+	>();
 	let ready = $state('');
 	let report = $state<HTMLParagraphElement>();
 	let refresh = 0;
@@ -73,8 +75,13 @@
 		ready = '';
 		open = true;
 	}
-	async function submit(id?: string) {
-		if (id !== undefined) return sharing.stop(hike.id, id);
+	interface LinkAction {
+		kind: 'show' | 'stop';
+		id: string;
+	}
+	async function submit(action?: LinkAction) {
+		if (action?.kind === 'show') return sharing.confirm(version, action.id);
+		if (action?.kind === 'stop') return sharing.stop(hike.id, action.id);
 		const choices = { notes, times, credit };
 		const body = publication(hike, choices);
 		if (body !== null) return sharing.publish(version, body);
@@ -82,20 +89,31 @@
 		const reason: Limit = field ? guidance[field] : 'linkSize';
 		return reason;
 	}
-	async function change(id?: string) {
-		if (unavailable || (!id && unresolved)) return;
+	async function showOutcome(result: Awaited<ReturnType<typeof submit>>, action?: LinkAction) {
+		if (typeof result === 'string') {
+			message = result;
+			return;
+		}
+		if (result.ok) {
+			if (typeof result.value === 'string') ready = result.value;
+			message = action?.kind === 'stop' ? 'linkStopped' : 'linkReady';
+		} else if (action?.kind === 'show' && result.problem === 'unavailable') {
+			message = 'checkConnection';
+		} else {
+			problem = result.problem;
+			message = undefined;
+		}
+		await load();
+	}
+	async function change(action?: LinkAction) {
+		if (unavailable || (!action && unresolved)) return;
 		busy = true;
 		problem = null;
 		ready = '';
-		message = id ? 'linkStopping' : 'linkCreating';
-		const result = await submit(id);
-		if (typeof result === 'string') message = result;
-		else {
-			if (!result.ok) problem = result.problem;
-			else if (typeof result.value === 'string') ready = result.value;
-			message = result.ok ? (id ? 'linkStopped' : 'linkReady') : undefined;
-			await load();
-		}
+		message = undefined;
+		if (!action) message = 'linkCreating';
+		if (action?.kind === 'stop') message = 'linkStopping';
+		await showOutcome(await submit(action), action);
 		busy = false;
 		await tick();
 		if (open) report?.focus();
@@ -137,8 +155,14 @@
 			{@const url = sharing.url(link.id)}
 			<section aria-label={fill(t.linkId, { id: link.id })}>
 				{#if link.state === 'published'}
-					<a href={url}>{url}</a>
-					<img src={sharing.code(url)} alt={t.linkQr} />
+					{#if link.id === ready}
+						<a href={url}>{url}</a>
+						<img src={sharing.code(url)} alt={t.linkQr} />
+					{:else}
+						<ActionButton {unavailable} onclick={() => void change({ kind: 'show', id: link.id })}>
+							{t.showLink}
+						</ActionButton>
+					{/if}
 				{:else}
 					<p>
 						{link.id} · {link.state === 'restored'
@@ -148,7 +172,11 @@
 								: t.linkUnconfirmed}
 					</p>
 				{/if}
-				<ActionButton variant="destructive" {unavailable} onclick={() => void change(link.id)}>
+				<ActionButton
+					variant="destructive"
+					{unavailable}
+					onclick={() => void change({ kind: 'stop', id: link.id })}
+				>
 					{t.stopSharing}
 				</ActionButton>
 			</section>

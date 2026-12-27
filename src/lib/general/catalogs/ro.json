@@ -747,6 +747,7 @@
 	"shareExcluded": "Nu se includ ora de începere, traseul original înregistrat, sursa sau fotografiile. Linkurile noi nu modifică exemplarele anterioare.",
 	"keepKey": "Păstrați această bibliotecă sau o copie de siguranță împreună cu fraza de acces. Fără cheia privată nu puteți dezactiva linkul. Ștergerea drumeției dezactivează definitiv toate linkurile acesteia, chiar dacă anulați ștergerea.",
 	"createLink": "Creați un link",
+	"showLink": "Afișați linkul",
 	"stopSharing": "Opriți partajarea",
 	"linkId": "Linkul {id}",
 	"linkQr": "Cod QR pentru linkul acestei drumeții",

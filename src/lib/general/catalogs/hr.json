@@ -747,6 +747,7 @@
 	"shareExcluded": "Vrijeme početka, izvorni trag, izvor i fotografije nisu uključeni. Nove poveznice ne mijenjaju prethodne kopije.",
 	"keepKey": "Sačuvajte ovu zbirku ili sigurnosnu kopiju s lozinkom. Bez privatnog ključa ne možete deaktivirati poveznicu. Brisanjem ture trajno se deaktiviraju sve njezine poveznice, čak i ako poništite brisanje.",
 	"createLink": "Izradi poveznicu",
+	"showLink": "Prikaži poveznicu",
 	"stopSharing": "Prestani dijeliti",
 	"linkId": "Poveznica {id}",
 	"linkQr": "QR kod poveznice na ovu turu",

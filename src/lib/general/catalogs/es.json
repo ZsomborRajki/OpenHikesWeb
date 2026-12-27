@@ -747,6 +747,7 @@
 	"shareExcluded": "No se incluyen la hora de inicio, el trazado original, la fuente ni las fotos. Los enlaces nuevos no modifican las copias anteriores.",
 	"keepKey": "Conserva esta biblioteca o una copia de seguridad con su frase de contraseña. Sin la clave privada no podrás desactivar el enlace. Al eliminar la excursión se desactivan permanentemente todos sus enlaces, aunque deshagas la eliminación.",
 	"createLink": "Crear enlace",
+	"showLink": "Mostrar enlace",
 	"stopSharing": "Dejar de compartir",
 	"linkId": "Enlace {id}",
 	"linkQr": "Código QR del enlace a esta excursión",

@@ -747,6 +747,7 @@
 	"shareExcluded": "Sono esclusi l’ora di partenza, la traccia originale, la fonte e le foto. I nuovi link lasciano invariate le copie precedenti.",
 	"keepKey": "Conserva questa libreria o una copia di sicurezza con la relativa frase segreta. Senza la chiave privata non puoi disattivare il link. Eliminando l’escursione disattivi definitivamente tutti i suoi link, anche se annulli l’eliminazione.",
 	"createLink": "Crea link",
+	"showLink": "Mostra link",
 	"stopSharing": "Interrompi condivisione",
 	"linkId": "ID del link {id}",
 	"linkQr": "Codice QR del link a questa escursione",

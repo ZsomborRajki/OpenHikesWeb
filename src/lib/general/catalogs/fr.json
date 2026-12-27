@@ -747,6 +747,7 @@
 	"shareExcluded": "L’heure de départ, la trace d’origine, la source et les photos sont exclues. Les nouveaux liens ne modifient pas les copies précédentes.",
 	"keepKey": "Conservez cette bibliothèque ou une sauvegarde avec sa phrase secrète. Sans la clé privée, vous ne pourrez pas désactiver le lien. Supprimer la randonnée désactive définitivement tous ses liens, même si vous annulez la suppression.",
 	"createLink": "Créer un lien",
+	"showLink": "Afficher le lien",
 	"stopSharing": "Ne plus partager",
 	"linkId": "Lien {id}",
 	"linkQr": "Code QR du lien vers cette randonnée",

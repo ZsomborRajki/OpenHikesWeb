@@ -754,6 +754,7 @@
 	"shareExcluded": "Čas zahájení, původní záznam trasy, zdroj ani fotky se nesdílejí. Nový odkaz dřívější kopie nezmění.",
 	"keepKey": "Uchovejte tuto knihovnu nebo zálohu i s heslem. Bez soukromého klíče nemůžete odkaz deaktivovat. Smazáním túry trvale deaktivujete všechny její odkazy, i když smazání vrátíte zpět.",
 	"createLink": "Vytvořit odkaz",
+	"showLink": "Zobrazit odkaz",
 	"stopSharing": "Ukončit sdílení",
 	"linkId": "Odkaz {id}",
 	"linkQr": "QR kód odkazu na tuto túru",

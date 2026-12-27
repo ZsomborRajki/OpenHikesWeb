@@ -740,6 +740,7 @@
 	"shareExcluded": "Az indulás időpontja, az eredeti nyomvonal, a forrás és a fényképek kimaradnak. Az új linkek nem módosítják a korábbi másolatokat.",
 	"keepKey": "Őrizze meg ezt a gyűjteményt vagy egy biztonsági mentést a hozzá tartozó jelmondattal együtt. A privát kulcs nélkül nem tudja leállítani a megosztást ezen a linken. A túra törlésével az összes hozzá tartozó link végleg érvényét veszti, még akkor is, ha visszavonja a törlést.",
 	"createLink": "Link létrehozása",
+	"showLink": "Link megjelenítése",
 	"stopSharing": "Megosztás leállítása",
 	"linkId": "Link azonosítója: {id}",
 	"linkQr": "A túra linkjének QR-kódja",

@@ -747,6 +747,7 @@
 	"shareExcluded": "O horário de início, o traçado original, a fonte e as fotos ficam de fora. Novos links não alteram as cópias anteriores.",
 	"keepKey": "Guarde esta biblioteca ou uma cópia de segurança com a frase secreta. Sem a chave privada, você não poderá desativar o link. Apagar a trilha desativa todos os links dela permanentemente, mesmo que você desfaça a ação.",
 	"createLink": "Criar Link",
+	"showLink": "Mostrar Link",
 	"stopSharing": "Parar de Compartilhar",
 	"linkId": "ID do link {id}",
 	"linkQr": "Código QR do link desta trilha",

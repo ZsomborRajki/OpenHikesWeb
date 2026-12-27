@@ -754,6 +754,7 @@
 	"shareExcluded": "Godzina rozpoczęcia, oryginalny ślad, źródło i zdjęcia są pomijane. Nowe linki nie zmieniają wcześniejszych kopii.",
 	"keepKey": "Zachowaj tę bibliotekę lub kopię zapasową wraz z hasłem. Bez klucza prywatnego nie wyłączysz linku. Usunięcie wędrówki trwale wyłącza wszystkie jej linki, nawet jeśli cofniesz usunięcie.",
 	"createLink": "Utwórz link",
+	"showLink": "Pokaż link",
 	"stopSharing": "Przestań udostępniać",
 	"linkId": "Identyfikator linku {id}",
 	"linkQr": "Kod QR linku do tej wędrówki",

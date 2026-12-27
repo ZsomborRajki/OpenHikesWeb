@@ -747,6 +747,7 @@
 	"shareExcluded": "A hora de início, o traçado original, a origem e as fotografias ficam de fora. As novas ligações não alteram as cópias anteriores.",
 	"keepKey": "Guarda esta biblioteca ou uma cópia de segurança com a respetiva frase-passe. Sem a chave privada não podes desativar a ligação. Apagar a caminhada desativa permanentemente todas as ligações associadas, mesmo que desfaças a ação.",
 	"createLink": "Criar ligação",
+	"showLink": "Mostrar ligação",
 	"stopSharing": "Deixar de partilhar",
 	"linkId": "Ligação {id}",
 	"linkQr": "Código QR da ligação para esta caminhada",

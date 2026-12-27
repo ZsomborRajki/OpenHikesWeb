@@ -68,9 +68,18 @@ export class ShareLinks {
 			return selected.map(({ id, state }): Published => ({ id, state }));
 		});
 	}
-	// Like HikeLinkSharing.liveLink, check a matching document without
-	// issuing another PUT. Never use a previous key to publish again.
-	async #reuse(row: LinkRecord, version: Version) {
+	confirm(version: Version, id: string) {
+		return outcome(async () => {
+			const row = await transact(this.factory(), 'readonly', async (tx) => {
+				await check(tx, [version]);
+				return (await allLinks(tx)).find((item) => item.id === id && item.owner === version.id);
+			});
+			if (row?.state !== 'published') throw new Error('conflict');
+			return this.#confirm(row, version);
+		});
+	}
+	// Only the owner status can confirm a link while public responses are cached.
+	async #confirm(row: LinkRecord, version: Version) {
 		await verifyKeys([row]);
 		const response = await this.send('/api/hikes/' + row.id + '/status', {
 			headers: { authorization: 'Bearer ' + row.key },
@@ -89,7 +98,11 @@ export class ShareLinks {
 		await transact(this.factory(), 'readwrite', async (tx) => {
 			await check(tx, [version]);
 			const current = (await allLinks(tx)).find((item) => item.id === row.id);
-			if (current?.state !== 'published' || current.owner !== row.owner)
+			if (
+				current?.state !== 'published' ||
+				current.owner !== row.owner ||
+				current.digest !== row.digest
+			)
 				throw new Error('conflict');
 			if (!matches) tx.objectStore('withdrawals').put({ ...row, state: 'stopping' });
 		});
@@ -117,7 +130,7 @@ export class ShareLinks {
 				(tx) => candidate(tx, version, row),
 				'strict'
 			);
-			if (existing) return this.#reuse(existing, version);
+			if (existing) return this.#confirm(existing, version);
 			this.notify();
 			const status = await send(this.send, row, body);
 			if (status !== 201 && status !== 200) throw new Error('withdrawal');

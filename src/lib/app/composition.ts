@@ -116,6 +116,7 @@ function localLibrary() {
 		subscribe: (listener) => library.subscribe(listener),
 		links: (owner) => library.sharing.links(owner),
 		publish: (version, body) => library.sharing.publish(version, body),
+		confirm: (version, id) => library.sharing.confirm(version, id),
 		stop: (owner, id) => library.sharing.stop(owner, id),
 		code: linkCode,
 		url: (id) => location.origin + '/' + id

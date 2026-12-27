@@ -740,6 +740,7 @@
 	"shareExcluded": "No start time, original track, source or photos. Each new link leaves earlier copies unchanged.",
 	"keepKey": "Keep this library or a backup with its passphrase. Without the private key you can’t stop the link. Deleting the hike stops all its links permanently, even if you undo.",
 	"createLink": "Create Link",
+	"showLink": "Show Link",
 	"stopSharing": "Stop Sharing",
 	"linkId": "Link {id}",
 	"linkQr": "QR code for this hike link",
