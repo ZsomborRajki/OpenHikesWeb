@@ -1,4 +1,7 @@
 <script lang="ts">
+	import LinkedText from '#lib/design/LinkedText.svelte';
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import SegmentedControl from '#lib/design/SegmentedControl.svelte';
@@ -8,6 +11,9 @@
 	import type { TrailAddress } from './trail-address.ts';
 	import type { Answer } from './trail-cell-library.ts';
 
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	interface Props {
 		scene: MapScene;
 		sheet: NonNullable<MapScene['routeSheet']>;
@@ -16,7 +22,13 @@
 		close: () => void;
 	}
 	let { scene, sheet, inspect, open, close }: Props = $props();
-	const networks = ['Unclassified', 'Local', 'Regional', 'National', 'International'];
+	const networks = $derived([
+		t.unclassifiedRoute,
+		t.localRoute,
+		t.regionalRoute,
+		t.nationalRoute,
+		t.internationalRoute
+	]);
 	let shown = $state(true);
 	let enabled = $state(true);
 	let picked = $state.raw<MarkedRoute>();
@@ -33,10 +45,10 @@
 		if (!shown) void tick().then(close);
 	});
 	function label(route: MarkedRoute) {
-		return [route.name, route.ref].filter(Boolean).join(' · ') || 'Route ' + String(route.id);
+		return [route.name, route.ref].filter(Boolean).join(' · ') || fill(t.routeId, { id: route.id });
 	}
 	function network(route: MarkedRoute) {
-		return (networks[route.network] ?? 'Other') + ' hiking route';
+		return networks[route.network] ?? t.otherRoute;
 	}
 	async function choose(route: MarkedRoute) {
 		if (!('at' in sheet)) return;
@@ -66,55 +78,51 @@
 </script>
 
 {#if 'layer' in sheet}
-	<Dialog
-		bind:open={shown}
-		title="Map Modes"
-		message="Automatic follows your browser’s appearance."
-	>
+	<Dialog bind:open={shown} title={t.mapModes} message={t.appearanceHint}>
 		<SegmentedControl
-			label="Map appearance"
+			label={t.appearance}
 			options={[
-				{ value: 'automatic', label: 'Automatic' },
-				{ value: 'light', label: 'Light' },
-				{ value: 'dark', label: 'Dark' }
+				{ value: 'automatic', label: t.automatic },
+				{ value: 'light', label: t.light },
+				{ value: 'dark', label: t.dark }
 			] as const}
 			chosen={scene.appearance}
 			onChoose={(value) => scene.setAppearance(value)}
 		/>
 		{#if sheet.layer}
 			<button class="toggle" type="button" role="switch" aria-checked={enabled} onclick={toggle}>
-				Hiking Routes <span aria-hidden="true">{enabled ? 'On' : 'Off'}</span>
+				{t.hikingRoutes} <span aria-hidden="true">{enabled ? t.on : t.off}</span>
 			</button>
 			<p>
-				Marked trails from OpenStreetMap drawn in the style of <a
-					href="https://hiking.waymarkedtrails.org/"
-					target="_blank"
-					rel="noopener noreferrer"
-				>
-					Waymarked Trails
-				</a>.
+				<LinkedText text={t.routesCredit}>
+					{#snippet source()}<a
+							href="https://hiking.waymarkedtrails.org/"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							Waymarked Trails
+						</a>{/snippet}
+				</LinkedText>
 			</p>
 			<p>
-				Zoom in to see more routes. When you’re not drawing or editing, select a line to see its
-				name. For a small pan, hold Shift and press an arrow key. Press Enter to select a line under
-				the ring.
+				{t.routesHint}
 			</p>
 		{/if}
-		<ActionButton onclick={() => (shown = false)}>Done</ActionButton>
+		<ActionButton onclick={() => (shown = false)}>{t.done}</ActionButton>
 	</Dialog>
 {:else}
 	<Dialog
 		bind:open={shown}
-		title={picked ? label(picked) : 'Hiking Routes'}
-		message={picked ? network(picked) : 'Choose a route on this stretch.'}
+		title={picked ? label(picked) : t.hikingRoutes}
+		message={picked ? network(picked) : t.chooseRoute}
 	>
 		{#if picked}
 			<p role="status">
 				{status === 'failed'
-					? 'Day hikes couldn’t be checked.'
+					? t.dayHikeFailed
 					: status === 'loading'
-						? 'Checking for a day hike…'
-						: 'This route has no day hike page.'}
+						? t.checkingDayHike
+						: t.noDayHike}
 			</p>
 			{#if status === 'failed'}
 				<ActionButton
@@ -122,11 +130,11 @@
 						if (picked) void choose(picked);
 					}}
 				>
-					Try Again
+					{t.tryAgain}
 				</ActionButton>
 			{/if}
 			{#if sheet.routes.length > 1 && status !== 'loading'}
-				<ActionButton onclick={() => void others()}>Other Routes</ActionButton>
+				<ActionButton onclick={() => void others()}>{t.otherRoutes}</ActionButton>
 			{/if}
 		{:else}
 			{#each sheet.routes as route (route.id)}
@@ -136,7 +144,7 @@
 			{/each}
 		{/if}
 		<button type="button" class="done" bind:this={done} onclick={() => (shown = false)}>
-			Done
+			{t.done}
 		</button>
 	</Dialog>
 {/if}

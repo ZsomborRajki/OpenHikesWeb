@@ -1,3 +1,5 @@
+import de from '../src/lib/general/catalogs/de.json' with { type: 'json' };
+import { springWithFacts } from './support/tiles.ts';
 import { readFile } from 'node:fs/promises';
 import { expect, openHike, test, WALK } from './support/app.ts';
 test('the list and the map open one card and only added places join the download', async ({
@@ -93,4 +95,21 @@ test('a waymarked day hike exports a place picked from its own corridor', async 
 	expect(await readFile(await (await pending).path(), 'utf8')).toContain(
 		'<name>Tierheim Haßloch</name>'
 	);
+});
+
+test.describe('a German place card', () => {
+	test.use({ locale: 'de-DE' });
+	test('translates the spring’s tags and keeps the original note', async ({ page }) => {
+		await springWithFacts(page);
+		await openHike(page, WALK);
+		await page.getByRole('button', { name: de.placesAroundTrail }).press('Enter');
+		await page.getByRole('button', { name: /Quelle auf der Karte/ }).press('Enter');
+		const card = page.getByRole('dialog', { name: de.spring });
+		await expect(card.getByRole('definition')).toHaveText([
+			de.factNo,
+			de.waterMapped,
+			de.accessCustomers,
+			'Only in summer'
+		]);
+	});
 });

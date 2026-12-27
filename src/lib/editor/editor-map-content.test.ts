@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import { aHike } from '#lib/hikes/hike.fixtures.ts';
@@ -74,7 +75,7 @@ describe('the map behind an edit', () => {
 		const whole = some(openedSession(LINE));
 		const session = movingCut(movingCut(whole, 'start', STEP * 2.5), 'end', STEP * 8);
 
-		const content = editorMapContent(stateOf(session), recorder());
+		const content = editorMapContent(en, stateOf(session), recorder());
 
 		expect(drawn(content)).toEqual({
 			'removed-0': [[0, 1, 2, 2.5]],
@@ -106,7 +107,7 @@ describe('the map behind an edit', () => {
 	it('draws nothing cut off a line left whole, and breaks the kept line where the hiker paused', () => {
 		const session = some(openedSession(PAUSED_LINE));
 
-		const content = editorMapContent(stateOf(session, { places: [] }), recorder());
+		const content = editorMapContent(en, stateOf(session, { places: [] }), recorder());
 
 		expect(drawn(content)).toEqual({
 			kept: [
@@ -120,7 +121,7 @@ describe('the map behind an edit', () => {
 		const cut = movingCut(some(openedSession(LINE)), 'start', STEP * 2);
 		const session = some(beginningStretch(cut));
 
-		const content = editorMapContent(stateOf(session, { canPull: false }), recorder());
+		const content = editorMapContent(en, stateOf(session, { canPull: false }), recorder());
 
 		// The middle third of what the cuts left.
 		expect(drawn(content).picked).toEqual([[4.667, 5, 6, 7, 7.333]]);
@@ -136,6 +137,7 @@ describe('the map behind an edit', () => {
 		const actions = recorder();
 
 		const content = editorMapContent(
+			en,
 			stateOf(session, {
 				grip: { stretch: { from: STEP * 4, to: STEP * 6 }, via, ground: session }
 			}),
@@ -155,7 +157,7 @@ describe('the map behind an edit', () => {
 
 	it('takes hold of the line where it was pressed, and moves the handle taken and let go', () => {
 		const actions = recorder();
-		const content = editorMapContent(stateOf(some(openedSession(LINE))), actions);
+		const content = editorMapContent(en, stateOf(some(openedSession(LINE))), actions);
 		const at = { latitude: 0, longitude: 0.003 };
 
 		content.interaction.onLinePress?.(
@@ -178,7 +180,7 @@ describe('the map behind an edit', () => {
 
 	it('steps a handle along the line by its keys, and nothing else', () => {
 		const actions = recorder();
-		const content = editorMapContent(stateOf(some(openedSession(LINE))), actions);
+		const content = editorMapContent(en, stateOf(some(openedSession(LINE))), actions);
 
 		content.interaction.onMarkerStep?.('end-handle', -1, false);
 		content.interaction.onMarkerStep?.('start-handle', 1, true);
@@ -199,6 +201,7 @@ describe('the map behind an edit', () => {
 		const session = some(openedSession(across));
 
 		const content = editorMapContent(
+			en,
 			stateOf(session, { places: [{ ...BENCH, longitude: -179.9995 }] }),
 			recorder()
 		);
@@ -227,7 +230,7 @@ describe('the map behind an edit', () => {
 		};
 		const at = { latitude: 0, longitude: 0.002 };
 
-		const content = editorMap(editor, FRAME);
+		const content = editorMap(en, editor, FRAME);
 		content.interaction.onLinePress?.(
 			{ lineId: 'kept', coordinate: at, pieceIndex: 0, segmentIndex: 2 },
 			at
@@ -246,9 +249,11 @@ describe('the map behind an edit', () => {
 			['step', 'end', 1, false],
 			['pull', at]
 		]);
-		expect(editorMap({ ...editor, canMakeSteps: false }, FRAME).interaction.onLinePress).toBeNull();
-		expect(editorMap({ ...editor, session: null }, FRAME)).toBe(EMPTY_MAP_CONTENT);
-		expect(editorMap({ ...editor, line: null }, FRAME)).toBe(EMPTY_MAP_CONTENT);
+		expect(
+			editorMap(en, { ...editor, canMakeSteps: false }, FRAME).interaction.onLinePress
+		).toBeNull();
+		expect(editorMap(en, { ...editor, session: null }, FRAME)).toBe(EMPTY_MAP_CONTENT);
+		expect(editorMap(en, { ...editor, line: null }, FRAME)).toBe(EMPTY_MAP_CONTENT);
 	});
 
 	it('frames a line as it opens with its places, as the hike’s own screen does', () => {

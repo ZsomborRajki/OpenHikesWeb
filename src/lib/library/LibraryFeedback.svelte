@@ -1,19 +1,24 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { tick } from 'svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import type { LibraryActions } from './library-actions.svelte.ts';
 	import LibraryProblem from './LibraryProblem.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	let { actions }: { actions: LibraryActions } = $props();
 	let undo = $state<HTMLDivElement>();
 	let notice = $state<HTMLParagraphElement>();
 	const message = $derived(
 		actions.notice === 'restored'
-			? 'Hikes restored.'
+			? t.restored
 			: actions.notice === 'download'
-				? 'Download requested.'
+				? t.downloadRequested
 				: actions.notice === 'deleted'
-					? 'Deletion complete.'
+					? t.deleted
 					: ''
 	);
 	async function restore(copies = false) {
@@ -35,20 +40,19 @@
 {#if actions.removed}
 	<div bind:this={undo}>
 		<p role="status">
-			{actions.removed} deleted. {actions.recovery
-				? 'Keep this page open until you recover your hikes.'
-				: 'Undo is available for 10 seconds after deletion.'}
+			{language.count(t.deletedCount, actions.removed)}
+			{actions.recovery ? t.keepOpen : t.undoTime}
 		</p>
 		<ActionRow>
 			<ActionButton unavailable={actions.busy} onclick={() => void restore()}>
-				Undo Delete
+				{t.undoDelete}
 			</ActionButton>
 			{#if actions.recovery}
 				<ActionButton unavailable={actions.busy} onclick={() => void restore(true)}>
-					Restore as Copies
+					{t.restoreCopies}
 				</ActionButton>
-				<ActionButton unavailable={actions.busy} onclick={() => actions.downloadRemoved()}>
-					Download Deleted GPX
+				<ActionButton unavailable={actions.busy} onclick={() => actions.downloadRemoved(t.myHikes)}>
+					{t.downloadDeleted}
 				</ActionButton>
 			{/if}
 		</ActionRow>

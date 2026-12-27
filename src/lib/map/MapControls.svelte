@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { onMount } from 'svelte';
 
 	import {
@@ -11,6 +13,9 @@
 	import type { MapScene } from './map-scene.svelte.ts';
 	import type { Insets, MapCamera, MapSurface } from './map-surface.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	const units = useUnits();
 
 	interface Props {
@@ -24,13 +29,11 @@
 	let { scene, surface, locate, insets, shortMap, covered }: Props = $props();
 	let camera = $state.raw<MapCamera>();
 	let finding = $state(false);
-	const messages = {
-		denied:
-			'Allow location access in your browser’s site settings, then try My Location again. If it’s still blocked, save any edits as a GPX file before reloading the page.',
-		unavailable:
-			'Your location couldn’t be found. Check that location services are on, then try again.',
-		outside: 'Your location is beyond the northern or southern edge of this map.'
-	};
+	const messages = $derived({
+		denied: t.mapPermission,
+		unavailable: t.mapLocationFailed,
+		outside: t.mapLocationBounds
+	});
 	let problem = $state<keyof typeof messages>();
 	let fix = $state.raw<PositionFix>();
 	let locationButton = $state<HTMLButtonElement>();
@@ -103,12 +106,12 @@
 	<div
 		class="location"
 		role="img"
-		aria-label="My Location, accurate to {spokenAccuracy}"
+		aria-label={fill(t.locationAccuracy, { distance: spokenAccuracy ?? '' })}
 		style:left="{point.x}px"
 		style:top="{point.y}px"
 		style:--diameter="{(2 * fix.accuracy) / camera.metersPerPixel}px"
 	>
-		<span class="glass">{accuracy} accuracy</span>
+		<span class="glass">{fill(t.accuracyLabel, { distance: accuracy })}</span>
 	</div>
 {/if}
 <div
@@ -117,15 +120,20 @@
 	style:left="{insets.left}px"
 	style:bottom="{insets.bottom}px"
 >
-	<div class="buttons" class:short={shortMap} role="group" aria-label="Map controls">
+	<div class="buttons" class:short={shortMap} role="group" aria-label={t.mapControls}>
 		<div class="glass">
-			<button type="button" aria-label="Zoom in" title="Zoom in" onclick={() => surface.zoomBy(1)}>
+			<button
+				type="button"
+				aria-label={t.zoomIn}
+				title={t.zoomIn}
+				onclick={() => surface.zoomBy(1)}
+			>
 				<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></svg>
 			</button>
 			<button
 				type="button"
-				aria-label="Zoom out"
-				title="Zoom out"
+				aria-label={t.zoomOut}
+				title={t.zoomOut}
 				onclick={() => surface.zoomBy(-1)}
 			>
 				<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16" /></svg>
@@ -134,8 +142,8 @@
 		<div class="glass">
 			<button
 				type="button"
-				aria-label="My Location"
-				title="My Location"
+				aria-label={t.myLocation}
+				title={t.myLocation}
 				aria-disabled={finding}
 				bind:this={locationButton}
 				onclick={() => void locateOnce()}
@@ -144,8 +152,8 @@
 			</button>
 			<button
 				type="button"
-				aria-label="Fit to Trail"
-				title="Fit to Trail"
+				aria-label={t.fitTrail}
+				title={t.fitTrail}
 				disabled={!hasTrail}
 				onclick={fit}
 			>
@@ -158,8 +166,8 @@
 	<button
 		class="modes glass"
 		type="button"
-		aria-label="Map Modes"
-		title="Map Modes"
+		aria-label={t.mapModes}
+		title={t.mapModes}
 		aria-haspopup="dialog"
 		onclick={(event) => {
 			event.currentTarget.focus({ preventScroll: true });
@@ -171,23 +179,23 @@
 		</svg>
 	</button>
 	{#if scale}
-		<div class="scale glass" role="img" aria-label="Map scale, {spokenScale}">
+		<div class="scale glass" role="img" aria-label={fill(t.mapScale, { distance: spokenScale })}>
 			{scaleLabel}
 			<div class="bar" style:width="{scale.pixels}px"></div>
 		</div>
 	{/if}
 	<div aria-live="polite">
 		{#if finding}
-			<p class="notice glass">Finding your location…</p>
+			<p class="notice glass">{t.findingLocation}</p>
 		{:else if problem}
 			<div class="notice glass">
 				<p role="alert">
 					{messages[problem]}
 				</p>
-				<button type="button" onclick={dismiss}>Dismiss</button>
+				<button type="button" onclick={dismiss}>{t.dismiss}</button>
 			</div>
 		{:else if accuracy}
-			<span class="announcement">Location shown, accurate to {spokenAccuracy}.</span>
+			<span class="announcement">{fill(t.locationShown, { distance: spokenAccuracy ?? '' })}</span>
 		{/if}
 	</div>
 </div>

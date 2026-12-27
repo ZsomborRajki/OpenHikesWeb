@@ -6,7 +6,11 @@ declare global {
 		// interface Locals {}
 		// interface PageData {}
 		interface PageState {
+			listEntry?: number;
 			trailId?: number;
+			fromMap?: boolean;
+			fromTrails?: boolean;
+			fromLibrary?: boolean;
 			editingTrail?: boolean;
 		}
 		// interface Platform {}

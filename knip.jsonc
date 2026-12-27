@@ -12,6 +12,8 @@
 		"src/env.ts",
 		"src/params.ts",
 		"src/worker/index.ts",
+		"src/community/submit/demo.ts",
+		"src/community/review/history.js",
 		"scripts/*.ts",
 		"scripts/drive/browser.ts",
 		"scripts/drive/*.test.ts",

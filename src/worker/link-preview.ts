@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 //
 // What a messenger shows for a link: the page's title and its Open Graph
 // tags, written into the page the Worker serves, because the services that
@@ -53,7 +54,7 @@ export function withSitePreview(html: string, url: URL): string {
 export function previewDescription(hike: SharedHike): string {
 	const { distanceMeters, ascentMeters } = hike.figures;
 	return [
-		hikeSubtitle(hike, LOCALE),
+		hikeSubtitle(hike, LOCALE, en),
 		...(distanceMeters === null ? [] : [formatDistance(distanceMeters, LOCALE)]),
 		...(ascentMeters === null ? [] : [`${formatElevation(ascentMeters, LOCALE)} ascent`])
 	].join(' · ');

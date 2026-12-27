@@ -1,3 +1,6 @@
+import de from '#lib/general/catalogs/de.json' with { type: 'json' };
+import { Measurements } from '#lib/general/formatting.ts';
+import { stopHeading } from './stop-line.ts';
 import { describe, it, expect } from 'vitest';
 import type { Recovered } from './stop-places.ts';
 import { TrailMaker } from './trail-maker.svelte.ts';
@@ -34,6 +37,21 @@ function open() {
 	return { maker, answer };
 }
 describe('stop names in a drawing opened from a link', () => {
+	it('translates a recovered unnamed spring only for display', async () => {
+		const { maker, answer } = open();
+		answer.resolve({
+			places: [{ ...point, name: 'Spring', fallback: 'spring', symbol: 'water' }],
+			partial: false
+		});
+		await answer.promise;
+		const stop = maker.draft.stops[0];
+		if (!stop) throw new Error('Missing stop');
+		expect(
+			stopHeading(de, stop, { kind: 'start' }, new Measurements('de', 'metric', 'celsius'))
+		).toBe('Quelle');
+		expect(maker.waypoints).toMatchObject([{ name: 'Spring', kind: 'water' }]);
+		expect(maker.fragment).toBe(link);
+	});
 	it('keeps a late place name for Undo without attaching it to a moved stop', async () => {
 		const { maker, answer } = open();
 		expect(maker.recovery).toBe('pending');

@@ -125,7 +125,12 @@ function stop(id: string, at: Coordinate, place?: Cut['place']): TrailStop {
 	const base = stopAt(id, at);
 	if (!place) return base;
 	return {
-		...namedStop(base, { ...at, name: place.name, symbol: place.kind.symbol }),
+		...namedStop(base, {
+			...at,
+			name: place.name,
+			...(place.fallback ? { fallback: place.fallback } : {}),
+			symbol: place.kind.symbol
+		}),
 		placeAt: { latitude: place.latitude, longitude: place.longitude }
 	};
 }

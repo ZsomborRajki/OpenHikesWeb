@@ -1,3 +1,5 @@
+import type { Catalog, Label } from '#lib/general/catalog.ts';
+
 // Treat OSM links as untrusted text. Only offer ordinary web addresses
 // without credentials and single phone numbers without dial commands.
 export function website(tags: ReadonlyMap<string, string>): URL | null {
@@ -31,4 +33,34 @@ export function placeElevation(value: string) {
 	if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(number)) return null;
 	const meters = Number(number);
 	return Number.isFinite(meters) ? meters : null;
+}
+
+// Only translate whole values for their own key. A mapper can also put
+// hours, prices, combinations and free text in these fields.
+const common = {
+	conditional: 'factConditional',
+	limited: 'factLimited',
+	unknown: 'factUnknown'
+} as const;
+const labels: Readonly<Record<string, Readonly<Record<string, Label>>>> = {
+	fee: { ...common, yes: 'factYes', no: 'factNo' },
+	drinking_water: { ...common, yes: 'waterMapped', no: 'factNo' },
+	access: {
+		...common,
+		yes: 'accessPublic',
+		public: 'accessPublic',
+		no: 'accessDenied',
+		private: 'accessPrivate',
+		customers: 'accessCustomers',
+		permissive: 'accessPermissive',
+		permit: 'accessPermit',
+		restricted: 'accessRestricted'
+	}
+};
+
+export function placeFact(t: Catalog, key: string, value: string) {
+	const values = Object.hasOwn(labels, key) ? labels[key] : undefined;
+	const tag = value.trim().toLowerCase();
+	const label = values && Object.hasOwn(values, tag) ? values[tag] : undefined;
+	return label ? t[label] : value;
 }

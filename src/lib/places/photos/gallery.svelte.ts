@@ -1,3 +1,4 @@
+import { fill, type Catalog } from '#lib/general/catalog.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { longitudeNear } from '#lib/general/geodesy.ts';
 import { locationBounds } from '#lib/map/map-controls.ts';
@@ -117,12 +118,12 @@ export class Gallery {
 		}
 	}
 
-	withPins(content: MapContent): MapContent {
+	withPins(t: Catalog, content: MapContent): MapContent {
 		const frame = content.frame;
 		const markers = this.#pictures.map((p, i): MapMarker => ({
 			id: 'photo-' + String(p.photo.id),
 			role: 'place',
-			label: 'Photo ' + String(i + 1) + ' on the map, ' + p.photo.title,
+			label: fill(t.photoPin, { number: i + 1, title: p.photo.title }),
 			coordinate: frame
 				? {
 						latitude: p.pin.latitude,

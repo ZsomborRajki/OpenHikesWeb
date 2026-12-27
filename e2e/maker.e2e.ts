@@ -364,7 +364,7 @@ test.describe('the trail maker', () => {
 		await expect(page).not.toHaveURL(new RegExp(`#${WALK_START}$`));
 		const fragment = fragmentOf(page);
 
-		await page.getByRole('link', { name: 'Shared Hikes' }).click();
+		await page.getByRole('link', { name: 'Trails' }).click();
 		await expect(page).not.toHaveURL(/\/make/);
 		await page.goBack();
 

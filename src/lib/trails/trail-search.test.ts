@@ -15,6 +15,15 @@ function area(longitude: number, radius: number, latitude = 0) {
 }
 
 describe('the visible area of the trail search', () => {
+	it('keeps a ten kilometer published radius without widening the waymarked rectangle', () => {
+		const small = area(0, 1000);
+		expect(trailSearch(small)).toMatchObject({
+			radiusMeters: 10000,
+			boxes: [small.bounds],
+			limit: 25
+		});
+		expect(trailSearch(area(0, 12000))?.radiusMeters).toBeCloseTo(12000);
+	});
 	it('switches page sizes after 40 km and refuses anything past 100 km', () => {
 		expect(trailSearch(area(0, 40000))?.limit).toBe(25);
 		expect(trailSearch(area(0, 40001))?.limit).toBe(50);

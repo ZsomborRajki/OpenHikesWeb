@@ -1,0 +1,82 @@
+{
+	"listing": {
+		"id": "old",
+		"title": "Test trail",
+		"authorID": "263364a57bc3ed301eefaa086fadc4e598f742be30403692391752f13f813d4d",
+		"authorName": "Test",
+		"hikeDate": null,
+		"distanceMeters": 1111.950802335108,
+		"latitude": 45,
+		"longitude": 10,
+		"photoCount": 1,
+		"publishedAt": 1800000000
+	},
+	"document": {
+		"format": "openhikes.share",
+		"version": 1,
+		"title": "Test trail",
+		"date": "0001-01-01",
+		"kind": "trail",
+		"recorded": false,
+		"sharedBy": "Test",
+		"notes": "Note",
+		"tint": "#297A53",
+		"figures": {
+			"distanceMeters": 1112,
+			"ascentMeters": null,
+			"descentMeters": null,
+			"highestMeters": null,
+			"lowestMeters": null,
+			"durationSeconds": null,
+			"movingSeconds": null,
+			"estimatedSeconds": null
+		},
+		"places": [
+			{
+				"latitude": 45,
+				"longitude": 10,
+				"name": "Spring",
+				"kind": "water",
+				"note": "By the bend"
+			}
+		],
+		"line": {
+			"points": "_sqytA_gjaR_pR?",
+			"elevations": null,
+			"seconds": null,
+			"breaks": []
+		}
+	},
+	"photos": {
+		"items": [
+			{
+				"id": "WyJoaWtlcyIsIm9sZCIsIjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxIl0",
+				"authorID": "263364a57bc3ed301eefaa086fadc4e598f742be30403692391752f13f813d4d",
+				"authorName": "Test",
+				"publishedAt": 1800000000,
+				"takenOn": null,
+				"photos": [
+					{
+						"coordinate": {
+							"latitude": 45,
+							"longitude": 10
+						}
+					}
+				]
+			},
+			{
+				"id": "WyJjb250cmlidXRpb25zIiwic2V0IiwiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDIiXQ",
+				"authorID": "0c1310e19f6bb3f9b657243fe0a52d16a9f446122d6199d624dc451906109237",
+				"authorName": "Guest",
+				"publishedAt": 1800000000,
+				"takenOn": "2027-01-15",
+				"photos": [
+					{
+						"coordinate": null
+					}
+				]
+			}
+		],
+		"next": null
+	}
+}

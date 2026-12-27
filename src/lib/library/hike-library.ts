@@ -4,6 +4,7 @@ import type { TrailAnalysis } from '#lib/routing/trail-breakdown.ts';
 import type { CuratedTrail } from '#lib/trails/trail-cell-library.ts';
 
 type Origin =
+	| { readonly kind: 'published'; readonly key: string }
 	| { readonly kind: 'file'; readonly name: string; readonly track: number }
 	| { readonly kind: 'link'; readonly linkId: string }
 	| { readonly kind: 'trail'; readonly relationId: number; readonly facts?: CuratedTrail['facts'] }

@@ -11,9 +11,13 @@
 	which says how much of the route that measurement covers.
 -->
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import type { TrailAnalysis } from '#lib/routing/trail-breakdown.ts';
 	import { SURFACES, DIFFICULTIES } from './trail-legend.ts';
 	import TrailBreakdownSection from './TrailBreakdownSection.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	let { trail }: { trail: TrailAnalysis | null } = $props();
 
@@ -22,13 +26,15 @@
 
 {#if trail !== null && (trail.surface !== null || trail.difficulty !== null)}
 	<section class="trail" aria-labelledby="{id}-heading">
-		<h2 id="{id}-heading">Trail</h2>
+		<h2 id="{id}-heading">{t.trail}</h2>
 		<div class="card">
 			{#if trail.surface !== null}
 				<div class="block">
 					<TrailBreakdownSection
-						title="Surface"
-						source="Surfaces from OpenStreetMap"
+						title={t.surface}
+						source={t.surfaceSource}
+						partial={t.surfacePartial}
+						label={t.surfaceBreakdown}
 						breakdown={trail.surface}
 						categories={SURFACES}
 					/>
@@ -37,8 +43,10 @@
 			{#if trail.difficulty !== null}
 				<div class="block">
 					<TrailBreakdownSection
-						title="Difficulty"
-						source="Difficulty grades from OpenStreetMap (SAC scale)"
+						title={t.difficulty}
+						source={t.difficultySource}
+						partial={t.difficultyPartial}
+						label={t.difficultyBreakdown}
 						breakdown={trail.difficulty}
 						categories={DIFFICULTIES}
 					/>

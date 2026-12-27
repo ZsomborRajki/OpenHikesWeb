@@ -1,3 +1,4 @@
+import de from '../src/lib/general/catalogs/de.json' with { type: 'json' };
 import { expect, openHike, test, TRAIL, WALK } from './support/app.ts';
 import { failTrailSquares, holdTrailSquares } from './support/tiles.ts';
 import { barSegments } from './support/trail.ts';
@@ -121,16 +122,13 @@ test.describe('what OpenStreetMap says of a hike’s trail', () => {
 	test.describe('in a German browser', () => {
 		test.use({ locale: 'de-DE' });
 
-		test('reads the shares out in the English of the page, with the figures as German writes them', async ({
-			page
-		}) => {
+		test('reads shares with German names, percentages and conjunctions', async ({ page }) => {
 			await openHike(page, WALK);
-
-			const trail = page.getByRole('region', { name: 'Trail' });
+			const trail = page.getByRole('region', { name: de.trail, exact: true });
 			await expect(
-				trail.getByRole('img', { name: 'Difficulty breakdown' })
+				trail.getByRole('img', { name: de.difficultyBreakdown })
 			).toHaveAccessibleDescription(
-				/^6\s%\sMountain Hiking, 1\s%\sHiking, 63\s%\sNot mapped, and 31\s%\sUnknown$/
+				`6 % ${de.mountainHiking}, 1 % ${de.hiking}, 63 % ${de.unmapped} und 31 % ${de.unknown}`
 			);
 		});
 	});

@@ -247,8 +247,15 @@ describe('a GPX file read', () => {
 
 		expect(line.places).toEqual([
 			{ latitude: 47.6, longitude: 12.98, name: 'Hut', kind: 'shelter', note: 'Open in summer' },
-			{ latitude: 47.61, longitude: 12.98, name: 'Water', kind: 'water', note: null },
-			{ latitude: 47.62, longitude: 12.98, name: 'Place', kind: 'place', note: null }
+			{
+				latitude: 47.61,
+				longitude: 12.98,
+				unnamed: true,
+				name: 'Water',
+				kind: 'water',
+				note: null
+			},
+			{ latitude: 47.62, longitude: 12.98, unnamed: true, name: 'Place', kind: 'place', note: null }
 		]);
 		expect(only(gpx(many.join('') + track(WALK))).places).toHaveLength(500);
 	});

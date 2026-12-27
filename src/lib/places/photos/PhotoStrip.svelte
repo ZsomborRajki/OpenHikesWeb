@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { tick } from 'svelte';
 	import type { Gallery, Picture } from './gallery.svelte.ts';
 	import Credit from './Credit.svelte';
 	import MediaRetry from './MediaRetry.svelte';
 	import PhotoViewer from './PhotoViewer.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 	let { gallery, heading }: { gallery: Gallery; heading: string } = $props();
 	const id = $props.id();
 	let section: HTMLElement | undefined = $state();
@@ -79,8 +83,8 @@
 			</div>
 		{/if}
 		{#if gallery.failed}
-			<p role="status">Some photos are unavailable.</p>
-			<MediaRetry media={gallery.media} {retry} label="Retry Photos" />
+			<p role="status">{t.partialPhotos}</p>
+			<MediaRetry media={gallery.media} {retry} label={t.retryPhotos} />
 		{/if}
 	</section>
 {/if}

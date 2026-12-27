@@ -44,16 +44,21 @@ function geographic(text: string) {
 
 // Every prefix of a decimal coordinate must stay here, even when the
 // reader pauses halfway through typing the first number.
-export function classifyName(text: string) {
+export function classifyName(text: string, published?: boolean) {
 	const q = text.trim();
 	if (!q) return 'empty';
 	if (q.length > 96) return 'long';
 	if (!/\p{L}/u.test(q)) {
+		// The title reader accepts even a single digit. Never treat a possible
+		// coordinate prefix as an automatic query or send it to the place reader.
+		if (published && /^\p{Nd}+$/u.test(q)) return { numeric: q };
+
 		const match = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*,\s*([+-]?(?:\d+\.?\d*|\.\d+))$/.exec(q);
 		if (!match) return 'incomplete';
 		const point = { latitude: Number(match[1]), longitude: Number(match[2]) };
 		return isRepresentable(point) ? { point } : 'outside';
 	}
+
 	// Compact trail numbers like E4 are also prefixes of coordinates.
 	if (/^[nsew]\d+$/i.test(q)) return { explicit: q };
 	if (geographic(q)) return 'incomplete';

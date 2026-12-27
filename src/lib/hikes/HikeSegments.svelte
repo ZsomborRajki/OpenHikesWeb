@@ -1,37 +1,44 @@
 <script lang="ts">
+	import { fill } from '#lib/general/catalog.ts';
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import GroupedList from '#lib/design/GroupedList.svelte';
 	import { formatElapsed } from '#lib/general/formatting.ts';
 	import { useUnits } from '#lib/general/unit-settings.svelte.ts';
 	import type { HikeTiming } from './hike-timing.ts';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
 
 	let { segments }: { segments: HikeTiming['segments'] } = $props();
 	const units = useUnits();
 </script>
 
 <section aria-labelledby="segments-heading">
-	<h2 id="segments-heading">Segments</h2>
+	<h2 id="segments-heading">{t.segments}</h2>
 	<GroupedList ordered>
 		{#each segments as segment, index (index)}
 			<li>
-				<h3>Segment {index + 1} · {units.format.roadDistance(segment.meters)}</h3>
+				<h3>
+					{fill(t.segment, { number: index + 1 })} · {units.format.roadDistance(segment.meters)}
+				</h3>
 				{#if segment.seconds !== null}
 					<span>
-						Duration {formatElapsed(segment.seconds, units.locale)}
+						{t.duration + ' ' + formatElapsed(segment.seconds, units.locale)}
 					</span>
 				{/if}
 				{#if segment.speed !== null}
 					<span>
-						Average Speed {units.format.speed(segment.speed)}
+						{t.averageSpeed + ' ' + units.format.speed(segment.speed)}
 					</span>
 				{/if}
 				{#if segment.ascent !== null}
 					<span>
-						Ascent {units.format.elevation(segment.ascent)}
+						{t.ascent + ' ' + units.format.elevation(segment.ascent)}
 					</span>
 				{/if}
 				{#if segment.stop !== null}
 					<span class="stop">
-						Stopped for {formatElapsed(segment.stop, units.locale)}
+						{fill(t.stoppedFor, { time: formatElapsed(segment.stop, units.locale) })}
 					</span>
 				{/if}
 			</li>

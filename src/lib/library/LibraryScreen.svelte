@@ -1,28 +1,30 @@
 <script lang="ts">
+	import { useLanguage } from '#lib/general/language.svelte.ts';
 	import { words, matchesWords } from '#lib/general/name-words.ts';
-	import { SvelteMap } from 'svelte/reactivity';
+	import type { Snippet } from 'svelte';
 	import ActionRow from '#lib/design/ActionRow.svelte';
 	import ActionButton from '#lib/design/ActionButton.svelte';
 	import Screen from '#lib/design/Screen.svelte';
-	import ScreenHeader from '#lib/design/ScreenHeader.svelte';
+
 	import { ordered, type Order } from './hike-order.ts';
 	import type { LibraryList } from './library-list.svelte.ts';
 	import type { LibraryActions } from './library-actions.svelte.ts';
 	import LibraryRows from './LibraryRows.svelte';
 	import LibraryProblem from './LibraryProblem.svelte';
 	import LibraryFeedback from './LibraryFeedback.svelte';
+
+	const language = useLanguage();
+	const t = $derived(language.text);
+
 	interface Props {
 		list: LibraryList;
 		actions: LibraryActions;
-		home: string;
-		edit: string;
-		trails: string;
-		make: string;
+		header: Snippet<[Snippet]>;
+		restoreRow: ((complete: boolean) => boolean) | undefined;
 		href: (address: string) => string;
 	}
-	let { list, actions, home, edit, trails, make, href }: Props = $props();
-	let order = $state<Order>('newest');
-	let query = $state('');
+	let { list, actions, header, restoreRow, href }: Props = $props();
+	const query = $derived(list.query);
 	const rows = $derived.by(() => {
 		const parts = words(query);
 		const visible = query.trim()
@@ -30,93 +32,95 @@
 					matchesWords(parts, [row.title, row.notes ?? '', ...row.placeNames])
 				)
 			: list.rows;
-		return ordered(visible, order);
+		return ordered(visible, list.order, language.locale);
 	});
-	const selected = new SvelteMap<string, string>();
+	const selected = $derived(list.selected);
 	const picks = $derived(rows.filter((row) => selected.get(row.address) === row.revision));
 	const stale = $derived(picks.length !== selected.size);
-	function toggle(address: string, revision: string) {
-		if (selected.get(address) === revision) selected.delete(address);
-		else selected.set(address, revision);
-	}
 	async function remove() {
-		if (await actions.remove(picks)) selected.clear();
+		if (await actions.remove(picks)) list.clearSelection();
 	}
 </script>
 
+{#snippet search()}
+	<input
+		type="search"
+		aria-label={t.filterHikes}
+		autocomplete="off"
+		spellcheck="false"
+		placeholder={t.filterHint}
+		value={query}
+		oninput={(event) => list.filter(event.currentTarget.value)}
+	/>
+{/snippet}
 <Screen>
-	<ScreenHeader title="My Hikes" back={{ label: 'Home', href: home }} />
+	{@render header(search)}
 	<LibraryFeedback {actions} />
 	<p class="hint">
-		Saved only in this browser. The browser may remove hikes, even with persistent storage. Download
-		a copy to keep.
+		{t.libraryStorage}
 	</p>
 	{#if list.problem}
 		<LibraryProblem problem={list.problem} />
-		<ActionButton onclick={() => void list.refresh()}>Try Again</ActionButton>
+		<ActionButton onclick={() => void list.refresh()}>{t.tryAgain}</ActionButton>
 	{/if}
 	{#if !list.ready}
-		<p role="status">Opening My Hikes…</p>
+		<p role="status">{t.openingLibrary}</p>
 	{:else if list.rows.length}
-		<label>
-			Filter My Hikes
-			<input
-				type="search"
-				autocomplete="off"
-				spellcheck="false"
-				placeholder="Names, notes and places"
-				bind:value={query}
-				oninput={() => selected.clear()}
-			/>
-		</label>
 		<p class="hint" role="status">
-			{rows.length ? rows.length.toLocaleString() + ' shown.' : 'No matches. Try another word.'} This
-			filter stays in your browser.
+			{rows.length ? language.count(t.shownCount, rows.length) : t.noHikeMatches}
+			{t.filterLocal}
 		</p>
 		<div class="tools">
 			<label>
-				Sort by <select bind:value={order}>
-					<option value="newest">Newest</option>
-					<option value="name">Name</option>
-					<option value="longest">Longest</option>
-					<option value="hilliest">Hilliest</option>
+				{t.sortBy}
+				<select
+					value={list.order}
+					onchange={(event) => list.sort(event.currentTarget.value as Order)}
+				>
+					<option value="newest">{t.newest}</option>
+					<option value="name">{t.name}</option>
+					<option value="longest">{t.longest}</option>
+					<option value="hilliest">{t.hilliest}</option>
 				</select>
 			</label>
-			<span role="status">{picks.length} selected</span>
+			<span role="status">{language.count(t.selectedCount, picks.length)}</span>
 		</div>
 		{#if stale}<p role="alert">
-				Your selection changed in another tab. Clear it and select the hikes again.
+				{t.staleSelection}
 			</p>{/if}
 		<ActionRow>
-			<ActionButton unavailable={actions.busy || !selected.size} onclick={() => selected.clear()}>
-				Clear Selection
+			<ActionButton
+				unavailable={actions.busy || !selected.size}
+				onclick={() => list.clearSelection()}
+			>
+				{t.clearSelection}
 			</ActionButton>
 			<ActionButton
 				unavailable={stale || !picks.length || actions.busy}
-				onclick={() => void actions.download(picks)}
+				onclick={() => void actions.download(picks, t.myHikes)}
 			>
-				Download GPX
+				{t.downloadGpx}
 			</ActionButton>
 			<ActionButton
 				variant="destructive"
 				unavailable={stale || !picks.length || !actions.canDelete}
 				onclick={() => void remove()}
 			>
-				Delete
+				{t.delete}
 			</ActionButton>
 		</ActionRow>
-		<LibraryRows {rows} {href} {selected} onToggle={toggle} />
+		<LibraryRows
+			{restoreRow}
+			{rows}
+			{href}
+			{selected}
+			onToggle={(address, revision) => list.toggle(address, revision)}
+		/>
 	{:else if !list.problem}
-		<h2>No Hikes Yet</h2>
+		<h2>{t.noHikes}</h2>
 		<p>
-			Your saved walks and trails appear here. Start with a GPX file, a waymarked trail or a trail
-			you draw.
+			{t.noHikesHint}
 		</p>
-		<ActionRow>
-			<ActionButton variant="prominent" href={edit}>Import a GPX File</ActionButton>
-			<ActionButton href={trails}>Browse Trails</ActionButton>
-			<ActionButton href={make}>Make a Trail</ActionButton>
-		</ActionRow>
 	{/if}
 </Screen>
 
@@ -124,6 +128,12 @@
 	input {
 		display: block;
 		width: 100%;
+		min-width: 0;
+	}
+
+	label,
+	select {
+		max-width: 100%;
 	}
 
 	.tools {

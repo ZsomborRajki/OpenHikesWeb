@@ -1,3 +1,4 @@
+import type { Label } from '#lib/general/catalog.ts';
 import type { Coordinate } from '#lib/general/geodesy.ts';
 import { boundedTitle } from '#lib/general/bounded-text.ts';
 import type { SharedPlace } from '#lib/hikes/share-document.ts';
@@ -6,11 +7,19 @@ import type { TrailDraft, TrailStop } from './trail-draft.ts';
 
 export interface StopChoice extends Coordinate {
 	readonly name?: string;
+	readonly fallback?: Label;
 	readonly symbol?: string;
 }
 export function namedStop(stop: TrailStop, at: StopChoice): TrailStop {
 	const name = boundedTitle(at.name);
-	return name ? { ...stop, name, symbol: at.symbol ?? 'place' } : stop;
+	return name
+		? {
+				...stop,
+				name,
+				...(at.fallback ? { fallback: at.fallback } : {}),
+				symbol: at.symbol ?? 'place'
+			}
+		: stop;
 }
 
 export function searchedStop(place: Place): StopChoice {

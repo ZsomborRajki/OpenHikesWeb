@@ -1,6 +1,7 @@
 // Version one stored a LibraryHike by id. Version two separates its list
 // fields from its detail. A new field needs a migration: an older reader
 // must never silently discard it on the next save.
+import { publicSegment } from '#lib/trails/published/publication.ts';
 import { COLORS } from '#lib/trails/curated-trail-facts.ts';
 import * as z from 'zod/mini';
 import { trimmedAsTheAppTrims } from '#lib/general/bounded-text.ts';
@@ -35,6 +36,10 @@ const facts = z.strictObject({
 	shape: z.nullable(z.enum(['loop', 'pointToPoint']))
 });
 const source = z.discriminatedUnion('kind', [
+	z.strictObject({
+		kind: z.literal('published'),
+		key: z.string().check(z.regex(publicSegment))
+	}),
 	z.strictObject({ kind: z.literal('file'), name: text, track: z.int().check(z.nonnegative()) }),
 	z.strictObject({ kind: z.literal('link'), linkId: z.string().check(z.refine(isLinkId)) }),
 	z.strictObject({

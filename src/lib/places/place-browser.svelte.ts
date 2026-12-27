@@ -1,3 +1,5 @@
+import { placeName } from './place-square.ts';
+import { fill, type Catalog } from '#lib/general/catalog.ts';
 import type { RoutePoint } from '#lib/hikes/route.ts';
 import { boundedTitle } from '#lib/general/bounded-text.ts';
 import { longitudeNear } from '#lib/general/geodesy.ts';
@@ -135,14 +137,14 @@ export class PlaceBrowser {
 				this.#status = error instanceof RangeError ? 'tooWide' : 'unavailable';
 		}
 	}
-	withPins(content: MapContent): MapContent {
+	withPins(t: Catalog, content: MapContent): MapContent {
 		const frame = content.frame;
 		const middle = frame ? (frame.east + frame.west) / 2 : 0;
 		const pins = this.rows.map(({ place }, index): MapMarker => ({
 			id: 'osm-' + place.id,
 			role: 'place',
 			coordinate: { latitude: place.latitude, longitude: longitudeNear(place.longitude, middle) },
-			label: place.name + ' on the map, ' + String(index + this.first),
+			label: fill(t.placePin, { name: placeName(t, place), number: index + this.first }),
 			symbol: place.kind.symbol,
 			glyph: null,
 			draggable: false,

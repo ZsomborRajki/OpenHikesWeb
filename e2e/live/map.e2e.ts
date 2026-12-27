@@ -135,8 +135,9 @@ test('moves to the archives the manifest names when the first it was given are a
 			route.fulfill({ status: 410, headers: CROSS_ORIGIN, body: 'No such archive' })
 		);
 
-	// The welcome map frames nothing new once it stands, so only its first tiles can tell it.
-	await page.goto('/');
+	// Keep the map too wide for a trail search, which reads its own manifest.
+	await page.goto('/#map=47.000,10.000,5.00');
+	await expect(page.getByText(/Zoom in to search/)).toBeVisible();
 
 	await expect
 		.poll(() => requested.some((url) => /\/planet-\d{8}\/\d+\/\d+\/\d+\.mvt$/.test(url)))

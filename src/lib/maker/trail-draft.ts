@@ -1,3 +1,4 @@
+import { fill, type Catalog, type Label } from '#lib/general/catalog.ts';
 //
 // The trail being drawn, before it is a file: the iOS app's `TrailDraft`
 // (TrailDraft.swift, TrailStop.swift), as a value. Every edit is a function
@@ -51,6 +52,7 @@ export interface TrailStop extends Coordinate {
 	readonly id: string;
 	/** What the spot is called, or empty for one nothing has named. */
 	readonly name: string;
+	readonly fallback?: Label;
 	/** Only places become waypoints. A path name merely helps identify a stop. */
 	readonly symbol?: string;
 	/** A named place can be beside the path the stop stands on. */
@@ -132,10 +134,10 @@ export function roleOf(draft: TrailDraft, index: number): StopRole {
 }
 
 /** What a row reads for a stop nothing named: "Start", "Stop 3", "Destination". */
-export function roleTitle(role: StopRole): string {
-	if (role.kind === 'start') return 'Start';
-	if (role.kind === 'end') return 'Destination';
-	return `Stop ${String(role.number)}`;
+export function roleTitle(t: Catalog, role: StopRole): string {
+	if (role.kind === 'start') return t.start;
+	if (role.kind === 'end') return t.destination;
+	return fill(t.stopNumber, { number: role.number });
 }
 
 /**
@@ -212,18 +214,18 @@ export function worstNotice(draft: TrailDraft): LegNotice | null {
 }
 
 /** What a notice says, in a line under the route. */
-export function noticeText(notice: LegNotice): string {
+export function noticeText(t: Catalog, notice: LegNotice): string {
 	switch (notice) {
 		case 'drawn':
-			return 'Kept as drawn';
+			return t.keptAsDrawn;
 		case 'unavailable':
-			return 'OpenStreetMap trails unavailable';
+			return t.osmUnavailable;
 		case 'noPathBetween':
-			return 'No mapped path here';
+			return t.noPath;
 		case 'tooFarApart':
-			return 'Too far apart to follow a path';
+			return t.tooFar;
 		case 'routing':
-			return 'Finding a path…';
+			return t.findingPath;
 	}
 }
 

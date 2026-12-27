@@ -1,3 +1,4 @@
+import en from '#lib/general/catalogs/en.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
 import { Measurements, formatDateTime } from '#lib/general/formatting.ts';
 import { aHike } from './hike.fixtures.ts';
@@ -42,7 +43,7 @@ describe('a hike’s timing', () => {
 	it('labels a maximum inferred from a shared line and keeps a trimmed clock’s real start', () => {
 		const format = new Measurements('en-US', 'metric', 'celsius');
 		const captions = (origin: number | null) =>
-			figureTiles(walk, format, hikeTiming(walk, origin)).map((tile) => tile.caption);
+			figureTiles(walk, format, en, hikeTiming(walk, origin)).map((tile) => tile.caption);
 		expect(captions(null)).toContain('Estimated Max Speed');
 		expect(captions(0)).toContain('Max Speed');
 		const timing = hikeTiming({ route: [point(0, 3600), point(1, 5400)], figures }, 0);
@@ -55,7 +56,7 @@ describe('a hike’s timing', () => {
 		const hike = { route: [point(0), point(1, 0), point(2, 7200), point(3)], figures };
 		const result = hikeTiming(hike, startsAt);
 		const format = new Measurements('en-US', 'us', 'fahrenheit');
-		expect(figureTiles(hike, format, result).slice(-2)).toEqual([
+		expect(figureTiles(hike, format, en, result).slice(-2)).toEqual([
 			{ caption: 'Start', value: formatDateTime(new Date(startsAt), format.locale) },
 			{ caption: 'End', value: formatDateTime(new Date(startsAt + 7200000), format.locale) }
 		]);

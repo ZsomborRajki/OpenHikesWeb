@@ -7,6 +7,8 @@ import type { Search } from './trail-cell-library.ts';
 
 // RouteGeometry.metersPerDegreeLatitude and the app’s two page sizes and ceilings.
 const METERS_PER_DEGREE = 111_320;
+// CommunityQueryPolicy.minimumRadiusMeters applies only to published starts.
+const MINIMUM_RADIUS = 10_000;
 const MAXIMUM_RADIUS = 100_000;
 const WIDE_AFTER = 40_000;
 
@@ -22,7 +24,9 @@ export function withinRadius(area: MapArea): boolean {
 	return radiusOf(area) <= MAXIMUM_RADIUS;
 }
 
-export function trailSearch(area: MapArea): (Search & { limit: number }) | null {
+export function trailSearch(
+	area: MapArea
+): (Search & { limit: number; radiusMeters: number }) | null {
 	const {
 		center,
 		bounds: { north, south, east, west }
@@ -48,6 +52,7 @@ export function trailSearch(area: MapArea): (Search & { limit: number }) | null 
 	if (trailCells(boxes).length === 0) return null;
 	return {
 		center: { latitude: center.latitude, longitude },
+		radiusMeters: Math.max(MINIMUM_RADIUS, radiusOf(area)),
 		limit: radiusOf(area) > WIDE_AFTER ? 50 : 25,
 		boxes
 	};
