@@ -74,8 +74,7 @@
 	<SegmentedControl label={t.colorBy} options={OPTIONS} chosen={coloring} {onChoose} />
 	{#if coloring === 'elevation'}
 		<div
-			class="key steps"
-			class:faded={outcome !== 'colored'}
+			class={['key steps', { faded: outcome !== 'colored' }]}
 			role="img"
 			aria-label={t.steepnessColors}
 			aria-describedby="{id}-key"
@@ -94,8 +93,7 @@
 		</p>
 	{:else}
 		<div
-			class="key ends"
-			class:faded={outcome !== 'colored'}
+			class={['key ends', { faded: outcome !== 'colored' }]}
 			role="img"
 			aria-label={t.difficultyColors}
 			aria-describedby="{id}-key"

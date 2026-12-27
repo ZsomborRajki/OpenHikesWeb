@@ -72,7 +72,7 @@
 	<p>{t.reloadLanguage}</p>
 </details>
 {#if language.failed}
-	{@const choice = language.failed}
+	{const choice = $derived(language.failed)}
 	<p role="alert">
 		{t.languageFailed}
 		<button type="button" onclick={() => retry(choice)}>{t.tryAgain}</button>
