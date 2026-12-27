@@ -113,10 +113,10 @@ describe('LibraryTotals and LibraryHistory', () => {
 	it('can recover a recording’s clock, but a reversed file with no recording only counts after revert', () => {
 		const hike = walk();
 		const route = hike.route.map(({ latitude, longitude }) => ({ latitude, longitude }));
-		const reversed = editedHike(hike, route, hike.figures);
+		const reversed = editedHike(hike, route, hike.figures, false);
 		expect(outing(reversed)?.start).toBe(outing(hike)?.start);
 		expect(outing(reversed)?.highest).toBeNull();
-		const file = editedHike({ ...hike, recorded: false }, route, hike.figures);
+		const file = editedHike({ ...hike, recorded: false }, route, hike.figures, false);
 		expect(outing(file)).toBeNull();
 		expect(outing(revertedHike(file))).toEqual(outing(hike));
 	});

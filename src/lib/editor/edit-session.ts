@@ -170,6 +170,14 @@ export function hasChanges(session: EditSession): boolean {
 	return !session.isSelectingStretch && (session.steps.length > 0 || isTrimmed(session));
 }
 
+/** A walk shared without times can still be trimmed or repaired. Reordering or extending it makes a plan. */
+export function preservesUntimedWalk({ whole, steps }: EditSession): boolean {
+	return (
+		!whole.some((point) => point.seconds !== undefined) &&
+		steps.every(({ kind }) => kind === 'trim' || kind === 'pause' || kind === 'replace')
+	);
+}
+
 /**
  * The session with the cut at `handle` moved to `meters`, held inside the
  * line and short of the other, 50 m short, or 10 m picking a stretch. A

@@ -85,10 +85,16 @@ export function originalKey(source: LibraryHike['source']) {
 	}
 }
 
+const editedPrefix = 'edit/';
+
+export function recoveryCopyId(id: string, fresh: string) {
+	return id.startsWith(editedPrefix) ? editedPrefix + fresh : fresh;
+}
+
 export function matchCopy(rows: readonly Summary[], key: string) {
 	// Before deterministic keys a saved link or relation could have any ID.
 	return rows.find(
-		(row) => row.id === key || (!row.id.startsWith('edit/') && originalKey(row.source) === key)
+		(row) => row.id === key || (!row.id.startsWith(editedPrefix) && originalKey(row.source) === key)
 	);
 }
 
@@ -126,5 +132,5 @@ export async function copyKey(candidate: Candidate, digest: Digest, signal: Abor
 						kind
 					])
 				]);
-	return (maker ? 'maker/' : 'edit/') + (await digest(JSON.stringify([identity, parts])));
+	return (maker ? 'maker/' : editedPrefix) + (await digest(JSON.stringify([identity, parts])));
 }
