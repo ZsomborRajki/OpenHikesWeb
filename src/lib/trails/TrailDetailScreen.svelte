@@ -83,7 +83,7 @@
 		</p>
 		<ActionButton onclick={retry}>{t.tryAgain}</ActionButton>
 	{:else if state.status === 'shown' && detail.line}
-		{@const facts = state.trail.facts}
+		{const facts = $derived(state.trail.facts)}
 		<HikeMeasurements
 			{photoMeters}
 			hike={detail.line}

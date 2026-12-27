@@ -114,8 +114,7 @@
 	</aside>
 {/if}
 <main
-	class="panel glass"
-	class:dragging={drag !== null}
+	class={['panel glass', { dragging: drag !== null }]}
 	data-layout={layout.kind}
 	style:height={layout.kind === 'bottomSheet' ? `${String(height)}px` : null}
 >

@@ -122,7 +122,7 @@
 {#if source === null}
 	<Screen>
 		<ScreenHeader title={t.editFile} {back} />
-		<div class="drop" class:dragged={isDraggedOver}>
+		<div class={['drop', { dragged: isDraggedOver }]}>
 			<FileUp size={40} strokeWidth={1.5} aria-hidden="true" />
 			<p>
 				{#if touch.current}
