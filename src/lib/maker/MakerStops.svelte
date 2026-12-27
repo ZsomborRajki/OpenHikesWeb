@@ -156,7 +156,7 @@
 	{#if leg !== undefined && leg.alternatives.length > 0}
 		<span class="ways">
 			{#each leg.alternatives as way, alternative (alternative)}
-				{@const distance = units.format.roadDistance(way.distanceMeters)}
+				{const distance = $derived(units.format.roadDistance(way.distanceMeters))}
 				<button
 					type="button"
 					class="way"
@@ -173,7 +173,7 @@
 {/snippet}
 
 {#snippet legNotice(leg: TrailLeg | undefined)}
-	{@const said = noticeTextOf(leg)}
+	{const said = $derived(noticeTextOf(leg))}
 	{#if said !== null}<span class="hidden">{said}</span>{/if}
 {/snippet}
 
@@ -212,17 +212,13 @@
 					</span>
 				</li>
 			{:else}
-				{@const stop = draft.stops[slot.index]}
-				{@const role = roleOf(draft, slot.index)}
-				{@const title = roleTitle(t, role)}
-				{@const leg = legInto(draft, slot.index)}
+				{const stop = $derived(draft.stops[slot.index])}
+				{const role = $derived(roleOf(draft, slot.index))}
+				{const title = $derived(roleTitle(t, role))}
+				{const leg = $derived(legInto(draft, slot.index))}
 				{#if stop}
-					{@const detail = stopDetail(
-						t,
-						stop,
-						role,
-						maker.distancesAlongLine[slot.index] ?? 0,
-						units.format
+					{const detail = $derived(
+						stopDetail(t, stop, role, maker.distancesAlongLine[slot.index] ?? 0, units.format)
 					)}
 					<li class="row" data-stop-id={stop.id}>
 						<span class="dot" aria-hidden="true">{slot.index + 1}</span>
@@ -342,7 +338,7 @@
 	{/if}
 
 	<!-- Always there, so a screen reader hears each notice as it comes. -->
-	<p class="notice" class:warning={notice !== null && isWarning(notice)} role="status">
+	<p class={['notice', { warning: notice !== null && isWarning(notice) }]} role="status">
 		{#if notice !== null}
 			{#if isWarning(notice)}<TriangleAlert size={16} aria-hidden="true" />{/if}
 			<span>{noticeText(t, notice)}</span>

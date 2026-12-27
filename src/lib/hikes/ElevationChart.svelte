@@ -265,8 +265,7 @@
 <figure
 	bind:this={figure}
 	style:--plot-height="{HEIGHT}px"
-	class="chart"
-	class:docked
+	class={['chart', { docked }]}
 	bind:offsetHeight={chartHeight}
 >
 	<figcaption>
@@ -351,9 +350,13 @@
 				<path class="area" d={geometry.area} style:fill={color} />
 				{#if legibility.isFaintOnLight || legibility.isFaintOnDark}
 					<path
-						class="casing plain-casing"
-						class:faint-on-light={legibility.isFaintOnLight}
-						class:faint-on-dark={legibility.isFaintOnDark}
+						class={[
+							'casing plain-casing',
+							{
+								'faint-on-light': legibility.isFaintOnLight,
+								'faint-on-dark': legibility.isFaintOnDark
+							}
+						]}
 						d={geometry.line}
 					/>
 				{/if}

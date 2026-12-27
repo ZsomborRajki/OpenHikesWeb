@@ -53,7 +53,7 @@
 </script>
 
 {#if viewer.state.status === 'shown'}
-	{@const hike = viewer.state.hike}
+	{const hike = $derived(viewer.state.hike)}
 	<HikeScreen
 		homeHref={resolve('/')}
 		{readWeather}

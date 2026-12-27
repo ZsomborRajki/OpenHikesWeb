@@ -120,7 +120,7 @@
 	style:left="{insets.left}px"
 	style:bottom="{insets.bottom}px"
 >
-	<div class="buttons" class:short={shortMap} role="group" aria-label={t.mapControls}>
+	<div class={['buttons', { short: shortMap }]} role="group" aria-label={t.mapControls}>
 		<div class="glass">
 			<button
 				type="button"

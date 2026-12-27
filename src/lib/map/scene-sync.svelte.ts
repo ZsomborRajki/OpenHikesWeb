@@ -48,8 +48,7 @@ export function syncScene(scene: MapScene, surface: MapSurface, insets: () => In
 
 function isSameBounds(bounds: Bounds, other: Bounds | null): boolean {
 	return (
-		other !== null &&
-		bounds.south === other.south &&
+		bounds.south === other?.south &&
 		bounds.west === other.west &&
 		bounds.north === other.north &&
 		bounds.east === other.east

@@ -143,7 +143,7 @@
 			onkeydown={onMenuKey}
 		>
 			{#each items as item, index (item.label)}
-				{@const Icon = item.icon}
+				{const Icon = $derived(item.icon)}
 				<button
 					type="button"
 					class="item"
