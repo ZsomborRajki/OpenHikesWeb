@@ -75,6 +75,22 @@ describe('saving source snapshots', () => {
 			)?.id
 		).toBe('legacy');
 	});
+	it('opens the exact original when a recovered copy sorts before it', async () => {
+		const { storage } = setup();
+		const id = await key(base);
+		const originalHike = personalCopy(base, id, now(), tint());
+		const recovered = value(
+			await storage.save(
+				{ ...originalHike, id: '01234567-0000-4000-8000-0123456789ab', title: 'Recovered copy' },
+				null
+			)
+		);
+		const original = value(await storage.save(originalHike, null));
+		const rows = value(await storage.list());
+		expect(rows).toEqual([recovered, original]);
+		expect(matchCopy(rows, id)).toEqual(original);
+		expect(matchCopy([recovered], id)).toEqual(recovered);
+	});
 	it('joins the first write across reopened screens, allows another copy and retries after a failure', async () => {
 		const { services } = setup();
 		const first = new SaveCopy(base, services);
