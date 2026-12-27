@@ -9,10 +9,9 @@ updates:
       tooling:
         dependency-type: development
     ignore:
-      # typescript-eslint 8.77 still requires TypeScript below 6.1.
-      # Keep incompatible releases out of the grouped tooling update.
+      # Keep the group installable until typescript-eslint raises its <6.1.0 peer limit.
       - dependency-name: typescript
-        versions: ['7.0.x', '7.1.x']
+        versions: ['>=6.1.0']
       # The style test checks against the spec MapLibre draws by, so this pin
       # is the one maplibre-gl depends on, and moves with it by hand.
       - dependency-name: '@maplibre/maplibre-gl-style-spec'
