@@ -95,8 +95,9 @@ export function recoveryCopyId(id: string, fresh: string) {
 
 export function matchCopy(rows: readonly Summary[], key: string) {
 	// Before deterministic keys a saved link or relation could have any ID.
-	return rows.find(
-		(row) => row.id === key || (!row.id.startsWith(editedPrefix) && originalKey(row.source) === key)
+	return (
+		rows.find((row) => row.id === key) ??
+		rows.find((row) => !row.id.startsWith(editedPrefix) && originalKey(row.source) === key)
 	);
 }
 
