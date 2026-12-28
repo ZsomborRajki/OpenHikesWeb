@@ -329,6 +329,17 @@ describe('the documents both apps link', () => {
 		}
 	});
 
+	it('links the three ways a hike title can leave the phone from the same paragraph', () => {
+		for (const language of LANGUAGES) {
+			const privacy = read(language, 'privacy');
+			const android = section(privacy.html, 'android');
+			const paragraphs = android.split('</p>').map(siteLinks);
+			expect(paragraphs, privacy.address).toContainEqual(
+				expect.arrayContaining(['#android-links', '#android-drive', '#android-watch'])
+			);
+		}
+	});
+
 	it('links the Android Drive terms and support to the matching privacy controls in every language', () => {
 		for (const language of LANGUAGES) {
 			const privacy = read(language, 'privacy');
